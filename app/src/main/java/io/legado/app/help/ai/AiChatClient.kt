@@ -58,6 +58,7 @@ class AiChatClient internal constructor(
         model: AiModel,
         messages: List<AiMessage>,
         params: AiTextParams,
+        onStreamUpdate: (AiChatStreamUpdate) -> Unit = {},
     ): AiTextResult {
         val limit = setting.resolveTextOutputTokens(model, params.maxTokens)
         val route = setting.resolveModelGenerationRoute(model)
@@ -76,6 +77,7 @@ class AiChatClient internal constructor(
             tools = emptyList(),
             params = params.copy(maxTokens = limit),
             conversationId = null,
+            onStreamUpdate = onStreamUpdate,
         )
         check(completion.toolCalls.size() == 0 && completion.message.objectOrNull("function_call") == null) {
             "模型返回了工具调用，请重新选择文本模型"

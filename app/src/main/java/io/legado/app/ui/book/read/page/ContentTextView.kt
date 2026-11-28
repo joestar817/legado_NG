@@ -752,7 +752,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 textPos.columnIndex in textLine.columns.indices
             ) {
                 characterNames.characterAt(textPage.getTextChapter(), chapterPosition)?.let {
-                    callBack.onCharacterNameClick(it)
+                    callBack.onCharacterNameClick(it, textPage.chapterIndex, textLine.sourceParagraphIndex)
                     handled = true
                 }
             }
@@ -1367,7 +1367,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
         fun oldClickImg(src: String): Boolean
         fun clickImg(click: String, src: String)
-        fun onCharacterNameClick(characterId: Long)
+        fun onCharacterNameClick(characterId: Long, chapterIndex: Int, paragraphIndex: Int)
         fun onTextHighlightClick(
             bookmark: Bookmark,
             anchorX: Float,

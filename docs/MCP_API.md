@@ -806,7 +806,8 @@ curl -s http://192.0.2.10:1124/mcp \
 - `bookshelf_character_profile_get`：获取角色档案；只读，不创建档案。
 - `bookshelf_character_list`：列出一本书的角色卡。
 - `bookshelf_character_get`：按角色 `id` 获取单张角色卡。
-- `bookshelf_character_upsert`：创建或更新角色卡。
+- `bookshelf_character_upsert`：创建或更新角色卡。`character.role_tag` 可填 `male_lead`、`female_lead`、`important_support` 或 `general_support`。空字符串清除标签，更新时省略字段则保留原值。
+- `character.portrait_uri` 为空字符串时清除封面并保留相册图片。更新时省略该字段会保留现有封面。
 - `bookshelf_character_delete`：按 `ids` 删除角色卡。
 - `bookshelf_character_set_enabled`：按 `ids` 启用或禁用角色卡。
 

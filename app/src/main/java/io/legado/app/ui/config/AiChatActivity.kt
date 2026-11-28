@@ -6224,18 +6224,19 @@ private data class MarkdownTableParseResult(
     val nextIndex: Int
 )
 
-internal fun characterCardPreviewRow(content: String): List<String>? {
-    val table = splitMarkdownBlocks(content).filterIsInstance<ChatMarkdownBlock.Table>()
-        .singleOrNull { it.table.headers.firstOrNull()?.trim('*', '`') in setOf("角色名称", "角色名", "姓名") }
-        ?.table ?: return null
-    val headers = table.headers.map { it.trim('*', '`', ' ') }
-    val columns = listOf(
+internal fun characterCardPreviewRows(content: String): List<List<String>> {
+    val fieldNames = listOf(
         setOf("角色名称", "角色名", "姓名"), setOf("性别"), setOf("角色定位", "标签"),
-        setOf("别称", "别名"), setOf("人物介绍", "简介"), setOf("生图提示词", "立绘提示词"),
-    ).map { names -> headers.indexOfFirst { it in names } }
-    val row = table.rows.singleOrNull()?.takeIf { it.size == headers.size } ?: return null
-    if (columns.any { it < 0 }) return null
-    return columns.map(row::get)
+        setOf("别称", "别名"), setOf("人物介绍", "简介"),
+        setOf("外貌描写", "生图提示词（通用）", "基础外观", "生图提示词", "立绘提示词"),
+        setOf("初始形象标题"), setOf("生图提示词（首张）", "初始形象描述"),
+    )
+    return splitMarkdownBlocks(content).filterIsInstance<ChatMarkdownBlock.Table>().flatMap { block ->
+        val headers = block.table.headers.map { it.trim('*', '`', ' ') }
+        val columns = fieldNames.map { names -> headers.indexOfFirst { it in names } }
+        if (columns.first() < 0) return@flatMap emptyList()
+        block.table.rows.map { row -> columns.map { row.getOrNull(it).orEmpty() } }
+    }
 }
 
 private fun parseMarkdownTable(lines: List<String>, startIndex: Int): MarkdownTableParseResult? {
@@ -9344,9 +9345,7 @@ private fun buildContextInputAttachments(contextSources: List<String>): List<AiC
 }
 
 private fun buildSkillPickerAttachments(): List<AiChatInputAttachment> {
-    return AiSkillRegistry.agentSkills()
-        .filterNot { it.id == AiSkillRegistry.SKILL_CHARACTER_CARD_GENERATE }
-        .map(::toSkillInputAttachment)
+    return AiSkillRegistry.agentSkills().map(::toSkillInputAttachment)
 }
 
 internal fun resolveEntryAgentMode(entrySource: String?): AgentModeDefinition {

@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -92,6 +93,7 @@ import java.util.Locale
 
 @Composable
 internal fun ReaderCharacterCardGeneration(
+    workKey: String,
     name: String,
     progress: AiCharacterCardProgress,
     error: String?,
@@ -126,12 +128,8 @@ internal fun ReaderCharacterCardGeneration(
         navigationAccented = true,
         headerTrailingContent = if (error == null && timing != null) {
             {
-                CharacterCardElapsedTime(
+                CharacterCardHeaderElapsedTime(
                     timing,
-                    modifier = Modifier.padding(end = 4.dp)
-                        .heightIn(min = 30.dp)
-                        .background(readerCharacterHeaderActionContainerColor(), CircleShape)
-                        .padding(horizontal = 8.dp),
                     foreground = readerCharacterHeaderAccentColor(),
                 )
             }
@@ -146,6 +144,7 @@ internal fun ReaderCharacterCardGeneration(
                 verticalArrangement = Arrangement.Center,
             ) {
                 CharacterCardGenerationPortrait(
+                    workKey = workKey,
                     running = error == null,
                     discoverCandidates = discoverCandidates,
                     name = portraitName,
@@ -189,35 +188,53 @@ internal fun ReaderCharacterCardGeneration(
                     }
                 }
             }
-            NgFormGroupDivider(horizontalPadding = 0.dp)
-            Row(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    .clickable(role = Role.Button, onClick = onDetails)
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CharacterCardIconTile(R.drawable.ic_ai_capability_tool, size = 32.dp)
-                Text(
-                    stringResource(R.string.ai_character_card_tools),
-                    modifier = Modifier.weight(1f),
-                    color = Color(colors.onSurface),
-                    fontSize = 15.sp,
-                )
-                Text(
-                    stringResource(R.string.ai_character_card_tool_count, progress.tools.size),
-                    color = Color(colors.onSurfaceVariant),
-                    fontSize = 13.sp,
-                )
-                Icon(
-                    painterResource(R.drawable.ic_chevron_right_20),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = Color(colors.onSurfaceVariant),
-                )
-            }
+            ReaderCharacterDetailsRow(R.string.ai_character_card_tools, progress.tools.size, onClick = onDetails)
         }
     }
+}
+
+@Composable
+internal fun ReaderCharacterDetailsRow(
+    @StringRes title: Int,
+    toolCount: Int,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val colors = NgTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        NgFormGroupDivider(horizontalPadding = 0.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .alpha(if (enabled) 1f else 0.45f)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CharacterCardIconTile(R.drawable.ic_ai_capability_tool, size = 32.dp)
+            Text(stringResource(title), modifier = Modifier.weight(1f), color = Color(colors.onSurface), fontSize = 15.sp)
+            Text(stringResource(R.string.ai_character_card_tool_count, toolCount), color = Color(colors.onSurfaceVariant), fontSize = 13.sp)
+            Icon(
+                painterResource(R.drawable.ic_chevron_right_20), contentDescription = null,
+                modifier = Modifier.size(18.dp), tint = Color(colors.onSurfaceVariant),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CharacterCardHeaderElapsedTime(
+    timing: ReaderCharacterCardTiming,
+    foreground: Color = Color(NgTheme.colors.onSurfaceVariant),
+) {
+    CharacterCardElapsedTime(
+        timing = timing,
+        modifier = Modifier.padding(end = 4.dp)
+            .heightIn(min = 30.dp)
+            .background(readerCharacterHeaderActionContainerColor(), CircleShape)
+            .padding(horizontal = 8.dp),
+        foreground = foreground,
+    )
 }
 
 @Composable
@@ -272,6 +289,7 @@ private fun characterCardElapsedTimeText(timing: ReaderCharacterCardTiming): Str
 
 @Composable
 private fun CharacterCardGenerationPortrait(
+    workKey: String,
     running: Boolean,
     discoverCandidates: Boolean,
     name: String,
@@ -316,11 +334,11 @@ private fun CharacterCardGenerationPortrait(
         } else {
             val portrait = character?.portraitUri?.takeIf(String::isNotBlank)?.let(Uri::parse)
             val roleTag = character?.roleTag ?: BookCharacter.RoleTag.UNKNOWN
-            if (portrait != null || roleTag != BookCharacter.RoleTag.UNKNOWN) {
-                val style = rememberBookCharacterSilhouetteStyle().resolve(automaticSilhouetteStyle)
+            if (portrait != null || BookCharacter.RoleTag.assigned(roleTag) != null) {
+                val style = rememberBookCharacterSilhouetteStyle(workKey).resolve(automaticSilhouetteStyle)
                 BookCharacterPortraitImage(
                     portrait = portrait,
-                    silhouette = style.forRole(roleTag, hasPortrait = portrait != null),
+                    silhouette = style.forRole(roleTag, character?.gender.orEmpty(), hasPortrait = portrait != null),
                     contentDescription = null,
                     modifier = avatarModifier.border(1.dp, Color(NgTheme.colors.surface).copy(alpha = 0.8f), CircleShape),
                 )
@@ -380,6 +398,7 @@ internal fun ReaderCharacterCardDetails(
         onBack = onBack,
         onRetry = onRetry,
         variant = BookCharacterDrawerVariant.READER_AI,
+        navigationAccented = true,
         maxHeightFraction = 0.84f,
     ) {
         val colors = NgTheme.colors

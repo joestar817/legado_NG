@@ -1138,11 +1138,16 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onCharacterNameClick(characterId: Long) {
+        onCharacterNameClick(characterId, ReadBook.durChapterIndex, -1)
+    }
+
+    override fun onCharacterNameClick(characterId: Long, chapterIndex: Int, paragraphIndex: Int) {
         val book = ReadBook.book ?: return
         if (binding.readView.isTextSelected) binding.readView.cancelSelect()
         BookCharacterDetailActivity.open(
             this, BookCharacterProfile.workKey(book.name, book.author), characterId,
             book.automaticCharacterSilhouetteStyle(),
+            chapterBookUrl = book.bookUrl, chapterIndex = chapterIndex, paragraphIndex = paragraphIndex,
         )
     }
 

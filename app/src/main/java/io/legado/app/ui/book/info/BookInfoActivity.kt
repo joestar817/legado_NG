@@ -860,6 +860,7 @@ class BookInfoActivity :
                 BookInfoCharacterUiItem(
                     id = character.id,
                     name = character.name,
+                    gender = character.gender,
                     roleTag = character.roleTag,
                     intro = character.displayIntro(),
                     portraitUri = character.portraitUri,
@@ -885,7 +886,7 @@ class BookInfoActivity :
     }
 
     private fun characterSilhouetteStyle(book: Book): BookCharacterSilhouetteStyle =
-        BookCharacterSilhouetteSettings.get(this)
+        BookCharacterSilhouetteSettings.get(this, BookCharacterProfile.workKey(book.name, book.author))
             .resolve(book.automaticCharacterSilhouetteStyle())
 
     private fun openCharacterActivity(book: Book, workKey: String) {

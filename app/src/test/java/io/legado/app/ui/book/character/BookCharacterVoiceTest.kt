@@ -9,7 +9,7 @@ import org.junit.Test
 class BookCharacterVoiceTest {
     @Test
     fun replacingVoiceKeepsRoleIdentityAndExistingSettings() {
-        val current = BookCharacterTtsBinding.character("book", 12L).copy(
+        val current = BookCharacterTtsBinding.castRole("book", 12L).copy(
             engineId = "engine",
             voiceId = "old",
             bindingMode = BookCharacterTtsBinding.BindingMode.AUTO,
@@ -32,7 +32,7 @@ class BookCharacterVoiceTest {
 
     @Test
     fun choosingDialogueFallbackClearsTheVoiceAndKeepsTheRole() {
-        val current = BookCharacterTtsBinding.character("book", 12L).copy(
+        val current = BookCharacterTtsBinding.castRole("book", 12L).copy(
             engineId = "engine",
             voiceId = "old",
             createdAt = 0L,

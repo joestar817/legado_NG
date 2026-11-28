@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_character_card">AI角色卡</string>
-    <string name="ai_character_card_model">角色卡模型</string>
+    <string name="ai_character_card_model">推理模型</string>
     <string name="ai_character_card_concurrency_limit">并发生成数</string>
     <string name="ai_character_card_concurrency_limit_summary">最多同时生成 %1$d 张角色卡</string>
     <string name="ai_character_card_model_empty">暂无支持工具调用的文本模型</string>

@@ -8,6 +8,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,7 +22,9 @@ import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacter.RoleTag
+import io.legado.app.utils.MD5Utils
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -40,37 +43,39 @@ internal fun Intent.automaticCharacterSilhouetteStyle(): BookCharacterSilhouette
         .resolve(BookCharacterSilhouetteStyle.GENERIC)
 
 internal object BookCharacterSilhouetteSettings {
-    private const val KEY = "globalStyle"
+    fun get(context: Context, workKey: String): BookCharacterSilhouetteStyle =
+        BookCharacterSilhouetteStyle.fromKey(preferences(context).getString(preferenceKey(workKey), null))
 
-    fun get(context: Context): BookCharacterSilhouetteStyle =
-        BookCharacterSilhouetteStyle.fromKey(preferences(context).getString(KEY, null))
-
-    fun set(context: Context, style: BookCharacterSilhouetteStyle) {
+    fun set(context: Context, workKey: String, style: BookCharacterSilhouetteStyle) {
+        val key = preferenceKey(workKey)
         preferences(context).edit {
-            if (style == BookCharacterSilhouetteStyle.AUTO) remove(KEY) else putString(KEY, style.key)
+            if (style == BookCharacterSilhouetteStyle.AUTO) remove(key) else putString(key, style.key)
         }
     }
 
-    fun changes(context: Context) = callbackFlow {
+    fun changes(context: Context, workKey: String) = callbackFlow {
         val prefs = preferences(context)
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == KEY || key == null) trySend(get(context))
+        val key = preferenceKey(workKey)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (changedKey == key || changedKey == null) trySend(get(context, workKey))
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
-        trySend(get(context))
+        trySend(get(context, workKey))
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }.distinctUntilChanged()
+
+    private fun preferenceKey(workKey: String) = "workStyle:${MD5Utils.md5Encode(workKey)}"
 
     private fun preferences(context: Context) =
         context.applicationContext.getSharedPreferences("book-character-silhouette-style", Context.MODE_PRIVATE)
 }
 
 @Composable
-internal fun rememberBookCharacterSilhouetteStyle(): BookCharacterSilhouetteStyle {
+internal fun rememberBookCharacterSilhouetteStyle(workKey: String): BookCharacterSilhouetteStyle = key(workKey) {
     val context = LocalContext.current.applicationContext
-    val changes = remember(context) { BookCharacterSilhouetteSettings.changes(context) }
-    val initial = remember(context) { BookCharacterSilhouetteSettings.get(context) }
-    return changes.collectAsStateWithLifecycle(initialValue = initial).value
+    val changes = remember(context) { BookCharacterSilhouetteSettings.changes(context, workKey) }
+    val initial = remember(context) { BookCharacterSilhouetteSettings.get(context, workKey) }
+    changes.collectAsStateWithLifecycle(initialValue = initial).value
 }
 
 internal data class BookCharacterSilhouette(
@@ -120,6 +125,7 @@ private val neutralSilhouette = BookCharacterSilhouette(
 
 internal fun BookCharacterSilhouetteStyle.forRole(
     roleTag: String,
+    gender: String = BookCharacter.Gender.UNKNOWN,
     hasPortrait: Boolean = false,
 ): BookCharacterSilhouette {
     val art = silhouettesByStyle[if (hasPortrait) BookCharacterSilhouetteStyle.GENERIC else this]
@@ -127,8 +133,11 @@ internal fun BookCharacterSilhouetteStyle.forRole(
     return when (roleTag) {
         RoleTag.MALE_LEAD -> BookCharacterSilhouette(art.maleLead, blueBackground)
         RoleTag.FEMALE_LEAD -> BookCharacterSilhouette(art.femaleLead, redBackground)
-        RoleTag.MALE_SUPPORT -> BookCharacterSilhouette(art.maleSupport, blueBackground)
-        RoleTag.FEMALE_SUPPORT -> BookCharacterSilhouette(art.femaleSupport, redBackground)
+        RoleTag.IMPORTANT_SUPPORT, RoleTag.GENERAL_SUPPORT -> when (gender) {
+            BookCharacter.Gender.MALE -> BookCharacterSilhouette(art.maleSupport, blueBackground)
+            BookCharacter.Gender.FEMALE -> BookCharacterSilhouette(art.femaleSupport, redBackground)
+            else -> neutralSilhouette
+        }
         else -> neutralSilhouette
     }
 }

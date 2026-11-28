@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,10 +67,11 @@ import io.legado.app.ui.design.theme.NgTheme
 
 @Composable
 internal fun BookCharacterSilhouetteStyleDrawer(
+    workKey: String,
     onSave: (BookCharacterSilhouetteStyle?) -> Unit,
 ) {
-    val storedStyle = rememberBookCharacterSilhouetteStyle()
-    var draftKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val storedStyle = rememberBookCharacterSilhouetteStyle(workKey)
+    var draftKey by rememberSaveable(workKey) { mutableStateOf<String?>(null) }
     val draftStyle = draftKey?.let(BookCharacterSilhouetteStyle::fromKey)
     BookCharacterDrawer(
         title = stringResource(R.string.character_silhouette_style),
@@ -253,12 +256,6 @@ internal fun BookCharacterSilhouetteOptions(
         modifier = modifier.fillMaxWidth().selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.character_silhouette_scope),
-            color = Color(colors.onSurfaceVariant),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-        )
         Surface(
             modifier = Modifier.fillMaxWidth().selectable(
                 selected = autoSelected,
@@ -266,7 +263,7 @@ internal fun BookCharacterSilhouetteOptions(
                 role = Role.RadioButton,
                 onClick = { onSelect(auto) },
             ),
-            color = if (autoSelected) Color(colors.selectedContainer) else ngDrawerContentCardColor(),
+            color = ngDrawerContentCardColor(),
             shape = RoundedCornerShape(NgTheme.shapes.smallDp.dp),
             border = BorderStroke(
                 1.dp,
@@ -274,30 +271,32 @@ internal fun BookCharacterSilhouetteOptions(
             ),
         ) {
             Row(
-                Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                RadioButton(
+                    selected = autoSelected,
+                    onClick = null,
+                    enabled = enabled,
+                    modifier = Modifier.size(20.dp),
+                    colors = RadioButtonDefaults.colors(
+                        selectedColor = Color(colors.primary),
+                        unselectedColor = Color(colors.onSurface),
+                    ),
+                )
                 Text(
                     text = stringResource(auto.labelRes),
-                    color = Color(if (autoSelected) colors.primary else colors.onSurface),
-                    fontSize = 14.sp,
+                    color = Color(colors.onSurface),
+                    fontSize = 16.sp,
                 )
                 Text(
                     text = stringResource(R.string.character_silhouette_auto_hint),
                     modifier = Modifier.weight(1f),
                     color = Color(colors.onSurfaceVariant),
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     lineHeight = 16.sp,
                 )
-                if (autoSelected) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = Color(colors.primary),
-                    )
-                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {

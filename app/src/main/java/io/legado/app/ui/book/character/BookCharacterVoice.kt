@@ -24,15 +24,16 @@ internal fun FragmentActivity.showBookCharacterVoiceSheet(
     target: BookCharacterTtsBinding,
     binding: BookCharacterTtsBinding?,
     onCatalogRefreshed: () -> Unit,
+    resolveTarget: (() -> BookCharacterTtsBinding?)? = null,
 ) {
     val narrator = target.targetType == BookCharacterTtsBinding.TargetType.NARRATOR
     val selected = binding?.takeIf { narrator || it.engineId == AppConfig.multiRoleTtsEngineId }
     val database = appDb
     val dao = database.bookCharacterDao
 
-    fun changeBinding(message: Int, write: () -> Unit) {
+    fun changeBinding(message: Int, write: () -> Boolean) {
         lifecycleScope.launch {
-            withContext(IO) { write() }
+            if (!withContext(IO) { write() }) return@launch
             toastOnUi(getString(message))
             refreshRunningReadAloud()
         }
@@ -40,16 +41,25 @@ internal fun FragmentActivity.showBookCharacterVoiceSheet(
 
     fun selectVoice(engineId: String, voiceId: String?, bindingMode: String) {
         changeBinding(R.string.character_tts_binding_saved) {
-            database.runInTransaction {
+            database.runInTransaction<Boolean> {
+                val voiceTarget = if (resolveTarget == null) target else resolveTarget()
+                if (voiceTarget == null) return@runInTransaction false
+                if (voiceTarget.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE) {
+                    val role = dao.getTtsCastRole(voiceTarget.targetId)
+                    if (role == null || role.ignored || role.workKey != voiceTarget.workKey) {
+                        return@runInTransaction false
+                    }
+                }
                 val previousEngine = selected?.engineId?.takeIf { narrator && it.isNotBlank() } ?: engineId
-                val current = dao.getTtsBindings(target.workKey).firstOrNull {
-                    it.targetType == target.targetType && it.targetId == target.targetId &&
+                val current = dao.getTtsBindings(voiceTarget.workKey).firstOrNull {
+                    it.targetType == voiceTarget.targetType && it.targetId == voiceTarget.targetId &&
                         it.engineId == previousEngine
                 }
                 if (previousEngine != engineId) {
-                    dao.deleteTtsBinding(target.workKey, target.targetType, target.targetId, previousEngine)
+                    dao.deleteTtsBinding(voiceTarget.workKey, voiceTarget.targetType, voiceTarget.targetId, previousEngine)
                 }
-                dao.upsertTtsBinding((current ?: target).withSelectedVoice(engineId, voiceId, bindingMode))
+                dao.upsertTtsBinding((current ?: voiceTarget).withSelectedVoice(engineId, voiceId, bindingMode))
+                true
             }
         }
     }
@@ -94,6 +104,7 @@ internal fun FragmentActivity.showBookCharacterVoiceSheet(
                     getString(R.string.clear) to {
                         changeBinding(R.string.character_tts_binding_cleared) {
                             dao.deleteTtsBinding(target.workKey, target.targetType, target.targetId, current.engineId)
+                            true
                         }
                     }
                 }

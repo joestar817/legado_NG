@@ -199,6 +199,7 @@ internal data class BookInfoCacheUiState(
 internal data class BookInfoCharacterUiItem(
     val id: Long,
     val name: String,
+    val gender: String,
     val roleTag: String,
     val intro: String?,
     val portraitUri: String?,
@@ -1191,12 +1192,13 @@ private fun BookInfoCharacterCarousel(
     onOpenCharacters: () -> Unit,
     onOpenCharacter: (Long) -> Unit,
 ) {
-    val pagerState = rememberPagerState(pageCount = { characters.size })
-    val cardInteractions = remember { MutableInteractionSource() }
-    BookInfoCharacterAutoplay(pagerState, listState, carouselPreferences, cardInteractions)
     BoxWithConstraints(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(NgTheme.shapes.smallDp.dp)),
     ) {
+        // Update the page count in the same composition as the keys and content that index it.
+        val pagerState = rememberPagerState(pageCount = { characters.size })
+        val cardInteractions = remember { MutableInteractionSource() }
+        BookInfoCharacterAutoplay(pagerState, listState, carouselPreferences, cardInteractions)
         val height = (maxWidth * 0.60f).coerceIn(172.dp, 224.dp)
         HorizontalPager(
             state = pagerState,
@@ -1276,7 +1278,7 @@ private fun BookInfoCharacterCard(
     val portrait = remember(character.portraitUri) {
         BookCharacterPortraits.localUri(character.portraitUri)
     }
-    val silhouette = silhouetteStyle.forRole(character.roleTag, hasPortrait = portrait != null)
+    val silhouette = silhouetteStyle.forRole(character.roleTag, character.gender, hasPortrait = portrait != null)
     val artworkBackground = if (portrait == null) {
         silhouette.background
     } else {
@@ -1343,7 +1345,7 @@ private fun BookInfoCharacterCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (character.roleTag != BookCharacter.RoleTag.UNKNOWN) {
+                    if (BookCharacter.RoleTag.assigned(character.roleTag) != null) {
                         Text(
                             text = BookCharacterLabels.roleLabel(LocalContext.current, character.roleTag),
                             modifier = Modifier.background(Color(0xA33E567C), CircleShape)

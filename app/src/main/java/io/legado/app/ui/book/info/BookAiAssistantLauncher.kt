@@ -18,9 +18,7 @@ object BookAiAssistantLauncher {
         chapterTitle: String?,
     ): CharacterCardSelectionEntry {
         val name = selectedName.trim().also { require(it.isNotBlank()) }
-        val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val payload = JsonObject().apply {
-            addProperty("work_key", workKey)
             addProperty("book_name", book.name)
             addProperty("book_author", book.author)
             addProperty("book_url", book.bookUrl)
@@ -49,8 +47,7 @@ object BookAiAssistantLauncher {
                     append("当前章节：第").append(chapterIndex + 1).append("章")
                     chapterTitle?.takeIf { it.isNotBlank() }
                         ?.let { append(' ').append(it) }
-                    append("。work_key=").append(workKey)
-                    append("；book_url=").append(book.bookUrl)
+                    append("。book_url=").append(book.bookUrl)
                     append("。请只为这个角色生成待审核角色卡，不要扩展到其他角色。")
                 }
             )
@@ -58,10 +55,7 @@ object BookAiAssistantLauncher {
         return CharacterCardSelectionEntry(
             context = entryContext,
             attachment = selectionAttachment.toString(),
-            prompt = "为《${book.name}》中的角色「$name」创建角色卡。" +
-                "这是指定角色模式：直接使用当前书已缓存章节，不要再询问扫描范围或强度；" +
-                "先查已有角色卡。按 Skill 的阅读器选名流程，优先读取选名所在章，再判断是否需要补读。" +
-                "采样完成后先展示待审核表格，等我确认后再写入。",
+            prompt = "请从选名所在章开始，为《${book.name}》中的「$name」生成一张角色卡草稿。",
         )
     }
 

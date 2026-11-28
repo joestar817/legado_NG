@@ -33,6 +33,8 @@ import io.legado.app.ui.book.character.BookCharacterDrawerVariant
 import io.legado.app.ui.book.character.BookCharacterEditDialogContent
 import io.legado.app.ui.book.character.BookCharacterEditor
 import io.legado.app.ui.book.character.BookCharacterFormValue
+import io.legado.app.ui.book.character.BookCharacterPortraitDrafts
+import io.legado.app.ui.book.character.CharacterPortraitChapter
 import io.legado.app.ui.book.character.BookCharacterSilhouetteSettings
 import io.legado.app.ui.book.character.BookCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
@@ -57,11 +59,6 @@ internal data class ReaderCharacterCandidate(
     val existing: BookCharacter?,
 )
 
-internal data class ReaderCharacterBatchDraft(
-    val value: ReaderCharacterDraft,
-    val style: BookCharacterSilhouetteStyle? = null,
-)
-
 private enum class ReaderCharacterBatchPhase { DISCOVERY, CANDIDATES, GENERATION, REVIEW }
 
 internal fun ReadBookActivity.showAiCharacterCardCandidates(
@@ -76,10 +73,12 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
     } ?: return
     val workKey = BookCharacterProfile.workKey(book.name, book.author)
     val automaticStyle = book.automaticCharacterSilhouetteStyle()
+    val portraitDrafts = BookCharacterPortraitDrafts(applicationContext)
     var phase by mutableStateOf(ReaderCharacterBatchPhase.DISCOVERY)
     var candidates by mutableStateOf(emptyList<ReaderCharacterCandidate>())
     var chosen by mutableStateOf(emptySet<String>())
-    var drafts by mutableStateOf(emptyMap<String, ReaderCharacterBatchDraft>())
+    var drafts by mutableStateOf(emptyMap<String, ReaderCharacterDraft>())
+    var pendingSilhouetteStyle by mutableStateOf<BookCharacterSilhouetteStyle?>(null)
     var failures by mutableStateOf(emptyMap<String, String>())
     var saveErrors by mutableStateOf(emptyMap<String, String>())
     var toSave by mutableStateOf(emptySet<String>())
@@ -163,6 +162,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
         )
         if (!retry) {
             drafts = emptyMap()
+            pendingSilhouetteStyle = null
             failures = emptyMap()
             saveErrors = emptyMap()
             toSave = emptySet()
@@ -196,7 +196,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                     readerCharacterDraft(workKey, name, form, fillMissingOnly = true)
                 }
                 if (run != attempt) return
-                drafts = drafts + (name to ReaderCharacterBatchDraft(draft))
+                drafts = drafts + (name to draft)
                 failures = failures - name
                 toSave = toSave + name
             } catch (error: CancellationException) {
@@ -307,20 +307,21 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                 saveErrors = saveErrors - writes.keys
                 for ((name, draft) in writes) {
                     try {
-                        withContext(Dispatchers.IO) {
+                        val style = pendingSilhouetteStyle
+                        val styleSaved = withContext(Dispatchers.IO) {
                             BookCharacterEditor.save(
                                 context = applicationContext,
                                 workKey = workKey,
-                                current = draft.value.existing,
+                                current = draft.existing,
                                 castRole = null,
-                                value = draft.value.form,
+                                value = draft.form,
                                 generatedFor = book,
                             )
-                            draft.style?.let { style ->
-                                runCatching { BookCharacterSilhouetteSettings.set(applicationContext, style) }
-                                    .onFailure { AppLog.put("保存角色剪影风格失败", it) }
-                            }
+                            style != null && runCatching {
+                                BookCharacterSilhouetteSettings.set(applicationContext, workKey, style)
+                            }.onFailure { AppLog.put("保存角色剪影风格失败", it) }.isSuccess
                         }
+                        if (styleSaved) pendingSilhouetteStyle = null
                         saved = saved + name
                         toSave = toSave - name
                         count++
@@ -355,8 +356,9 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
             toastOnUi(R.string.character_name_empty)
             return
         }
-        drafts = drafts + (name to ReaderCharacterBatchDraft(draft.value.copy(form = value), style))
-        editedDrafts = editedDrafts || formEdited
+        drafts = drafts + (name to draft.copy(form = value))
+        editedDrafts = editedDrafts || formEdited || pendingSilhouetteStyle != style
+        pendingSilhouetteStyle = style
         if (chosen.size == 1) save(setOf(name)) else {
             saveErrors = saveErrors - name
             formEdited = false
@@ -374,7 +376,9 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
         cancelOnTouchOutside = false,
         onDismiss = {
             run++
-            job?.cancel()
+            val closingJob = job
+            closingJob?.cancel()
+            portraitDrafts.discardAfter(closingJob)
             lifecycle.removeObserver(observer)
             bottomDialog = (bottomDialog - 1).coerceAtLeast(0)
         },
@@ -394,7 +398,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                 val editorState = rememberSaveableStateHolder()
                 when {
                     showingDetails -> ReaderCharacterCardDetails(
-                        name = editorDraft?.value?.form?.name ?: stringResource(
+                        name = editorDraft?.form?.name ?: stringResource(
                             if (discovering || phase == ReaderCharacterBatchPhase.CANDIDATES) {
                                 R.string.ai_character_card_candidates_search
                             } else R.string.ai_character_card_reading,
@@ -413,10 +417,11 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                     )
                     editorDraft != null -> editorState.SaveableStateProvider("editor") {
                         BookCharacterEditDialogContent(
+                            workKey = workKey,
                             title = stringResource(
                                 when {
                                     batch -> R.string.ai_character_card_edit_draft
-                                    editorDraft.value.existing != null -> R.string.ai_character_card_update
+                                    editorDraft.existing != null -> R.string.ai_character_card_update
                                     else -> R.string.create_character_card
                                 },
                             ),
@@ -427,12 +432,16 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                                     else -> R.string.save
                                 },
                             ),
-                            initialValue = editorDraft.value.form,
-                            initialSilhouetteStyle = editorDraft.style,
+                            initialValue = editorDraft.form,
+                            initialSilhouetteStyle = pendingSilhouetteStyle,
                             saving = saving,
                             showPortraitOptions = true,
+                            allowPortraitGeneration = editorDraft.existing == null,
+                            confirmCreatesCharacter = !batch,
+                            portraitChapter = CharacterPortraitChapter(workKey, book.bookUrl, chapterIndex),
                             automaticSilhouetteStyle = automaticStyle,
                             onConfirm = ::confirmEdit,
+                            onPortraitDraft = portraitDrafts::track,
                             onClose = (::close).takeUnless { batch },
                             onBack = (::close).takeIf { batch },
                             onEditsChanged = { formEdited = it },
@@ -452,6 +461,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                         )
                     }
                     discovering || generating -> ReaderCharacterCardGeneration(
+                        workKey = workKey,
                         name = when {
                             discovering -> stringResource(R.string.ai_character_card_candidates_search)
                             generatingCount > 1 -> stringResource(R.string.ai_character_card_selected_count, generatingCount)
@@ -488,13 +498,16 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
                         onClose = ::close,
                     )
                     else -> ReaderCharacterReviewDrawer(
+                        workKey = workKey,
                         candidates = candidates.filter { it.name in chosen && it.name !in saved },
                         drafts = drafts,
                         failures = failures,
                         saveErrors = saveErrors,
+                        toolCount = currentProgress.tools.size,
                         selection = toSave,
                         saving = saving,
                         automaticStyle = automaticStyle,
+                        pendingSilhouetteStyle = pendingSilhouetteStyle,
                         onToggle = { name -> toSave = if (name in toSave) toSave - name else toSave + name },
                         onEdit = ::openEditor,
                         onDetails = { showingDetails = true },

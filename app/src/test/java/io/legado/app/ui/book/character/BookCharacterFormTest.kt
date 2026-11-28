@@ -15,19 +15,32 @@ class BookCharacterFormTest {
     }
 
     @Test
-    fun promotionDefaultsToLeadRoleByGender() {
-        assertEquals(
-            BookCharacter.RoleTag.MALE_LEAD,
-            defaultPromotedRoleTag(BookCharacter.Gender.MALE)
-        )
-        assertEquals(
-            BookCharacter.RoleTag.FEMALE_LEAD,
-            defaultPromotedRoleTag(BookCharacter.Gender.FEMALE)
-        )
-        assertEquals(
-            BookCharacter.RoleTag.UNKNOWN,
-            defaultPromotedRoleTag(BookCharacter.Gender.UNKNOWN)
-        )
+    fun editingIntroPreservesAnUnclassifiedLegacyRoleTag() {
+        val original = BookCharacter(name = "陈升", roleTag = "male_support", intro = "旧介绍")
+        val draft = initialCharacterFormValue(original, null).copy(intro = "新介绍")
+
+        assertEquals("male_support", draft.roleTag)
+        assertEquals(null, BookCharacter.RoleTag.assigned(draft.roleTag))
+    }
+
+    @Test
+    fun missingPortraitInFormOnlyClearsSavedImageOnExplicitRemoval() {
+        val previous = "file:///character-portraits/portrait-test.image"
+        val draft = initialCharacterFormValue(BookCharacter(portraitUri = previous), null)
+        assertEquals(false, draft.changesPortrait(previous))
+        assertEquals(false, draft.copy(portraitUri = null).changesPortrait(previous))
+        assertEquals(true, draft.copy(portraitUri = null, clearPortrait = true).changesPortrait(previous))
+        assertEquals(true, draft.copy(portraitUri = "content://gallery/new").changesPortrait(previous))
+    }
+
+    @Test
+    fun cardCreatedFromCastingKeepsGenderAndStartsWithoutRoleTag() {
+        val castRole = BookTtsCastRole(name = "沈言卿", gender = BookCharacter.Gender.FEMALE)
+
+        val draft = initialCharacterFormValue(null, castRole)
+
+        assertEquals(BookCharacter.Gender.FEMALE, draft.gender)
+        assertEquals(BookCharacter.RoleTag.UNKNOWN, draft.roleTag)
     }
 
     @Test

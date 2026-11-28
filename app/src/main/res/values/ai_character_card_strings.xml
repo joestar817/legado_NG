@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ai_character_card">AI character cards</string>
-    <string name="ai_character_card_model">Character card model</string>
+    <string name="ai_character_card_model">Reasoning model</string>
     <string name="ai_character_card_concurrency_limit">Concurrent cards</string>
     <string name="ai_character_card_concurrency_limit_summary">Generate up to %1$d at once</string>
     <string name="ai_character_card_model_empty">No text models with tool calling are available</string>

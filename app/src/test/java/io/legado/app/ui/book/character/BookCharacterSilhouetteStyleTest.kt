@@ -54,6 +54,10 @@ class BookCharacterSilhouetteStyleTest {
             FANTASY,
             detectBookCharacterSilhouetteStyle("山中", null, "FANTASY / 东方玄幻"),
         )
+        assertEquals(
+            MODERN,
+            detectBookCharacterSilhouetteStyle("校园故事", null, "都市日常 · 9.4"),
+        )
     }
 
     @Test

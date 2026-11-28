@@ -22,13 +22,17 @@ class AiCharacterCardHelperTest {
         assertEquals(0, entry.context.payload.get("current_chapter_index").asInt)
         assertEquals(1, entry.context.payload.get("current_chapter_number").asInt)
         assertEquals("第1章", entry.context.payload.get("current_chapter_title").asString)
+        assertEquals(book.bookUrl, entry.context.payload.get("book_url").asString)
+        assertFalse(entry.context.payload.has("work_key"))
+        assertFalse(entry.attachment.contains("work_key"))
+        assertTrue(entry.prompt.contains("「测试角色」生成一张角色卡草稿"))
+        assertFalse(entry.prompt.contains("写入"))
     }
 
     @Test
-    fun chosenAliasResolvesToTheCanonicalNameAndKeepsTheSixFormFields() {
+    fun draftUsesTheCanonicalNameAndKeepsTheSixFormFields() {
         val form = requireNotNull(characterCardForm(
             listOf("**陈升**", "男", "男主", "升子、陈升", "一段人物介绍", "未提及"),
-            "「升子」",
         ))
 
         assertEquals("陈升", form.name)
@@ -40,9 +44,53 @@ class AiCharacterCardHelperTest {
     }
 
     @Test
-    fun unrelatedAndIneligibleRowsDoNotBecomeDrafts() {
-        assertNull(characterCardForm(listOf("赵文博", "男", "男配", "无", "简介", "无"), "陈升"))
-        assertNull(characterCardForm(listOf("陈升", "男", "路人", "无", "简介", "无"), "陈升"))
+    fun supportingImportanceIsIndependentOfGenderAndUncertainRolesRemainUnassigned() {
+        fun tag(gender: String, role: String) = characterCardForm(
+            listOf("角色", gender, role, "", "", ""),
+        )?.roleTag
+
+        assertEquals(BookCharacter.RoleTag.IMPORTANT_SUPPORT, tag("女", "重要配角"))
+        assertEquals(BookCharacter.RoleTag.IMPORTANT_SUPPORT, tag("男", "重要配角"))
+        assertEquals(BookCharacter.RoleTag.GENERAL_SUPPORT, tag("未知", "一般配角"))
+        assertEquals(BookCharacter.RoleTag.UNKNOWN, tag("女", "其他"))
+        assertEquals(BookCharacter.RoleTag.UNKNOWN, tag("女", ""))
+        assertEquals(BookCharacter.RoleTag.UNKNOWN, tag("女", "未知"))
+        assertEquals(BookCharacter.RoleTag.FEMALE_LEAD, tag("女", "女主"))
+    }
+
+    @Test
+    fun unrecognizedRoleLabelsKeepTheDraftEditable() {
+        val form = requireNotNull(characterCardForm(listOf("陈升", "男", "路人", "无", "简介", "无")))
+        assertEquals("陈升", form.name)
+        assertEquals("简介", form.intro)
+        assertEquals(BookCharacter.RoleTag.UNKNOWN, form.roleTag)
+        assertNull(characterCardForm(listOf("", "男", "路人", "无", "简介", "无")))
+    }
+
+    @Test
+    fun portraitDraftKeepsVisibleDetailsAndDropsStandaloneAbsenceNotes() {
+        val form = requireNotNull(characterCardForm(
+            listOf(
+                "盛元瑶", "女", "其他", "无", "人物介绍",
+                "五官未见细述；肤色白皙，气质飒爽干练",
+                "镇魔司公服形象", "高马尾，原文未提及年龄，身穿镇魔司公服。",
+            ),
+        ))
+
+        assertEquals("肤色白皙，气质飒爽干练", form.imagePrompt)
+        assertNull(form.initialDescription)
+        assertEquals("镇魔司公服形象", form.initialTitle)
+    }
+
+    @Test
+    fun portraitDraftUsesEmptyFieldsWhenOnlyAbsenceNotesWereReturned() {
+        val form = requireNotNull(characterCardForm(
+            listOf("盛元瑶", "女", "其他", "无", "人物介绍", "五官未见细述。", "未提及", "服饰不详；未提及发型。"),
+        ))
+
+        assertNull(form.imagePrompt)
+        assertNull(form.initialTitle)
+        assertNull(form.initialDescription)
     }
 
     @Test

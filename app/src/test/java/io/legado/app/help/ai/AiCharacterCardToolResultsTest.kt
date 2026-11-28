@@ -10,6 +10,24 @@ import org.junit.Test
 
 class AiCharacterCardToolResultsTest {
     @Test
+    fun savedCardsExposeOnlyIdentityToReaderDraftModel() {
+        val card = """{"id":3,"name":"主名","aliases":["别名"],"gender":"女","role_tag":"女主","intro":"旧简介","image_prompt":"多年后的衣着"}"""
+        val list = structuredResult("""{"ok":true,"normalized_data":{"characters":[$card],"profile":{"intro":"旧档案"}},"warnings":[]}""")
+        val detail = structuredResult("""{"ok":true,"normalized_data":$card,"warnings":[]}""")
+        val original = detail.deepCopy()
+
+        val listResult = modelData(AiCharacterCardToolResults.compact("bookshelf_character_list", list))
+        val detailResult = AiCharacterCardToolResults.compact("bookshelf_character_get", detail)
+        val expected = JsonParser.parseString("""{"id":3,"name":"主名","aliases":["别名"]}""")
+
+        assertEquals(expected, listResult.getAsJsonArray("characters")[0])
+        assertFalse(listResult.has("profile"))
+        assertEquals(expected, modelData(detailResult))
+        assertFalse(AiModelToolContent.format(detailResult, "bookshelf_character_get", Int.MAX_VALUE).contains("多年后"))
+        assertEquals(original, detail)
+    }
+
+    @Test
     fun cacheCompactionPreservesGapsTitlesVolumesAndContinuation() {
         val result = structuredResult("""
             {"ok":true,"normalized_data":{"next_start":8,"truncated_by_mcp":true,"chapters":[

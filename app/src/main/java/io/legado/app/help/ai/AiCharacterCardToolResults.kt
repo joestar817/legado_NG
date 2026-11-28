@@ -10,12 +10,18 @@ import com.google.gson.JsonPrimitive
 internal object AiCharacterCardToolResults {
     private const val CACHE_STATUS = "bookshelf_cache_status_get"
     private const val TEXT_SEARCH = "bookshelf_text_search"
+    private const val CHARACTER_LIST = "bookshelf_character_list"
+    private const val CHARACTER_GET = "bookshelf_character_get"
+    private val identityFields = listOf("id", "name", "aliases")
     private val cacheFields = setOf("index", "chapter_number", "title", "has_content", "is_volume")
     private val searchColumns = listOf("index", "title", "count", "hits")
     private val searchFields = searchColumns.toSet() + "chapter_number"
     private val searchFieldsWithSnippets = searchFields + "snippets"
 
     fun compact(toolName: String, result: JsonObject): JsonObject {
+        if (toolName == CHARACTER_LIST || toolName == CHARACTER_GET) {
+            return characterIdentityResult(toolName, result)
+        }
         if (toolName != CACHE_STATUS && toolName != TEXT_SEARCH) return result
         val structured = result.get("structuredContent") as? JsonObject ?: return result
         if (structured.get("ok") != JsonPrimitive(true)) return result
@@ -33,6 +39,34 @@ internal object AiCharacterCardToolResults {
             addProperty("chapter_number_is_index_plus_one", true)
         }
         return result.replacing("structuredContent", structured.replacing("normalized_data", modelData))
+    }
+
+    private fun characterIdentityResult(toolName: String, result: JsonObject): JsonObject {
+        val structured = result.objectOrNull("structuredContent") ?: result
+        val data = structured.objectOrNull("normalized_data")
+        val identities = if (data == null) {
+            JsonNull.INSTANCE
+        } else if (toolName == CHARACTER_LIST) {
+            val characters = data.arrayOrNull("characters")?.mapNotNull { it as? JsonObject }.orEmpty()
+            JsonObject().apply {
+                add("characters", JsonArray(characters.size).apply { characters.forEach { add(it.identity()) } })
+                addProperty("total", characters.size)
+            }
+        } else {
+            data.identity()
+        }
+        return JsonObject().apply {
+            add("structuredContent", JsonObject().apply {
+                listOf("ok", "upstream_endpoint", "warnings", "_agent_result").forEach { key ->
+                    structured.get(key)?.let { add(key, it) }
+                }
+                add("normalized_data", identities)
+            })
+        }
+    }
+
+    private fun JsonObject.identity(): JsonObject = JsonObject().also { identity ->
+        identityFields.forEach { key -> get(key)?.let { identity.add(key, it) } }
     }
 
     private fun compactCacheChapters(chapters: JsonArray): JsonObject? {

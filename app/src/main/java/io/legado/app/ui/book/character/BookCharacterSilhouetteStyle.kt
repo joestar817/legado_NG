@@ -23,7 +23,7 @@ private val categoryStyles = mapOf(
         "古风", "古代", "古言", "古代言情", "历史", "历史架空", "架空历史", "武侠", "wuxia",
     ),
     BookCharacterSilhouetteStyle.MODERN to setOf(
-        "现代", "都市", "都市小说", "都市生活", "现代言情", "现言", "青春校园", "校园",
+        "现代", "都市", "都市小说", "都市生活", "都市日常", "现代言情", "现言", "青春校园", "校园",
         "modern", "contemporary",
     ),
     BookCharacterSilhouetteStyle.FANTASY to setOf(

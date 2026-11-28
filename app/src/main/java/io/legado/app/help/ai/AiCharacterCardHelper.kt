@@ -7,13 +7,9 @@ import io.legado.app.ui.book.character.BookCharacterFormValue
 import io.legado.app.ui.book.character.parseCharacterAliases
 import io.legado.app.ui.book.info.CharacterCardSelectionEntry
 import io.legado.app.ui.book.read.CharacterCardSelection
-import io.legado.app.ui.config.activeSkillSnapshot
 import io.legado.app.ui.config.buildIntentContextInputAttachments
-import io.legado.app.ui.config.buildModeSkillInputAttachments
 import io.legado.app.ui.config.buildUserUploadContent
-import io.legado.app.ui.config.characterCardPreviewRow
-import io.legado.app.ui.config.displayContent
-import io.legado.app.ui.config.resolveModeManagedCapabilities
+import io.legado.app.ui.config.characterCardPreviewRows
 import io.legado.app.web.mcp.McpInternalToolCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
@@ -100,7 +96,7 @@ internal data class AiCharacterCardPreview(
     val introNeedsReview: Boolean,
 )
 
-/** Runs the regular Skill for the reader's single selection, up to its preview. */
+/** Generates the selected character's draft for the reader's native review form. */
 internal class AiCharacterCardSession(
     private val entry: CharacterCardSelectionEntry,
     private val choice: AiCharacterCardModel,
@@ -113,21 +109,18 @@ internal class AiCharacterCardSession(
             clientForTimeout = ::aiHttpClient,
         )
         val mode = AgentModeRegistry.general
-        val skillId = AiSkillRegistry.SKILL_CHARACTER_CARD_GENERATE
-        val attachments = buildModeSkillInputAttachments(mode, listOf(skillId))
-        val skill = requireNotNull(attachments.singleOrNull()) { "未找到原角色卡 Skill" }
+        val skillId = AiSkillRegistry.SKILL_READER_CHARACTER_CARD
+        val skill = requireNotNull(AiSkillRegistry.systemWorkflow(skillId)) { "未找到角色卡生成 Skill" }
+        val instructions = AiSkillRegistry.readSkillFile(skillId, "draft.md")
         val selection = buildIntentContextInputAttachments(listOf(entry.attachment))
-        val messages = mutableListOf(client.newSystemMessage())
-        AiChatContextManager.syncModeEntryContext(messages, entry.context)
-        AiChatContextManager.syncActiveSkill(messages, skill.activeSkillSnapshot())
-        messages += JsonObject().apply {
+        val messages = mutableListOf(JsonObject().apply {
             addProperty("role", "system")
             addProperty(
                 "content",
-                "阅读器单选角色时，人物介绍的写法和篇幅以本条为准，其余按角色卡技能执行。" +
-                    CHARACTER_CARD_INTRO_RULES,
+                "$instructions\n\n$CHARACTER_CARD_INTRO_RULES",
             )
-        }
+        })
+        AiChatContextManager.syncModeEntryContext(messages, entry.context)
         messages += client.newUserMessage(buildUserUploadContent(entry.prompt, selection))
         val level = reasoning.takeIf { AiModelAbility.REASONING in choice.model.safeAbilities() }
             ?: AiReasoningLevel.OFF
@@ -136,12 +129,11 @@ internal class AiCharacterCardSession(
             conversationId = UUID.randomUUID().toString(),
             turnId = UUID.randomUUID().toString(),
             skillId = skillId,
-            skillRevision = skill.skillRuntimeRevision,
-            skillContentHash = skill.skillContentHash,
-            availableSkillIds = skill.availableSkillIds,
+            skillRevision = skill.revision,
+            skillContentHash = skill.contentHash,
             memoryPolicy = mode.memoryPolicy,
-            runtimeHooks = mode.runtimeHooks + skill.skillRuntime.runtimeHooks,
-            enabledMcpCapabilityIds = resolveModeManagedCapabilities(mode, attachments),
+            runtimeHooks = mode.runtimeHooks + skill.runtimeHooks,
+            enabledMcpCapabilityIds = skill.mcpCapabilities,
             selection = AiModelSelection(choice.provider.id, choice.model.id),
             paramsOverride = { params ->
                 params.copy(
@@ -152,7 +144,7 @@ internal class AiCharacterCardSession(
                 )
             },
             toolAllowed = { tool, arguments ->
-                tool != "bookshelf_character_upsert" &&
+                tool != AiAgentSkillTools.USE_SKILL &&
                     tool != CODEX_IMAGE_TOOL &&
                     !McpInternalToolCatalog.requiresUserConfirmation(
                         tool,
@@ -163,20 +155,27 @@ internal class AiCharacterCardSession(
             toolResultForModel = AiCharacterCardToolResults::compact,
             onToolExecution = { event -> tracker.record(event)?.let(onProgress) },
         )
-        val content = AiChatInteractionParser.parse(result.content).displayContent(result.content)
-        val form = characterCardPreviewRow(content)?.let { row ->
-            characterCardForm(row, entry.context.payload.stringOrNull("character_name").orEmpty())
-        }
+        val content = result.content
+        val selectedName = entry.context.payload.stringOrNull("character_name").orEmpty()
+        val form = selectedCharacterCardPreview(content, selectedName)
         val intro = form?.intro
         val conciseIntro = if (intro != null && intro.length > CHARACTER_CARD_INTRO_MAX_CHARS) {
             shortenIntro(client, intro)
         } else {
             intro
         }
+        val portrait = form?.let {
+            generateCharacterCardPortrait(client, choice, entry.context.payload, it.name, it.aliases + selectedName)
+        }
         return AiCharacterCardPreview(
-            form = form?.copy(intro = conciseIntro),
+            form = form?.copy(
+                intro = conciseIntro ?: intro,
+                imagePrompt = portrait?.description ?: form.imagePrompt,
+                initialTitle = portrait?.suggestedTitle ?: form.initialTitle,
+                suggestedPortraitStyleId = portrait?.suggestedStyleId,
+            ),
             explanation = content.trim().take(360).takeIf {
-                form == null && it.isNotBlank() && !content.contains('|') && !content.contains("```")
+                form == null && it.isNotBlank()
             },
             introNeedsReview = intro != null && conciseIntro == null,
         )
@@ -212,14 +211,18 @@ internal class AiCharacterCardSession(
         get(name)?.takeIf { it.isJsonPrimitive }?.asBoolean == true
 }
 
-internal fun characterCardForm(row: List<String>, selectedName: String): BookCharacterFormValue? {
-    if (row.size != 6) return null
-    val name = row[0].cardField()?.let(CharacterCardSelection::normalizeSelectedName) ?: return null
-    val aliases = parseCharacterAliases(row[3].cardField().orEmpty()).mapNotNull { alias ->
-        alias.cardField()?.let(CharacterCardSelection::normalizeSelectedName)
-    }
-    val selectedKey = CharacterCardSelection.unwrappedName(selectedName)
-    if ((listOf(name) + aliases).none { it.equals(selectedKey, ignoreCase = true) }) return null
+internal fun selectedCharacterCardPreview(content: String, selectedName: String): BookCharacterFormValue? {
+    val drafts = characterCardPreviewRows(content).mapNotNull(::characterCardForm)
+    val name = CharacterCardSelection.unwrappedName(selectedName)
+    return drafts.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        ?: drafts.firstOrNull { draft -> draft.aliases.any { it.equals(name, ignoreCase = true) } }
+        ?: drafts.firstOrNull()
+}
+
+internal fun characterCardForm(row: List<String>): BookCharacterFormValue? {
+    if (row.size < 6) return null
+    val name = row[0].draftName() ?: return null
+    val aliases = parseCharacterAliases(row[3].cardField().orEmpty()).mapNotNull(String::draftName)
     val gender = when (row[1].cardField()?.lowercase()) {
         "男", BookCharacter.Gender.MALE -> BookCharacter.Gender.MALE
         "女", BookCharacter.Gender.FEMALE -> BookCharacter.Gender.FEMALE
@@ -228,10 +231,8 @@ internal fun characterCardForm(row: List<String>, selectedName: String): BookCha
     val tag = when (row[2].cardField()?.lowercase()) {
         "男主", BookCharacter.RoleTag.MALE_LEAD -> BookCharacter.RoleTag.MALE_LEAD
         "女主", BookCharacter.RoleTag.FEMALE_LEAD -> BookCharacter.RoleTag.FEMALE_LEAD
-        "男配", BookCharacter.RoleTag.MALE_SUPPORT -> BookCharacter.RoleTag.MALE_SUPPORT
-        "女配", BookCharacter.RoleTag.FEMALE_SUPPORT -> BookCharacter.RoleTag.FEMALE_SUPPORT
-        "重要配角", "其他", BookCharacter.RoleTag.OTHER -> BookCharacter.RoleTag.OTHER
-        "路人", BookCharacter.RoleTag.PASSERBY -> return null
+        "重要配角", BookCharacter.RoleTag.IMPORTANT_SUPPORT -> BookCharacter.RoleTag.IMPORTANT_SUPPORT
+        "一般配角", BookCharacter.RoleTag.GENERAL_SUPPORT -> BookCharacter.RoleTag.GENERAL_SUPPORT
         else -> BookCharacter.RoleTag.UNKNOWN
     }
     return BookCharacterFormValue(
@@ -240,7 +241,8 @@ internal fun characterCardForm(row: List<String>, selectedName: String): BookCha
         gender = gender,
         roleTag = tag,
         intro = row[4].cardField(),
-        imagePrompt = row[5].cardField(),
+        imagePrompt = row[5].portraitCardField() ?: row.getOrNull(7)?.portraitCardField(),
+        initialTitle = row.getOrNull(6)?.cardField(),
     )
 }
 
@@ -248,6 +250,24 @@ private val emptyCardFields = setOf("无", "未提及", "未明确", "不详", "
 
 private fun String.cardField(): String? =
     trim(' ', '*', '\u0060').takeIf { it.isNotBlank() && it.lowercase() !in emptyCardFields }
+
+private fun String.draftName(): String? =
+    cardField()?.let(CharacterCardSelection::unwrappedName)?.takeIf(String::isNotBlank)
+
+private const val portraitClauseSeparators = ",，;；。！？!?\n"
+private const val portraitDetail = "五官|面部特征|脸型|眉眼|容貌|外貌|发型|发色|肤色|身高|体型|穿着|服饰|年龄"
+private val missingPortraitDetail = Regex(
+    "(^|[$portraitClauseSeparators])\\s*" +
+        "(?:(?:$portraitDetail)\\s*[:：]?\\s*(?:未见细述|未细述|未详述|未提及|未说明|未明确|不详)|" +
+        "(?:原文)?未提及(?:$portraitDetail)?)\\s*(?=[$portraitClauseSeparators]|$)",
+)
+
+internal fun String.portraitCardField(): String? {
+    val description = cardField() ?: return null
+    val cleaned = missingPortraitDetail.replace(description, "")
+    if (cleaned == description) return description
+    return cleaned.trimStart { it.isWhitespace() || it in portraitClauseSeparators }.cardField()
+}
 
 internal fun validatedShortCharacterIntro(result: AiTextResult): String? {
     if (result.finishReason?.lowercase() in setOf("length", "max_tokens", "content_filter", "refusal", "incomplete", "error")) {

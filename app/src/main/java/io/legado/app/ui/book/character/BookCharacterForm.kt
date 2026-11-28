@@ -1,7 +1,6 @@
 package io.legado.app.ui.book.character
 
 import android.content.Context
-import android.net.Uri
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -20,7 +19,15 @@ data class BookCharacterFormValue(
     val intro: String?,
     val imagePrompt: String? = null,
     val portraitUri: String? = null,
-)
+    val clearPortrait: Boolean = false,
+    val album: CharacterPortraitAlbum? = null,
+    val initialTitle: String? = null,
+    val initialDescription: String? = null,
+    val suggestedPortraitStyleId: String? = null,
+) {
+    internal fun changesPortrait(previousUri: String?): Boolean =
+        if (portraitUri == null) clearPortrait && previousUri != null else portraitUri != previousUri
+}
 
 internal fun initialCharacterFormValue(
     character: BookCharacter?,
@@ -32,11 +39,14 @@ internal fun initialCharacterFormValue(
             aliases = character.aliases(),
             gender = character.gender.takeIf { it in BookCharacterLabels.genderValues }
                 ?: BookCharacter.Gender.UNKNOWN,
-            roleTag = character.roleTag.takeIf { it in BookCharacterLabels.roleValues }
-                ?: BookCharacter.RoleTag.UNKNOWN,
+            roleTag = character.roleTag,
             intro = character.displayIntro(),
             imagePrompt = character.imagePrompt,
             portraitUri = character.portraitUri,
+            album = character.portraitAlbum(),
+            initialTitle = character.initialPortraitTitle,
+            initialDescription = character.initialPortraitDescription,
+            suggestedPortraitStyleId = character.suggestedPortraitStyleId,
         )
     }
     if (castRole != null) {
@@ -47,7 +57,7 @@ internal fun initialCharacterFormValue(
                 .orEmpty(),
             gender = castRole.gender.takeIf { it in BookCharacterLabels.genderValues }
                 ?: BookCharacter.Gender.UNKNOWN,
-            roleTag = defaultPromotedRoleTag(castRole.gender),
+            roleTag = BookCharacter.RoleTag.UNKNOWN,
             intro = null,
         )
     }
@@ -67,7 +77,31 @@ internal fun parseCharacterAliases(raw: String): List<String> = raw
     .distinct()
 
 object BookCharacterEditor {
-    fun save(
+    internal suspend fun saveAlbum(context: Context, character: BookCharacter, next: CharacterPortraitAlbum): BookCharacter {
+        val old = character.portraitAlbum()
+        val prepared = PreparedPortraitAlbum.prepare(context, old, next)
+        val dao = appDb.bookCharacterDao
+        val saved = try {
+            appDb.runInTransaction<BookCharacter> {
+                val latest = checkNotNull(dao.getCharacter(character.id))
+                check(latest.workKey == character.workKey && latest.portraitAlbum() == old) {
+                    context.getString(R.string.ai_character_card_existing_changed)
+                }
+                latest.applyAlbum(prepared.album)
+                latest.updatedAt = System.currentTimeMillis()
+                dao.updateCharacter(latest)
+                dao.updateCharacterCount(latest.workKey, latest.updatedAt)
+                latest
+            }
+        } catch (failure: Exception) {
+            prepared.rollback()
+            throw failure
+        }
+        old.cleanRemoved(context, prepared.album)
+        return saved
+    }
+
+    suspend fun save(
         context: Context,
         workKey: String,
         current: BookCharacter?,
@@ -75,21 +109,27 @@ object BookCharacterEditor {
         value: BookCharacterFormValue,
         generatedFor: Book? = null,
     ): Long {
-        val portraitChanged = value.portraitUri != current?.portraitUri
-        val imported = value.portraitUri?.takeIf { portraitChanged }?.let {
-            BookCharacterPortraits.copyFrom(context, it)
+        val oldAlbum = current?.portraitAlbum() ?: CharacterPortraitAlbum()
+        val nextAlbum = value.album ?: when {
+            !value.changesPortrait(current?.portraitUri) -> oldAlbum
+            value.portraitUri != null -> oldAlbum.add(CharacterPortrait(value.portraitUri, value.initialTitle.orEmpty()))
+            else -> oldAlbum.cover?.let { oldAlbum.remove(it.id) } ?: oldAlbum
         }
+        val prepared = if (oldAlbum == nextAlbum) null else PreparedPortraitAlbum.prepare(context, oldAlbum, nextAlbum)
         val now = System.currentTimeMillis()
         val mergedAliases = mergePromotedAliases(value.name, value.aliases, castRole)
         val dao = appDb.bookCharacterDao
-        val (savedId, previousPortrait) = try {
-            appDb.runInTransaction<Pair<Long, String?>> {
+        val savedId = try {
+            appDb.runInTransaction<Long> {
                 val stored = current?.let {
                     val character = dao.getCharacter(it.id)
                     if (generatedFor != null && character != it) {
                         error(context.getString(R.string.ai_character_card_existing_changed))
                     }
                     checkNotNull(character).also { check(it.workKey == workKey) }
+                }
+                if (prepared != null && stored != null && stored.portraitAlbum() != oldAlbum) {
+                    error(context.getString(R.string.ai_character_card_existing_changed))
                 }
                 if (generatedFor != null) {
                     check(BookCharacterProfile.workKey(generatedFor.name, generatedFor.author) == workKey)
@@ -116,7 +156,10 @@ object BookCharacterEditor {
                     aliasesJson = mergedAliases.takeIf { it.isNotEmpty() }?.let(GSON::toJson)
                     intro = value.intro
                     imagePrompt = value.imagePrompt?.trim()?.ifBlank { null }
-                    if (portraitChanged) portraitUri = imported?.let { Uri.fromFile(it).toString() }
+                    initialPortraitTitle = value.initialTitle
+                    initialPortraitDescription = value.initialDescription
+                    suggestedPortraitStyleId = value.suggestedPortraitStyleId
+                    prepared?.let { applyAlbum(it.album) }
                     shortIntro = null
                     updatedAt = now
                 }
@@ -125,18 +168,17 @@ object BookCharacterEditor {
                         dao.updateCharacter(item)
                         item.id
                     }
-                    castRole != null -> dao.insertCharacter(item)
                     else -> dao.insertManualCharacter(item)
                 }
-                castRole?.let { dao.mergeTtsCastRoleIntoCharacter(it, id) }
+                castRole?.let { dao.linkTtsCastRoleToCharacter(it, id) }
                 dao.updateCharacterCount(workKey, now)
-                id to stored?.portraitUri?.takeIf { portraitChanged }
+                id
             }
         } catch (error: Exception) {
-            imported?.delete()
+            prepared?.rollback()
             throw error
         }
-        runCatching { BookCharacterPortraits.discardIfUnreferenced(context, previousPortrait) }
+        prepared?.let { oldAlbum.cleanRemoved(context, it.album) }
         return savedId
     }
 }
@@ -162,10 +204,4 @@ internal fun mergePromotedAliases(
 internal fun BookCharacter.aliases(): List<String> {
     return aliasesJson?.let { GSON.fromJsonObject<List<String?>>(it).getOrNull() }
         ?.filterNotNull().orEmpty()
-}
-
-internal fun defaultPromotedRoleTag(gender: String): String = when (gender) {
-    BookCharacter.Gender.MALE -> BookCharacter.RoleTag.MALE_LEAD
-    BookCharacter.Gender.FEMALE -> BookCharacter.RoleTag.FEMALE_LEAD
-    else -> BookCharacter.RoleTag.UNKNOWN
 }

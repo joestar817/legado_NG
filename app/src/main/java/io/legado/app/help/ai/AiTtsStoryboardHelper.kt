@@ -243,8 +243,7 @@ object AiTtsStoryboardHelper {
         cachedCache?.let { cache ->
             val storyboard = BookTtsCastingCoordinator.prepareCached(
                 book,
-                cache.toChapterStoryboard(),
-                characters
+                cache.toChapterStoryboard()
             )
             val preparedCache = persistPreparedStoryboard(request, cacheFile, cache, storyboard)
             scheduleCachedEnrichment(
@@ -252,8 +251,7 @@ object AiTtsStoryboardHelper {
                 cacheFile = cacheFile,
                 cache = preparedCache,
                 book = book,
-                storyboard = storyboard,
-                characters = characters
+                storyboard = storyboard
             )
             return storyboard
         }
@@ -262,8 +260,7 @@ object AiTtsStoryboardHelper {
             val result = pending.await()
             val storyboard = BookTtsCastingCoordinator.prepareCached(
                 book,
-                result.cache.toChapterStoryboard(),
-                characters
+                result.cache.toChapterStoryboard()
             )
             val preparedCache = persistPreparedStoryboard(request, cacheFile, result.cache, storyboard)
             scheduleCachedEnrichment(
@@ -271,8 +268,7 @@ object AiTtsStoryboardHelper {
                 cacheFile = cacheFile,
                 cache = preparedCache,
                 book = book,
-                storyboard = storyboard,
-                characters = characters
+                storyboard = storyboard
             )
             return storyboard
         }
@@ -298,8 +294,7 @@ object AiTtsStoryboardHelper {
             val storyboard = BookTtsCastingCoordinator.prepareGenerated(
                 book,
                 chapterIndex,
-                result.cache.toChapterStoryboard(),
-                characters
+                result.cache.toChapterStoryboard()
             )
             val enrichedCache = result.cache.withPreparedStoryboard(storyboard)
             val preparedResult = if (enrichedCache != result.cache) {
@@ -529,7 +524,7 @@ object AiTtsStoryboardHelper {
                 mapOf(
                     "id" to it.id,
                     "name" to it.name,
-                    "role_tag" to it.roleTag,
+                    "role_tag" to BookCharacter.RoleTag.assigned(it.roleTag).orEmpty(),
                     "enabled" to it.enabled
                 )
             },
@@ -878,8 +873,7 @@ object AiTtsStoryboardHelper {
         cacheFile: File,
         cache: StoryboardCache,
         book: Book,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ) {
         val job = cachedEnrichmentJobs.compute(request.cacheKey) { _, current ->
             if (current?.isActive == true) {
@@ -890,8 +884,7 @@ object AiTtsStoryboardHelper {
                         cachedEnrichmentMutex.withLock {
                             val enriched = BookTtsCastingCoordinator.enrichCached(
                                 book = book,
-                                storyboard = storyboard,
-                                characters = characters
+                                storyboard = storyboard
                             )
                             persistPreparedStoryboard(request, cacheFile, cache, enriched)
                         }
@@ -1067,11 +1060,11 @@ object AiTtsStoryboardHelper {
         castRoles: List<BookTtsCastRole>
     ): List<StoryboardIdentityLink> {
         val targets = buildList {
+            castRoles.forEach { role ->
+                add(IdentityTarget(role.name, null, role.id))
+            }
             characters.forEach { character ->
                 add(IdentityTarget(character.name, character.id, null))
-            }
-            castRoles.filter { it.linkedCharacterId == null }.forEach { role ->
-                add(IdentityTarget(role.name, null, role.id))
             }
         }.filter { it.name.isNotBlank() }
             .distinctBy { BookTtsCastingCoordinator.normalizeIdentityName(it.name) }
@@ -1392,7 +1385,7 @@ object AiTtsStoryboardHelper {
             name = name,
             aliases = aliases,
             gender = gender,
-            role = roleTag
+            role = BookCharacter.RoleTag.assigned(roleTag).orEmpty()
         )
     }
 
@@ -2611,7 +2604,7 @@ object AiTtsStoryboardHelper {
                         character.name,
                         character.aliasesJson.orEmpty(),
                         character.gender,
-                        character.roleTag
+                        BookCharacter.RoleTag.assigned(character.roleTag).orEmpty()
                     ).joinToString("|")
                 }
         )

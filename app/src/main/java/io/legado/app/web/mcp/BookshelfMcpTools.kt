@@ -1,5 +1,6 @@
 package io.legado.app.web.mcp
 
+import io.legado.app.ui.book.character.setPortraitCover
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -427,7 +428,10 @@ object BookshelfMcpTools {
                     "book_url" to stringSchema("Current Book.bookUrl. Source-specific and may change after changing source."),
                     "name" to stringSchema("Book.name"),
                     "author" to stringSchema("Book.author"),
-                    "character" to mapOf("type" to "object")
+                    "character" to mapOf(
+                        "type" to "object",
+                        "description" to "role_tag: male_lead, female_lead, important_support, general_support, or an empty string to clear. An empty portrait_uri clears the cover and keeps the album images."
+                    )
                 ),
                 required = listOf("character")
             ),
@@ -1848,6 +1852,10 @@ object BookshelfMcpTools {
     }
 
     private fun saveCharacter(identity: WorkIdentity, characterJson: JsonObject): Map<String, Any?> {
+        return appDb.runInTransaction<Map<String, Any?>> { saveCharacterInTransaction(identity, characterJson) }
+    }
+
+    private fun saveCharacterInTransaction(identity: WorkIdentity, characterJson: JsonObject): Map<String, Any?> {
         if (identity.book != null) {
             appDb.bookCharacterDao.getOrCreateProfile(
                 identity.book.name,
@@ -1876,9 +1884,9 @@ object BookshelfMcpTools {
             name = characterJson.get("name").asStringOrNull() ?: name
             if (name.isBlank()) throw IllegalArgumentException("character.name is required")
             gender = characterJson.get("gender").asStringOrNull() ?: gender
-            roleTag = characterJson.get("role_tag").asStringOrNull()
-                ?: characterJson.get("roleTag").asStringOrNull()
-                        ?: roleTag
+            (characterJson.get("role_tag") ?: characterJson.get("roleTag"))?.let { tag ->
+                roleTag = BookCharacter.RoleTag.assigned(tag.asStringOrNull()) ?: BookCharacter.RoleTag.UNKNOWN
+            }
             aliasesJson = characterJson.get("aliases").asStringListOrNull()?.let { GSON.toJson(it) }
                 ?: characterJson.get("aliases_json").asStringOrNull()
                         ?: characterJson.get("aliasesJson").asStringOrNull()
@@ -1893,9 +1901,11 @@ object BookshelfMcpTools {
             avatarUri = characterJson.get("avatar_uri").asStringOrNull()
                 ?: characterJson.get("avatarUri").asStringOrNull()
                         ?: avatarUri
-            portraitUri = characterJson.get("portrait_uri").asStringOrNull()
+            val requestedPortrait = characterJson.get("portrait_uri").asStringOrNull()
                 ?: characterJson.get("portraitUri").asStringOrNull()
-                        ?: portraitUri
+            requestedPortrait?.takeIf { it.isBlank() || it != portraitUri }?.let { setPortraitCover(it) }
+            initialPortraitTitle = characterJson.get("initial_portrait_title").asStringOrNull() ?: initialPortraitTitle
+            initialPortraitDescription = characterJson.get("initial_portrait_description").asStringOrNull() ?: initialPortraitDescription
             imagePrompt = characterJson.get("image_prompt").asStringOrNull()
                 ?: characterJson.get("imagePrompt").asStringOrNull()
                         ?: imagePrompt
@@ -1950,12 +1960,8 @@ object BookshelfMcpTools {
     private fun deleteCharacters(arguments: JsonObject): Map<String, Any?> {
         val ids = arguments.get("ids").asLongList()
         val characters = ids.mapNotNull { appDb.bookCharacterDao.getCharacter(it) }
-        val workKeys = characters.map { it.workKey }.toSet()
         characters.forEach {
-            appDb.bookCharacterDao.deleteCharacter(it)
-        }
-        workKeys.forEach {
-            appDb.bookCharacterDao.updateCharacterCount(it)
+            appDb.bookCharacterDao.deleteCharacterCard(it)
         }
         return toolResult(
             ok = true,
@@ -2559,13 +2565,15 @@ object BookshelfMcpTools {
             "work_key" to workKey,
             "name" to name,
             "gender" to gender,
-            "role_tag" to roleTag,
+            "role_tag" to BookCharacter.RoleTag.assigned(roleTag).orEmpty(),
             "aliases" to aliasesJson.parseStringList(),
             "aliases_json" to aliasesJson,
             "intro" to displayIntro(),
             "avatar_uri" to avatarUri,
             "portrait_uri" to portraitUri,
             "image_prompt" to imagePrompt,
+            "initial_portrait_title" to initialPortraitTitle,
+            "initial_portrait_description" to initialPortraitDescription,
             "enabled" to enabled,
             "sort_order" to sortOrder,
             "source" to source,

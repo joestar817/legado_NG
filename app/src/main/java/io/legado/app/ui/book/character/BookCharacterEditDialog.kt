@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.character
 
 import android.app.Dialog
+import android.content.DialogInterface
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
@@ -25,12 +26,17 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class BookCharacterEditDialog() : BaseComposeDialogFragment() {
 
-    constructor(workKey: String, characterId: Long = 0L, castRoleId: Long = 0L) : this() {
+    constructor(
+        workKey: String,
+        characterId: Long = 0L,
+        castRoleId: Long = 0L,
+    ) : this() {
         arguments = Bundle().apply {
             putString(ARG_WORK_KEY, workKey)
             putLong(ARG_CHARACTER_ID, characterId)
@@ -46,6 +52,9 @@ class BookCharacterEditDialog() : BaseComposeDialogFragment() {
     private var character: BookCharacter? = null
     private var castRole: BookTtsCastRole? = null
     private var saving by mutableStateOf(false)
+    private var showingPortraitGeneration = false
+    private var portraitDrafts: BookCharacterPortraitDrafts? = null
+    private var saveJob: Job? = null
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog =
         BottomSheetDialog(requireContext(), theme)
@@ -68,7 +77,7 @@ class BookCharacterEditDialog() : BaseComposeDialogFragment() {
         bottomSheet.behavior.apply {
             isFitToContents = true
             skipCollapsed = true
-            isDraggable = !saving
+            isDraggable = !saving && !showingPortraitGeneration
             state = BottomSheetBehavior.STATE_EXPANDED
         }
     }
@@ -78,53 +87,64 @@ class BookCharacterEditDialog() : BaseComposeDialogFragment() {
             setBackgroundColor(AndroidColor.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         }
+        workKey = arguments?.getString(ARG_WORK_KEY).orEmpty()
+        if (workKey.isBlank()) {
+            dismissAllowingStateLoss()
+            return
+        }
         if (styleOnly) {
             composeView.setContent {
                 NgAppTheme(updateSystemBars = false) {
-                    BookCharacterSilhouetteStyleDrawer { style ->
-                        style?.let { BookCharacterSilhouetteSettings.set(requireContext(), it) }
+                    BookCharacterSilhouetteStyleDrawer(workKey) { style ->
+                        style?.let { BookCharacterSilhouetteSettings.set(requireContext(), workKey, it) }
                         dismissAllowingStateLoss()
                     }
                 }
             }
             return
         }
-        workKey = arguments?.getString(ARG_WORK_KEY).orEmpty()
         characterId = arguments?.getLong(ARG_CHARACTER_ID) ?: 0L
         castRoleId = arguments?.getLong(ARG_CAST_ROLE_ID) ?: 0L
         character = appDb.bookCharacterDao.getCharacter(characterId)
         castRole = appDb.bookCharacterDao.getTtsCastRole(castRoleId)
         if (
-            workKey.isBlank() ||
             characterId > 0L && character?.workKey != workKey ||
             castRoleId > 0L && castRole?.workKey != workKey
         ) {
             dismissAllowingStateLoss()
             return
         }
-        val isPromote = castRole != null
         val initialValue = initialCharacterFormValue(character, castRole)
         val title = getString(
             when {
-                isPromote -> R.string.character_promote_title
+                castRole != null -> R.string.create_character_card
                 character != null -> R.string.edit_character
                 else -> R.string.add_character
             }
         )
-        val confirmText = getString(
-            if (isPromote) R.string.character_promote else R.string.save
-        )
         val automaticSilhouetteStyle = requireActivity().intent.automaticCharacterSilhouetteStyle()
+        val drafts = BookCharacterPortraitDrafts(requireContext())
+        portraitDrafts = drafts
         composeView.setContent {
             NgAppTheme(updateSystemBars = false) {
                 BookCharacterEditDialogContent(
+                    workKey = workKey,
                     title = title,
-                    confirmText = confirmText,
+                    confirmText = getString(R.string.save),
                     initialValue = initialValue,
                     saving = saving,
-                    showPortraitOptions = !isPromote,
+                    showPortraitOptions = true,
+                    allowPortraitGeneration = character == null,
                     automaticSilhouetteStyle = automaticSilhouetteStyle,
                     onConfirm = ::save,
+                    onPortraitDraft = drafts::track,
+                    onPortraitGenerationChanged = { open ->
+                        showingPortraitGeneration = open
+                        (dialog as? BottomSheetDialog)?.apply {
+                            setCanceledOnTouchOutside(!open)
+                            behavior.isDraggable = !saving && !open
+                        }
+                    },
                 )
             }
         }
@@ -140,11 +160,11 @@ class BookCharacterEditDialog() : BaseComposeDialogFragment() {
         isCancelable = false
         (dialog as? BottomSheetDialog)?.behavior?.isDraggable = false
         val appContext = requireContext().applicationContext
-        lifecycleScope.launch {
+        saveJob = lifecycleScope.launch {
             try {
                 val savedCharacterId = withContext(Dispatchers.IO) {
                     BookCharacterEditor.save(appContext, workKey, character, castRole, value).also {
-                        style?.let { BookCharacterSilhouetteSettings.set(appContext, it) }
+                        style?.let { BookCharacterSilhouetteSettings.set(appContext, workKey, it) }
                     }
                 }
                 callback?.onCharacterSaved(savedCharacterId, castRoleId)
@@ -162,13 +182,18 @@ class BookCharacterEditDialog() : BaseComposeDialogFragment() {
         }
     }
 
+    override fun onDismiss(dialog: DialogInterface) {
+        if (activity?.isChangingConfigurations != true) portraitDrafts?.discardAfter(saveJob)
+        super.onDismiss(dialog)
+    }
+
     interface Callback {
         fun onCharacterSaved(characterId: Long, castRoleId: Long)
     }
 
     companion object {
-        internal fun forSilhouetteStyle() = BookCharacterEditDialog().apply {
-            arguments = Bundle().apply { putBoolean(ARG_STYLE_ONLY, true) }
+        internal fun forSilhouetteStyle(workKey: String) = BookCharacterEditDialog(workKey).apply {
+            requireArguments().putBoolean(ARG_STYLE_ONLY, true)
         }
 
         private const val ARG_WORK_KEY = "workKey"

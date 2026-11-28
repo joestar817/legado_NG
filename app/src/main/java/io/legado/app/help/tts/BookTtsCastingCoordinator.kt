@@ -55,7 +55,7 @@ object BookTtsCastingCoordinator {
     fun storyboardContextRoles(book: Book, chapterIndex: Int): List<BookTtsCastRole> {
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         return appDb.bookCharacterDao.getTtsCastRoles(workKey)
-            .filter { it.linkedCharacterId == null && it.isRoutableRole() }
+            .filter { it.isRoutableRole() }
             .filter { role ->
                 role.identityState == BookTtsCastRole.IdentityState.STABLE ||
                     kotlin.math.abs(role.lastChapterIndex - chapterIndex) <= 12
@@ -65,8 +65,7 @@ object BookTtsCastingCoordinator {
     suspend fun prepareGenerated(
         book: Book,
         chapterIndex: Int,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ): ChapterStoryboard {
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val automation = BookTtsAutomationConfig.get(workKey)
@@ -74,7 +73,7 @@ object BookTtsCastingCoordinator {
             val roles = if (automation.autoCreateTemporaryRoles) {
                 runCatching {
                     appDb.runInTransaction(Callable {
-                        syncCastRoles(book, chapterIndex, storyboard, characters)
+                        syncCastRoles(book, chapterIndex, storyboard)
                     })
                 }.onFailure { error ->
                     AppLog.put("演播角色发现失败，已继续使用现有绑定\n${error.localizedMessage}", error)
@@ -85,17 +84,17 @@ object BookTtsCastingCoordinator {
                 SyncedCastRoles(storyboard.identityLinks, appDb.bookCharacterDao.getTtsCastRoles(workKey))
             }
             val enrichedStoryboard = storyboard.copy(identityLinks = roles.identityLinks)
-            PreparedStoryboard(relinkStoryboard(enrichedStoryboard, roles.roles), roles.roles)
+            PreparedStoryboard(relinkStoryboard(workKey, enrichedStoryboard, roles.roles), roles.roles)
         }
         if (automation.autoAssignVoices) {
-            runCatching { autoBindCurrentEngine(book, prepared.storyboard, characters, prepared.roles) }
+            runCatching { autoBindCurrentEngine(book, prepared.storyboard, prepared.roles) }
                 .onFailure { error ->
                     AppLog.put("演播角色自动选音失败，已保留对白兜底\n${error.localizedMessage}", error)
                 }
         }
         return if (automation.autoSwitchSceneVoices) {
             runCatching {
-                applySceneVoiceAssignments(book, prepared.storyboard, characters, prepared.roles)
+                applySceneVoiceAssignments(book, prepared.storyboard, prepared.roles)
             }.onFailure { error ->
                 AppLog.put("按场景自动选音失败，已继续使用角色绑定\n${error.localizedMessage}", error)
             }.getOrDefault(prepared.storyboard)
@@ -106,8 +105,7 @@ object BookTtsCastingCoordinator {
 
     suspend fun prepareCached(
         book: Book,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ): ChapterStoryboard {
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val automation = BookTtsAutomationConfig.get(workKey)
@@ -115,7 +113,7 @@ object BookTtsCastingCoordinator {
             val roles = if (automation.autoCreateTemporaryRoles) {
                 runCatching {
                     appDb.runInTransaction(Callable {
-                        syncCastRoles(book, storyboard.sourceChapterIndex.coerceAtLeast(0), storyboard, characters)
+                        syncCastRoles(book, storyboard.sourceChapterIndex.coerceAtLeast(0), storyboard)
                     })
                 }.onFailure { error ->
                     AppLog.put("缓存角色纠错应用失败，已继续使用现有绑定\n${error.localizedMessage}", error)
@@ -126,7 +124,7 @@ object BookTtsCastingCoordinator {
                 SyncedCastRoles(storyboard.identityLinks, appDb.bookCharacterDao.getTtsCastRoles(workKey))
             }
             val enrichedStoryboard = storyboard.copy(identityLinks = roles.identityLinks)
-            PreparedStoryboard(relinkStoryboard(enrichedStoryboard, roles.roles), roles.roles)
+            PreparedStoryboard(relinkStoryboard(workKey, enrichedStoryboard, roles.roles), roles.roles)
         }
         return prepared.storyboard
     }
@@ -137,24 +135,23 @@ object BookTtsCastingCoordinator {
      */
     suspend fun enrichCached(
         book: Book,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ): ChapterStoryboard {
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val automation = BookTtsAutomationConfig.get(workKey)
         val prepared = prepareMutex(workKey).withLock {
             val roles = appDb.bookCharacterDao.getTtsCastRoles(workKey)
-            PreparedStoryboard(relinkStoryboard(storyboard, roles), roles)
+            PreparedStoryboard(relinkStoryboard(workKey, storyboard, roles), roles)
         }
         if (automation.autoAssignVoices) {
-            runCatching { autoBindCurrentEngine(book, prepared.storyboard, characters, prepared.roles) }
+            runCatching { autoBindCurrentEngine(book, prepared.storyboard, prepared.roles) }
                 .onFailure { error ->
                     AppLog.put("缓存演播角色后台自动选音失败，已保留现有绑定\n${error.localizedMessage}", error)
                 }
         }
         return if (automation.autoSwitchSceneVoices) {
             runCatching {
-                applySceneVoiceAssignments(book, prepared.storyboard, characters, prepared.roles)
+                applySceneVoiceAssignments(book, prepared.storyboard, prepared.roles)
             }.onFailure { error ->
                 AppLog.put("缓存场景后台自动选音失败，已继续使用角色绑定\n${error.localizedMessage}", error)
             }.getOrDefault(prepared.storyboard)
@@ -228,76 +225,11 @@ object BookTtsCastingCoordinator {
         val snapshot = prepareMutex(workKey).withLock {
             val engine = currentMultiRoleEngine() ?: return@withLock null
             val targets = appDb.bookCharacterDao.getTtsCastRoles(workKey)
-                .filter { it.linkedCharacterId == null && !it.ignored && it.isVisibleTemporaryRole() }
+                .filter { !it.ignored && it.isVisibleTemporaryRole() }
                 .mapNotNull { it.toCastingTarget() }
             CastingSnapshot(engine, targets)
         } ?: return 0
         return assignTargets(snapshot.engine, workKey, snapshot.targets, replaceAuto = true)
-    }
-
-    fun linkPromotedRoles(workKey: String, characters: List<BookCharacter>) {
-        val dao = appDb.bookCharacterDao
-        val characterById = characters.associateBy { it.id }
-        dao.getTtsCastRoles(workKey)
-            .filter { it.linkedCharacterId != null }
-            .forEach { role ->
-                val character = role.linkedCharacterId?.let(characterById::get)
-                if (character != null) {
-                    mergeRoleIntoCharacter(character, role)
-                } else {
-                    dao.deleteTtsBindings(
-                        role.workKey,
-                        BookCharacterTtsBinding.TargetType.CAST_ROLE,
-                        role.id
-                    )
-                    dao.deleteTtsCastRole(role)
-                }
-            }
-        val canonicalNameIndex = buildMap {
-            characters.forEach { character ->
-                buildList {
-                    add(character.name.trim())
-                    character.aliasesJson
-                        ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                        .orEmpty()
-                        .mapTo(this) { it.trim() }
-                }.filter { it.isNotBlank() }.forEach { name ->
-                    putIfAbsent(normalizeIdentityName(name), character.id)
-                }
-            }
-        }
-        dao.getTtsCastRoles(workKey)
-            .filter { it.linkedCharacterId == null && it.isRoutableRole() }
-            .forEach { role ->
-                val characterId = buildList {
-                    add(role.name)
-                    GSON.fromJsonObject<List<String>>(role.aliasesJson).getOrNull().orEmpty().forEach(::add)
-                }.asSequence()
-                    .map(::normalizeIdentityName)
-                    .mapNotNull(canonicalNameIndex::get)
-                    .firstOrNull()
-                    ?: return@forEach
-                characterById[characterId]?.let { mergeRoleIntoCharacter(it, role) }
-            }
-    }
-
-    private fun mergeRoleIntoCharacter(character: BookCharacter, role: BookTtsCastRole) {
-        val aliases = buildList {
-            character.aliasesJson
-                ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                .orEmpty()
-                .forEach(::add)
-            add(role.name)
-            roleAliases(role).forEach(::add)
-        }.map(String::trim)
-            .filter {
-                it.isNotBlank() &&
-                    normalizeIdentityName(it) != normalizeIdentityName(character.name)
-            }
-            .distinctBy(::normalizeIdentityName)
-        character.aliasesJson = aliases.takeIf { it.isNotEmpty() }?.let(GSON::toJson)
-        appDb.bookCharacterDao.updateCharacter(character)
-        appDb.bookCharacterDao.mergeTtsCastRoleIntoCharacter(role, character.id)
     }
 
     internal fun normalizeIdentityName(name: String): String {
@@ -332,9 +264,9 @@ object BookTtsCastingCoordinator {
         castRoles: List<BookTtsCastRole>
     ): List<StoryboardIdentityLink> {
         val targets = buildList {
-            characters.forEach { add(IdentityTarget(it.name, it.id, null)) }
-            castRoles.filter { it.linkedCharacterId == null && !it.ignored }
+            castRoles.filterNot { it.ignored }
                 .forEach { add(IdentityTarget(it.name, null, it.id)) }
+            characters.forEach { add(IdentityTarget(it.name, it.id, null)) }
         }.filter { it.name.isNotBlank() }
             .distinctBy { normalizeIdentityName(it.name) }
         if (targets.isEmpty()) return emptyList()
@@ -409,53 +341,70 @@ object BookTtsCastingCoordinator {
     private fun syncCastRoles(
         book: Book,
         chapterIndex: Int,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ): SyncedCastRoles {
         val dao = appDb.bookCharacterDao
         val profile = dao.getOrCreateProfile(book.name, book.author, book.bookUrl)
         val persistedCharacters = dao.getCharacters(profile.workKey)
         val persistedRoles = dao.getTtsCastRoles(profile.workKey)
-        val blockedNames = blockedIdentityNames(persistedCharacters, persistedRoles)
-        val blockedRoleIds = persistedRoles
-            .asSequence()
-            .filter { it.ignored }
-            .mapTo(mutableSetOf()) { it.id }
-        linkPromotedRoles(profile.workKey, characters)
-        applyExplicitIdentityLinks(profile.workKey, storyboard.identityLinks, characters)
-        mergeExplicitFormalRoles(profile.workKey, storyboard, characters)
-        val canonicalNames = persistedCharacters.filter { it.enabled }.flatMap { character ->
-            buildList {
-                add(character.name.trim())
-                character.aliasesJson
-                    ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                    .orEmpty()
-                    .mapTo(this) { it.trim() }
+        val cardRoleNames = canonicalCardRoleNames(persistedCharacters, persistedRoles.filter { it.isRoutableRole() })
+        val blockedNames = blockedIdentityNames(persistedRoles) - cardRoleNames.keys
+        val blockedRoles = persistedRoles.filter { it.ignored }
+        val blockedRoleIds = blockedRoles.mapTo(mutableSetOf()) { it.id }
+        val blockedCardIds = blockedRoles.mapNotNullTo(mutableSetOf()) { it.linkedCharacterId }
+        val cardsById = persistedCharacters.filter { it.enabled }.associateBy { it.id }
+        val cardsByName = buildMap {
+            cardsById.values.forEach { put(normalizeIdentityName(it.name), it) }
+            val aliases = cardsById.values.flatMap { card ->
+                card.aliasesJson?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
+                    .orEmpty().map { normalizeIdentityName(it) to card }
+            }.groupBy({ it.first }, { it.second })
+            aliases.forEach { (name, cards) ->
+                cards.distinctBy { it.id }.singleOrNull()?.let { putIfAbsent(name, it) }
             }
-        }.filter { it.isNotBlank() }.map(::normalizeIdentityName).toSet()
+        }
+        val castRolesById = persistedRoles.associateBy { it.id }
+        val rolesForCards = mutableMapOf<Long, BookTtsCastRole?>()
+        applyExplicitIdentityLinks(profile.workKey, storyboard.identityLinks)
         val discovered = storyboard.scenes
             .flatMap { it.segments }
             .filter { it.type == StoryboardSegmentType.DIALOGUE || it.type == StoryboardSegmentType.THOUGHT }
-            .filter { it.speakerId == null || it.speakerId <= 0L }
             .mapNotNull { segment ->
                 val name = segment.speakerName?.trim().orEmpty()
-                val gender = segment.speakerGender.takeIf {
+                val normalizedName = normalizeIdentityName(name)
+                if (segment.castRoleId in blockedRoleIds ||
+                    segment.speakerId in blockedCardIds
+                ) return@mapNotNull null
+                val resolvedRole = segment.castRoleId?.let(castRolesById::get)
+                val cardById = segment.speakerId?.let(cardsById::get)
+                if (resolvedRole == null && cardById == null && normalizedName in blockedNames) {
+                    return@mapNotNull null
+                }
+                val card = if (resolvedRole == null &&
+                    segment.identityType != StoryboardSegment.IdentityType.GUEST
+                ) {
+                    cardById ?: cardsByName[normalizedName]
+                } else null
+                val cardRole = card?.let {
+                    rolesForCards.getOrPut(it.id) {
+                        dao.addCharacterToCasting(it, BookTtsCastRole.Source.AI_STORYBOARD)
+                    }
+                }
+                if (cardRole?.ignored == true) return@mapNotNull null
+                val gender = (cardRole?.gender ?: segment.speakerGender).takeIf {
                     it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE
                 } ?: BookCharacter.Gender.UNKNOWN
-                val normalizedName = normalizeIdentityName(name)
-                if (normalizedName in canonicalNames || normalizedName in blockedNames) {
-                    return@mapNotNull null
-                }
-                if (segment.castRoleId?.let(blockedRoleIds::contains) == true) {
-                    return@mapNotNull null
-                }
                 DiscoveredOccurrence(
-                    name = name,
+                    name = cardRole?.name ?: name,
                     gender = gender,
                     text = segment.text.trim(),
-                    castRoleId = segment.castRoleId,
-                    identityType = segment.identityType,
-                    nameType = segment.nameType,
+                    castRoleId = cardRole?.id ?: segment.castRoleId,
+                    identityType = if (cardRole != null) {
+                        StoryboardSegment.IdentityType.CAST_ROLE
+                    } else segment.identityType,
+                    nameType = if (cardRole != null) {
+                        StoryboardSegment.NameType.PROPER_NAME
+                    } else segment.nameType,
                     identityEvidence = segment.identityEvidence,
                     genderEvidence = segment.genderEvidence,
                     mergeCastRoleIds = segment.mergeCastRoleIds,
@@ -468,7 +417,7 @@ object BookTtsCastingCoordinator {
             .forEach { (normalizedName, occurrences) ->
                 val old = roleNameIndex(dao.getTtsCastRoles(profile.workKey))[normalizedName]
                     ?: return@forEach
-                if (old.linkedCharacterId != null || old.ignored || hasProtectedBinding(old.id, bindings)) {
+                if (old.isPinnedInRoster() || old.ignored || hasProtectedBinding(old.id, bindings)) {
                     return@forEach
                 }
                 if (!shouldDowngradeRoleToGuest(
@@ -490,7 +439,7 @@ object BookTtsCastingCoordinator {
             it.identityType == StoryboardSegment.IdentityType.CAST_ROLE ||
                 it.identityType == StoryboardSegment.IdentityType.STABLE_CANDIDATE ||
                 it.identityType == StoryboardSegment.IdentityType.PENDING
-        }.filter { it.name.isNotBlank() && isStableCastName(it.name) }
+        }.filter { it.name.isNotBlank() && (it.castRoleId != null || isStableCastName(it.name)) }
             .groupBy { occurrence ->
                 occurrence.castRoleId?.takeIf { it > 0L }?.let { "id:$it" }
                     ?: "name:${normalizeIdentityName(occurrence.name)}"
@@ -518,61 +467,34 @@ object BookTtsCastingCoordinator {
         (previousRoleIds + activeRoleIds).forEach(::rebuildRoleFromContributions)
 
         val refreshedRoles = dao.getTtsCastRoles(profile.workKey)
-        val derivedLinks = explicitIdentityLinksFromStoryboard(storyboard, characters, refreshedRoles)
+        val derivedLinks = explicitIdentityLinksFromStoryboard(storyboard, persistedCharacters.filter { it.enabled }, refreshedRoles)
         val allLinks = mergeIdentityLinks(storyboard.identityLinks, derivedLinks)
-        val linkedRoleIds = applyExplicitIdentityLinks(profile.workKey, allLinks, characters)
+        val linkedRoleIds = applyExplicitIdentityLinks(profile.workKey, allLinks)
         linkedRoleIds.forEach(::rebuildRoleFromContributions)
         return SyncedCastRoles(allLinks, dao.getTtsCastRoles(profile.workKey))
     }
 
     private fun applyExplicitIdentityLinks(
         workKey: String,
-        identityLinks: List<StoryboardIdentityLink>,
-        characters: List<BookCharacter>
+        identityLinks: List<StoryboardIdentityLink>
     ): Set<Long> {
         if (identityLinks.isEmpty()) return emptySet()
         val dao = appDb.bookCharacterDao
-        val characterIndex = characters.associateBy { it.id }
         val affectedRoleIds = mutableSetOf<Long>()
+        val blockedNames = blockedIdentityNames(dao.getTtsCastRoles(workKey))
         identityLinks.distinctBy { link ->
-            Triple(
-                normalizeIdentityName(link.aliasName),
-                link.characterId,
-                link.castRoleId
-            )
+            Triple(normalizeIdentityName(link.aliasName), link.characterId, link.castRoleId)
         }.forEach { link ->
             val alias = link.aliasName.trim()
             val normalizedAlias = normalizeIdentityName(alias)
-            if (!isStableCastName(alias) || normalizedAlias.isBlank()) return@forEach
-            val character = link.characterId?.let(characterIndex::get)
-            if (character != null) {
-                if (normalizedAlias == normalizeIdentityName(character.name)) return@forEach
-                val aliases = character.aliasesJson
-                    ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                    .orEmpty()
-                    .plus(alias)
-                    .map(String::trim)
-                    .filter(String::isNotBlank)
-                    .distinctBy(::normalizeIdentityName)
-                character.aliasesJson = GSON.toJson(aliases)
-                dao.updateCharacter(character)
-                roleNameIndex(dao.getTtsCastRoles(workKey))[normalizedAlias]
-                    ?.takeIf { it.linkedCharacterId == null && !it.ignored }
-                    ?.let {
-                        affectedRoleIds += it.id
-                        mergeRoleIntoCharacter(character, it)
-                    }
-                return@forEach
-            }
-            var target = link.castRoleId
-                ?.let(dao::getTtsCastRole)
-                ?.takeIf { it.workKey == workKey && it.linkedCharacterId == null && !it.ignored }
-                ?: return@forEach
+            if (!isStableCastName(alias) || normalizedAlias in blockedNames) return@forEach
+            var target = (link.castRoleId?.let(dao::getTtsCastRole)
+                ?: link.characterId?.let { dao.getTtsCastRoleLinkedToCharacter(workKey, it) })
+                ?.takeIf { it.workKey == workKey && !it.ignored } ?: return@forEach
             if (normalizedAlias == normalizeIdentityName(target.name)) return@forEach
             val source = roleNameIndex(dao.getTtsCastRoles(workKey))[normalizedAlias]
-            if (source != null && source.id != target.id &&
-                source.linkedCharacterId == null && !source.ignored
-            ) {
+            if (source != null && source.id != target.id) {
+                if (source.isPinnedInRoster()) return@forEach
                 target = mergeRoles(target, source)
             }
             target.aliasesJson = GSON.toJson(
@@ -593,29 +515,6 @@ object BookTtsCastingCoordinator {
             affectedRoleIds += target.id
         }
         return affectedRoleIds
-    }
-
-    private fun mergeExplicitFormalRoles(
-        workKey: String,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
-    ) {
-        val dao = appDb.bookCharacterDao
-        val characterIndex = characters.associateBy { it.id }
-        storyboard.scenes.asSequence()
-            .flatMap { it.segments.asSequence() }
-            .filter { it.identityType == StoryboardSegment.IdentityType.FORMAL_CHARACTER }
-            .mapNotNull { segment ->
-                val character = segment.speakerId?.let(characterIndex::get) ?: return@mapNotNull null
-                segment.mergeCastRoleIds.map { character to it }
-            }
-            .flatten()
-            .distinctBy { (character, roleId) -> character.id to roleId }
-            .forEach { (character, roleId) ->
-                val role = dao.getTtsCastRole(roleId) ?: return@forEach
-                if (role.workKey != workKey || role.ignored || role.linkedCharacterId != null) return@forEach
-                mergeRoleIntoCharacter(character, role)
-            }
     }
 
     private fun upsertDiscoveredRole(
@@ -640,8 +539,9 @@ object BookTtsCastingCoordinator {
         val referenced = occurrences.asSequence()
             .mapNotNull { it.castRoleId?.takeIf { id -> id > 0L } }
             .mapNotNull(dao::getTtsCastRole)
-            .firstOrNull { it.workKey == workKey && !it.ignored && it.linkedCharacterId == null }
-        var target = byName[preferredNormalizedName] ?: referenced
+            .firstOrNull { it.workKey == workKey && !it.ignored }
+        val targetByName = byName[preferredNormalizedName]
+        var target = referenced?.takeIf { it.isPinnedInRoster() } ?: targetByName ?: referenced
         val mergeIds = occurrences.flatMap { it.mergeCastRoleIds }.toMutableSet()
         if (target != null && referenced != null && target.id != referenced.id) mergeIds += referenced.id
         if (target == null) {
@@ -673,12 +573,13 @@ object BookTtsCastingCoordinator {
 
         mergeIds.filter { it > 0L && it != resolvedTarget.id }.distinct().forEach { sourceId ->
             val source = dao.getTtsCastRole(sourceId) ?: return@forEach
-            if (source.workKey != workKey || source.ignored || source.linkedCharacterId != null) return@forEach
+            if (source.workKey != workKey || source.ignored || source.isPinnedInRoster()) return@forEach
             resolvedTarget = mergeRoles(resolvedTarget, source)
         }
 
         val aliases = roleAliases(resolvedTarget).toMutableList()
-        if (normalizeIdentityName(resolvedTarget.name) != preferredNormalizedName &&
+        if (!resolvedTarget.isPinnedInRoster() &&
+            normalizeIdentityName(resolvedTarget.name) != preferredNormalizedName &&
             explicitProperName != null &&
             resolvedTarget.nameType != BookTtsCastRole.NameType.PROPER_NAME
         ) {
@@ -705,7 +606,7 @@ object BookTtsCastingCoordinator {
         }
         val nextIdentityState = resolvedIdentityState(resolvedTarget, occurrences, preferred)
         resolvedTarget.identityState = if (
-            nextIdentityState == BookTtsCastRole.IdentityState.PENDING &&
+            resolvedTarget.isPinnedInRoster() || nextIdentityState == BookTtsCastRole.IdentityState.PENDING &&
             hasProtectedBinding(resolvedTarget.id, dao.getTtsBindings(workKey))
         ) {
             BookTtsCastRole.IdentityState.STABLE
@@ -878,7 +779,7 @@ object BookTtsCastingCoordinator {
         if (contributions.isEmpty()) {
             if (role.ignored) return
             val bindings = dao.getTtsBindings(role.workKey)
-            if (role.linkedCharacterId != null || hasProtectedBinding(role.id, bindings)) return
+            if (role.isPinnedInRoster() || hasProtectedBinding(role.id, bindings)) return
             bindings.filter {
                 it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE && it.targetId == role.id
             }.forEach {
@@ -899,7 +800,7 @@ object BookTtsCastingCoordinator {
         val preferredName = contributionNames(primary).firstOrNull().orEmpty()
         val existingWithPreferredName = preferredName.takeIf(String::isNotBlank)
             ?.let { dao.getTtsCastRoleByName(role.workKey, it) }
-        if (preferredName.isNotBlank() && (existingWithPreferredName == null || existingWithPreferredName.id == role.id)) {
+        if (!role.isPinnedInRoster() && preferredName.isNotBlank() && (existingWithPreferredName == null || existingWithPreferredName.id == role.id)) {
             role.name = preferredName
         }
         val names = contributions.flatMap(::contributionNames)
@@ -972,29 +873,28 @@ object BookTtsCastingCoordinator {
         evidenceRank(role.identityEvidence) <= evidenceRank(BookTtsCastRole.Evidence.INFERRED) &&
         nameTypeRank(role.nameType) <= nameTypeRank(BookTtsCastRole.NameType.GENERIC_LABEL)
 
-    private fun roleNameIndex(roles: List<BookTtsCastRole>): Map<String, BookTtsCastRole> = buildMap {
-        roles.filter { !it.ignored && it.linkedCharacterId == null }.forEach { role ->
-            (listOf(role.name) + roleAliases(role)).filter { it.isNotBlank() }.forEach { name ->
-                putIfAbsent(normalizeIdentityName(name), role)
-            }
+    internal fun roleNameIndex(roles: List<BookTtsCastRole>): Map<String, BookTtsCastRole> = buildMap {
+        val active = roles.filterNot { it.ignored }
+        active.forEach { role -> putIfAbsent(normalizeIdentityName(role.name), role) }
+        val aliases = active.flatMap { role ->
+            roleAliases(role).filter(String::isNotBlank).map { normalizeIdentityName(it) to role }
+        }.groupBy({ it.first }, { it.second })
+        aliases.forEach { (name, rolesForName) ->
+            rolesForName.distinctBy { it.id }.singleOrNull()?.let { putIfAbsent(name, it) }
         }
     }
 
-    internal fun blockedIdentityNames(
+    internal fun canonicalCardRoleNames(
         characters: List<BookCharacter>,
-        roles: List<BookTtsCastRole>
-    ): Set<String> = buildSet {
-        characters.filter { !it.enabled }.forEach { character ->
-            buildList {
-                add(character.name)
-                character.aliasesJson
-                    ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                    .orEmpty()
-                    .forEach(::add)
-            }.map(String::trim)
-                .filter(String::isNotBlank)
-                .mapTo(this, ::normalizeIdentityName)
+        activeRoles: List<BookTtsCastRole>,
+    ): Map<String, BookTtsCastRole> = buildMap {
+        val byCardId = activeRoles.mapNotNull { role -> role.linkedCharacterId?.let { it to role } }.toMap()
+        characters.filter { it.enabled && it.name.isNotBlank() }.forEach { card ->
+            byCardId[card.id]?.let { putIfAbsent(normalizeIdentityName(card.name), it) }
         }
+    }
+
+    internal fun blockedIdentityNames(roles: List<BookTtsCastRole>): Set<String> = buildSet {
         roles.filter { it.ignored }.forEach { role ->
             (listOf(role.name) + roleAliases(role))
                 .map(String::trim)
@@ -1079,12 +979,21 @@ object BookTtsCastingCoordinator {
     }
 
     private fun relinkStoryboard(
+        workKey: String,
         storyboard: ChapterStoryboard,
         castRoles: List<BookTtsCastRole>
     ): ChapterStoryboard {
-        val activeRoles = castRoles.filter { it.linkedCharacterId == null && it.isRoutableRole() }
+        val activeRoles = castRoles.filter { it.isRoutableRole() }
         val roleIds = activeRoles.mapTo(mutableSetOf()) { it.id }
-        val names = roleNameIndex(activeRoles)
+        val cardRoleNames = canonicalCardRoleNames(appDb.bookCharacterDao.getCharacters(workKey), activeRoles)
+        val names = roleNameIndex(activeRoles) + cardRoleNames
+        val rolesByCardId = activeRoles.mapNotNull { role ->
+            role.linkedCharacterId?.let { it to role.id }
+        }.toMap()
+        val blockedRoles = castRoles.filter { it.ignored }
+        val blockedRoleIds = blockedRoles.mapTo(mutableSetOf()) { it.id }
+        val blockedCardIds = blockedRoles.mapNotNullTo(mutableSetOf()) { it.linkedCharacterId }
+        val blockedNames = blockedIdentityNames(castRoles) - cardRoleNames.keys
         return storyboard.copy(
             scenes = storyboard.scenes.map { scene ->
                 scene.copy(
@@ -1092,12 +1001,15 @@ object BookTtsCastingCoordinator {
                         if (segment.type != StoryboardSegmentType.DIALOGUE &&
                             segment.type != StoryboardSegmentType.THOUGHT
                         ) return@map segment
-                        if (segment.identityType == StoryboardSegment.IdentityType.GUEST) {
-                            return@map segment.copy(castRoleId = null)
-                        }
-                        val roleId = segment.castRoleId?.takeIf { it in roleIds }
+                        val linkedRoleId = segment.speakerId?.let(rolesByCardId::get)
+                        if (linkedRoleId == null && segment.castRoleId in blockedRoleIds) return@map segment
+                        if (segment.identityType == StoryboardSegment.IdentityType.GUEST ||
+                            segment.speakerId in blockedCardIds
+                        ) return@map segment.copy(castRoleId = null)
+                        val roleId = linkedRoleId ?: segment.castRoleId?.takeIf { it in roleIds }
                             ?: segment.speakerName
                                 ?.let(::normalizeIdentityName)
+                                ?.takeUnless(blockedNames::contains)
                                 ?.let { names[it]?.id }
                         segment.copy(castRoleId = roleId)
                     }
@@ -1109,7 +1021,6 @@ object BookTtsCastingCoordinator {
     private suspend fun autoBindCurrentEngine(
         book: Book,
         storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>,
         castRoles: List<BookTtsCastRole>
     ): Int {
         val engine = currentMultiRoleEngine() ?: return 0
@@ -1117,36 +1028,8 @@ object BookTtsCastingCoordinator {
         val segments = storyboard.scenes.flatMap { it.segments }
             .filter { it.type == StoryboardSegmentType.DIALOGUE || it.type == StoryboardSegmentType.THOUGHT }
         val targets = buildList {
-            characters.filter { it.enabled }.forEach { character ->
-                val characterSegments = segments.filter { segment ->
-                    segment.speakerId == character.id || segment.speakerName == character.name
-                }
-                val representativeTexts = characterSegments.map { it.text.trim().take(120) }
-                    .filter { it.isNotBlank() }.distinct().take(3)
-                if (representativeTexts.isNotEmpty()) {
-                    add(
-                        CastingTarget(
-                            targetType = BookCharacterTtsBinding.TargetType.CHARACTER,
-                            targetId = character.id,
-                            name = character.name,
-                            gender = character.gender,
-                            summary = character.castingSummary(),
-                            occurrenceCount = characterSegments.size,
-                            representativeTexts = representativeTexts,
-                            samples = characterSegments.toCastingSamples()
-                        )
-                    )
-                }
-            }
-            castRoles.filter { it.linkedCharacterId == null && it.isRoutableRole() }.forEach { role ->
-                val roleNames = buildList {
-                    add(role.name)
-                    GSON.fromJsonObject<List<String>>(role.aliasesJson).getOrNull().orEmpty().forEach(::add)
-                }.map(::normalizeIdentityName).toSet()
-                val roleSegments = segments.filter { segment ->
-                    segment.castRoleId == role.id ||
-                        segment.speakerName?.let { normalizeIdentityName(it) in roleNames } == true
-                }
+            castRoles.filter { it.isRoutableRole() }.forEach { role ->
+                val roleSegments = segments.filter { segment -> segment.castRoleId == role.id }
                 val representativeTexts = (roleSamples(role) + roleSegments.map { it.text })
                     .map { it.trim().take(120) }
                     .filter { it.isNotBlank() }
@@ -1174,7 +1057,6 @@ object BookTtsCastingCoordinator {
     private suspend fun applySceneVoiceAssignments(
         book: Book,
         storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>,
         castRoles: List<BookTtsCastRole>
     ): ChapterStoryboard {
         val engine = currentMultiRoleEngine()
@@ -1196,7 +1078,6 @@ object BookTtsCastingCoordinator {
         }.toMap()
         val targets = sceneCastingTargets(
             storyboard = storyboard,
-            characters = characters,
             castRoles = castRoles,
             protectedBindings = protectedBindings,
             baseVoiceIds = baseVoiceIds
@@ -1311,52 +1192,19 @@ object BookTtsCastingCoordinator {
 
     private fun sceneCastingTargets(
         storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>,
         castRoles: List<BookTtsCastRole>,
         protectedBindings: Set<Pair<String, Long>>,
         baseVoiceIds: Map<Pair<String, Long>, String>
     ): List<SceneCastingTarget> {
-        val characterById = characters.filter { it.enabled }.associateBy { it.id }
-        val characterByName = buildMap {
-            characterById.values.forEach { character ->
-                buildList {
-                    add(character.name)
-                    character.aliasesJson
-                        ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                        .orEmpty()
-                        .forEach(::add)
-                }.filter { it.isNotBlank() }.forEach { name ->
-                    putIfAbsent(normalizeIdentityName(name), character)
-                }
-            }
-        }
-        val activeCastRoles = castRoles.filter {
-            it.linkedCharacterId == null && it.isRoutableRole()
-        }
-        val castRoleById = activeCastRoles.associateBy { it.id }
-        val castRoleByName = buildMap {
-            activeCastRoles.forEach { role ->
-                (listOf(role.name) + roleAliases(role))
-                    .filter { it.isNotBlank() }
-                    .forEach { name -> putIfAbsent(normalizeIdentityName(name), role) }
-            }
-        }
+        val castRoleById = castRoles.filter { it.isRoutableRole() }.associateBy { it.id }
         return storyboard.scenes.flatMap { scene ->
             val grouped = linkedMapOf<Pair<String, Long>, MutableList<StoryboardSegment>>()
             scene.segments.filter { segment ->
                 segment.type == StoryboardSegmentType.DIALOGUE ||
                     segment.type == StoryboardSegmentType.THOUGHT
             }.forEach { segment ->
-                val normalizedName = segment.speakerName?.let(::normalizeIdentityName)
-                val character = segment.speakerId?.let(characterById::get)
-                    ?: normalizedName?.let(characterByName::get)
-                if (character != null) {
-                    val key = BookCharacterTtsBinding.TargetType.CHARACTER to character.id
-                    if (key !in protectedBindings) grouped.getOrPut(key, ::arrayListOf).add(segment)
-                    return@forEach
-                }
+                if (segment.identityType == StoryboardSegment.IdentityType.GUEST) return@forEach
                 val role = segment.castRoleId?.let(castRoleById::get)
-                    ?: normalizedName?.let(castRoleByName::get)
                 if (role != null) {
                     val key = BookCharacterTtsBinding.TargetType.CAST_ROLE to role.id
                     if (key !in protectedBindings) grouped.getOrPut(key, ::arrayListOf).add(segment)
@@ -1364,13 +1212,7 @@ object BookTtsCastingCoordinator {
             }
             grouped.mapNotNull { (baseTarget, segments) ->
                 val baseVoiceId = baseVoiceIds[baseTarget] ?: return@mapNotNull null
-                val character = if (baseTarget.first == BookCharacterTtsBinding.TargetType.CHARACTER) {
-                    characterById[baseTarget.second]
-                } else null
-                val role = if (baseTarget.first == BookCharacterTtsBinding.TargetType.CAST_ROLE) {
-                    castRoleById[baseTarget.second]
-                } else null
-                val name = character?.name ?: role?.name ?: return@mapNotNull null
+                val role = castRoleById[baseTarget.second] ?: return@mapNotNull null
                 val representativeTexts = segments.map { it.text.trim() }
                     .filter { it.isNotBlank() }
                     .distinct()
@@ -1378,9 +1220,9 @@ object BookTtsCastingCoordinator {
                 if (representativeTexts.isEmpty()) return@mapNotNull null
                 SceneCastingTarget(
                     key = SceneTargetKey(scene.index, baseTarget.first, baseTarget.second),
-                    name = name,
-                    gender = character?.gender ?: role?.gender ?: BookCharacter.Gender.UNKNOWN,
-                    summary = character?.castingSummary() ?: role?.castSummary(),
+                    name = role.name,
+                    gender = role.gender,
+                    summary = role.castSummary(),
                     baseVoiceId = baseVoiceId,
                     representativeTexts = representativeTexts,
                     segments = segments.take(3)
@@ -1436,14 +1278,9 @@ object BookTtsCastingCoordinator {
 
     private fun currentCastingSnapshot(workKey: String): CastingSnapshot? {
         val engine = currentMultiRoleEngine() ?: return null
-        val dao = appDb.bookCharacterDao
-        val characters = dao.getCharacters(workKey).filter { it.enabled && it.name.isNotBlank() }
-        val castRoles = dao.getTtsCastRoles(workKey)
-            .filter { it.linkedCharacterId == null && it.isRoutableRole() }
-        val targets = buildList {
-            characters.forEach { character -> add(character.toCastingTarget()) }
-            castRoles.forEach { role -> role.toCastingTarget()?.let(::add) }
-        }
+        val targets = appDb.bookCharacterDao.getTtsCastRoles(workKey)
+            .filter { it.isRoutableRole() }
+            .mapNotNull { role -> role.toCastingTarget() }
         return CastingSnapshot(engine, targets)
     }
 
@@ -1513,7 +1350,9 @@ object BookTtsCastingCoordinator {
             val currentBindings = dao.getTtsBindings(workKey)
                 .filter { it.engineId == effectiveEngine.id }
                 .associateBy { it.targetType to it.targetId }
+            val activeRoles = dao.getTtsCastRoles(workKey).filterNot { it.ignored }.mapTo(mutableSetOf()) { it.id }
             eligibleTargets.forEach { target ->
+                if (target.targetId !in activeRoles) return@forEach
                 val key = target.targetType to target.targetId
                 val current = currentBindings[key]
                 if (current != null && current.bindingMode != BookCharacterTtsBinding.BindingMode.AUTO) {
@@ -1671,25 +1510,8 @@ object BookTtsCastingCoordinator {
             value.contains("mandarin") || value.contains("中文") || value.contains("普通话")
     }
 
-    private fun BookCharacter.castingSummary(): String? {
-        return buildList {
-            roleTag.takeIf { it != BookCharacter.RoleTag.UNKNOWN }?.let(::add)
-            displayIntro()?.trim()?.take(160)?.let(::add)
-        }.joinToString(" · ").takeIf { it.isNotBlank() }
-    }
-
-    private fun BookCharacter.toCastingTarget(): CastingTarget = CastingTarget(
-        targetType = BookCharacterTtsBinding.TargetType.CHARACTER,
-        targetId = id,
-        name = name,
-        gender = gender,
-        summary = castingSummary(),
-        occurrenceCount = 0,
-        representativeTexts = listOfNotNull(
-            displayIntro()?.trim()?.takeIf { it.isNotBlank() }
-                ?: name.takeIf { it.isNotBlank() }
-        )
-    )
+    private fun BookTtsCastRole.isPinnedInRoster(): Boolean =
+        linkedCharacterId != null || source == BookTtsCastRole.Source.CHARACTER_POOL
 
     private fun BookTtsCastRole.toCastingTarget(): CastingTarget? {
         val samples = roleSamples(this)
@@ -1697,7 +1519,10 @@ object BookTtsCastingCoordinator {
             .filter { it.isNotBlank() }
             .distinct()
             .take(3)
-        if (samples.isEmpty()) return null
+        val availableSamples = samples.ifEmpty {
+            if (isPinnedInRoster()) listOf(name).filter(String::isNotBlank) else emptyList()
+        }
+        if (availableSamples.isEmpty()) return null
         return CastingTarget(
             targetType = BookCharacterTtsBinding.TargetType.CAST_ROLE,
             targetId = id,
@@ -1705,7 +1530,7 @@ object BookTtsCastingCoordinator {
             gender = gender,
             summary = castSummary(),
             occurrenceCount = occurrenceCount,
-            representativeTexts = samples
+            representativeTexts = availableSamples
         )
     }
 

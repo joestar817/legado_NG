@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.data.entities.BookCharacter
 import io.legado.app.ui.book.character.BookCharacterDrawer
 import io.legado.app.ui.book.character.BookCharacterDrawerVariant
 import io.legado.app.ui.book.character.BookCharacterLabels
@@ -46,7 +47,6 @@ import io.legado.app.ui.book.character.forRole
 import io.legado.app.ui.book.character.readerCharacterHeaderAccentColor
 import io.legado.app.ui.book.character.readerCharacterHeaderActionContainerColor
 import io.legado.app.ui.book.character.rememberBookCharacterSilhouetteStyle
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
@@ -70,6 +70,7 @@ internal fun ReaderCharacterCandidateDrawer(
         title = stringResource(R.string.ai_character_card_candidates),
         onClose = onClose,
         variant = BookCharacterDrawerVariant.READER_AI,
+        navigationAccented = true,
         headerTrailingContent = {
             CharacterBatchHeaderButton(
                 text = if (selection.isEmpty()) stringResource(R.string.ai_character_card_generate_short)
@@ -134,13 +135,16 @@ internal fun ReaderCharacterCandidateDrawer(
 
 @Composable
 internal fun ReaderCharacterReviewDrawer(
+    workKey: String,
     candidates: List<ReaderCharacterCandidate>,
-    drafts: Map<String, ReaderCharacterBatchDraft>,
+    drafts: Map<String, ReaderCharacterDraft>,
     failures: Map<String, String>,
     saveErrors: Map<String, String>,
+    toolCount: Int,
     selection: Set<String>,
     saving: Boolean,
     automaticStyle: BookCharacterSilhouetteStyle,
+    pendingSilhouetteStyle: BookCharacterSilhouetteStyle?,
     onToggle: (String) -> Unit,
     onEdit: (String) -> Unit,
     onDetails: () -> Unit,
@@ -148,41 +152,25 @@ internal fun ReaderCharacterReviewDrawer(
     onSave: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val storedStyle = rememberBookCharacterSilhouetteStyle()
+    val storedStyle = rememberBookCharacterSilhouetteStyle(workKey)
+    val silhouetteStyle = (pendingSilhouetteStyle ?: storedStyle).resolve(automaticStyle)
     BookCharacterDrawer(
         title = stringResource(R.string.ai_character_card_review),
         onClose = onClose,
         saving = saving,
         variant = BookCharacterDrawerVariant.READER_AI_REVIEW,
+        navigationAccented = !saving,
         headerTrailingContent = {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NgThemeSheetActionButton(
-                    onClick = onDetails,
-                    contentDescription = stringResource(R.string.ai_character_card_details),
-                    enabled = !saving,
-                    containerColor = readerCharacterHeaderActionContainerColor(),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_ai_character_card_clock_thin),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = readerCharacterHeaderAccentColor().copy(alpha = if (saving) 0.45f else 1f),
-                    )
-                }
-                CharacterBatchHeaderButton(
-                    text = when {
-                        saving -> stringResource(R.string.ai_character_card_saving)
-                        selection.isEmpty() -> stringResource(R.string.save)
-                        else -> pluralStringResource(R.plurals.ai_character_card_save_count, selection.size, selection.size)
-                    },
-                    enabled = !saving && selection.isNotEmpty(),
-                    onClick = onSave,
-                    containerHeight = 36.dp,
-                )
-            }
+            CharacterBatchHeaderButton(
+                text = when {
+                    saving -> stringResource(R.string.ai_character_card_saving)
+                    selection.isEmpty() -> stringResource(R.string.save)
+                    else -> pluralStringResource(R.plurals.ai_character_card_save_count, selection.size, selection.size)
+                },
+                enabled = !saving && selection.isNotEmpty(),
+                onClick = onSave,
+                containerHeight = 36.dp,
+            )
         },
     ) {
         val colors = NgTheme.colors
@@ -203,7 +191,7 @@ internal fun ReaderCharacterReviewDrawer(
                             )
                         }
                     } else {
-                        val form = draft.value.form
+                        val form = draft.form
                         val selected = candidate.name in selection
                         val checkLabel = stringResource(R.string.ai_character_card_select_draft, form.name)
                         Row(
@@ -226,10 +214,9 @@ internal fun ReaderCharacterReviewDrawer(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 val portrait = form.portraitUri?.let(Uri::parse)
-                                val style = (draft.style ?: storedStyle).resolve(automaticStyle)
                                 BookCharacterPortraitImage(
                                     portrait = portrait,
-                                    silhouette = style.forRole(form.roleTag, hasPortrait = portrait != null),
+                                    silhouette = silhouetteStyle.forRole(form.roleTag, form.gender, hasPortrait = portrait != null),
                                     contentDescription = null,
                                     modifier = Modifier.size(width = 34.dp, height = 46.dp)
                                         .clip(RoundedCornerShape(8.dp)),
@@ -248,9 +235,9 @@ internal fun ReaderCharacterReviewDrawer(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (draft.value.existing != null) {
+                                        if (draft.existing != null) {
                                             CharacterBatchExistingTag(R.string.ai_character_card_batch_update_existing)
-                                        } else {
+                                        } else if (BookCharacter.RoleTag.assigned(form.roleTag) != null) {
                                             Text(
                                                 BookCharacterLabels.roleLabel(LocalContext.current, form.roleTag),
                                                 color = Color(colors.onSurfaceVariant),
@@ -289,6 +276,7 @@ internal fun ReaderCharacterReviewDrawer(
                 )
             }
         }
+        ReaderCharacterDetailsRow(R.string.ai_character_card_details, toolCount, enabled = !saving, onClick = onDetails)
     }
 }
 

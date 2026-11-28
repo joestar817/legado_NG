@@ -92,7 +92,7 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 121,
+    version = 124,
     exportSchema = true,
     entities = [Book::class, BookGroup::class, BookSource::class, BookChapter::class,
         ReplaceRule::class, SearchBook::class, SearchKeyword::class, Cookie::class,
@@ -164,6 +164,8 @@ val appDb by lazy {
         AutoMigration(from = 117, to = 118),
         AutoMigration(from = 118, to = 119),
         AutoMigration(from = 120, to = 121),
+        AutoMigration(from = 121, to = 122),
+        AutoMigration(from = 123, to = 124),
     ]
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -226,6 +228,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
             override fun onOpen(db: SupportSQLiteDatabase) {
+                db.execSQL("delete from aiSkills where id = 'character_card_generate' and builtIn = 1")
                 @Language("sql")
                 val deleteRetiredBookGroupsSql = """
                     delete from book_groups

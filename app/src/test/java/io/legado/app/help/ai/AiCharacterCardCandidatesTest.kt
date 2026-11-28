@@ -55,7 +55,7 @@ class AiCharacterCardCandidatesTest {
         val requestedBudgets = mutableListOf<Int>()
         val complete = AiTextResult("""{"names":[]}""")
 
-        val result = requestCandidateText(4096, 8192) { budget ->
+        val result = requestChapterExtractionText(4096, 8192) { budget ->
             requestedBudgets += budget
             if (budget == 4096) throw AiAssistantReplyEndException(AiAssistantReplyEndReason.TRUNCATED)
             complete
@@ -75,7 +75,7 @@ class AiCharacterCardCandidatesTest {
         cases.forEach { (reason, retryBudget, expectedBudgets) ->
             val requestedBudgets = mutableListOf<Int>()
             val failure = runCatching {
-                requestCandidateText(4096, retryBudget) { budget ->
+                requestChapterExtractionText(4096, retryBudget) { budget ->
                     requestedBudgets += budget
                     throw AiAssistantReplyEndException(reason)
                 }
@@ -84,6 +84,18 @@ class AiCharacterCardCandidatesTest {
             assertEquals(expectedBudgets, requestedBudgets)
             assertEquals(reason, failure?.reason)
         }
+    }
+
+    @Test
+    fun truncatedPortraitJsonIsRetriedBeforeApplyingAnyEdits() = runBlocking {
+        val complete = AiTextResult("""{"edits":[]}""", finishReason = "stop")
+        val budgets = mutableListOf<Int>()
+        val result = requestChapterExtractionText(4096, 8192) { budget ->
+            budgets += budget
+            if (budget == 4096) AiTextResult("""{"edits":[""", finishReason = "length") else complete
+        }
+        assertEquals(listOf(4096, 8192), budgets)
+        assertEquals(complete, result)
     }
 
     @Test

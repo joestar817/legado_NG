@@ -1,9 +1,5 @@
 package io.legado.app.ui.book.character
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -26,11 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -43,14 +43,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.data.entities.BookCharacter
+import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFormExpandableRow
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormInlineTextRow
+import io.legado.app.ui.design.components.compose.NgFormInlineTextRowVariant
 import io.legado.app.ui.design.components.compose.NgFormMultilineField
 import io.legado.app.ui.design.components.compose.NgFormMultilineFieldVariant
+import io.legado.app.ui.design.components.compose.NgFormNavigationRow
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
@@ -60,22 +62,29 @@ import io.legado.app.utils.sendToClip
 
 @Composable
 internal fun BookCharacterEditDialogContent(
+    workKey: String,
     title: String,
     confirmText: String,
     initialValue: BookCharacterFormValue,
     saving: Boolean,
     showPortraitOptions: Boolean,
+    allowPortraitGeneration: Boolean,
     automaticSilhouetteStyle: BookCharacterSilhouetteStyle,
     onConfirm: (BookCharacterFormValue, BookCharacterSilhouetteStyle?) -> Unit,
+    onPortraitDraft: (String?) -> Unit,
+    onPortraitGenerationChanged: ((Boolean) -> Unit)? = null,
     onClose: (() -> Unit)? = null,
     onEditsChanged: ((Boolean) -> Unit)? = null,
     drawerVariant: BookCharacterDrawerVariant = BookCharacterDrawerVariant.STANDARD,
     extraContent: (@Composable () -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     initialSilhouetteStyle: BookCharacterSilhouetteStyle? = null,
+    portraitChapter: CharacterPortraitChapter? = null,
+    confirmCreatesCharacter: Boolean = true,
 ) {
     val context = LocalContext.current
     val continuous = drawerVariant == BookCharacterDrawerVariant.READER_AI
+    val compactPortraitForm = showPortraitOptions && allowPortraitGeneration
     val initialAliases = remember(initialValue.aliases) { initialValue.aliases.joinToString(", ") }
     var name by rememberSaveable { mutableStateOf(initialValue.name) }
     var aliases by rememberSaveable { mutableStateOf(initialAliases) }
@@ -83,25 +92,54 @@ internal fun BookCharacterEditDialogContent(
     var roleTag by rememberSaveable { mutableStateOf(initialValue.roleTag) }
     var intro by rememberSaveable { mutableStateOf(initialValue.intro.orEmpty()) }
     var imagePrompt by rememberSaveable { mutableStateOf(initialValue.imagePrompt.orEmpty()) }
-    var portraitUri by rememberSaveable { mutableStateOf(initialValue.portraitUri) }
+    val originalAlbum = remember(initialValue) {
+        initialValue.album ?: initialValue.portraitUri?.let {
+            CharacterPortraitAlbum().add(CharacterPortrait(it, initialValue.initialTitle.orEmpty(), id = it))
+        } ?: CharacterPortraitAlbum()
+    }
+    var album by rememberSaveable { mutableStateOf(originalAlbum) }
+    val initialTitle = initialValue.initialTitle.orEmpty()
+    var initialDescription by rememberSaveable { mutableStateOf(initialValue.initialDescription.orEmpty()) }
+    val editFirstPrompt = showPortraitOptions && album.images.isEmpty() && !initialValue.initialDescription.isNullOrBlank()
+    val editablePrompt = if (editFirstPrompt) initialDescription else imagePrompt
+    fun updatePrompt(prompt: String) {
+        if (editFirstPrompt) initialDescription = prompt else imagePrompt = prompt
+    }
+
+    var activeId by rememberSaveable { mutableStateOf(album.cover?.id) }
+    val activeImage = album.images.firstOrNull { it.id == activeId } ?: album.cover
+    val portraitUri = activeImage?.uri
+    var showPortraitGeneration by remember { mutableStateOf(false) }
+    var showAlbum by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { album.images.forEach { onPortraitDraft(it.uri) } }
     val genderOptions = remember(context) {
         BookCharacterLabels.genderValues.map { value ->
             NgFormSelectOption(label = BookCharacterLabels.genderLabel(context, value), value = value)
         }
     }
     val roleOptions = remember(context) {
-        BookCharacterLabels.roleValues.map { value ->
+        BookCharacter.RoleTag.values.map { value ->
             NgFormSelectOption(label = BookCharacterLabels.roleLabel(context, value), value = value)
         }
     }
 
     val styleDraft = if (showPortraitOptions) {
-        rememberSaveable { mutableStateOf(initialSilhouetteStyle?.key) }
+        rememberSaveable(workKey) { mutableStateOf(initialSilhouetteStyle?.key) }
     } else null
+    val storedStyle = if (showPortraitOptions) {
+        rememberBookCharacterSilhouetteStyle(workKey)
+    } else BookCharacterSilhouetteStyle.AUTO
+    val selectedStyle = styleDraft?.value?.let(BookCharacterSilhouetteStyle::fromKey) ?: storedStyle
+    val silhouetteRow: @Composable () -> Unit = {
+        CharacterSilhouetteRow(selected = selectedStyle, enabled = !saving) { style ->
+            styleDraft?.value = style.takeUnless { it == storedStyle }?.key
+        }
+    }
     if (onEditsChanged != null) {
         val edited = name != initialValue.name || aliases != initialAliases || gender != initialValue.gender ||
             roleTag != initialValue.roleTag || intro != initialValue.intro.orEmpty() ||
-            imagePrompt != initialValue.imagePrompt.orEmpty() || portraitUri != initialValue.portraitUri ||
+            imagePrompt != initialValue.imagePrompt.orEmpty() || album != originalAlbum ||
+            initialDescription != initialValue.initialDescription.orEmpty() ||
             styleDraft?.value != initialSilhouetteStyle?.key
         SideEffect { onEditsChanged(edited) }
     }
@@ -115,83 +153,106 @@ internal fun BookCharacterEditDialogContent(
                 roleTag = roleTag,
                 intro = intro.trim().ifBlank { null },
                 imagePrompt = imagePrompt.trim().ifBlank { null },
-                portraitUri = portraitUri,
+                portraitUri = album.cover?.uri,
+                album = album,
+                initialTitle = initialTitle.trim().ifEmpty { null },
+                initialDescription = initialDescription.trim().ifEmpty { null },
+                suggestedPortraitStyleId = initialValue.suggestedPortraitStyleId,
             ),
             styleDraft?.value?.let(BookCharacterSilhouetteStyle::fromKey),
         )
     }
 
+    val focusManager = LocalFocusManager.current
+    fun openPortraitWorkspace(startGeneration: Boolean) {
+        focusManager.clearFocus()
+        showPortraitGeneration = startGeneration
+        showAlbum = !startGeneration
+        onPortraitGenerationChanged?.invoke(true)
+    }
+
+    val formUiState = rememberSaveableStateHolder()
+    if (showPortraitGeneration || showAlbum) {
+        NgBottomDrawerSurface(Modifier.fillMaxWidth(), contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE) {
+            CharacterAlbumWorkspace(
+                workKey = workKey,
+                album = album, selectedId = activeImage?.id, basePrompt = imagePrompt,
+                characterGender = gender,
+                initialTitle = initialTitle, initialDescription = initialDescription,
+                suggestedStyleId = initialValue.suggestedPortraitStyleId,
+                startGeneration = showPortraitGeneration, saved = false, allowGeneration = allowPortraitGeneration,
+                accentHeaderActions = continuous,
+                onExtract = portraitChapter?.extractor(name, parseCharacterAliases(aliases)),
+                onDraftPromptChange = (::updatePrompt).takeIf { compactPortraitForm && album.images.isEmpty() },
+                adoptOnBack = compactPortraitForm,
+                onCreate = (::submit).takeIf { compactPortraitForm && confirmCreatesCharacter },
+                canCreate = !saving && name.isNotBlank(),
+                onChange = { next ->
+                    next.images.forEach { onPortraitDraft(it.uri) }
+                    album = next
+                },
+                onView = { activeId = it },
+                onClose = {
+                    showPortraitGeneration = false
+                    showAlbum = false
+                    onPortraitGenerationChanged?.invoke(false)
+                },
+            )
+        }
+        return
+    }
+
     val appearanceRows: @Composable ColumnScope.() -> Unit = {
-        if (styleDraft != null) {
-            val storedStyle = rememberBookCharacterSilhouetteStyle()
-            val selectedStyle = styleDraft.value?.let(BookCharacterSilhouetteStyle::fromKey) ?: storedStyle
-            var styleExpanded by rememberSaveable { mutableStateOf(false) }
-            val focusManager = LocalFocusManager.current
-            val selectPortrait = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
-                if (it != null) portraitUri = it.toString()
-            }
+        if (compactPortraitForm) {
             CharacterAppearanceSection(continuous) {
-                CharacterPortraitRows(
-                    uri = portraitUri,
-                    silhouette = selectedStyle.resolve(automaticSilhouetteStyle).forRole(
-                        roleTag, hasPortrait = !portraitUri.isNullOrBlank(),
-                    ),
-                    imagePrompt = imagePrompt,
+                val isEmpty = album.images.isEmpty()
+                NgFormNavigationRow(
+                    title = stringResource(R.string.character_portrait),
+                    value = if (isEmpty) stringResource(R.string.album_go_generate)
+                        else stringResource(R.string.album_count, album.images.size),
+                    arrowIcon = painterResource(R.drawable.ic_chevron_right_20),
+                    onClick = { openPortraitWorkspace(startGeneration = isEmpty) },
                     enabled = !saving,
-                    inlineActions = continuous,
-                    onPromptChange = { imagePrompt = it },
-                    onSelect = {
-                        focusManager.clearFocus()
-                        selectPortrait.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    valueColorOverride = when {
+                        !isEmpty -> null
+                        continuous -> readerCharacterHeaderAccentColor()
+                        else -> Color(NgTheme.colors.primary)
                     },
-                    onClear = { portraitUri = null },
                 )
+                NgFormGroupDivider(horizontalPadding = 14.dp)
+                silhouetteRow()
+            }
+        } else if (styleDraft != null) {
+            CharacterAppearanceSection(continuous) {
+                NgFormNavigationRow(
+                    title = stringResource(R.string.portrait_album),
+                    value = stringResource(R.string.album_count, album.images.size),
+                    arrowIcon = painterResource(R.drawable.ic_chevron_right_20),
+                    enabled = !saving,
+                    onClick = { openPortraitWorkspace(startGeneration = false) },
+                )
+                if (portraitUri != null) {
+                    Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BookCharacterPortraitImage(BookCharacterPortraits.localUri(portraitUri),
+                            selectedStyle.resolve(automaticSilhouetteStyle).forRole(roleTag, gender, hasPortrait = true), null,
+                            Modifier.size(32.dp, 42.dp).clip(RoundedCornerShape(6.dp)))
+                        Text(activeImage?.title.orEmpty().ifBlank { stringResource(R.string.album_untitled) })
+                    }
+                }
+                CharacterImagePromptRow(editablePrompt, !saving, ::updatePrompt)
             }
             CharacterAppearanceSection(continuous) {
-                NgFormExpandableRow(
-                    title = stringResource(R.string.character_silhouette_style),
-                    value = stringResource(selectedStyle.labelRes),
-                    expanded = styleExpanded,
-                    onExpandedChange = {
-                        focusManager.clearFocus()
-                        styleExpanded = it
-                    },
-                    enabled = !saving,
-                ) {
-                    NgFormGroupDivider(
-                        modifier = Modifier.padding(bottom = 6.dp),
-                        horizontalPadding = 0.dp,
-                    )
-                    BookCharacterSilhouetteOptions(
-                        selected = selectedStyle,
-                        enabled = !saving,
-                        onSelect = { styleDraft.value = it.takeUnless { it == storedStyle }?.key },
-                    )
-                }
+                silhouetteRow()
             }
         } else {
             CharacterAppearanceSection(continuous) {
-                CharacterImagePromptRow(
-                    imagePrompt = imagePrompt,
-                    enabled = !saving,
-                    onPromptChange = { imagePrompt = it },
-                    titleRes = R.string.character_image_prompt,
-                )
+                CharacterImagePromptRow(editablePrompt, !saving, ::updatePrompt)
             }
         }
     }
 
-    BookCharacterDrawer(
-        title = title,
-        confirmText = confirmText,
-        saveEnabled = !saving && (!continuous || name.isNotBlank()),
-        onSave = ::submit,
-        onClose = onClose.takeUnless { saving && !continuous },
-        onBack = onBack,
-        saving = saving,
-        variant = drawerVariant,
-        navigationAccented = continuous,
-    ) {
+    val formContent: @Composable ColumnScope.() -> Unit = {
         NgFormPanel {
             NgFormInlineTextRow(
                 title = stringResource(R.string.character_name),
@@ -207,6 +268,7 @@ internal fun BookCharacterEditDialogContent(
                 value = aliases,
                 onValueChange = { aliases = it },
                 placeholder = stringResource(R.string.character_aliases_hint),
+                variant = NgFormInlineTextRowVariant.WRAPPING_VALUE,
                 enabled = !saving,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             )
@@ -244,9 +306,9 @@ internal fun BookCharacterEditDialogContent(
                 val roleField: @Composable (Modifier) -> Unit = { fieldModifier ->
                     NgFormSelectRow(
                         title = roleTitle,
-                        selectedValue = roleTag,
+                        selectedValue = BookCharacter.RoleTag.assigned(roleTag).orEmpty(),
                         options = roleOptions,
-                        onValueChange = { roleTag = it },
+                        onValueChange = { roleTag = if (it == roleTag) BookCharacter.RoleTag.UNKNOWN else it },
                         arrowIcon = arrow,
                         modifier = fieldModifier,
                         enabled = !saving,
@@ -299,6 +361,45 @@ internal fun BookCharacterEditDialogContent(
             extraContent?.invoke()
         }
     }
+    formUiState.SaveableStateProvider("character-form") {
+        BookCharacterDrawer(
+            title = title,
+            confirmText = confirmText,
+            saveEnabled = !saving && (!continuous || name.isNotBlank()),
+            onSave = ::submit,
+            onClose = onClose.takeUnless { saving && !continuous },
+            onBack = onBack,
+            saving = saving,
+            variant = drawerVariant,
+            navigationAccented = continuous,
+            content = formContent,
+        )
+    }
+}
+
+@Composable
+private fun CharacterSilhouetteRow(
+    selected: BookCharacterSilhouetteStyle,
+    enabled: Boolean,
+    onSelect: (BookCharacterSilhouetteStyle) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    NgFormExpandableRow(
+        title = stringResource(R.string.character_silhouette_style),
+        value = stringResource(selected.labelRes),
+        expanded = expanded,
+        arrowIcon = if (expanded) rememberVectorPainter(Icons.Rounded.KeyboardArrowDown)
+            else painterResource(R.drawable.ic_chevron_right_20),
+        onExpandedChange = {
+            focus.clearFocus()
+            expanded = it
+        },
+        enabled = enabled,
+    ) {
+        NgFormGroupDivider(modifier = Modifier.padding(bottom = 6.dp), horizontalPadding = 0.dp)
+        BookCharacterSilhouetteOptions(selected = selected, enabled = enabled, onSelect = onSelect)
+    }
 }
 
 @Composable
@@ -315,98 +416,14 @@ private fun ColumnScope.CharacterAppearanceSection(
 }
 
 @Composable
-private fun CharacterPortraitRows(
-    uri: String?,
-    silhouette: BookCharacterSilhouette,
-    imagePrompt: String,
-    enabled: Boolean,
-    inlineActions: Boolean,
-    onPromptChange: (String) -> Unit,
-    onSelect: () -> Unit,
-    onClear: () -> Unit,
-) {
-    val hasPortrait = !uri.isNullOrBlank()
-    val portrait = remember(uri) { BookCharacterPortraits.localUri(uri) }
-    val actionAppearance = if (inlineActions) NgFormActionButtonAppearance.TEXT
-        else NgFormActionButtonAppearance.DEFAULT
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BookCharacterPortraitImage(
-            portrait = portrait,
-            silhouette = silhouette,
-            contentDescription = null,
-            modifier = Modifier
-                .size(
-                    width = if (inlineActions) 36.dp else 32.dp,
-                    height = if (inlineActions) 48.dp else 42.dp,
-                )
-                .clip(RoundedCornerShape(NgTheme.shapes.smallDp.dp)),
-        )
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.character_portrait), color = Color(NgTheme.colors.onSurface), fontSize = 14.sp)
-            if (portrait == null || inlineActions) {
-                Text(
-                    text = stringResource(
-                        if (portrait == null) R.string.character_uses_silhouette
-                        else R.string.ai_character_card_portrait_imported,
-                    ),
-                    color = Color(NgTheme.colors.onSurfaceVariant),
-                    fontSize = 11.sp,
-                )
-            }
-        }
-        NgFormActionButton(
-            text = stringResource(if (hasPortrait) R.string.character_portrait_replace else R.string.import_str),
-            onClick = onSelect,
-            enabled = enabled,
-            variant = NgButtonVariant.TONAL,
-            appearance = actionAppearance,
-            minimumWidth = 52.dp,
-            buttonHeight = if (inlineActions) 44.dp else 36.dp,
-            leadingIcon = if (inlineActions) {
-                {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_bookshelf_manage_cover),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            } else null,
-        )
-        if (hasPortrait) {
-            NgFormActionButton(
-                text = stringResource(R.string.character_portrait_clear),
-                onClick = onClear,
-                enabled = enabled,
-                variant = NgButtonVariant.OUTLINE,
-                appearance = actionAppearance,
-                minimumWidth = 52.dp,
-                buttonHeight = if (inlineActions) 44.dp else 36.dp,
-            )
-        }
-    }
-    NgFormGroupDivider(horizontalPadding = 14.dp)
-    CharacterImagePromptRow(
-        imagePrompt = imagePrompt,
-        enabled = enabled,
-        onPromptChange = onPromptChange,
-    )
-}
-
-@Composable
 private fun CharacterImagePromptRow(
     imagePrompt: String,
     enabled: Boolean,
     onPromptChange: (String) -> Unit,
-    @StringRes titleRes: Int = R.string.character_portrait_prompt,
 ) {
     var promptExpanded by rememberSaveable { mutableStateOf(false) }
     NgFormExpandableRow(
-        title = stringResource(titleRes),
+        title = stringResource(R.string.character_image_prompt),
         value = stringResource(
             if (imagePrompt.isBlank()) R.string.character_portrait_prompt_empty
             else R.string.character_portrait_prompt_filled,
