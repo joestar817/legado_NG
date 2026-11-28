@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -76,7 +74,6 @@ import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderVariant
 import io.legado.app.ui.design.components.compose.NgSliderStepButton
-import io.legado.app.ui.design.theme.NgSolidButtonPalette
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
@@ -594,7 +591,6 @@ internal fun AiPurifyDrawer(
                             if (back) R.drawable.ic_chevron_left_20 else R.drawable.ic_baseline_close,
                             stringResource(if (back) R.string.back else R.string.cancel),
                             onNavigate,
-                            accented = false,
                         )
                     }
                 },
@@ -609,26 +605,11 @@ internal fun AiPurifyRoundAction(
     @DrawableRes icon: Int,
     label: String,
     onClick: () -> Unit,
-    accented: Boolean = true,
-    filled: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val container = if (filled) {
-        val theme = NgTheme.snapshot
-        val primary = theme.colors.primary
-        remember(primary, theme.isDark) {
-            Color(NgSolidButtonPalette.resolveContainer(primary, Color.White.toArgb(), theme.isDark))
-        }
-    } else {
-        readerCharacterHeaderActionContainerColor()
-    }
-    val tint = when {
-        filled -> Color.White
-        accented -> readerCharacterHeaderAccentColor()
-        else -> Color(NgTheme.colors.onSurface)
-    }
+    val tint = readerCharacterHeaderAccentColor()
     NgThemeSheetActionButton(
-        onClick, label, enabled = enabled, containerColor = container,
+        onClick, label, enabled = enabled, containerColor = readerCharacterHeaderActionContainerColor(),
     ) {
         Icon(
             painterResource(icon), null, Modifier.size(19.dp),

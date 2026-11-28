@@ -431,7 +431,6 @@ private fun AiPurifyReviewDrawer(
                 R.drawable.ic_check,
                 stringResource(R.string.ai_purify_apply),
                 onApply,
-                filled = true,
                 enabled = applyEnabled,
             )
         },
