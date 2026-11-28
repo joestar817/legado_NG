@@ -1,7 +1,11 @@
 package io.legado.app.ui.book.read
 
 import io.legado.app.data.entities.BookCharacter
+import io.legado.app.data.entities.BookChapter
+import io.legado.app.ui.book.read.page.entities.TextChapter
+import io.legado.app.ui.book.read.page.provider.NativeHighlightPositionMap
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,6 +17,30 @@ class CharacterNameMarksTest {
             listOf(CharacterNameMarks.Mark(1, 4, 1), CharacterNameMarks.Mark(6, 8, 1)),
             names.find("「比比东」是圣女。"),
         )
+    }
+
+    @Test
+    fun chapterRangesAndTapTargetsStartAtTheBody() {
+        val names = index(BookCharacter(id = 1, name = "沈言卿", aliasesJson = "[\"校花姐\"]"))
+        val title = "第83章 沈言卿与校花姐\n"
+        val body = "校花姐回头看。沈言卿来了。\n"
+        val chapter = TextChapter.emptyTextChapter.copy(chapter = BookChapter(bookUrl = "fixture"))
+        val positions = NativeHighlightPositionMap.Builder(title + body).append(title, 0, title.length)
+        val bodyStart = title.length
+        chapter.highlightPositionMap = positions.snapshot(bodyStart)
+        assertTrue(names.ranges(chapter).isEmpty())
+
+        chapter.highlightPositionMap = positions.append(body, bodyStart, bodyStart + body.length).snapshot(bodyStart)
+        val mainNamePosition = bodyStart + body.indexOf("沈言卿")
+        assertEquals(
+            listOf(CharacterNameMarks.Mark(bodyStart, bodyStart + 3, 1),
+                CharacterNameMarks.Mark(mainNamePosition, mainNamePosition + 3, 1)),
+            names.ranges(chapter),
+        )
+        assertNull(names.characterAt(chapter, title.indexOf("沈言卿")))
+        assertNull(names.characterAt(chapter, title.indexOf("校花姐")))
+        assertEquals(1L, names.characterAt(chapter, bodyStart))
+        assertEquals(1L, names.characterAt(chapter, mainNamePosition))
     }
 
     @Test

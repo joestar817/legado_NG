@@ -28,7 +28,7 @@ internal class CharacterNameMarks private constructor(
         if (namesByPrefix.isEmpty() || chapter.chapter.bookUrl != bookUrl) return emptyList()
         val map = chapter.highlightPositionMap
         return synchronized(chapterCache) {
-            chapterCache.getOrPut(map) { find(map.displayText) }
+            chapterCache.getOrPut(map) { find(map.displayText, map.displayBodyStart) }
         }
     }
 
@@ -38,12 +38,12 @@ internal class CharacterNameMarks private constructor(
             ?.takeIf { it.start <= position }?.characterId
     }
 
-    internal fun find(text: String): List<Mark> = buildList {
+    internal fun find(text: String, bodyStart: Int = 0): List<Mark> = buildList {
         if (namesByPrefix.isEmpty()) return@buildList
-        var start = 0
+        var start = bodyStart
         while (start < text.length) {
             val hit = namesByPrefix[text[start].lowercaseChar()]?.firstOrNull {
-                matches(text, start, it.spelling)
+                matches(text, start, it.spelling, bodyStart)
             }
             if (hit == null) {
                 start++
@@ -56,12 +56,12 @@ internal class CharacterNameMarks private constructor(
         }
     }
 
-    private fun matches(text: String, start: Int, name: String): Boolean {
+    private fun matches(text: String, start: Int, name: String, bodyStart: Int): Boolean {
         val end = start + name.length
         if (end > text.length || !text.regionMatches(start, name, 0, name.length, ignoreCase = true)) {
             return false
         }
-        return !(name.first().isLatinWordPart() && start > 0 && text[start - 1].isLatinWordPart()) &&
+        return !(name.first().isLatinWordPart() && start > bodyStart && text[start - 1].isLatinWordPart()) &&
             !(name.last().isLatinWordPart() && end < text.length && text[end].isLatinWordPart())
     }
 

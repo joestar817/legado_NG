@@ -46,6 +46,21 @@ class ReadHighlightMatcherTest {
     }
 
     @Test
+    fun chapterTitlesUseRegularRulesWithoutCharacterStyles() {
+        val names = CharacterNameMarks.from(
+            "book",
+            listOf(BookCharacter(id = 1, name = "沈言卿", aliasesJson = "[\"校花姐\"]")),
+        )
+        val text = "沈言卿与校花姐"
+        val titleRule = ReadHighlightRule(pattern = "沈言卿", targetScope = ReadHighlightRule.TARGET_TITLE, textColor = 17)
+        val matcher = ReadHighlightMatcher(listOf(titleRule), names, characterSettings.textStyle)
+
+        assertEquals(listOf(17, 17, 17, null, null, null, null), matcher.match(text, true)?.map { it?.textColor })
+        assertEquals(listOf(400, 400, 400, null, null, null, null), matcher.match(text, true)?.map { it?.fontWeight })
+        assertEquals(listOf(700, 700, 700, null, 700, 700, 700), matcher.match(text, false)?.map { it?.fontWeight })
+    }
+
+    @Test
     fun configuredCharacterWeightAndPalettesOverlayOnlyMatchingNames() {
         val names = CharacterNameMarks.from("book", listOf(BookCharacter(id = 1, name = "叶天")))
         val roleSettings = characterSettings.copy(

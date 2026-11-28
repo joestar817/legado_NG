@@ -53,7 +53,7 @@ internal class ReadHighlightMatcher(
             }
             styles = applyRanges(styles, text.length, offset, ranges, compiled.style)
         }
-        return applyCharacterStyles(text, styles)
+        return if (isTitle) styles else applyCharacterStyles(text, styles)
     }
 
     private fun applyCharacterStyles(

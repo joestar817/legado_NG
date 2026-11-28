@@ -8,6 +8,7 @@ package io.legado.app.ui.book.read.page.provider
 class NativeHighlightPositionMap private constructor(
     val canonicalText: String,
     val displayText: String,
+    internal val displayBodyStart: Int,
     private val runs: List<Run>,
 ) {
     data class Range(val start: Int, val endExclusive: Int)
@@ -125,10 +126,14 @@ class NativeHighlightPositionMap private constructor(
             return this
         }
 
-        fun snapshot(): NativeHighlightPositionMap = cached ?: NativeHighlightPositionMap(
-            canonicalText,
-            display.toString(),
-            runs.toList(),
-        ).also { cached = it }
+        fun snapshot(displayBodyStart: Int = 0): NativeHighlightPositionMap {
+            require(displayBodyStart in 0..display.length) { "Body start is outside the display text" }
+            return cached?.takeIf { it.displayBodyStart == displayBodyStart } ?: NativeHighlightPositionMap(
+                canonicalText,
+                display.toString(),
+                displayBodyStart,
+                runs.toList(),
+            ).also { cached = it }
+        }
     }
 }

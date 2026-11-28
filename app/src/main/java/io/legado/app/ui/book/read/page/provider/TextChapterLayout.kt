@@ -171,6 +171,7 @@ class TextChapterLayout(
     private lateinit var highlightPositions: NativeHighlightPositionMap.Builder
     private lateinit var highlightParagraphs: List<HighlightParagraph>
     private var highlightDisplayLength = 0
+    private var highlightBodyStart: Int? = null
     private val job: Coroutine<*>
 
     var exception: Throwable? = null
@@ -218,7 +219,8 @@ class TextChapterLayout(
         textPage.textChapter = textChapter
         textPage.upLinesPosition()
         textPage.upRenderHeight()
-        textChapter.highlightPositionMap = highlightPositions.snapshot()
+        // A long title may publish a page before body layout has started.
+        textChapter.highlightPositionMap = highlightPositions.snapshot(highlightBodyStart ?: highlightDisplayLength)
         textPages.add(textPage)
         channel.trySend(textPage)
         try {
@@ -431,6 +433,7 @@ class TextChapterLayout(
             }
         }
 
+        highlightBodyStart = highlightDisplayLength
         val isTextImageStyle = imageStyle.equals(Book.imgStyleText, true)
 
         // Match only continuous plain text. Media/HTML keep their existing local layout and
