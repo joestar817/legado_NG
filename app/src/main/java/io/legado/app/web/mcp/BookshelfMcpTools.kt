@@ -240,7 +240,8 @@ object BookshelfMcpTools {
                     "ignore_case" to booleanSchema("Default true."),
                     "start_chapter_index" to numberSchema("Inclusive scan start, default 0"),
                     "end_chapter_index" to numberSchema("Inclusive scan end. Omit to scan to the last chapter."),
-                    "max_matched_chapters" to numberSchema("Default 200, max 500. Stop scanning once this many chapters matched."),
+                    "summary_only" to booleanSchema("Count all literal mentions in cached text within the scan range and report per-query totals and distinct matched chapters. Returns only the first hit, last hit and the strongest hit in each third of the range. Ignores max_matched_chapters and snippets; time budget and continuation still apply. Omit the range for whole-book statistics."),
+                    "max_matched_chapters" to numberSchema("Default 200, max 500. Stop scanning once this many chapters matched in detailed search."),
                     "include_snippets" to booleanSchema("Default false. Keep false to save tokens; enable only to verify a hit is a person rather than a word collision."),
                     "snippet_chars" to numberSchema("Context characters on each side, default 30, max 200. One snippet is capped at 600 chars."),
                     "snippets_per_chapter" to numberSchema("Default 2, max 5, per query."),
@@ -1195,7 +1196,8 @@ object BookshelfMcpTools {
         val maxMatchedChapters = (arguments.get("max_matched_chapters").asIntOrNull()
             ?: DEFAULT_TEXT_SEARCH_MATCHED_CHAPTERS)
             .coerceIn(1, MAX_TEXT_SEARCH_MATCHED_CHAPTERS)
-        val includeSnippets = arguments.get("include_snippets").asBooleanOrNull() ?: false
+        val summaryOnly = arguments.get("summary_only").asBooleanOrNull() == true
+        val includeSnippets = !summaryOnly && arguments.get("include_snippets").asBooleanOrNull() == true
         val snippetChars = (arguments.get("snippet_chars").asIntOrNull()
             ?: DEFAULT_TEXT_SEARCH_CONTEXT_CHARS)
             .coerceIn(0, MAX_TEXT_SEARCH_CONTEXT_CHARS)
@@ -1223,6 +1225,7 @@ object BookshelfMcpTools {
             null
         }
         val chapterHits = mutableListOf<Map<String, Any?>>()
+        val summary = if (summaryOnly) McpTextSearchSummary(startIndex, targetChapters.lastOrNull()?.index ?: startIndex) else null
         val queryStats = compiledQueries.associateWith { intArrayOf(0, 0) }
         var scannedChapters = 0
         var missingChapters = 0
@@ -1233,7 +1236,7 @@ object BookshelfMcpTools {
         var stoppedBySnippetBudget = false
 
         for (chapter in targetChapters) {
-            if (chapterHits.size >= maxMatchedChapters) {
+            if (!summaryOnly && chapterHits.size >= maxMatchedChapters) {
                 stoppedByLimit = true
                 break
             }
@@ -1278,13 +1281,13 @@ object BookshelfMcpTools {
                 }
             }
             if (counts.isEmpty()) continue
+            val hit = McpTextSearchHit(chapter.index, chapter.title, counts)
+            if (summary != null) {
+                summary.add(hit)
+                continue
+            }
             chapterHits.add(
-                buildMap<String, Any?> {
-                    put("index", chapter.index)
-                    put("chapter_number", chapter.index + 1)
-                    put("title", chapter.title)
-                    put("count", counts.values.sum())
-                    put("hits", counts)
+                hit.fields().apply {
                     if (includeSnippets) {
                         val snippets = mutableListOf<Map<String, Any?>>()
                         queryLoop@ for (query in compiledQueries) {
@@ -1350,15 +1353,17 @@ object BookshelfMcpTools {
                 "book" to book.toMcpSummary(),
                 "queries" to compiledQueries.map { query ->
                     val stat = queryStats.getValue(query)
-                    mapOf(
-                        "query" to query.text,
-                        "matched_chapters" to stat[0],
-                        "total_matches" to stat[1],
-                        "chapter_indexes" to chapterHits.mapNotNull { hit ->
-                            val hits = hit["hits"] as? Map<*, *>
-                            if (hits?.containsKey(query.text) == true) hit["index"] else null
+                    buildMap {
+                        put("query", query.text)
+                        put("matched_chapters", stat[0])
+                        put("total_matches", stat[1])
+                        if (!summaryOnly) {
+                            put("chapter_indexes", chapterHits.mapNotNull { hit ->
+                                val hits = hit["hits"] as? Map<*, *>
+                                if (hits?.containsKey(query.text) == true) hit["index"] else null
+                            })
                         }
-                    )
+                    }
                 },
                 "ignore_case" to ignoreCase,
                 "apply_replace" to applyReplace,
@@ -1369,9 +1374,10 @@ object BookshelfMcpTools {
                 "total_chapters" to allChapters.size,
                 "cached_chapters_scanned" to (scannedChapters - missingChapters),
                 "missing_chapters" to missingChapters,
-                "matched_chapters" to chapterHits.size,
+                "summary_only" to summaryOnly,
+                "matched_chapters" to (summary?.matchedChapters ?: chapterHits.size),
                 "total_matches" to totalMatches,
-                "chapters" to chapterHits,
+                "chapters" to (summary?.chapters() ?: chapterHits),
                 "has_more" to hasMore,
                 "next_start_chapter_index" to if (hasMore) lastScannedIndex?.plus(1) else null,
                 "truncated_by_matched_chapter_limit" to stoppedByLimit,

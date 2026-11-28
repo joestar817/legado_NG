@@ -725,6 +725,7 @@ curl -s http://192.0.2.10:1124/mcp \
 - 典型用途：角色卡、扫书等 Agent 流程先定位“某角色出现在哪些章节”，再只读取命中章节，避免整本通读消耗 token。
 - 书籍定位复用 `work_key`、`book_url` 或 `name + author`。
 - 支持 `query` 单关键词，或 `queries` 一次传最多 10 个关键词（角色名 + 别名），一次扫描同时统计。
+- 只需要词频和代表章节时，传 `summary_only=true`。省略起止章会扫描全书缓存；结果保留各词的命中次数和命中章数，`chapters` 最多列首末命中和扫描范围前、中、后三段各自命中最多的一章。此模式忽略命中章数上限，不返回片段和逐词索引清单。若时间预算用完，仍按游标续查；每页的数字只覆盖当页已扫描范围。
 - 只支持字面匹配，不支持正则。正则回溯无法在单章内部被时间预算中断，因此本版本不开放该能力。
 - 其他参数：`ignore_case`、`start_chapter_index`、`end_chapter_index`、`max_matched_chapters`、`include_snippets`、`snippet_chars`、`snippets_per_chapter`、`max_total_snippet_chars`、`time_budget_ms`、`apply_replace`。
 - 默认 `include_snippets=false`、`apply_replace=false`，只扫描缓存/本地正文；未缓存章节会跳过并在 `warnings` 中说明。
