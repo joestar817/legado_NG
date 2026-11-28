@@ -94,9 +94,9 @@ class AiModelSelectionTabsTest {
         }
         val items = provider.toModelSelectionProviderUiModel(models).models.associateBy { it.id }
 
-        assertEquals("0.00×", items.getValue("hy4flash-free").creditMultiplierLabel)
-        assertEquals("0.03×", items.getValue("hy4flash").creditMultiplierLabel)
-        assertEquals(listOf(960_000, 960_000), items.values.map { it.contextWindow })
+        assertEquals("0.00×", items.getValue("hy4flash-free").tags.creditMultiplierLabel)
+        assertEquals("0.03×", items.getValue("hy4flash").tags.creditMultiplierLabel)
+        assertEquals(listOf("960K", "960K"), items.values.map { it.tags.contextWindowLabel })
     }
 
     @Test
@@ -115,9 +115,9 @@ class AiModelSelectionTabsTest {
                 ),
             ).models
 
-            assertEquals(provider.id, 128_000, items[0].contextWindow)
-            assertNull(provider.id, items[0].creditMultiplierLabel)
-            assertNull(provider.id, items[1].contextWindow)
+            assertEquals(provider.id, "128K", items[0].tags.contextWindowLabel)
+            assertNull(provider.id, items[0].tags.creditMultiplierLabel)
+            assertNull(provider.id, items[1].tags.contextWindowLabel)
         }
     }
 
@@ -163,5 +163,5 @@ class AiModelSelectionTabsTest {
         AiModelSelectionProviderUiModel(id, name, R.drawable.ic_cfg_web, models.toList())
 
     private fun model(id: String, name: String, vararg aliases: String) =
-        AiModelSelectionItemUiModel(id, name, aliases.toList(), R.drawable.ic_cfg_web, emptyList())
+        AiModelSelectionItemUiModel(id, name, aliases.toList(), R.drawable.ic_cfg_web, AiModelTagsUiModel())
 }

@@ -3,6 +3,7 @@ package io.legado.app.ui.config
 import android.app.Activity
 import android.app.Dialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.graphics.Color
@@ -32,6 +33,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.legado.app.R
 import io.legado.app.base.BaseFragment
+import io.legado.app.constant.AppLog
 import io.legado.app.databinding.FragmentAiConfigBinding
 import io.legado.app.data.appDb
 import io.legado.app.help.ai.AiConfig
@@ -63,6 +65,8 @@ import io.legado.app.help.ai.AiWorkBuddyCheckIn
 import io.legado.app.help.ai.AiWorkBuddyCheckInStatus
 import io.legado.app.help.ai.AiWorkBuddyCredits
 import io.legado.app.help.ai.AiWorkBuddyException
+import io.legado.app.help.ai.PortraitStyle
+import io.legado.app.help.ai.PortraitStyleStore
 import io.legado.app.help.ai.aiProviderHost
 import io.legado.app.help.ai.apiKeyNeedsReentry
 import io.legado.app.help.ai.assistantContextWindowLabel
@@ -75,6 +79,7 @@ import io.legado.app.help.ai.characterCardModel
 import io.legado.app.help.ai.effectiveModelCapabilities
 import io.legado.app.help.ai.effectiveModelInfo
 import io.legado.app.help.ai.hasRequestCredentials
+import io.legado.app.help.ai.imageGenerationModels
 import io.legado.app.help.ai.isOpenAiAccountProvider
 import io.legado.app.help.ai.isManualModel
 import io.legado.app.help.ai.isWorkBuddyAccountProvider
@@ -82,7 +87,6 @@ import io.legado.app.help.ai.modelConfigurationKey
 import io.legado.app.help.ai.modelPresetProviderId
 import io.legado.app.help.ai.modelSettingsFor
 import io.legado.app.help.ai.openAiCreditGrantsUrl
-import io.legado.app.help.ai.referenceContextWindow
 import io.legado.app.help.ai.usesAccountLogin
 import io.legado.app.help.ai.withCatalogCapabilities
 import io.legado.app.help.ai.workBuddySessions
@@ -134,6 +138,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         const val PAGE_ASSISTANT = "assistant"
         private const val ARG_INITIAL_PAGE = "initialPage"
         private const val ARG_RETURN_TO_MENU = "returnToMenu"
+        private const val STATE_PORTRAIT_STYLE_MANAGEMENT = "portraitStyleManagement"
         private const val MENU_EXPORT_SKILL = 0x4E470114
 
         fun newMenuPageInstance(initialPage: String): AiConfigFragment {
@@ -154,6 +159,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         PROMPT_DETAIL,
         PURIFY_MODEL_SETTINGS,
         CHARACTER_CARD_MODEL_SETTINGS,
+        PORTRAIT_STYLE_MANAGEMENT,
         READ_ALOUD_MODEL_SETTINGS,
         ASSISTANT_MODEL_SETTINGS,
         PURIFY_SETTINGS
@@ -226,6 +232,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         AiPurifyModelSettingsScreenState()
     )
     private var characterCardSettingsState by mutableStateOf(AiCharacterCardModelSettingsState())
+    private var portraitStyles by mutableStateOf<List<PortraitStyle>>(emptyList())
     private var readAloudModelSettingsScreenState by mutableStateOf(
         AiReadAloudModelSettingsScreenState()
     )
@@ -296,11 +303,15 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             PAGE_ASSISTANT -> Page.ASSISTANT_MODEL_SETTINGS
             else -> Page.MAIN
         }
-        when (entryPage) {
+        val restoredPage = if (savedInstanceState?.getBoolean(STATE_PORTRAIT_STYLE_MANAGEMENT) == true) {
+            Page.PORTRAIT_STYLE_MANAGEMENT
+        } else entryPage
+        when (restoredPage) {
             Page.PROVIDERS -> showProviderList()
             Page.PROMPTS -> showPromptList()
             Page.PURIFY_MODEL_SETTINGS -> showPurifyModelSettings()
             Page.CHARACTER_CARD_MODEL_SETTINGS -> showCharacterCardModelSettings()
+            Page.PORTRAIT_STYLE_MANAGEMENT -> showPortraitStyleManagement()
             Page.READ_ALOUD_MODEL_SETTINGS -> showReadAloudModelSettings()
             Page.ASSISTANT_MODEL_SETTINGS -> showAssistantModelSettings()
             else -> showMain()
@@ -309,6 +320,11 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             activity?.intent?.removeExtra(EXTRA_INITIAL_PAGE)
         }
         skipNextResumeRefresh = true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_PORTRAIT_STYLE_MANAGEMENT, currentPage == Page.PORTRAIT_STYLE_MANAGEMENT)
     }
 
     override fun onResume() {
@@ -379,6 +395,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             binding.composeReadAloudModelSettings.isVisible -> Page.READ_ALOUD_MODEL_SETTINGS
             binding.composePurifyModelSettings.isVisible -> Page.PURIFY_MODEL_SETTINGS
             binding.composeCharacterCardModelSettings.isVisible -> Page.CHARACTER_CARD_MODEL_SETTINGS
+            binding.composePortraitStyleManagement.isVisible -> Page.PORTRAIT_STYLE_MANAGEMENT
             binding.composePurifySettings.isVisible -> Page.PURIFY_SETTINGS
             binding.composeProviders.isVisible -> Page.PROVIDERS
             else -> Page.MAIN
@@ -393,6 +410,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             Page.PROMPTS -> showMain()
             Page.PURIFY_MODEL_SETTINGS -> showMain()
             Page.CHARACTER_CARD_MODEL_SETTINGS -> showMain()
+            Page.PORTRAIT_STYLE_MANAGEMENT -> showCharacterCardModelSettings()
             Page.READ_ALOUD_MODEL_SETTINGS -> showMain()
             Page.ASSISTANT_MODEL_SETTINGS -> showMain()
             Page.PURIFY_SETTINGS -> showPurifyModelSettings()
@@ -567,6 +585,30 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         currentPrompt = null
         setPageTitle(R.string.ai_character_card)
         refreshModelSettings()
+        refreshPortraitStyles()
+    }
+
+    private fun showPortraitStyleManagement() {
+        currentPage = Page.PORTRAIT_STYLE_MANAGEMENT
+        setFeatureComposePage(Page.PORTRAIT_STYLE_MANAGEMENT)
+        setPageTitle(R.string.ai_portrait_style_manage)
+        setSharedTitleBarVisible(false)
+        refreshPortraitStyles()
+    }
+
+    private fun refreshPortraitStyles() {
+        updatePortraitStyles(PortraitStyleStore::list)
+    }
+
+    private fun updatePortraitStyles(update: (Context) -> List<PortraitStyle>): Boolean {
+        return try {
+            portraitStyles = update(requireContext())
+            true
+        } catch (error: Exception) {
+            AppLog.put("更新立绘画风失败", error)
+            toastOnUi(R.string.ai_portrait_style_storage_error)
+            false
+        }
     }
 
     private fun showAssistantModelSettings() {
@@ -597,6 +639,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         binding.composeSkillDetail.isVisible = page == Page.PROMPT_DETAIL
         binding.composePurifyModelSettings.isVisible = page == Page.PURIFY_MODEL_SETTINGS
         binding.composeCharacterCardModelSettings.isVisible = page == Page.CHARACTER_CARD_MODEL_SETTINGS
+        binding.composePortraitStyleManagement.isVisible = page == Page.PORTRAIT_STYLE_MANAGEMENT
         binding.composeReadAloudModelSettings.isVisible = page == Page.READ_ALOUD_MODEL_SETTINGS
         binding.composeAssistantModelSettings.isVisible = page == Page.ASSISTANT_MODEL_SETTINGS
         binding.composePurifySettings.isVisible = page == Page.PURIFY_SETTINGS
@@ -612,7 +655,11 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             Page.PROMPTS -> refreshPrompts()
             Page.PROMPT_DETAIL -> refreshPromptDetail()
             Page.PURIFY_MODEL_SETTINGS -> refreshModelSettings()
-            Page.CHARACTER_CARD_MODEL_SETTINGS -> refreshModelSettings()
+            Page.CHARACTER_CARD_MODEL_SETTINGS -> {
+                refreshModelSettings()
+                refreshPortraitStyles()
+            }
+            Page.PORTRAIT_STYLE_MANAGEMENT -> refreshPortraitStyles()
             Page.READ_ALOUD_MODEL_SETTINGS -> refreshModelSettings()
             Page.ASSISTANT_MODEL_SETTINGS -> refreshModelSettings()
             Page.PURIFY_SETTINGS -> refreshPurifySettings()
@@ -1105,7 +1152,10 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                 NgAppTheme {
                     AiCharacterCardModelSettingsScreen(
                         state = characterCardSettingsState,
+                        enabledPortraitStyles = portraitStyles.count { it.enabled },
+                        onManagePortraitStyles = ::showPortraitStyleManagement,
                         onSelectModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.CHARACTER_CARD) },
+                        onSelectImageModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.IMAGE_GENERATION) },
                         onSelectReasoning = ::showCharacterCardReasoningDialog,
                         onConcurrencyLimitChange = { value ->
                             characterCardSettingsState =
@@ -1115,6 +1165,25 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                             AiConfig.characterCardConcurrencyLimit =
                                 characterCardSettingsState.concurrencyLimit
                         },
+                    )
+                }
+            }
+        }
+        binding.composePortraitStyleManagement.apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                NgAppTheme {
+                    AiPortraitStyleManagementScreen(
+                        styles = portraitStyles,
+                        onBack = ::showCharacterCardModelSettings,
+                        onSave = { id, name, prompt ->
+                            updatePortraitStyles { PortraitStyleStore.save(it, id, name, prompt) }
+                        },
+                        onEnabledChange = { ids, enabled ->
+                            updatePortraitStyles { PortraitStyleStore.setEnabled(it, ids, enabled) }
+                        },
+                        onDelete = { ids -> updatePortraitStyles { PortraitStyleStore.delete(it, ids) } },
+                        onReorder = { ids -> updatePortraitStyles { PortraitStyleStore.reorder(it, ids) } },
                     )
                 }
             }
@@ -1957,8 +2026,12 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     }
 
     private fun modelWithEdits(original: AiModel, draft: AiModelEditDraft): AiModel {
-        val explicitModalities = draft.modelSettings != null &&
-            (draft.type == AiModelType.CHAT || draft.type == AiModelType.VIDEO)
+        val explicitModalities = draft.modelSettings != null && when (draft.type) {
+            AiModelType.CHAT, AiModelType.VIDEO -> true
+            AiModelType.IMAGE -> original.safeType() == AiModelType.IMAGE ||
+                AiModelModality.IMAGE in draft.outputModalities
+            else -> false
+        }
         return original.copy(
             displayName = draft.displayName.trim(),
             type = draft.type,
@@ -2349,7 +2422,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     }
 
     private fun refreshModelSettings() {
-        characterCardSettingsState = requireContext().characterCardModelSettingsState(AiProviderStore.providers())
+        val providers = AiProviderStore.providers()
+        characterCardSettingsState = requireContext().characterCardModelSettingsState(providers)
         val reasoningEnabled = selectedPurifyModel()?.model?.supportsReasoning() == true
         val readAloudReasoningEnabled =
             selectedReadAloudStoryboardModel()?.model?.supportsReasoning() == true
@@ -2576,6 +2650,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     private enum class AiModelSelectionTarget {
         PURIFY,
         CHARACTER_CARD,
+        IMAGE_GENERATION,
         READ_ALOUD,
         ASSISTANT,
     }
@@ -2586,24 +2661,35 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         if (target == AiModelSelectionTarget.ASSISTANT) {
             return assistantModelSelectionProviders()
         }
-        return AiProviderStore.providers().modelSelectionEligibleProviders().map { provider ->
-            val models = if (target == AiModelSelectionTarget.CHARACTER_CARD) {
-                provider.displayModels().mapNotNull { provider.characterCardModel(it.safeId()) }
-            } else provider.purifyEligibleModels()
-            provider.toModelSelectionProviderUiModel(models)
+        return AiProviderStore.providers().modelSelectionEligibleProviders().mapNotNull { provider ->
+            val models = when (target) {
+                AiModelSelectionTarget.CHARACTER_CARD ->
+                    provider.displayModels().mapNotNull { provider.characterCardModel(it.safeId()) }
+                AiModelSelectionTarget.IMAGE_GENERATION -> provider.imageGenerationModels()
+                else -> provider.purifyEligibleModels()
+            }
+            val option = provider.toModelSelectionProviderUiModel(models)
+            option.takeIf {
+                target != AiModelSelectionTarget.IMAGE_GENERATION || it.models.isNotEmpty() || it.needsFetch
+            }
         }
     }
 
     private fun showComposeModelSelectionSheet(target: AiModelSelectionTarget) {
+        val imageSelection = if (target == AiModelSelectionTarget.IMAGE_GENERATION) {
+            AiConfig.imageGenerationSelection
+        } else null
         val selectedProviderId = when (target) {
             AiModelSelectionTarget.PURIFY -> AiConfig.purifyProviderId
             AiModelSelectionTarget.CHARACTER_CARD -> AiConfig.characterCardProviderId
+            AiModelSelectionTarget.IMAGE_GENERATION -> imageSelection?.providerId.orEmpty()
             AiModelSelectionTarget.READ_ALOUD -> AiConfig.readAloudStoryboardProviderId
             AiModelSelectionTarget.ASSISTANT -> AiConfig.assistantProviderId
         }
         val selectedModelId = when (target) {
             AiModelSelectionTarget.PURIFY -> AiConfig.purifyModelId
             AiModelSelectionTarget.CHARACTER_CARD -> AiConfig.characterCardModelId
+            AiModelSelectionTarget.IMAGE_GENERATION -> imageSelection?.modelId.orEmpty()
             AiModelSelectionTarget.READ_ALOUD -> AiConfig.readAloudStoryboardModelId
             AiModelSelectionTarget.ASSISTANT -> AiConfig.assistantModelId
         }
@@ -2615,6 +2701,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                     getString(R.string.ai_assistant_model_empty)
                 AiModelSelectionTarget.CHARACTER_CARD ->
                     getString(R.string.ai_character_card_model_empty)
+                AiModelSelectionTarget.IMAGE_GENERATION ->
+                    getString(R.string.ai_image_generation_model_empty)
                 else -> getString(R.string.ai_purify_model_empty)
             },
             providers = modelSelectionProviders(target),
@@ -2658,6 +2746,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                         when (target) {
                             AiModelSelectionTarget.PURIFY -> AiConfig.clearPurifyModel()
                             AiModelSelectionTarget.CHARACTER_CARD -> AiConfig.clearCharacterCardModel()
+                            AiModelSelectionTarget.IMAGE_GENERATION -> AiConfig.clearImageGenerationModel()
                             AiModelSelectionTarget.READ_ALOUD -> AiConfig.clearReadAloudStoryboardModel()
                             AiModelSelectionTarget.ASSISTANT -> AiConfig.clearAssistantModel()
                         }
@@ -2672,6 +2761,14 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                                 if (!AiConfig.saveCharacterCardModel(providerId, modelId)) {
                                     toastOnUi(R.string.ai_purify_model_unavailable)
                                     sheetState = sheetState.copy(providers = modelSelectionProviders(target))
+                                    return@select
+                                }
+                            }
+                            AiModelSelectionTarget.IMAGE_GENERATION -> {
+                                if (!AiConfig.saveImageGenerationModel(providerId, modelId)) {
+                                    toastOnUi(R.string.ai_purify_model_unavailable)
+                                    sheetState = sheetState.copy(providers = modelSelectionProviders(target))
+                                    refreshModelSettings()
                                     return@select
                                 }
                             }
@@ -3284,15 +3381,10 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                     id = model.safeId(),
                     name = model.displayName(),
                     iconRes = model.iconRes(providerIconRes),
-                    capabilities = effective.capabilityTags(),
                     selected = model.safeId() in selectedIds,
-                    type = effective.providerListType(modelSource),
                     searchAliases = listOf(model.safeName(), model.safeOwnedBy()),
-                    contextWindowLabel = model.referenceContextWindow(catalogInfo)?.let { tokens ->
-                        getString(R.string.ai_catalog_context_badge, assistantContextWindowLabel(tokens))
-                    },
-                    creditMultiplierLabel = catalogInfo.creditMultiplierLabel,
                     isManual = model.manualModelEndpoint == modelSource,
+                    tags = effective.toAiModelTagsUiModel(catalogInfo),
                 )
             }
         }.orEmpty()

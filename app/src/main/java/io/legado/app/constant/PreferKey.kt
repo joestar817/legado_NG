@@ -143,6 +143,8 @@ object PreferKey {
     const val aiCharacterCardModelId = "aiCharacterCardModelId"
     const val aiCharacterCardReasoningLevel = "aiCharacterCardReasoningLevel"
     const val aiCharacterCardConcurrencyLimit = "aiCharacterCardConcurrencyLimit"
+    const val aiImageGenerationProviderId = "aiImageGenerationProviderId"
+    const val aiImageGenerationModelId = "aiImageGenerationModelId"
     const val aiPurifyModelId = "aiPurifyModelId"
     const val aiPurifyReasoningLevel = "aiPurifyReasoningLevel"
     const val aiReadAloudStoryboardProviderId = "aiReadAloudStoryboardProviderId"

@@ -156,6 +156,34 @@ object AiConfig {
         }
     }
 
+    internal val imageGenerationSelection: AiModelSelection?
+        get() = synchronized(AiProviderStore) {
+            val providerId = appCtx.getPrefString(PreferKey.aiImageGenerationProviderId).orEmpty()
+            val modelId = appCtx.getPrefString(PreferKey.aiImageGenerationModelId).orEmpty()
+            if (providerId.isBlank() || modelId.isBlank()) null else AiModelSelection(providerId, modelId)
+        }
+
+    internal fun saveImageGenerationModel(providerId: String, modelId: String): Boolean =
+        synchronized(AiProviderStore) {
+            if (AiProviderStore.provider(providerId)?.imageGenerationModel(modelId) == null) {
+                return@synchronized false
+            }
+            appCtx.defaultSharedPreferences.edit {
+                putString(PreferKey.aiImageGenerationProviderId, providerId)
+                putString(PreferKey.aiImageGenerationModelId, modelId)
+            }
+            true
+        }
+
+    internal fun clearImageGenerationModel() {
+        synchronized(AiProviderStore) {
+            appCtx.defaultSharedPreferences.edit {
+                remove(PreferKey.aiImageGenerationProviderId)
+                remove(PreferKey.aiImageGenerationModelId)
+            }
+        }
+    }
+
     var readAloudStoryboardProviderId: String
         get() = appCtx.getPrefString(PreferKey.aiReadAloudStoryboardProviderId).orEmpty()
         set(value) {

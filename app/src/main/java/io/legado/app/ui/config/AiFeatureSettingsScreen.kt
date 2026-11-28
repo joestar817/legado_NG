@@ -35,6 +35,7 @@ import io.legado.app.R
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiExternalSearchSettings
 import io.legado.app.help.ai.AiProviderSetting
+import io.legado.app.help.ai.imageGenerationModel
 import io.legado.app.ui.design.components.NgSettingsTrailing
 import io.legado.app.ui.design.components.compose.NgDockSlider
 import io.legado.app.ui.design.components.compose.NgExpandableSettingsItem
@@ -102,6 +103,7 @@ internal data class AiCharacterCardModelSettingsState(
     val reasoningSummary: String = "",
     val reasoningAvailable: Boolean = false,
     val concurrencyLimit: Int = AiConfig.DEFAULT_CHARACTER_CARD_CONCURRENCY_LIMIT,
+    val imageModelSummary: String = "",
 )
 
 internal fun Context.characterCardModelSettingsState(
@@ -128,16 +130,20 @@ internal fun Context.characterCardModelSettingsState(
         reasoningSummary = reasoningSummary,
         reasoningAvailable = reasoningAvailable,
         concurrencyLimit = AiConfig.characterCardConcurrencyLimit,
+        imageModelSummary = imageGenerationModelSummary(providers),
     )
 }
 
 @Composable
 internal fun AiCharacterCardModelSettingsScreen(
     state: AiCharacterCardModelSettingsState,
+    enabledPortraitStyles: Int,
+    onManagePortraitStyles: () -> Unit,
     onSelectModel: () -> Unit,
     onSelectReasoning: () -> Unit,
     onConcurrencyLimitChange: (Int) -> Unit,
     onConcurrencyLimitChangeFinished: () -> Unit,
+    onSelectImageModel: () -> Unit,
 ) {
     var concurrencyExpanded by rememberSaveable { mutableStateOf(false) }
     val concurrencyTitle = stringResource(R.string.ai_character_card_concurrency_limit)
@@ -181,7 +187,30 @@ internal fun AiCharacterCardModelSettingsScreen(
                 onValueChangeFinished = onConcurrencyLimitChangeFinished,
             )
         }
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_image_generation_model),
+            summary = state.imageModelSummary,
+            iconRes = R.drawable.ic_ai_model_image,
+            summaryMaxLines = 2,
+            onClick = onSelectImageModel,
+        )
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_portrait_style_manage),
+            summary = stringResource(R.string.ai_portrait_style_enabled_count, enabledPortraitStyles),
+            iconRes = R.drawable.ic_ai_portrait_style,
+            onClick = onManagePortraitStyles,
+        )
     }
+}
+
+private fun Context.imageGenerationModelSummary(providers: List<AiProviderSetting>): String {
+    val selection = AiConfig.imageGenerationSelection
+        ?: return getString(R.string.ai_purify_model_not_selected)
+    val provider = providers.firstOrNull { it.id == selection.providerId }
+        ?: return getString(R.string.ai_purify_model_unavailable)
+    val model = provider.imageGenerationModel(selection.modelId)
+        ?: return getString(R.string.ai_purify_model_unavailable)
+    return getString(R.string.ai_purify_model_selected_summary, model.displayName(), provider.name)
 }
 
 @Immutable

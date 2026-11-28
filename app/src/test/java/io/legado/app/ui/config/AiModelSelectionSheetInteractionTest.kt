@@ -224,7 +224,7 @@ class AiModelSelectionSheetInteractionTest {
             id = modelName,
             name = modelName,
             iconRes = R.drawable.ic_cfg_web,
-            capabilities = emptyList(),
+            tags = AiModelTagsUiModel(),
         )),
     )
 }

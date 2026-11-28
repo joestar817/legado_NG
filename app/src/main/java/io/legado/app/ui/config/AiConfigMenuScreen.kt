@@ -29,7 +29,7 @@ internal data class AiConfigMenuScreenState(
     val purifySummary: String = "",
     val characterCardSummary: String = "",
     val assistantSummary: String = "",
-    val readAloudSummary: String = ""
+    val readAloudSummary: String = "",
 )
 
 @Composable

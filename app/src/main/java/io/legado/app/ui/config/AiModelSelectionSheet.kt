@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -72,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.help.ai.assistantContextWindowLabel
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
@@ -94,11 +91,9 @@ internal data class AiModelSelectionItemUiModel(
     val name: String,
     val searchAliases: List<String> = emptyList(),
     @param:DrawableRes val iconRes: Int,
-    val capabilities: List<ModelCapabilityTag>,
+    val tags: AiModelTagsUiModel,
     val textTrial: Boolean = false,
     @param:StringRes val generationHintRes: Int? = null,
-    val contextWindow: Int? = null,
-    val creditMultiplierLabel: String? = null,
 )
 
 @Immutable
@@ -660,7 +655,6 @@ private fun AiModelCatalogMessage(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiModelSelectionCard(
     model: AiModelSelectionItemUiModel,
@@ -719,35 +713,13 @@ private fun AiModelSelectionCard(
                         fontSize = 12.sp,
                     )
                 }
-                val contextWindowLabel = model.contextWindow?.let {
-                    stringResource(R.string.ai_catalog_context_badge, assistantContextWindowLabel(it))
-                }
-                val metadata = listOfNotNull(contextWindowLabel, model.creditMultiplierLabel)
-                val hasTags = !model.textTrial && model.capabilities.isNotEmpty()
-                if (hasTags || metadata.isNotEmpty()) {
-                    FlowRow(
-                        modifier = Modifier.padding(top = if (hasTags) 6.dp else 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        val centered = Modifier.align(Alignment.CenterVertically)
-                        if (hasTags) {
-                            model.capabilities.forEach { AiModelCapabilityIcon(it, centered) }
-                        }
-                        metadata.forEachIndexed { index, label ->
-                            Text(
-                                text = label,
-                                modifier = centered.padding(start = if (hasTags || index > 0) 6.dp else 0.dp),
-                                color = ngDrawerSecondaryTextColor(colorResource(R.color.ng_on_surface_variant)),
-                                fontSize = 12.sp,
-                                lineHeight = 15.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                } else if (!model.textTrial) {
-                    Spacer(Modifier.height(6.dp))
+                val hasMetadata = model.tags.contextWindowLabel != null || model.tags.creditMultiplierLabel != null
+                if (!model.textTrial || hasMetadata) {
+                    AiModelTags(
+                        tags = model.tags,
+                        modifier = Modifier.padding(top = if (model.textTrial) 4.dp else 6.dp),
+                        showCapabilities = !model.textTrial,
+                    )
                 }
                 model.generationHintRes?.let { hint ->
                     Text(

@@ -55,7 +55,7 @@ import io.legado.app.help.ai.isTextChatModel
 import io.legado.app.help.ai.missingCatalogModelName
 import io.legado.app.help.ai.modelPresetProviderId
 import io.legado.app.help.ai.reasoningBudgetChoice
-import io.legado.app.help.ai.referenceContextWindow
+import io.legado.app.help.ai.withCatalogCapabilities
 import io.legado.app.help.ai.resolveModelGenerationRoute
 import io.legado.app.help.ai.usesAccountLogin
 import io.legado.app.help.config.NgThemeRuntimeAssets
@@ -890,7 +890,8 @@ internal enum class ModelCapabilityTag(
     val color: Int
 ) {
     TEXT(R.drawable.ic_ai_capability_text, R.string.ai_model_modality_text, 0xFF7C3AED.toInt()),
-    VISION(R.drawable.ic_ai_capability_vision, R.string.ai_model_modality_image, 0xFFF59E0B.toInt()),
+    IMAGE_INPUT(R.drawable.ic_ai_capability_vision, R.string.ai_model_capability_image_input, 0xFFF59E0B.toInt()),
+    IMAGE_OUTPUT(R.drawable.ic_ai_model_image, R.string.ai_model_capability_image_output, 0xFF2563EB.toInt()),
     VIDEO(R.drawable.ic_ai_capability_video, R.string.ai_model_modality_video, 0xFFEA580C.toInt()),
     ASR(R.drawable.ic_ai_capability_asr, R.string.ai_model_ability_asr, 0xFFDB2777.toInt()),
     TTS(R.drawable.ic_ai_capability_tts, R.string.ai_model_ability_tts, 0xFF0891B2.toInt()),
@@ -957,23 +958,20 @@ internal fun AiProviderSetting.toModelSelectionProviderUiModel(
 ): AiModelSelectionProviderUiModel {
     val modelSource = modelConfigurationKey()
     val presetProvider = modelPresetProviderId()
-    val catalogCurrent = !catalogRefreshRequired
     return AiModelSelectionProviderUiModel(
         id = id,
         name = name,
         iconRes = iconRes(),
         models = eligibleModels.map { model ->
             val route = if (showGenerationHints) resolveModelGenerationRoute(model) else null
-            val info = model.effectiveModelInfo(modelSource, presetProvider, catalogCurrent)
+            val info = effectiveModelInfo(model, modelSource, presetProvider)
             AiModelSelectionItemUiModel(
                 id = model.safeId(),
                 name = model.displayName(),
                 searchAliases = listOf(model.safeName()),
                 iconRes = model.iconRes(iconRes()),
-                capabilities = model.capabilityTags(),
+                tags = model.withCatalogCapabilities(info).toAiModelTagsUiModel(info),
                 textTrial = model.id in textTrialIds,
-                contextWindow = model.referenceContextWindow(info),
-                creditMultiplierLabel = info.creditMultiplierLabel,
                 generationHintRes = when {
                     route?.issue == AiModelGenerationIssue.UNSUPPORTED_PROTOCOL -> R.string.ai_model_interface_unavailable
                     route?.requiresStreaming == true && !usesAccountLogin() -> R.string.ai_model_streaming_only
@@ -1020,7 +1018,7 @@ internal fun AiModel.displayName(): String {
     }
 }
 
-internal fun AiModel.capabilityTags(): List<ModelCapabilityTag> {
+internal fun AiModel.capabilityTags(includeModalities: Boolean = true): List<ModelCapabilityTag> {
     val abilities = safeAbilities()
     if (AiModelAbility.ASR in abilities) {
         return listOf(ModelCapabilityTag.ASR)
@@ -1029,25 +1027,23 @@ internal fun AiModel.capabilityTags(): List<ModelCapabilityTag> {
         return listOf(ModelCapabilityTag.TTS)
     }
     return buildList {
-        if (
-            AiModelModality.TEXT in safeInputModalities()
-            || AiModelModality.TEXT in safeOutputModalities()
-        ) {
-            add(ModelCapabilityTag.TEXT)
+        if (includeModalities) {
+            val inputs = safeInputModalities()
+            val outputs = safeOutputModalities()
+            if (AiModelModality.TEXT in inputs || AiModelModality.TEXT in outputs) {
+                add(ModelCapabilityTag.TEXT)
+            }
+            if (AiModelModality.IMAGE in inputs) {
+                add(ModelCapabilityTag.IMAGE_INPUT)
+            }
+            if (AiModelModality.IMAGE in outputs) {
+                add(ModelCapabilityTag.IMAGE_OUTPUT)
+            }
+            if (AiModelModality.VIDEO in inputs || AiModelModality.VIDEO in outputs) {
+                add(ModelCapabilityTag.VIDEO)
+            }
         }
-        if (
-            AiModelModality.IMAGE in safeInputModalities()
-            || AiModelModality.IMAGE in safeOutputModalities()
-        ) {
-            add(ModelCapabilityTag.VISION)
-        }
-        if (
-            AiModelModality.VIDEO in safeInputModalities()
-            || AiModelModality.VIDEO in safeOutputModalities()
-        ) {
-            add(ModelCapabilityTag.VIDEO)
-        }
-        if (AiModelAbility.TOOL in safeAbilities()) {
+        if (AiModelAbility.TOOL in abilities) {
             add(ModelCapabilityTag.TOOL)
         }
         if (AiModelAbility.REASONING in abilities) {

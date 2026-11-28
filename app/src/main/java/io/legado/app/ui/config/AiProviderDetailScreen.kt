@@ -8,14 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,7 +26,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -54,8 +49,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.ai.AiModelType
-import io.legado.app.ui.design.components.NgStatusTagStyle
-import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -68,7 +61,6 @@ import io.legado.app.ui.design.components.compose.NgMenuSelectionStyle
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
 import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
-import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.theme.NgTheme
@@ -86,14 +78,13 @@ internal data class AiProviderModelItemUiModel(
     val id: String,
     val name: String,
     @param:DrawableRes val iconRes: Int,
-    val capabilities: List<ModelCapabilityTag>,
     val selected: Boolean,
-    val type: AiModelType?,
     val searchAliases: List<String> = emptyList(),
-    val contextWindowLabel: String? = null,
-    val creditMultiplierLabel: String? = null,
     val isManual: Boolean = false,
-)
+    val tags: AiModelTagsUiModel,
+) {
+    val type: AiModelType? get() = tags.type
+}
 
 @Immutable
 internal data class AiProviderDetailScreenState(
@@ -509,7 +500,6 @@ private fun AiProviderModelActions(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiProviderModelRow(
     item: AiProviderModelItemUiModel,
@@ -569,41 +559,11 @@ private fun AiProviderModelRow(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
-            val metadata = listOfNotNull(item.contextWindowLabel, item.creditMultiplierLabel)
-            val hasTags = item.capabilities.isNotEmpty() || item.isManual
-            if (hasTags || metadata.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    val centered = Modifier.align(Alignment.CenterVertically)
-                    item.capabilities.forEach { capability ->
-                        AiModelCapabilityIcon(capability, centered)
-                    }
-                    if (item.isManual) {
-                        NgStatusTag(
-                            text = stringResource(R.string.ai_model_manual),
-                            variant = NgStatusTagVariant.INFO,
-                            modifier = centered,
-                            style = NgStatusTagStyle.COMPACT,
-                        )
-                    }
-                    metadata.forEachIndexed { index, label ->
-                        Text(
-                            text = label,
-                            modifier = centered.padding(start = if (hasTags || index > 0) 6.dp else 0.dp),
-                            color = Color(NgTheme.colors.onSurfaceVariant),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            } else {
-                Spacer(Modifier.height(4.dp))
-            }
+            AiModelTags(
+                tags = item.tags,
+                modifier = Modifier.padding(top = 4.dp),
+                showManualTag = item.isManual,
+            )
         }
         Box(
             modifier = Modifier
@@ -616,27 +576,5 @@ private fun AiProviderModelRow(
                 onCheckedChange = onSelectedChange,
             )
         }
-    }
-}
-
-@Composable
-internal fun AiModelCapabilityIcon(capability: ModelCapabilityTag, modifier: Modifier = Modifier) {
-    val tint = Color(capability.color)
-    Box(
-        modifier = modifier
-            .padding(end = 4.dp)
-            .size(20.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(tint.copy(alpha = 24f / 255f))
-            .border(1.dp, tint, RoundedCornerShape(5.dp))
-            .padding(3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(capability.iconRes),
-            contentDescription = stringResource(capability.labelRes),
-            modifier = Modifier.fillMaxSize(),
-            tint = tint,
-        )
     }
 }
