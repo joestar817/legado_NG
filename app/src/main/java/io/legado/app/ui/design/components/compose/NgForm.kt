@@ -371,10 +371,14 @@ fun NgFormNavigationRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: NgFormNavigationRowVariant = NgFormNavigationRowVariant.REGULAR,
+    valueColorOverride: Color? = null,
     valueContent: (@Composable () -> Unit)? = null,
 ) {
     val contentAlpha = if (enabled) 1f else 0.45f
     val isMediaRow = variant == NgFormNavigationRowVariant.MEDIA
+    val valueColor = valueColorOverride ?: Color(
+        if (isMediaRow) NgTheme.colors.primary else NgTheme.colors.onSurfaceVariant
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -403,9 +407,7 @@ fun NgFormNavigationRow(
         }
         Text(
             text = value,
-            color = Color(
-                if (isMediaRow) NgTheme.colors.primary else NgTheme.colors.onSurfaceVariant
-            ).copy(alpha = contentAlpha),
+            color = valueColor.copy(alpha = contentAlpha),
             fontSize = 13.sp,
             lineHeight = 16.sp,
             maxLines = 1,
@@ -429,6 +431,7 @@ fun NgFormExpandableRow(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    arrowIcon: Painter? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val expansionState = stringResource(
@@ -439,7 +442,7 @@ fun NgFormExpandableRow(
             title = title,
             value = value,
             onClick = { onExpandedChange(!expanded) },
-            arrowIcon = rememberVectorPainter(
+            arrowIcon = arrowIcon ?: rememberVectorPainter(
                 if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
             ),
             enabled = enabled,
@@ -1970,6 +1973,8 @@ fun NgFormActionRow(
 
 enum class NgFormActionButtonAppearance {
     DEFAULT,
+    OUTLINE_WHITE_CONTAINER,
+    WHITE_CONTAINER_BORDERLESS,
     SURFACE_CARD,
     SURFACE_CARD_BORDERLESS,
     DIALOG,
@@ -2019,7 +2024,9 @@ fun NgFormActionButton(
     val surfaceCardAppearance = appearance == NgFormActionButtonAppearance.DIALOG ||
         appearance == NgFormActionButtonAppearance.SURFACE_CARD ||
         appearance == NgFormActionButtonAppearance.SURFACE_CARD_BORDERLESS
-    val borderlessSurfaceAppearance =
+    val whiteContainerAppearance = appearance == NgFormActionButtonAppearance.OUTLINE_WHITE_CONTAINER ||
+        appearance == NgFormActionButtonAppearance.WHITE_CONTAINER_BORDERLESS
+    val borderlessAppearance = appearance == NgFormActionButtonAppearance.WHITE_CONTAINER_BORDERLESS ||
         appearance == NgFormActionButtonAppearance.SURFACE_CARD_BORDERLESS
     val containerColor = if (textAppearance) Color.Transparent else when (variant) {
         NgButtonVariant.PRIMARY,
@@ -2030,10 +2037,10 @@ fun NgFormActionButton(
         )
         NgButtonVariant.DANGER -> rememberNgSolidButtonContainerColor(Color(colors.error))
         NgButtonVariant.ON_IMAGE -> Color.Black.copy(alpha = 0.56f)
-        NgButtonVariant.OUTLINE -> if (surfaceCardAppearance) {
-            ngDrawerContentCardColor()
-        } else {
-            Color(colors.surface)
+        NgButtonVariant.OUTLINE -> when {
+            whiteContainerAppearance -> Color.White
+            surfaceCardAppearance -> ngDrawerContentCardColor()
+            else -> Color(colors.surface)
         }
     }
     val contentColor = if (textAppearance) {
@@ -2061,7 +2068,7 @@ fun NgFormActionButton(
             disabledContainerColor = if (textAppearance) Color.Transparent else containerColor.copy(alpha = 0.45f),
             disabledContentColor = contentColor.copy(alpha = 0.55f)
         ),
-        border = if (variant == NgButtonVariant.OUTLINE && !borderlessSurfaceAppearance && !textAppearance) {
+        border = if (variant == NgButtonVariant.OUTLINE && !borderlessAppearance && !textAppearance) {
             BorderStroke(1.dp, primary)
         } else {
             null
