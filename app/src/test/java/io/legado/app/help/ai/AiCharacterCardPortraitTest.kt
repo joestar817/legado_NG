@@ -71,14 +71,14 @@ class AiCharacterCardPortraitTest {
     fun recommendationOptionsOnlyOfferEnabledStylesWithinTheRequestBudget() {
         val ink = PortraitStyle("ink", "古风国漫", "以水墨笔触描画。")
         val disabled = PortraitStyle("campus", "校园插画", "明亮清透。", enabled = false)
-        val options = characterCardPortraitStyleOptions(listOf(disabled, ink), 200)
+        val options = imageStyleRecommendationOptions(listOf(disabled, ink), 200)
         val input = requireNotNull(characterCardPortraitInput(2, "雪儿", emptyList(), listOf(chapter), 4_000, options))
 
         val offered = input.getAsJsonArray("portrait_styles").single().asJsonObject
         assertEquals("ink", offered.get("id").asString)
         assertEquals("古风国漫", offered.get("name").asString)
         assertEquals("以水墨笔触描画。", offered.get("direction").asString)
-        assertEquals(0, characterCardPortraitStyleOptions(listOf(ink), 0).size())
+        assertEquals(0, imageStyleRecommendationOptions(listOf(ink), 0).size())
     }
 
     @Test

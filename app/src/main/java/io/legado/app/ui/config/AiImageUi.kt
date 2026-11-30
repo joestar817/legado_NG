@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -441,7 +442,12 @@ private fun File.readChatImageAspectRatio(): Float? {
 
 @Suppress("DEPRECATION")
 @Composable
-internal fun AiImagePreview(file: File, onDismiss: () -> Unit, onEdit: (() -> Unit)? = null) {
+internal fun AiImagePreview(
+    file: File,
+    onDismiss: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+) {
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -492,6 +498,9 @@ internal fun AiImagePreview(file: File, onDismiss: () -> Unit, onEdit: (() -> Un
                     if (onEdit != null) {
                         AiImagePreviewButton(Icons.Rounded.Edit, stringResource(R.string.ai_image_continue), onEdit)
                     }
+                    if (onDelete != null) {
+                        AiImagePreviewButton(Icons.Rounded.Delete, stringResource(R.string.delete), onDelete)
+                    }
                     AiImagePreviewButton(Icons.Rounded.FileDownload, stringResource(R.string.action_download), download)
                     AiImagePreviewButton(Icons.Rounded.Share, stringResource(R.string.share), share)
                 }
@@ -517,7 +526,7 @@ private fun AiImagePreviewButton(icon: ImageVector, label: String, onClick: () -
 }
 
 @Composable
-private fun rememberAiImageDownload(file: File): () -> Unit {
+internal fun rememberAiImageDownload(file: File): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -555,7 +564,7 @@ private fun rememberAiImageDownload(file: File): () -> Unit {
 }
 
 @Composable
-private fun rememberAiImageShare(file: File): () -> Unit {
+internal fun rememberAiImageShare(file: File): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sharing by remember(file) { mutableStateOf(false) }

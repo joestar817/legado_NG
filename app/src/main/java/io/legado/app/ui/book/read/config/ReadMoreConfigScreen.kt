@@ -26,8 +26,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -66,7 +64,6 @@ import io.legado.app.help.config.PageKeyBindings
 import io.legado.app.help.config.ReadBottomTool
 import io.legado.app.help.config.ReadBottomToolbarSettings
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgGlassSurface
@@ -244,6 +241,29 @@ internal fun ReadBottomToolbarConfigScreen(
 }
 
 @Composable
+internal fun ReadBottomToolbarReplacementScreen(
+    tools: List<ReadBottomTool>,
+    onReplace: (ReadBottomTool) -> Unit,
+    onBack: () -> Unit,
+) {
+    ReadSettingsDrawer(title = stringResource(R.string.read_bottom_replace_tool), onBack = onBack) {
+        NgFormPanel {
+            tools.forEachIndexed { index, tool ->
+                if (index != 0) NgFormGroupDivider()
+                MoreConfigRow {
+                    EditorNavigationRow(
+                        title = stringResource(tool.titleRes),
+                        color = Color(NgTheme.colors.onSurface),
+                        leadingIconRes = tool.iconRes,
+                        onClick = { onReplace(tool) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun ReadSettingsDrawer(
     title: String,
     onBack: (() -> Unit)? = null,
@@ -284,18 +304,10 @@ internal fun ReadSettingsDrawer(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    NgThemeSheetActionButton(
+                    ReadSettingsBackButton(
                         onClick = onBack,
-                        contentDescription = stringResource(R.string.back),
                         modifier = Modifier.align(Alignment.CenterStart),
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = color,
-                        )
-                    }
+                    )
                 }
             }
             val scrollModifier = if (scrollContent) Modifier.verticalScroll(rememberScrollState()) else Modifier
@@ -617,6 +629,8 @@ private fun MoreConfigRow(content: @Composable () -> Unit) {
     Box(Modifier.padding(horizontal = 14.dp)) { content() }
 }
 
+internal enum class SwitchSettingRowVariant { DEFAULT, NAVIGATION_GROUP }
+
 @Composable
 internal fun SwitchSettingRow(
     title: String,
@@ -627,19 +641,29 @@ internal fun SwitchSettingRow(
     summary: String? = null,
     @DrawableRes leadingIconRes: Int? = null,
     titleFontSize: TextUnit = ReadSettingTextSize.switchLabel,
+    variant: SwitchSettingRowVariant = SwitchSettingRowVariant.DEFAULT,
 ) {
     val contentColor = Color(NgTheme.colors.onSurface)
+    val navigationGroup = variant == SwitchSettingRowVariant.NAVIGATION_GROUP
+    val labelSize = if (navigationGroup) ReadSettingTextSize.navigationLabel else titleFontSize
+    val minHeight = when {
+        !summary.isNullOrBlank() -> 64.dp
+        navigationGroup -> 52.dp
+        else -> 48.dp
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = if (summary.isNullOrBlank()) 48.dp else 64.dp)
+            .heightIn(min = minHeight)
             .alpha(if (enabled) 1f else 0.45f)
             .clickable(enabled = enabled, role = Role.Switch) {
                 onCheckedChange(!checked)
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leadingIconRes != null) {
+        if (leadingIconRes != null && navigationGroup) {
+            AppearanceSettingIcon(leadingIconRes)
+        } else if (leadingIconRes != null) {
             Icon(
                 painterResource(leadingIconRes),
                 contentDescription = null,
@@ -653,7 +677,7 @@ internal fun SwitchSettingRow(
                 text = title,
                 modifier = Modifier.weight(1f),
                 color = contentColor,
-                fontSize = titleFontSize,
+                fontSize = labelSize,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -665,7 +689,7 @@ internal fun SwitchSettingRow(
                 Text(
                     text = title,
                     color = contentColor,
-                    fontSize = titleFontSize,
+                    fontSize = labelSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -82,6 +82,7 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.book.read.config.ReadConfigDialogSurface
 import io.legado.app.ui.book.read.config.ReadConfigDialogTitle
+import io.legado.app.ui.book.read.config.ReadSettingsBackButton
 import io.legado.app.ui.book.read.config.returnToReadStyleAdjustOnDismiss
 import io.legado.app.ui.book.read.config.ReadConfigDock
 import io.legado.app.ui.config.NgThemeSheetActionButton
@@ -345,12 +346,16 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (deletionMode) {
-                    FontHeaderAction(
-                        iconRes = R.drawable.ic_arrow_back,
-                        description = stringResource(R.string.back),
-                        enabled = !deletionBusy,
-                        onClick = exitDeletionMode,
-                    )
+                    if (activity is ReadBookActivity) {
+                        ReadSettingsBackButton(onClick = exitDeletionMode, enabled = !deletionBusy)
+                    } else {
+                        FontHeaderAction(
+                            iconRes = R.drawable.ic_arrow_back,
+                            description = stringResource(R.string.back),
+                            enabled = !deletionBusy,
+                            onClick = exitDeletionMode,
+                        )
+                    }
                     ReadConfigDialogTitle(stringResource(R.string.font_delete_mode_title), Modifier.weight(1f))
                     Spacer(Modifier.size(44.dp))
                 } else {

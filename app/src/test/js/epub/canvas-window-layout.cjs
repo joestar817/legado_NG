@@ -9,7 +9,7 @@ async function check(change, expectedLayouts, full = false, localStatus = 'ready
     let layouts = 0, moves = [], sizes = [];
     const local = { status: 'ready', cover: full, pageIndex: 0, pageCount: 10 };
     const c = { revision: 0, selectionMove: null, configurationKey: null, options: {}, documents: [chapter], current: 0,
-        backdrop: null, host: { style: {} }, rect: null, highlights: [], selectionTransparent: false,
+        backdrop: null, host: { style: {} }, rect: null, highlights: [], selectionTransparent: false, sceneDraftValues: [],
         iframe: { style: {} }, check() {}, releaseRetainedFrame() {}, repaint: async () => {}, selectionProjection: () => null,
         resize(full) { c.rect = { width: c.options.width, height: full ? 800 : 760 }; sizes.push(c.rect.height); },
         api: { async configure() { layouts++; local.status = 'ready'; }, async move(value) { moves.push(value); local.status = 'ready'; },

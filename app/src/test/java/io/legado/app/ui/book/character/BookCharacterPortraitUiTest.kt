@@ -3,7 +3,9 @@ package io.legado.app.ui.book.character
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
@@ -35,6 +38,7 @@ import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiDefaultProviders
+import io.legado.app.help.ai.AiBuiltinImageFeature
 import io.legado.app.help.ai.AiImageGenerationClient
 import io.legado.app.help.ai.AiImageGenerationTarget
 import io.legado.app.help.ai.AiImageOutputSize
@@ -80,6 +84,56 @@ class BookCharacterPortraitUiTest {
     }
 
     @After fun closeDatabase() { appDb.close() }
+
+    @Test
+    fun croppedAvatarPersistsOnEditorSaveAndKeepsThePortrait() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = File.createTempFile("avatar-source-", ".png", context.cacheDir)
+        val sample = Bitmap.createBitmap(96, 144, Bitmap.Config.ARGB_8888)
+        try {
+            sample.eraseColor(android.graphics.Color.BLUE)
+            source.outputStream().use { sample.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        } finally {
+            sample.recycle()
+        }
+        val portraitUri = Uri.fromFile(source).toString()
+        val character = BookCharacter(name = "陆行舟", portraitUri = portraitUri, initialPortraitTitle = "白衣立绘")
+        val dao = appDb.bookCharacterDao
+        var avatarFile: File? = null
+        try {
+            open(context, character).use {
+                compose.onNodeWithText(context.getString(R.string.edit)).performClick()
+                compose.onNodeWithContentDescription(context.getString(R.string.character_avatar))
+                    .performScrollTo().performClick()
+                compose.onNodeWithText(context.getString(R.string.character_avatar_choose_portrait)).assertIsDisplayed()
+                compose.onNodeWithContentDescription("白衣立绘").performClick()
+                val confirm = context.getString(R.string.confirm)
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(hasText(confirm) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithText(confirm).performClick()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodesWithText(context.getString(R.string.edit_character)).fetchSemanticsNodes().isNotEmpty()
+                }
+                assertEquals(null, dao.getCharacters(character.name).single().avatarUri)
+                compose.onNodeWithText(context.getString(R.string.save)).performClick()
+                compose.waitUntil(10_000) { dao.getCharacters(character.name).single().avatarUri != null }
+
+                val saved = dao.getCharacters(character.name).single()
+                assertEquals(portraitUri, saved.portraitUri)
+                assertTrue(saved.avatarUri != portraitUri)
+                val file = File(checkNotNull(Uri.parse(saved.avatarUri).path))
+                avatarFile = file
+                val imageBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, imageBounds)
+                assertTrue(imageBounds.outWidth > 0)
+                assertEquals(imageBounds.outWidth, imageBounds.outHeight)
+            }
+        } finally {
+            avatarFile?.delete()
+            source.delete()
+        }
+    }
 
     @Test
     fun aliasesHaveTheirOwnFullWidthAboveTheVoiceActionAndWrapInTheEditor() {
@@ -291,7 +345,8 @@ class BookCharacterPortraitUiTest {
     @Implements(value = AiImageGenerationClient::class, isInAndroidSdk = false)
     internal class PortraitImageClientShadow {
         @Implementation
-        fun defaultTarget() = AiImageGenerationTarget(
+        fun targetFor(feature: AiBuiltinImageFeature) = AiImageGenerationTarget(
+            feature = feature,
             selection = AiModelSelection("fixture", "fixture"),
             modelName = "Fixture",
             providerName = "Fixture",

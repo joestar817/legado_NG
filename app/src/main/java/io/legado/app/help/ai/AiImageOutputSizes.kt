@@ -7,6 +7,14 @@ internal data class AiImageOutputSize(
     val height: Int,
 )
 
+internal val AiImageOutputSize.selectionKey: String get() = "$ratio/$size"
+
+internal fun List<AiImageOutputSize>.preferredSceneSize(selectedKey: String?): AiImageOutputSize? =
+    firstOrNull { it.selectionKey == selectedKey }
+        ?: firstOrNull { it.ratio == "3:4" }
+        ?: firstOrNull { it.height > it.width }
+        ?: firstOrNull()
+
 internal data class AiImageOutputSizeTable(
     val entries: List<AiImageOutputSize>,
     val sizeTiers: List<String> = emptyList(),

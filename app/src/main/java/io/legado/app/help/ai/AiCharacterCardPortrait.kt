@@ -36,7 +36,7 @@ internal suspend fun generateCharacterCardPortrait(
         val inputBudget = limits.window - outputBudget - AiChatContextManager.estimateTextTokens(instructions) - 512
         if (inputBudget < 768) return null
         val styles = runCatching { PortraitStyleStore.list(appCtx) }.getOrDefault(emptyList())
-        val styleOptions = characterCardPortraitStyleOptions(styles, minOf(1_200, inputBudget - 768))
+        val styleOptions = imageStyleRecommendationOptions(styles, minOf(1_200, inputBudget - 768))
         val styleTokens = if (styleOptions.isEmpty) 0 else AiChatContextManager.estimateTextTokens(styleOptions.toString())
         val textBudget = (inputBudget - styleTokens).coerceIn(768, 18_000)
 
@@ -87,22 +87,6 @@ internal fun characterCardPortraitInput(
         add("current_chapter", current.sourceJson(names, currentBudget))
         add("neighboring_chapters", JsonArray().apply { neighbors.forEach { add(it.sourceJson(names, neighborBudget)) } })
         add("portrait_styles", styleOptions)
-    }
-}
-
-internal fun characterCardPortraitStyleOptions(styles: List<PortraitStyle>, tokenBudget: Int): JsonArray = JsonArray().apply {
-    var remaining = tokenBudget
-    for (style in styles) {
-        if (!style.enabled) continue
-        val option = JsonObject().apply {
-            addProperty("id", style.id)
-            addProperty("name", style.name)
-            addProperty("direction", style.prompt.take(160))
-        }
-        val cost = AiChatContextManager.estimateTextTokens(option.toString()) + 1
-        if (cost > remaining) continue
-        add(option)
-        remaining -= cost
     }
 }
 

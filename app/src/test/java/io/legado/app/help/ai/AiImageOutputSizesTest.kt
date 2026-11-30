@@ -76,6 +76,19 @@ class AiImageOutputSizesTest {
     }
 
     @Test
+    fun sceneUsesTheChosenSizeAndKeepsItsPortraitDefaultWhenTheModelChanges() {
+        val agnesSizes = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.5-flash")).entries
+        val openAiSizes = requireNotNull(openAi.imageOutputSizeTable("gpt-image-2")).entries
+        val agnes20Sizes = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.0-flash")).entries
+        val landscape = agnesSizes.single { it.ratio == "16:9" && it.size == "2K" }
+
+        assertEquals(landscape, agnesSizes.preferredSceneSize(landscape.selectionKey))
+        assertEquals("768x1024", agnes20Sizes.preferredSceneSize(landscape.selectionKey)?.size)
+        assertEquals("1024x1536", openAiSizes.preferredSceneSize(landscape.selectionKey)?.size)
+        assertEquals("3:4", agnesSizes.preferredSceneSize(null)?.ratio)
+    }
+
+    @Test
     fun onlySupportedOfficialEndpointsHaveImageProtocols() {
         val openAiProxy = openAi.copy(baseUrl = "https://example.invalid/v1")
         val customAgnes = agnes.copy(builtIn = false)

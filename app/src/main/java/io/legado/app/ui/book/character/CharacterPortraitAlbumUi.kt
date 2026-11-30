@@ -75,6 +75,7 @@ internal fun CharacterAlbumWorkspace(
     adoptOnBack: Boolean = false,
     onCreate: (() -> Unit)? = null,
     canCreate: Boolean = true,
+    onSelectAvatar: ((CharacterPortrait) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -174,7 +175,7 @@ internal fun CharacterAlbumWorkspace(
             title = when(page) {
                 AlbumPage.NAME -> stringResource(R.string.album_rename)
                 AlbumPage.IMPORT -> stringResource(R.string.import_str)
-                else -> stringResource(R.string.portrait_album)
+                else -> stringResource(if (onSelectAvatar == null) R.string.portrait_album else R.string.character_avatar_choose_portrait)
             },
             centerTitle = true, variant = NgLongDrawerHeaderVariant.ROUND_ACTIONS,
             navigationContent = {
@@ -230,22 +231,27 @@ internal fun CharacterAlbumWorkspace(
                         ) {
                             items(ordered.images, key = { it.id }) { image ->
                                 val title = image.title.ifBlank { untitled }
-                                ReorderableItem(reorder, key = image.id, enabled = !busy) { dragging ->
+                                ReorderableItem(reorder, key = image.id, enabled = !busy && onSelectAvatar == null) { dragging ->
                                     Box(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(12.dp))) {
-                                        val drag = if (!busy && album.images.size > 1) Modifier.longPressDraggableHandle(
+                                        val drag = if (!busy && onSelectAvatar == null && album.images.size > 1) Modifier.longPressDraggableHandle(
                                             onDragStarted = { menuId = null; onLock(true) },
                                             onDragStopped = { finishDrag() },
                                         ) else Modifier
                                         GlideImage(model = BookCharacterPortraits.localUri(image.uri), contentDescription = title,
                                             modifier = Modifier.matchParentSize().then(drag).clickable(enabled = !busy) {
-                                                onView(image.id); onClose()
+                                                if (onSelectAvatar != null) {
+                                                    onSelectAvatar(image)
+                                                } else {
+                                                    onView(image.id)
+                                                    onClose()
+                                                }
                                             }, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
                                         if (dragging) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.12f)))
                                         if (image.id == album.cover?.id) Text(stringResource(R.string.album_cover),
                                             Modifier.padding(5.dp).background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
                                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                                             color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
-                                        Box(Modifier.align(Alignment.BottomEnd)) {
+                                        if (onSelectAvatar == null) Box(Modifier.align(Alignment.BottomEnd)) {
                                             var anchor by remember { mutableStateOf<IntRect?>(null) }
                                             IconButton(onClick = { targetId = image.id; menuId = image.id }, enabled = !busy) {
                                                 Box(
@@ -286,7 +292,7 @@ internal fun CharacterAlbumWorkspace(
                         }
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onSelectAvatar == null) Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NgFormActionButton(stringResource(R.string.import_str), { pick(false) }, Modifier.weight(1f), enabled = !busy,
                             appearance = NgFormActionButtonAppearance.OUTLINE_WHITE_CONTAINER)

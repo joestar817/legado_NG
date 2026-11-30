@@ -15,6 +15,7 @@ const api = {
     setLinkHandler() {}, setHighlights() {}, setSelectionTransparent() {},
     pauseMedia() {}, cancelConfiguration() {},
     scrollBy(delta) { child.scroll += delta; },
+    bleedRects: () => [],
     captureLocation() { return { offset: child.scroll / scale }; },
     flowPosition(value) { return value.location.offset * scale; },
     updateStyles: async () => {
@@ -54,8 +55,10 @@ vm.runInContext(fs.readFileSync('app/src/main/assets/epub/continuous.js', 'utf8'
         { url: '/a', path: 'a', occurrence: 0 }
     ]);
     await flow.configure({ width: 100, height: 100, token: '1', offset: 100 });
+    assert.equal(flow.state().status, 'ready');
     console.log('before', JSON.stringify({ parent: flow.state().offset, child: child.scroll }));
     await flow.updateStyles({ token: '2' });
+    assert.equal(flow.state().status, 'ready');
     console.log('after', JSON.stringify({ parent: flow.state().offset, child: child.scroll }));
     assert.equal(child.scroll, flow.state().offset,
         'Parent and child scroll offsets diverged after style reflow');

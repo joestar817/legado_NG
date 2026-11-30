@@ -213,14 +213,11 @@ private fun ReadingBackgroundScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    NgThemeSheetActionButton(
+                    ReadSettingsBackButton(
                         onClick = ::close,
-                        contentDescription = "返回",
                         modifier = Modifier.align(Alignment.CenterStart),
                         enabled = !busy && !importing,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), null, Modifier.size(22.dp), tint = contentColor)
-                    }
+                    )
                     if (!managing) {
                         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
                             NgThemeSheetActionButton(

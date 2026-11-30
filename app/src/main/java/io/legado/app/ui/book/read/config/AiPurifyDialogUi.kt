@@ -352,7 +352,7 @@ internal fun AiPurifyProgressDrawer(
         trailing = {
             if (run.running) {
                 AiPurifyHeaderPill(onClick = onDetails) {
-                    AiPurifyElapsedTime(run, readerCharacterHeaderAccentColor())
+                    ReaderAiElapsedTime(run.startedAtMs, run.elapsedMs, readerCharacterHeaderAccentColor())
                 }
             } else {
                 AiPurifyRoundAction(R.drawable.ic_refresh_black_24dp, stringResource(R.string.ai_purify_drawer_retry), onRetry)
@@ -475,7 +475,7 @@ internal fun AiPurifySummaryCard(
                 if (!reviewing) AiPurifyCaption(run.title)
             }
             Text(stringResource(run.statusLabel()), color = readerCharacterHeaderAccentColor(), fontSize = 12.sp)
-            AiPurifyElapsedTime(run)
+            ReaderAiElapsedTime(run.startedAtMs, run.elapsedMs)
         }
         NgFormGroupDivider()
         AiPurifyInfoRow(
@@ -538,11 +538,15 @@ private fun AiPurifyRunUi.statusLabel(): Int = when {
 }
 
 @Composable
-private fun AiPurifyElapsedTime(run: AiPurifyRunUi, foreground: Color = Color(NgTheme.colors.onSurface)) {
-    val elapsed = run.elapsedMs ?: kotlin.run {
-        val live by produceState(SystemClock.elapsedRealtime() - run.startedAtMs, run.startedAtMs) {
+internal fun ReaderAiElapsedTime(
+    startedAtMs: Long,
+    elapsedMs: Long? = null,
+    foreground: Color = Color(NgTheme.colors.onSurface),
+) {
+    val elapsed = elapsedMs ?: kotlin.run {
+        val live by produceState(SystemClock.elapsedRealtime() - startedAtMs, startedAtMs) {
             while (true) {
-                val current = (SystemClock.elapsedRealtime() - run.startedAtMs).coerceAtLeast(0)
+                val current = (SystemClock.elapsedRealtime() - startedAtMs).coerceAtLeast(0)
                 value = current
                 delay(1_000 - current % 1_000)
             }

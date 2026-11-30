@@ -58,8 +58,8 @@ interface BookCharacterDao {
     @Query("select * from bookCharacters where id = :id")
     fun getCharacter(id: Long): BookCharacter?
 
-    @Query("select exists(select 1 from bookCharacters where portraitUri = :uri)")
-    fun hasPortraitReference(uri: String): Boolean
+    @Query("select exists(select 1 from bookCharacters where portraitUri = :uri or avatarUri = :uri)")
+    fun hasCharacterImageReference(uri: String): Boolean
 
     @Query("select portraitAlbumJson from bookCharacters where portraitAlbumJson is not null and instr(portraitAlbumJson, :uri) > 0")
     fun albumsMentioningPortrait(uri: String): List<String>

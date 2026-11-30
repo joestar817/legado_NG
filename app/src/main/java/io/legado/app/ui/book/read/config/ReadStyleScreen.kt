@@ -107,7 +107,6 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
@@ -454,6 +453,8 @@ internal fun ReadStyleScreen(
                 ReadStylePage.FLOATING -> FloatingSettingsPage(state, contentColor, actions)
                 ReadStylePage.FLOATING_SIDE_TOOLBAR -> ReadStylePageWithDragHandle {
                     ReadFloatingToolOrderPage(
+                        showToolbar = state.floatingShowToolbar,
+                        onShowToolbarChange = actions.onFloatingToolbarChanged,
                         onBack = actions.onBack,
                         onChanged = actions.onFloatingSideToolsChanged,
                         maxEnabled = actions.floatingSideToolCapacity,
@@ -1248,19 +1249,11 @@ private fun HeaderFooterLayoutPage(contentColor: Color, actions: ReadStyleAction
 
 @Composable
 internal fun ReadStyleSubpageHeader(title: String, contentColor: Color, onBack: () -> Unit,
-    circularBack: Boolean = false, centerTitle: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
+    backTouchSize: Dp = 40.dp, centerTitle: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (circularBack) {
-            NgThemeSheetActionButton(onClick = onBack, contentDescription = stringResource(R.string.back)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), null, tint = contentColor, modifier = Modifier.size(22.dp))
-            }
-        } else {
-            Box(Modifier.size(40.dp).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.back), tint = contentColor, modifier = Modifier.size(22.dp))
-            }
-        }
+        ReadSettingsBackButton(onClick = onBack, touchSize = backTouchSize)
         if (centerTitle) {
-            Text(title, Modifier.weight(1f).padding(end = if (circularBack) 44.dp else 40.dp),
+            Text(title, Modifier.weight(1f).padding(end = backTouchSize),
                 color = contentColor, fontSize = 17.sp, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
@@ -1488,7 +1481,7 @@ internal fun HighlightAssociationPage(
         NgDrawerDragHandle(variant = NgDrawerDragHandleVariant.COMPACT)
         ReadStyleSubpageHeader(
             stringResource(R.string.read_highlight_link_rules), contentColor, onBack,
-            circularBack = true, centerTitle = true,
+            backTouchSize = 44.dp, centerTitle = true,
         )
         Row(
             Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 8.dp, bottom = 8.dp),
@@ -2140,20 +2133,7 @@ private fun EditorHeader(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = stringResource(R.string.back),
-                modifier = Modifier.size(24.dp),
-                tint = contentColor,
-            )
-        }
+        ReadSettingsBackButton(onClick = onBack)
         Text(
             text = stringResource(
                 if (creatingPreset) R.string.read_style_create_title else R.string.read_style_edit_title
@@ -2223,7 +2203,7 @@ internal fun AppearanceSettingIcon(icon: ImageVector) {
 }
 
 @Composable
-private fun AppearanceSettingIcon(@DrawableRes iconRes: Int) {
+internal fun AppearanceSettingIcon(@DrawableRes iconRes: Int) {
     Box(Modifier.size(SettingIconSlotSize), contentAlignment = Alignment.Center) {
         Icon(
             painter = painterResource(iconRes),

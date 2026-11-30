@@ -119,6 +119,12 @@ object AiConfig {
             appCtx.putPrefString(PreferKey.aiCharacterCardReasoningLevel, value.prefValue)
         }
 
+    internal var sceneIllustrationReasoningLevel: AiReasoningLevel
+        get() = AiReasoningLevel.from(appCtx.getPrefString(PreferKey.aiSceneIllustrationReasoningLevel))
+        set(value) {
+            appCtx.putPrefString(PreferKey.aiSceneIllustrationReasoningLevel, value.prefValue)
+        }
+
     internal var characterCardConcurrencyLimit: Int
         get() = appCtx.getPrefInt(
             PreferKey.aiCharacterCardConcurrencyLimit,
@@ -134,8 +140,9 @@ object AiConfig {
     internal fun selectedCharacterCardModel(
         providers: List<AiProviderSetting> = AiProviderStore.providers(),
     ): AiCharacterCardModel? {
-        val provider = providers.firstOrNull { it.id == characterCardProviderId } ?: return null
-        val model = provider.characterCardModel(characterCardModelId) ?: return null
+        val selection = aiBuiltinModels.selection(AiBuiltinFeature.CHARACTER_CARD) ?: return null
+        val provider = providers.firstOrNull { it.id == selection.providerId } ?: return null
+        val model = provider.characterCardModel(selection.modelId) ?: return null
         return AiCharacterCardModel(provider, model)
     }
 
@@ -156,32 +163,19 @@ object AiConfig {
         }
     }
 
-    internal val imageGenerationSelection: AiModelSelection?
-        get() = synchronized(AiProviderStore) {
-            val providerId = appCtx.getPrefString(PreferKey.aiImageGenerationProviderId).orEmpty()
-            val modelId = appCtx.getPrefString(PreferKey.aiImageGenerationModelId).orEmpty()
-            if (providerId.isBlank() || modelId.isBlank()) null else AiModelSelection(providerId, modelId)
+    internal fun saveImageGenerationModel(
+        feature: AiBuiltinImageFeature?,
+        selection: AiModelSelection,
+    ): Boolean = synchronized(AiProviderStore) {
+        if (AiProviderStore.provider(selection.providerId)?.imageGenerationModel(selection.modelId) == null) {
+            return@synchronized false
         }
-
-    internal fun saveImageGenerationModel(providerId: String, modelId: String): Boolean =
-        synchronized(AiProviderStore) {
-            if (AiProviderStore.provider(providerId)?.imageGenerationModel(modelId) == null) {
-                return@synchronized false
-            }
-            appCtx.defaultSharedPreferences.edit {
-                putString(PreferKey.aiImageGenerationProviderId, providerId)
-                putString(PreferKey.aiImageGenerationModelId, modelId)
-            }
-            true
+        if (feature == null) {
+            aiBuiltinImageModels.saveDefault(selection)
+        } else {
+            aiBuiltinImageModels.saveOverride(feature, selection)
         }
-
-    internal fun clearImageGenerationModel() {
-        synchronized(AiProviderStore) {
-            appCtx.defaultSharedPreferences.edit {
-                remove(PreferKey.aiImageGenerationProviderId)
-                remove(PreferKey.aiImageGenerationModelId)
-            }
-        }
+        true
     }
 
     var readAloudStoryboardProviderId: String
@@ -399,17 +393,13 @@ object AiConfig {
     }
 
     fun requirePurifyModel(): AiModelSelection {
-        val providerId = purifyProviderId
-        val modelId = purifyModelId
-        check(providerId.isNotBlank() && modelId.isNotBlank()) {
-            "请先在 AI 设置 > 模型设置 > 净化模型 中选择模型"
+        return checkNotNull(aiBuiltinModels.selection(AiBuiltinFeature.PURIFY)) {
+            "请先在 AI 设置 > 内置AI功能 中选择默认推理模型或净化模型"
         }
-        return AiModelSelection(providerId, modelId)
     }
 
     fun savePurifyModel(providerId: String, modelId: String) {
-        purifyProviderId = providerId
-        purifyModelId = modelId
+        aiBuiltinModels.saveOverride(AiBuiltinFeature.PURIFY, AiModelSelection(providerId, modelId))
     }
 
     internal fun clearPurifyModel() {
@@ -421,17 +411,13 @@ object AiConfig {
     }
 
     fun requireReadAloudStoryboardModel(): AiModelSelection {
-        val providerId = readAloudStoryboardProviderId
-        val modelId = readAloudStoryboardModelId
-        check(providerId.isNotBlank() && modelId.isNotBlank()) {
-            "请先在 AI 设置 > AI听书 > 分镜模型 中选择模型"
+        return checkNotNull(aiBuiltinModels.selection(AiBuiltinFeature.READ_ALOUD)) {
+            "请先在 AI 设置 > 内置AI功能 中选择默认推理模型或听书分镜模型"
         }
-        return AiModelSelection(providerId, modelId)
     }
 
     fun saveReadAloudStoryboardModel(providerId: String, modelId: String) {
-        readAloudStoryboardProviderId = providerId
-        readAloudStoryboardModelId = modelId
+        aiBuiltinModels.saveOverride(AiBuiltinFeature.READ_ALOUD, AiModelSelection(providerId, modelId))
     }
 
     internal fun clearReadAloudStoryboardModel() {

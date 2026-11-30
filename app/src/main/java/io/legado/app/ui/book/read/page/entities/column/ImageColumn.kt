@@ -1,8 +1,11 @@
 package io.legado.app.ui.book.read.page.entities.column
 
 import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.RectF
 import androidx.annotation.Keep
+import androidx.core.graphics.withSave
+import io.legado.app.help.book.ReaderSceneIllustrations
 import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
 import io.legado.app.model.ParagraphCommentIcon
@@ -28,6 +31,8 @@ data class ImageColumn(
     val paragraphCommentIcon: ParagraphCommentIcon? = null,
 ) : BaseColumn {
 
+    internal var sceneIllustration: ReaderSceneIllustrations.Saved? = null
+    private var sceneOutline: Path? = null
     override var textLine: TextLine = emptyTextLine
     override fun draw(view: ContentTextView, canvas: Canvas) {
         val book = ReadBook.book ?: return
@@ -40,7 +45,10 @@ data class ImageColumn(
             if (ParagraphCommentIconRenderer.draw(canvas, icon, start, end, height, color, view.imagePaint, textColor)) return
         }
 
-        val bitmap = ImageProvider.getImage(
+        val image = sceneIllustration?.image
+        val bitmap = if (image != null) ImageProvider.getSceneImage(
+            image.file, image.id, (end - start).toInt(), height.toInt()
+        ) else ImageProvider.getImage(
             book,
             src,
             (end - start).toInt(),
@@ -56,12 +64,22 @@ data class ImageColumn(
             RectF(start, div, end, height - div)
         }
         kotlin.runCatching {
-            canvas.drawBitmap(bitmap, null, rectF, view.imagePaint)
+            if (image != null) {
+                val outline = sceneOutline ?: Path().also { sceneOutline = it }
+                val radius = 11.dpToPx().toFloat().coerceAtMost(minOf(rectF.width(), rectF.height()) / 2f)
+                outline.rewind()
+                outline.addRoundRect(rectF, radius, radius, Path.Direction.CW)
+                canvas.withSave {
+                    clipPath(outline)
+                    drawBitmap(bitmap, null, rectF, view.imagePaint)
+                }
+            } else canvas.drawBitmap(bitmap, null, rectF, view.imagePaint)
         }.onFailure { e ->
             appCtx.toastOnUi(e.localizedMessage)
         }
     }
     override fun isTouch(x: Float): Boolean {
+        if (sceneIllustration != null) return x in start..end
         return x > start && x < end + 20.dpToPx()
     }
 

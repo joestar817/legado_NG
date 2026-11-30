@@ -16,8 +16,10 @@ import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.view.animation.Animation
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.allViews
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
@@ -129,7 +132,7 @@ class ReadMenu @JvmOverloads constructor(
         colorStyle = ReadFloatingAppearanceState.colorStyle,
     )
 
-    private var textColor: Int = readMenuThemeSnapshot.colors.onSurface
+    private val textColor: Int get() = readMenuThemeSnapshot.colors.onSurface
 
     private var onMenuOutEnd: (() -> Unit)? = null
     private val showFloatingTools
@@ -242,24 +245,7 @@ class ReadMenu @JvmOverloads constructor(
         }
         tvPre.setTextColor(textColor)
         tvNext.setTextColor(textColor)
-        ivCatalog.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvCatalog.setTextColor(textColor)
-        ivReadAloud.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvReadAloud.setTextColor(textColor)
-        ivFont.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvFont.setTextColor(textColor)
-        ivSetting.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvSetting.setTextColor(textColor)
-        ivPageTurning.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvPageTurning.setTextColor(textColor)
-        ivAutoPage.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvAutoPage.setTextColor(textColor)
-        ivContent.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvContent.setTextColor(textColor)
-        ivFloating.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvFloating.setTextColor(textColor)
-        ivReadCharacters.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
-        tvReadCharacters.setTextColor(textColor)
+        applyBottomToolForeground(textColor)
         if (AppConfig.showReadTitleBarAddition) {
             titleBarAddition.visible()
         } else {
@@ -277,7 +263,6 @@ class ReadMenu @JvmOverloads constructor(
         ReadFloatingAppearanceState.refreshFromConfig()
         floatingThemeMode = ReadBookConfig.currentThemeMode()
         readMenuThemeSnapshot = resolveReadMenuThemeSnapshot()
-        upColorConfig()
         initGlassSurfaces()
         initFloatingToolRail()
         initView()
@@ -314,10 +299,6 @@ class ReadMenu @JvmOverloads constructor(
             startToStart = ConstraintLayout.LayoutParams.UNSET
             marginStart = 0
         }
-    }
-
-    private fun upColorConfig() {
-        textColor = readMenuThemeSnapshot.colors.onSurface
     }
 
     private fun initGlassSurfaces() = binding.run {
@@ -407,6 +388,10 @@ class ReadMenu @JvmOverloads constructor(
                     onAiCharacterCards = {
                         floatingToolExpansion = null
                         runMenuOut { callBack.onClickAiCharacterCards() }
+                    },
+                    onAiSettings = {
+                        floatingToolExpansion = null
+                        runMenuOut { callBack.showAiFeatureSettings() }
                     },
                     onReadAloud = {
                         floatingToolExpansion = null
@@ -828,6 +813,9 @@ class ReadMenu @JvmOverloads constructor(
         llReadCharacters.setOnClickListener {
             runMenuOut { callBack.showCharacterSettings() }
         }
+        llReadAi.setOnClickListener {
+            runMenuOut { callBack.showAiFeatureSettings() }
+        }
         llContent.setOnClickListener {
             runMenuOut { callBack.showContentSettings() }
         }
@@ -1005,6 +993,7 @@ class ReadMenu @JvmOverloads constructor(
         fun onMenuShow()
         fun onMenuHide()
         fun onClickAiPurifyChapter()
+        fun showAiFeatureSettings()
         fun onClickAiCharacterCards()
     }
 
@@ -1017,18 +1006,36 @@ internal fun ViewReadMenuBinding.setChapterProgressVisible(visible: Boolean) {
     }
 }
 
+private val ViewReadMenuBinding.bottomToolButtons
+    get() = ReadBottomTool.entries.associateWith { tool ->
+        when (tool) {
+            ReadBottomTool.CATALOG -> llCatalog
+            ReadBottomTool.READ_ALOUD -> llReadAloud
+            ReadBottomTool.INTERFACE -> llFont
+            ReadBottomTool.MORE -> llSetting
+            ReadBottomTool.PAGE_TURNING -> llPageTurning
+            ReadBottomTool.SCROLL -> llAutoPage
+            ReadBottomTool.CONTENT -> llContent
+            ReadBottomTool.FLOATING -> llFloating
+            ReadBottomTool.CHARACTERS -> llReadCharacters
+            ReadBottomTool.AI -> llReadAi
+        }
+    }
+
+internal fun ViewReadMenuBinding.applyBottomToolForeground(color: Int) {
+    // Include detached buttons so enabling or replacing a shortcut keeps the current reader color.
+    bottomToolButtons.values.forEach { button ->
+        button.allViews.forEach { view ->
+            when (view) {
+                is ImageView -> view.setColorFilter(color, PorterDuff.Mode.SRC_IN)
+                is TextView -> view.setTextColor(color)
+            }
+        }
+    }
+}
+
 internal fun ViewReadMenuBinding.applyBottomToolRows(toolRows: List<List<ReadBottomTool>>) {
-    val buttons = mapOf(
-        ReadBottomTool.CATALOG to llCatalog,
-        ReadBottomTool.READ_ALOUD to llReadAloud,
-        ReadBottomTool.INTERFACE to llFont,
-        ReadBottomTool.MORE to llSetting,
-        ReadBottomTool.PAGE_TURNING to llPageTurning,
-        ReadBottomTool.SCROLL to llAutoPage,
-        ReadBottomTool.CONTENT to llContent,
-        ReadBottomTool.FLOATING to llFloating,
-        ReadBottomTool.CHARACTERS to llReadCharacters,
-    )
+    val buttons = bottomToolButtons
     val rows = listOf(llBottomActionsPrimary, llBottomActionsSecondary)
     buttons.values.forEach { button -> (button.parent as? ViewGroup)?.removeView(button) }
     rows.forEach { it.removeAllViews() }
@@ -1038,6 +1045,7 @@ internal fun ViewReadMenuBinding.applyBottomToolRows(toolRows: List<List<ReadBot
         row.weightSum = columnCount.toFloat()
         tools.forEach { tool ->
             val button = buttons.getValue(tool)
+            button.isVisible = true
             val slot = FrameLayout(row.context)
             slot.addView(
                 button,

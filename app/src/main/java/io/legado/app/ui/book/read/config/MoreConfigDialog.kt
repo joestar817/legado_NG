@@ -2,22 +2,17 @@ package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.Lifecycle
 import io.legado.app.R
-import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
@@ -32,18 +27,14 @@ import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadCatalogDialog
-import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
-import io.legado.app.ui.book.read.ReadDrawerContentTheme
-import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
-import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 
-class MoreConfigDialog : BaseComposeDialogFragment() {
+class MoreConfigDialog : ReadSettingsDialogFragment() {
 
     companion object {
         private const val ARG_PAGE_TURNING = "pageTurning"
@@ -63,9 +54,9 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
         get() = !pageTurning && !bottomToolbar
 
     private var screenState by mutableStateOf<ReadMoreConfigUiState?>(null)
-    private var themeSnapshot by mutableStateOf<NgThemeSnapshot?>(null)
     private var hiddenTools by mutableStateOf(emptySet<ReadBottomTool>())
     private var bottomToolOrder by mutableStateOf<List<ReadBottomTool>>(ReadBottomTool.entries)
+    private var pendingBottomTool by mutableStateOf<ReadBottomTool?>(null)
     private var bottomDialogRegistered = false
     private var openedNestedDrawer = false
     private val nestedDrawerCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
@@ -94,10 +85,15 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
         openedNestedDrawer = savedInstanceState?.getBoolean(STATE_OPENED_NESTED_DRAWER) == true
         if (isSettingsRoot) {
             parentFragmentManager.registerFragmentLifecycleCallbacks(nestedDrawerCallbacks, false)
-            parentFragmentManager.setFragmentResultListener(ReadCatalogDialog.MORE_NAVIGATION, this) { _, _ ->
-                if (openedNestedDrawer) {
-                    openedNestedDrawer = false
-                    dismissAllowingStateLoss()
+            listOf(
+                ReadCatalogDialog.MORE_NAVIGATION,
+                ReadAiFeatureSettingsDialog.MORE_GLOBAL_SETTINGS_NAVIGATION,
+            ).forEach { navigationResult ->
+                parentFragmentManager.setFragmentResultListener(navigationResult, this) { _, _ ->
+                    if (openedNestedDrawer) {
+                        openedNestedDrawer = false
+                        dismissAllowingStateLoss()
+                    }
                 }
             }
         }
@@ -113,23 +109,13 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
         if (pageTurning) {
             dialog?.setOnKeyListener { _, _, event -> pageKeyCapture.onKeyEvent(event) }
         }
-        dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.transparent)
-            decorView.setPadding(0, 0, 0, 0)
-            attributes = attributes.apply {
-                dimAmount = 0.0f
-                gravity = Gravity.BOTTOM
-            }
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
         if (openedNestedDrawer) {
             dialog?.hide()
             view?.post { returnToMoreIfIdle() }
         }
     }
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+    override fun createReaderSettingsContent(): @Composable () -> Unit {
         if (!openedNestedDrawer) setBottomDialogRegistered(true)
         hiddenTools = ReadBottomToolbarSettings.hiddenTools(requireContext())
         if (bottomToolbar) {
@@ -137,38 +123,34 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
         } else {
             refreshUi()
         }
-        themeSnapshot = ReadDrawerStyle.themeSnapshot(requireContext())
         val actions = createActions()
-        (view as ComposeView).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-            )
-            setContent {
-                themeSnapshot?.let { snapshot ->
-                    ReadDrawerContentTheme(snapshot = snapshot) {
-                        NgDismissibleDrawer(onDismiss = { dismissAllowingStateLoss() }) {
-                            if (bottomToolbar) {
-                                ReadBottomToolbarConfigScreen(
-                                    tools = bottomToolOrder,
-                                    hiddenTools = hiddenTools,
-                                    onMoveTool = ::moveBottomTool,
-                                    onVisibilityChanged = ::changeBottomToolVisibility,
-                                    onBack = { dismissAllowingStateLoss() },
-                                )
-                            } else screenState?.let { state ->
-                                if (pageTurning) ReadPageTurningScreen(state = state, actions = actions)
-                                else ReadMoreConfigScreen(
-                                    state = state,
-                                    actions = actions,
-                                    hiddenTools = hiddenTools,
-                                    onOpenBottomToolbar = ::openBottomToolbar,
-                                    onOpenShortcut = ::openToolbarShortcut,
-                                )
-                            }
-                        }
-                    }
-                }
+        return {
+            val pending = pendingBottomTool
+            if (bottomToolbar && pending != null) {
+                BackHandler { pendingBottomTool = null }
+                ReadBottomToolbarReplacementScreen(
+                    tools = ReadBottomToolbarSettings.visibleRows(hiddenTools, bottomToolOrder)
+                        .flatten().filterNot { it == ReadBottomTool.MORE },
+                    onReplace = { replaceBottomTool(it, pending) },
+                    onBack = { pendingBottomTool = null },
+                )
+            } else if (bottomToolbar) {
+                ReadBottomToolbarConfigScreen(
+                    tools = bottomToolOrder,
+                    hiddenTools = hiddenTools,
+                    onMoveTool = ::moveBottomTool,
+                    onVisibilityChanged = ::changeBottomToolVisibility,
+                    onBack = { dismissAllowingStateLoss() },
+                )
+            } else screenState?.let { state ->
+                if (pageTurning) ReadPageTurningScreen(state = state, actions = actions)
+                else ReadMoreConfigScreen(
+                    state = state,
+                    actions = actions,
+                    hiddenTools = hiddenTools,
+                    onOpenBottomToolbar = ::openBottomToolbar,
+                    onOpenShortcut = ::openToolbarShortcut,
+                )
             }
         }
     }
@@ -197,8 +179,21 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
 
     private fun changeBottomToolVisibility(tool: ReadBottomTool, visible: Boolean) {
         if (tool == ReadBottomTool.MORE) return
+        if (visible && ReadBottomToolbarSettings.needsReplacement(hiddenTools, tool)) {
+            pendingBottomTool = tool
+            return
+        }
         hiddenTools = ReadBottomToolbarSettings.updateVisibility(hiddenTools, tool, visible)
         ReadBottomToolbarSettings.saveHiddenTools(requireContext(), hiddenTools)
+    }
+
+    private fun replaceBottomTool(removed: ReadBottomTool, added: ReadBottomTool) {
+        val (hidden, order) = ReadBottomToolbarSettings.replace(hiddenTools, bottomToolOrder, removed, added)
+        hiddenTools = hidden
+        bottomToolOrder = order
+        ReadBottomToolbarSettings.saveHiddenTools(requireContext(), hidden)
+        ReadBottomToolbarSettings.saveOrder(requireContext(), order)
+        pendingBottomTool = null
     }
 
     private fun moveBottomTool(from: Int, to: Int) {
@@ -228,6 +223,7 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
             ReadBottomTool.CONTENT -> showNestedDrawer(ReadContentSettingsDialog())
             ReadBottomTool.FLOATING -> showNestedDrawer(ReadStyleDialog.forFloating())
             ReadBottomTool.CHARACTERS -> showNestedDrawer(ReadCharacterSettingsDialog())
+            ReadBottomTool.AI -> showNestedDrawer(ReadAiFeatureSettingsDialog.forMore())
             ReadBottomTool.SCROLL -> {
                 dismissAllowingStateLoss()
                 host.autoPage()
@@ -260,7 +256,7 @@ class MoreConfigDialog : BaseComposeDialogFragment() {
         openedNestedDrawer = false
         hiddenTools = ReadBottomToolbarSettings.hiddenTools(host)
         refreshUi()
-        themeSnapshot = ReadDrawerStyle.themeSnapshot(host)
+        refreshReaderSettingsTheme(host)
         setBottomDialogRegistered(true)
         dialog?.show()
     }

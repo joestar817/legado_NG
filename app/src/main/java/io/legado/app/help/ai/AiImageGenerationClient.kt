@@ -32,6 +32,7 @@ private const val MAX_RESPONSE_METADATA_BYTES = 64 * 1024
 private const val IMAGE_TIMEOUT_SECONDS = 300
 
 internal data class AiImageGenerationTarget(
+    val feature: AiBuiltinImageFeature,
     val selection: AiModelSelection,
     val modelName: String,
     val providerName: String,
@@ -45,13 +46,14 @@ internal class AiImageGenerationHttpException(val statusCode: Int) :
     IOException("Image generation failed with HTTP $statusCode")
 
 internal object AiImageGenerationClient {
-    fun defaultTarget(): AiImageGenerationTarget? = synchronized(AiProviderStore) {
-        val selection = AiConfig.imageGenerationSelection ?: return null
+    fun targetFor(feature: AiBuiltinImageFeature): AiImageGenerationTarget? = synchronized(AiProviderStore) {
+        val selection = aiBuiltinImageModels.selection(feature) ?: return null
         val provider = AiProviderStore.provider(selection.providerId) ?: return null
         val model = provider.imageGenerationModel(selection.modelId) ?: return null
         val sizes = provider.imageOutputSizeTable(model.id)?.entries.orEmpty()
         if (sizes.isEmpty() || !hasImageGenerationEndpoint(provider)) return null
         AiImageGenerationTarget(
+            feature = feature,
             selection = selection,
             modelName = model.displayName.orEmpty().trim().ifBlank {
                 model.name.orEmpty().trim().substringAfterLast('/').ifBlank { model.id }
@@ -71,11 +73,11 @@ internal object AiImageGenerationClient {
     ): ByteArray {
         val provider = synchronized(AiProviderStore) {
             val selection = target.selection
-            if (AiConfig.imageGenerationSelection != selection) {
-                throw IOException("Default image model changed")
+            if (aiBuiltinImageModels.selection(target.feature) != selection) {
+                throw IOException("Image generation model changed")
             }
             AiProviderStore.provider(selection.providerId)
-                ?: throw IOException("Default image model is unavailable")
+                ?: throw IOException("Image generation model is unavailable")
         }
         val request = withContext(Dispatchers.IO) {
             buildAiImageGenerationRequest(provider, target.selection.modelId, prompt, size, reference)

@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.character
 
 import android.content.Context
+import android.net.Uri
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -10,6 +11,7 @@ import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.ui.book.read.CharacterCardSelection
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
+import java.io.File
 
 data class BookCharacterFormValue(
     val name: String,
@@ -24,6 +26,7 @@ data class BookCharacterFormValue(
     val initialTitle: String? = null,
     val initialDescription: String? = null,
     val suggestedPortraitStyleId: String? = null,
+    val avatarUri: String? = null,
 ) {
     internal fun changesPortrait(previousUri: String?): Boolean =
         if (portraitUri == null) clearPortrait && previousUri != null else portraitUri != previousUri
@@ -47,6 +50,7 @@ internal fun initialCharacterFormValue(
             initialTitle = character.initialPortraitTitle,
             initialDescription = character.initialPortraitDescription,
             suggestedPortraitStyleId = character.suggestedPortraitStyleId,
+            avatarUri = character.avatarUri,
         )
     }
     if (castRole != null) {
@@ -119,7 +123,14 @@ object BookCharacterEditor {
         val now = System.currentTimeMillis()
         val mergedAliases = mergePromotedAliases(value.name, value.aliases, castRole)
         val dao = appDb.bookCharacterDao
+        var avatarFile: File? = null
         val savedId = try {
+            val nextAvatarUri = value.avatarUri?.takeIf { it != current?.avatarUri }?.let { selection ->
+                checkNotNull(BookCharacterPortraitDraftFiles.stagedFile(context, selection))
+                val file = BookCharacterPortraits.copyFrom(context, selection)
+                avatarFile = file
+                Uri.fromFile(file).toString()
+            }
             appDb.runInTransaction<Long> {
                 val stored = current?.let {
                     val character = dao.getCharacter(it.id)
@@ -129,6 +140,9 @@ object BookCharacterEditor {
                     checkNotNull(character).also { check(it.workKey == workKey) }
                 }
                 if (prepared != null && stored != null && stored.portraitAlbum() != oldAlbum) {
+                    error(context.getString(R.string.ai_character_card_existing_changed))
+                }
+                if (nextAvatarUri != null && stored?.avatarUri != current?.avatarUri) {
                     error(context.getString(R.string.ai_character_card_existing_changed))
                 }
                 if (generatedFor != null) {
@@ -159,6 +173,7 @@ object BookCharacterEditor {
                     initialPortraitTitle = value.initialTitle
                     initialPortraitDescription = value.initialDescription
                     suggestedPortraitStyleId = value.suggestedPortraitStyleId
+                    if (nextAvatarUri != null) avatarUri = nextAvatarUri
                     prepared?.let { applyAlbum(it.album) }
                     shortIntro = null
                     updatedAt = now
@@ -176,9 +191,13 @@ object BookCharacterEditor {
             }
         } catch (error: Exception) {
             prepared?.rollback()
+            avatarFile?.delete()
             throw error
         }
         prepared?.let { oldAlbum.cleanRemoved(context, it.album) }
+        if (avatarFile != null) {
+            runCatching { BookCharacterPortraits.discardIfUnreferenced(context, current?.avatarUri) }
+        }
         return savedId
     }
 }

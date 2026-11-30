@@ -13,6 +13,8 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.book.BookCacheStatus
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ReaderSceneIllustrations
+import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.bookCacheDirectoryBytes
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isLocal
@@ -257,6 +259,8 @@ class BookshelfManageViewModel(
                         AppLog.put("获取目录出错\n${it.localizedMessage}", it, true)
                     }.getOrNull()?.let { toc ->
                         book.migrateTo(newBook, toc)
+                        ReaderSceneIllustrations.inherit(book.bookUrl, newBook.bookUrl, toc)
+                        ReaderScenePreferences.inherit(book, newBook)
                         book.removeType(BookType.updateError)
                         appDb.bookDao.insert(newBook)
                         appDb.bookChapterDao.insert(*toc.toTypedArray())

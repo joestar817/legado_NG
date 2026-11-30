@@ -82,7 +82,7 @@
     window.__ngEpubCreateCanvas = function (host, documents) {
         var iframe = null, backdrop = null, api = null, options = {}, current = -1, revision = 0;
         var status = { status: 'idle' }, rect = null, contentRect = null, cancelLoad = null, closed = false;
-        var highlights = [], selectionTransparent = false, linkHandler = null;
+        var highlights = [], selectionTransparent = false, linkHandler = null, sceneDraftValues = [];
         var retainedFrame = null, configurationKey = null;
         var preloadedFrame = null, documentPreloaded = false, preloadedCaptureFence = false, preloadedLayoutReused = false;
         function check(mine) { if (closed || mine !== revision) throw new Error('EPUB layout cancelled'); }
@@ -420,6 +420,7 @@
                     { token: api.state().token, action: 'projectSelection' }));
                 api.setHighlights(highlights.filter(function (mark) { return mark.occurrence == null || mark.occurrence === occurrence; }));
                 api.setSelectionTransparent(selectionTransparent);
+                if (sceneDraftValues.length) api.setSceneDrafts(sceneDraftValues);
                 status = { status: 'ready', token: value.token, selectionHit: projected || null };
                 if (backdrop) backdrop.style.opacity = '1';
                 iframe.style.opacity = '1';
@@ -544,6 +545,7 @@
                 var occurrence = documents[current].occurrence == null ? current : documents[current].occurrence;
                 api.setHighlights(values.filter(function (mark) { return mark.occurrence == null || mark.occurrence === occurrence; }));
             } },
+            setSceneDrafts: function (values) { sceneDraftValues = values; if (api) api.setSceneDrafts(values); },
             setSelectionTransparent: function (value) { selectionTransparent = !!value; if (api) api.setSelectionTransparent(selectionTransparent); },
             close: function () { closed = true; revision++; discardPreloadedFrame(); clear(); }
         });

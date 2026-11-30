@@ -376,6 +376,7 @@ internal fun BookCharacterFormValue.withExistingCharacter(
         intro = if (fillMissingOnly) previous.intro ?: intro else intro ?: previous.intro,
         imagePrompt = if (fillMissingOnly) previous.imagePrompt ?: imagePrompt else imagePrompt ?: previous.imagePrompt,
         portraitUri = previous.portraitUri,
+        avatarUri = previous.avatarUri,
         album = previous.album,
         initialTitle = if (replaceFirstPrompt) initialTitle else previous.initialTitle ?: initialTitle,
         initialDescription = if (replaceFirstPrompt) initialDescription else previous.initialDescription ?: initialDescription,

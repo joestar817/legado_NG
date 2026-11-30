@@ -458,9 +458,10 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         }
     }
 
-    private fun discardUnusedPortrait(character: BookCharacter) {
+    private fun discardUnusedCharacterImages(character: BookCharacter) {
         runCatching {
             character.portraitAlbum().cleanRemoved(applicationContext, CharacterPortraitAlbum())
+            BookCharacterPortraits.discardIfUnreferenced(applicationContext, character.avatarUri)
         }
     }
 
@@ -484,7 +485,7 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                     }
                 }
             }
-            rows.filterIsInstance<Row.Character>().forEach { discardUnusedPortrait(it.character) }
+            rows.filterIsInstance<Row.Character>().forEach { discardUnusedCharacterImages(it.character) }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 setResult(RESULT_OK)
                 toastOnUi(
@@ -659,6 +660,7 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                 is Row.Narrator, is Row.DialogueFallback -> BookCharacterTtsRowKind.DEFAULT
             },
             hasCharacterCard = this is Row.CastRole && role.linkedCharacterId != null,
+            avatarUri = (this as? Row.Character)?.character?.avatarUri,
         )
     }
 

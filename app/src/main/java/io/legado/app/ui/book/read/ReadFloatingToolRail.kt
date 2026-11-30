@@ -111,6 +111,7 @@ internal fun ReadFloatingToolRail(
     onThemeModeSelected: (ReadThemeMode) -> Unit,
     onAiPurify: () -> Unit,
     onAiCharacterCards: () -> Unit,
+    onAiSettings: () -> Unit,
     onReadAloud: () -> Unit,
     onAutoPage: () -> Unit,
     onPageAnimSelected: (Int) -> Unit,
@@ -145,6 +146,7 @@ internal fun ReadFloatingToolRail(
                 ReadFloatingToolExpansion.AI -> AiPanel(
                     onAiPurify = onAiPurify,
                     onAiCharacterCards = onAiCharacterCards,
+                    onAiSettings = onAiSettings,
                 )
                 ReadFloatingToolExpansion.PAGE_ANIM -> ChoicePanel(
                     labels = listOf(
@@ -633,10 +635,12 @@ private fun BrightnessPanel(
 private fun AiPanel(
     onAiPurify: () -> Unit,
     onAiCharacterCards: () -> Unit,
+    onAiSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val purify = stringResource(R.string.ai_purify_chapter)
     val characterCards = stringResource(R.string.ai_character_card_generate_action)
+    val settings = stringResource(R.string.read_ai_feature_settings)
     val labelStyle = MaterialTheme.typography.bodyMedium.copy(
         fontSize = 14.sp,
         fontWeight = FontWeight.Normal,
@@ -646,6 +650,7 @@ private fun AiPanel(
         val labelWidth = maxOf(
             measurer.measure(purify, labelStyle, maxLines = 1).size.width,
             measurer.measure(characterCards, labelStyle, maxLines = 1).size.width,
+            measurer.measure(settings, labelStyle, maxLines = 1).size.width,
         )
         (labelWidth.toDp() + 52.dp).coerceAtLeast(140.dp)
     }
@@ -666,6 +671,16 @@ private fun AiPanel(
             label = characterCards,
             width = width,
             onClick = onAiCharacterCards
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            color = Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.16f),
+        )
+        AiActionRow(
+            iconRes = R.drawable.ic_read_aloud_mode_settings,
+            label = settings,
+            width = width,
+            onClick = onAiSettings
         )
     }
 }

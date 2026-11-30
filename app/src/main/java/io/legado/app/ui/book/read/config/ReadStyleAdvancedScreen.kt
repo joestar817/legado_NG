@@ -108,7 +108,7 @@ internal fun FullLineUnderlinePage(
             title = stringResource(R.string.read_style_full_underline_title),
             contentColor = contentColor,
             onBack = actions.onBack,
-            circularBack = true,
+            backTouchSize = 44.dp,
             centerTitle = true,
         )
         LazyColumn(
@@ -918,6 +918,7 @@ internal fun AdvancedColorPage(
             compactResetAction = true,
             headerContentSpacing = 8.dp,
             heightLimit = pickerHeight,
+            backButton = { onClick -> ReadSettingsBackButton(onClick) },
             topContent = topContent,
         )
     }
@@ -939,20 +940,7 @@ internal fun AdvancedEditorHeader(
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(role = Role.Button, onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = stringResource(R.string.back),
-                modifier = Modifier.size(24.dp),
-                tint = contentColor,
-            )
-        }
+        ReadSettingsBackButton(onClick = onBack)
         Text(
             text = title,
             modifier = Modifier.padding(start = 2.dp).weight(1f),

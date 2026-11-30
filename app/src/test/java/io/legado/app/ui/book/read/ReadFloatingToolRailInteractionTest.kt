@@ -42,6 +42,7 @@ class ReadFloatingToolRailInteractionTest {
         var tools by mutableStateOf(listOf(ReadFloatingTool.AI, ReadFloatingTool.BRIGHTNESS, ReadFloatingTool.SEARCH))
         var expansion by mutableStateOf<ReadFloatingToolExpansion?>(null)
         var openedCharacterCards = 0
+        var openedSettings = 0
         val snapshot = NgThemeResolver.resolve(NgLegacyThemeInput(
             primaryColor = 0xFFFFF1E8.toInt(), accentColor = 0xFF008577.toInt(),
             backgroundColor = 0xFFFFF9F5.toInt(), bottomBackground = 0xFFFFF1E8.toInt(),
@@ -58,6 +59,7 @@ class ReadFloatingToolRailInteractionTest {
                         onBrightnessChange = {}, onBrightnessChangeFinished = {}, onToggleBrightnessAutomatic = {},
                         onSearch = {}, onReplace = {}, onThemeModeSelected = {}, onAiPurify = {},
                         onAiCharacterCards = { openedCharacterCards++; expansion = null }, onToggleDockSide = {},
+                        onAiSettings = { openedSettings++; expansion = null },
                         onReadAloud = {}, onAutoPage = {}, onPageAnimSelected = {}, onChineseModeSelected = {},
                     )
                 }
@@ -69,11 +71,17 @@ class ReadFloatingToolRailInteractionTest {
         ai.performClick()
         composeRule.onNodeWithText(context.getString(R.string.ai_purify_chapter)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.ai_character_card_generate_action)).assertExists()
+        val settingsAction = composeRule.onNodeWithText(context.getString(R.string.read_ai_feature_settings))
+        settingsAction.assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.reader_scene_illustrate)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.ai_purify_settings)).assertDoesNotExist()
         composeRule.runOnIdle { tools = listOf(ReadFloatingTool.BRIGHTNESS, ReadFloatingTool.AI) }
         assertTrue(brightness.fetchSemanticsNode().boundsInRoot.top < ai.fetchSemanticsNode().boundsInRoot.top)
         composeRule.onNodeWithText(context.getString(R.string.ai_character_card_generate_action)).performClick()
-        composeRule.runOnIdle { assertEquals(1, openedCharacterCards); tools = emptyList() }
+        composeRule.runOnIdle { assertEquals(1, openedCharacterCards) }
+        ai.performClick()
+        settingsAction.performClick()
+        composeRule.runOnIdle { assertEquals(1, openedSettings); tools = emptyList() }
         ai.assertDoesNotExist()
         brightness.assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(R.string.adjust_pos)).assertExists()
@@ -102,6 +110,7 @@ class ReadFloatingToolRailInteractionTest {
                         onBrightnessChangeFinished = {}, onToggleBrightnessAutomatic = {},
                         onSearch = {}, onReplace = {}, onThemeModeSelected = { themeMode = it },
                         onAiPurify = {}, onAiCharacterCards = { characterCards++; expansion = null },
+                        onAiSettings = {},
                         onToggleDockSide = { expansion = null; dock = dock.toggled() },
                         onReadAloud = {}, onAutoPage = {}, onPageAnimSelected = {}, onChineseModeSelected = {},
                     )
@@ -151,6 +160,7 @@ class ReadFloatingToolRailInteractionTest {
                         pageAnim = pageAnim, chineseMode = chineseMode, onExpansionChange = { expansion = it },
                         onBrightnessChange = {}, onBrightnessChangeFinished = {}, onToggleBrightnessAutomatic = {},
                         onSearch = {}, onReplace = {}, onThemeModeSelected = {}, onAiPurify = {}, onAiCharacterCards = {},
+                        onAiSettings = {},
                         onReadAloud = { readAloudCalls++ }, onAutoPage = { autoPage = !autoPage },
                         onPageAnimSelected = { pageAnim = it }, onChineseModeSelected = { chineseMode = it },
                         onToggleDockSide = { expansion = null; dock = dock.toggled() },

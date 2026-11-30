@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,7 +112,14 @@ internal fun BookCharacterEditDialogContent(
     val portraitUri = activeImage?.uri
     var showPortraitGeneration by remember { mutableStateOf(false) }
     var showAlbum by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { album.images.forEach { onPortraitDraft(it.uri) } }
+    var avatarUri by rememberSaveable { mutableStateOf(initialValue.avatarUri) }
+    var showAvatarAlbum by rememberSaveable { mutableStateOf(false) }
+    var avatarSourceId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        album.images.forEach { onPortraitDraft(it.uri) }
+        avatarUri?.let(onPortraitDraft)
+        if (showAvatarAlbum) onPortraitGenerationChanged?.invoke(true)
+    }
     val genderOptions = remember(context) {
         BookCharacterLabels.genderValues.map { value ->
             NgFormSelectOption(label = BookCharacterLabels.genderLabel(context, value), value = value)
@@ -139,6 +147,7 @@ internal fun BookCharacterEditDialogContent(
         val edited = name != initialValue.name || aliases != initialAliases || gender != initialValue.gender ||
             roleTag != initialValue.roleTag || intro != initialValue.intro.orEmpty() ||
             imagePrompt != initialValue.imagePrompt.orEmpty() || album != originalAlbum ||
+            avatarUri != initialValue.avatarUri ||
             initialDescription != initialValue.initialDescription.orEmpty() ||
             styleDraft?.value != initialSilhouetteStyle?.key
         SideEffect { onEditsChanged(edited) }
@@ -158,6 +167,7 @@ internal fun BookCharacterEditDialogContent(
                 initialTitle = initialTitle.trim().ifEmpty { null },
                 initialDescription = initialDescription.trim().ifEmpty { null },
                 suggestedPortraitStyleId = initialValue.suggestedPortraitStyleId,
+                avatarUri = avatarUri,
             ),
             styleDraft?.value?.let(BookCharacterSilhouetteStyle::fromKey),
         )
@@ -172,8 +182,35 @@ internal fun BookCharacterEditDialogContent(
     }
 
     val formUiState = rememberSaveableStateHolder()
-    if (showPortraitGeneration || showAlbum) {
+    fun closeAvatarAlbum() {
+        showAvatarAlbum = false
+        avatarSourceId = null
+        formUiState.removeState("character-avatar-album")
+        onPortraitGenerationChanged?.invoke(false)
+    }
+
+    val avatarSource = avatarSourceId?.takeIf { showAvatarAlbum }?.let { id ->
+        album.images.firstOrNull { it.id == id }
+    }
+    if (avatarSource != null) {
         NgBottomDrawerSurface(Modifier.fillMaxWidth(), contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE) {
+            BookCharacterAvatarCropScreen(
+                portrait = avatarSource,
+                onBack = { avatarSourceId = null },
+                onCropped = { draft ->
+                    onPortraitDraft(draft)
+                    avatarUri?.takeIf { it != initialValue.avatarUri }?.let {
+                        BookCharacterPortraitDraftFiles.discard(context, it)
+                    }
+                    avatarUri = draft
+                    closeAvatarAlbum()
+                },
+            )
+        }
+        return
+    }
+    if (showPortraitGeneration || showAlbum || showAvatarAlbum) {
+        val workspace: @Composable () -> Unit = {
             CharacterAlbumWorkspace(
                 workKey = workKey,
                 album = album, selectedId = activeImage?.id, basePrompt = imagePrompt,
@@ -193,18 +230,50 @@ internal fun BookCharacterEditDialogContent(
                 },
                 onView = { activeId = it },
                 onClose = {
-                    showPortraitGeneration = false
-                    showAlbum = false
-                    onPortraitGenerationChanged?.invoke(false)
+                    if (showAvatarAlbum) {
+                        closeAvatarAlbum()
+                    } else {
+                        showPortraitGeneration = false
+                        showAlbum = false
+                        onPortraitGenerationChanged?.invoke(false)
+                    }
                 },
+                onSelectAvatar = if (showAvatarAlbum) { image -> avatarSourceId = image.id } else null,
             )
+        }
+        NgBottomDrawerSurface(Modifier.fillMaxWidth(), contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE) {
+            if (showAvatarAlbum) formUiState.SaveableStateProvider("character-avatar-album", workspace)
+            else workspace()
         }
         return
     }
 
+    val avatarRow: @Composable () -> Unit = {
+        val avatar = avatarUri
+        NgFormNavigationRow(
+            title = stringResource(R.string.character_avatar),
+            value = when {
+                avatar != null -> ""
+                album.images.isEmpty() -> stringResource(R.string.album_empty)
+                else -> stringResource(R.string.character_avatar_unset)
+            },
+            arrowIcon = painterResource(R.drawable.ic_chevron_right_20),
+            onClick = {
+                focusManager.clearFocus()
+                showAvatarAlbum = true
+                onPortraitGenerationChanged?.invoke(true)
+            },
+            enabled = !saving && album.images.isNotEmpty(),
+            valueContent = if (avatar == null) null else {
+                { BookCharacterAvatarImage(avatar, Modifier.size(28.dp)) }
+            },
+        )
+    }
     val appearanceRows: @Composable ColumnScope.() -> Unit = {
         if (compactPortraitForm) {
             CharacterAppearanceSection(continuous) {
+                avatarRow()
+                NgFormGroupDivider(horizontalPadding = 14.dp)
                 val isEmpty = album.images.isEmpty()
                 NgFormNavigationRow(
                     title = stringResource(R.string.character_portrait),
@@ -224,6 +293,8 @@ internal fun BookCharacterEditDialogContent(
             }
         } else if (styleDraft != null) {
             CharacterAppearanceSection(continuous) {
+                avatarRow()
+                NgFormGroupDivider(horizontalPadding = 14.dp)
                 NgFormNavigationRow(
                     title = stringResource(R.string.portrait_album),
                     value = stringResource(R.string.album_count, album.images.size),

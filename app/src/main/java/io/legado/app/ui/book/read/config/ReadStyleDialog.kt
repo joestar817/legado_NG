@@ -64,12 +64,11 @@ import io.legado.app.help.config.ReadFloatingAppearanceConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadCatalogStyle
+import io.legado.app.ui.book.read.ReadDrawerContentTheme
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
 import io.legado.app.ui.book.read.aloud.ReadAloudMiniPlayer
-import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.LocalNgDrawerContentCardAlpha
-import io.legado.app.ui.design.components.compose.NgDrawerThemeProvider
 import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgDialogVariant
@@ -79,7 +78,6 @@ import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
-import io.legado.app.ui.design.theme.NgDrawerPalette
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.font.FontSelectDialog
 import io.legado.app.utils.ChineseUtils
@@ -351,14 +349,9 @@ class ReadStyleDialog : BaseComposeDialogFragment() {
                         primaryStrengthPercent = primaryStrength,
                         colorStyle = colorStyle,
                     )
-                    val adaptiveCard = NgDrawerPalette.resolveAdaptiveContentCardColor(
+                    ReadDrawerContentTheme(
                         snapshot = baseSnapshot,
                         primaryStrengthPercent = primaryStrength,
-                    )
-                    NgDrawerThemeProvider(
-                        snapshot = baseSnapshot.copy(colors = baseSnapshot.colors.copy(cardContainer = adaptiveCard)),
-                        contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE,
-                        hasThemeProfile = false,
                     ) {
                         CompositionLocalProvider(
                             LocalNgDrawerContentCardAlpha provides
@@ -374,8 +367,8 @@ class ReadStyleDialog : BaseComposeDialogFragment() {
                                     ReadStyleScreen(
                                         page = page,
                                         state = state,
-                                        contentColor = Color(ReadDrawerStyle.contentColor(requireContext())),
-                                        accentColor = Color(ReadDrawerStyle.accentColor(requireContext())),
+                                        contentColor = Color(NgTheme.colors.onSurface),
+                                        accentColor = Color(NgTheme.colors.secondary),
                                         actions = createActions(),
                                     )
                                 }

@@ -261,6 +261,7 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
                         resetInContent = true,
                         compactResetAction = true,
                         onBack = { if (directPicker) dismissAllowingStateLoss() else activePicker = null },
+                        backButton = { onClick -> ReadSettingsBackButton(onClick) },
                         onColorChanged = { selected ->
                             applySelectedColor(target, selected or AndroidColor.BLACK)
                             revision++

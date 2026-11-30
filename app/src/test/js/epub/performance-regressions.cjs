@@ -74,7 +74,7 @@ async function contentReuse() {
         document: { baseURI: 'https://epub.invalid/chapter' },
         window: { location: { origin: 'https://epub.invalid' }, __ngEpubContent: {
             apply() { applied++; }, loadFonts: () => Promise.resolve([])
-        } }, indexContentNodes() {}, configureLayout() { layouts++; },
+        } }, indexContentNodes() {}, placeSceneImages() {}, placeSceneDrafts() {}, configureLayout() { layouts++; },
         fetch: async (_, options) => { requests++; return { ok: true, json: async () => ({ text: 'abc' }) }; }
     });
     vm.runInContext(section(reader, '    function cancelConfiguration()', '    function indexContentNodes()') +
@@ -94,6 +94,103 @@ async function contentReuse() {
     await old;
     assert.equal(pendingSignal.aborted, true); assert.equal(applied, count);
     console.log('configure: same revision fetches once; new revision reloads; cancelled fetch cannot apply');
+}
+function sceneImagesFollowMappedTextBlocks() {
+    const inserted = [];
+    const block = {
+        insertAdjacentElement(position, image) {
+            assert.equal(position, 'afterend');
+            inserted.push(image);
+        }
+    };
+    const c = vm.createContext({
+        textPoint(offset) {
+            return offset === 10 ? { node: { parentElement: { closest: () => block } } } : null;
+        },
+        body: { contains: node => node === block },
+        document: { createElementNS(namespace, tag) {
+            assert.equal(tag, 'img');
+            return { props: {},
+                setAttribute(key, value) { this.props[key] = value; },
+                remove() { inserted.splice(inserted.indexOf(this), 1); }
+            };
+        } },
+        location: { origin: 'https://epub.invalid' }, style(node, rules) { node.rules = rules; },
+    });
+    vm.runInContext(section(reader, '    var sceneImages = []', '    async function configure(value)'), c);
+    const id = 'a'.repeat(64);
+    c.placeSceneImages([{ offset: 10, id, width: 900, height: 600 }, { offset: 11, id }, { offset: 10, id: '../book' }],
+        { height: 500, sceneAppearance: { gap: 13, heightFraction: .65 } });
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0].id, 'ng-scene-' + id);
+    assert.equal(inserted[0].props.src, 'https://epub.invalid/__ng_scene_illustration/' + id);
+    assert.equal(inserted[0].props.alt, '');
+    assert.equal(inserted[0].rules['max-height'], '299px');
+    assert.equal(inserted[0].rules['max-width'], '100%');
+    assert.equal(inserted[0].rules['aspect-ratio'], '900 / 600');
+    const saved = [{ offset: 10, id, width: 900, height: 600 }];
+    c.placeSceneImages(saved, { height: 500, sceneAppearance: { heightFraction: .35, hideSaved: true } });
+    assert.equal(inserted.length, 0);
+    c.placeSceneImages(saved, { height: 500, sceneAppearance: { heightFraction: .35 } });
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0].id, 'ng-scene-' + id);
+    assert.equal(inserted[0].rules['max-height'], '155px');
+    c.placeSceneImages([{ offset: 10, id }], { height: 500 });
+    assert.equal(inserted.length, 1);
+    c.placeSceneImages([{ offset: 10, id }], { height: 500, fixed: true });
+    assert.equal(inserted.length, 0);
+    console.log('scene illustrations: mapped paragraph, authenticated resource, relayout and fixed layout contracts');
+}
+function sceneDraftsKeepTheirFrameUntilConfirmation() {
+    const inserted = [];
+    const element = (tag) => ({ tag, children: [], props: {},
+        get firstChild() { return this.children[0]; },
+        setAttribute(key, value) { this.props[key] = value; },
+        appendChild(child) { this.children.push(child); },
+        removeChild(child) { this.children.splice(this.children.indexOf(child), 1); },
+        remove() { inserted.splice(inserted.indexOf(this), 1); },
+    });
+    const block = { insertAdjacentElement(position, node) { assert.equal(position, 'afterend'); inserted.push(node); } };
+    let timers = 0;
+    const c = vm.createContext({
+        textPoint: offset => offset === 10 ? { node: { parentElement: { closest: () => block } } } : null,
+        body: { contains: node => node === block }, location: { origin: 'https://epub.invalid' },
+        document: { createElementNS: (_, tag) => element(tag), getElementById: () => null, head: element('head') },
+        style(node, rules) { node.rules = rules; },
+        setInterval() { timers++; return 1; }, clearInterval() { timers--; },
+    });
+    vm.runInContext(section(reader, '    var sceneImages = []', '    async function configure(value)'), c);
+    const id = '1'.repeat(32), image = '2'.repeat(64);
+    const item = { id, offset: 10, width: 500, height: 750, stage: 'waiting', label: 'prepare', elapsed: 1000 };
+    c.placeSceneDrafts([item, { ...item, id: 'bad' }], { height: 500, sceneAppearance: {
+        gap: 12, heightFraction: .35, hideSaved: true,
+        background: '#35393b', text: '#ffffff', dots: '#acbdcc', error: '#ffb4aa', animateDots: false,
+    } });
+    assert.equal(timers, 1);
+    const frame = inserted[0], dimensions = frame.rules;
+    assert.equal(frame.rules.background, '#35393b');
+    assert.equal(frame.rules.margin, '12px auto');
+    assert.equal(frame.rules['max-height'], '151px');
+    assert.equal(frame.children[0].rules.animation, 'none');
+    c.setSceneDrafts([{ ...item, label: 'rendering' }]);
+    assert.equal(frame.children[1].children[0].textContent, 'rendering');
+    assert.equal(inserted[0], frame);
+    c.setSceneDrafts([{ ...item, stage: 'failed', restore: true }]);
+    assert.equal(timers, 0);
+    const [retry, restore] = frame.children[0].children[1].children;
+    assert.equal(c.sceneDraftActions.get(retry).sceneAction, 'RETRY');
+    assert.equal(c.sceneDraftActions.get(restore).sceneAction, 'RESTORE');
+    c.setSceneDrafts([{ ...item, stage: 'picture', image }]);
+    assert.equal(frame.children[0].props.src, 'https://epub.invalid/__ng_scene_illustration/' + image);
+    assert.deepEqual(frame.children[2].children.map(node => c.sceneDraftActions.get(node).sceneAction), ['REDRAW','DISCARD','CONFIRM']);
+    c.setSceneDrafts([{ ...item, stage: 'confirmed', image }]);
+    assert.equal(inserted.length, 1);
+    assert.equal(inserted[0], frame);
+    assert.equal(frame.rules, dimensions);
+    assert.equal(frame.children.length, 1);
+    c.placeSceneDrafts([item], { height: 500, fixed: true });
+    assert.equal(inserted.length, 0);
+    console.log('scene drafts: mapped slot, elapsed timer, retry, equal actions and in-place confirmation');
 }
 async function captureFence() {
     let raf = 0, timers = 0;
@@ -142,4 +239,4 @@ async function captureReadyNotification() {
     }
     console.log('capture readiness: settled outer move notifies its owned revision once; native still validates state/errors');
 }
-(async () => { await resourceCancellation(); await contentReuse(); await captureFence(); await captureReadyNotification(); })().catch(error => { console.error(error); process.exitCode = 1; });
+(async () => { await resourceCancellation(); await contentReuse(); sceneImagesFollowMappedTextBlocks(); sceneDraftsKeepTheirFrameUntilConfirmation(); await captureFence(); await captureReadyNotification(); })().catch(error => { console.error(error); process.exitCode = 1; });

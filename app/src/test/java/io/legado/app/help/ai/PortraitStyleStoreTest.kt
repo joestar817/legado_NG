@@ -48,6 +48,53 @@ class PortraitStyleStoreTest {
     }
 
     @Test
+    fun sceneStyleLibraryCanCopyTemplatesWithoutChangingPortraitStyles() {
+        val libraryName = "scene-style-test"
+        context.getSharedPreferences(libraryName, Context.MODE_PRIVATE).edit().clear().commit()
+        val template = AiImageStyle("INK", "Ink", "Medium: Ink wash.")
+        val scenes = AiImageStyleStore(libraryName, { listOf(template) }, setOf(template.id))
+        val portraits = PortraitStyleStore.list(context)
+
+        val copy = scenes.save(context, null, "Ink study", template.prompt).last()
+        assertFalse(copy.id == template.id)
+        assertThrows(IllegalArgumentException::class.java) {
+            scenes.save(context, template.id, "Edited", "Medium: Paint.")
+        }
+        scenes.setEnabled(context, setOf(template.id), false)
+        val remaining = scenes.delete(context, setOf(template.id, copy.id))
+
+        assertEquals(listOf(template.copy(enabled = false)), remaining)
+        assertEquals(portraits, PortraitStyleStore.list(context))
+    }
+
+    @Test
+    fun updatedSceneTemplatesRemoveRetiredIdsAndKeepCustomStyles() {
+        val libraryName = "scene-template-refresh-test"
+        val saved = context.getSharedPreferences(libraryName, Context.MODE_PRIVATE)
+        saved.edit().clear().commit()
+        val film = AiImageStyle("GUOMAN", "Cinematic", "Linework: Clear contours.")
+        val ink = AiImageStyle("INK", "Ink", "Medium: Ink wash.")
+        val painted = AiImageStyle("PAINTED", "Painterly", "Medium: Paint.")
+        val previous = AiImageStyleStore(libraryName, { listOf(film, ink, painted) }, setOf(film.id, ink.id, painted.id))
+        val custom = previous.save(context, null, ink.name, ink.prompt).last()
+        previous.reorder(context, listOf(custom.id, ink.id, film.id, painted.id))
+        previous.setEnabled(context, setOf(film.id), false)
+        val added = AiImageStyle("CEL_ANIMATION", "Cel shading", "Shading: Hard edges.")
+        val current = AiImageStyleStore(
+            libraryName,
+            { listOf(film, added) },
+            setOf(film.id, added.id),
+            retiredTemplateIds = setOf(ink.id, painted.id),
+        )
+        val expected = listOf(custom, film.copy(enabled = false), added)
+
+        assertEquals(expected, current.list(context))
+        assertEquals(expected, current.list(context))
+        assertFalse(saved.getString("styles", "").orEmpty().contains("\"id\":\"INK\""))
+        assertFalse(saved.getString("styles", "").orEmpty().contains("\"id\":\"PAINTED\""))
+    }
+
+    @Test
     fun seedsFiveEditableStylesAndKeepsAnIntentionallyEmptyList() {
         val seeded = PortraitStyleStore.list(context)
         assertEquals(

@@ -159,6 +159,35 @@ class AiModelSelectionTabsTest {
         assertNull(target.position(ordered.filterModels("Alpha")))
     }
 
+    @Test
+    fun builtinDefaultStaysFirstUnlessAProviderIsSelectedIndividually() {
+        val sharedModel = providers[1].models.last()
+        val defaultTab = provider(BUILTIN_DEFAULT_MODEL_TAB_ID, "Default model", sharedModel)
+        val inherited = AiModelSelectionSheetState(
+            title = "Model", emptyText = null, providers = listOf(defaultTab) + providers,
+            selectedProviderId = defaultTab.id, selectedModelId = sharedModel.id,
+        )
+        val inheritedTarget = inherited.selectedTarget()
+        val inheritedOrder = inherited.providers.prioritizeDrawerGroup {
+            it.id == inherited.openingProviderId(inheritedTarget)
+        }
+        assertEquals(listOf(defaultTab.id, "first", "second"), inheritedOrder.map { it.id })
+        assertEquals(AiModelSelectionPosition("provider:${defaultTab.id}", 0), inheritedTarget?.position(inheritedOrder))
+        assertEquals(sharedModel, inheritedOrder.first().models.single())
+
+        val overridden = inherited.copy(selectedProviderId = "second")
+        val customTarget = overridden.selectedTarget()
+        val overriddenOrder = overridden.providers.prioritizeDrawerGroup {
+            it.id == overridden.openingProviderId(customTarget)
+        }
+        assertEquals(listOf("second", defaultTab.id, "first"), overriddenOrder.map { it.id })
+        assertEquals(AiModelSelectionPosition("provider:second", 1), customTarget?.position(overriddenOrder))
+
+        val missingModel = overridden.copy(selectedModelId = "no-longer-in-the-catalog")
+        assertNull(missingModel.selectedTarget())
+        assertEquals("second", missingModel.openingProviderId(null))
+    }
+
     private fun provider(id: String, name: String, vararg models: AiModelSelectionItemUiModel) =
         AiModelSelectionProviderUiModel(id, name, R.drawable.ic_cfg_web, models.toList())
 

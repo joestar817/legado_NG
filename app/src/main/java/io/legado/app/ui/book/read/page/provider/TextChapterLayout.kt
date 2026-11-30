@@ -37,6 +37,11 @@ import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.entities.column.ImageColumn
+import io.legado.app.ui.book.read.page.entities.column.SceneIllustrationColumn
+import io.legado.app.help.book.ReaderSceneDrafts
+import io.legado.app.help.book.ReaderScenePreferences
+import io.legado.app.ui.book.read.readerSceneGap
+import io.legado.app.help.book.ReaderSceneIllustrations
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.fastSum
@@ -459,6 +464,11 @@ class TextChapterLayout(
         val sb = StringBuffer()
         var isSetTypedImage = false
         var wordCount = 0
+        val scenePreferences = if (book.isEpub) ReaderScenePreferences() else ReaderScenePreferences.load(book.bookUrl)
+        val sceneHeight = scenePreferences.heightFraction
+        val illustrations = if (book.isEpub || scenePreferences.hideSavedInText) emptyMap()
+            else ReaderSceneIllustrations.load(bookChapter, contents)
+        val drafts = if (book.isEpub) emptyMap() else ReaderSceneDrafts.forChapter(bookChapter, contents)
         contents.forEachIndexed { contentIndex, content ->
             sourceParagraphIndex++
             val paragraphPositions = highlightParagraphs[contentIndex]
@@ -656,6 +666,16 @@ class TextChapterLayout(
             if (highlightDisplayLength > paragraphDisplayStart) {
                 appendHighlightText("\n", paragraphPositions.end, paragraphPositions.end + 1)
             }
+            val draft = drafts[contentIndex]
+            val saved = illustrations[contentIndex]
+            if (draft != null) {
+                val (width, height) = draft.dimensions
+                insertIllustration(width, height, sceneHeight) { left, right -> SceneIllustrationColumn(left, right, draft) }
+            } else if (saved != null) {
+                insertIllustration(saved.image.width, saved.image.height, sceneHeight) { left, right ->
+                    ImageColumn(left, right, "").apply { sceneIllustration = saved }
+                }
+            }
         }
         val chapterWordCount = StringUtils.wordCountFormat(wordCount.toString())
         bookChapter.wordCount = chapterWordCount
@@ -675,6 +695,36 @@ class TextChapterLayout(
         onPageCompleted()
         onCompleted()
         startupTiming?.mark("completed")
+    }
+
+    private suspend fun insertIllustration(
+        imageWidth: Int,
+        imageHeight: Int,
+        heightFraction: Float,
+        column: (Float, Float) -> io.legado.app.ui.book.read.page.entities.column.BaseColumn,
+    ) {
+        val gap = readerSceneGap(contentPaintTextHeight * paragraphSpacing / 10f)
+        val maxHeight = visibleHeight * heightFraction - 2f * gap
+        val scale = minOf(visibleWidth.toFloat() / imageWidth, maxHeight / imageHeight)
+        if (scale <= 0f) return
+        val width = imageWidth * scale
+        val height = imageHeight * scale
+        fun gapAbove(): Float = pendingTextPage.lines.lastOrNull()?.let { line ->
+            (gap - (durY + paddingTop - line.lineBottom).coerceAtLeast(0f)).coerceAtLeast(0f)
+        } ?: 0f
+        prepareNextPageIfNeed(durY + gapAbove() + height)
+        durY += gapAbove()
+        val left = absStartX + (visibleWidth - width) / 2
+        val line = TextLine(isImage = true)
+        line.lineTop = durY + paddingTop
+        durY += height
+        line.lineBottom = durY + paddingTop
+        calcTextLinePosition(textPages, line, stringBuilder.length)
+        line.paragraphNum = 0
+        line.sourceParagraphIndex = -1
+        line.addColumn(column(left, left + width))
+        pendingTextPage.addLine(line)
+        durY += gap
     }
 
     /**

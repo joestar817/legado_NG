@@ -76,6 +76,10 @@ private val styleItemActions = listOf(
     ),
 )
 
+private val templateActions = listOf(
+    NgExpandableActionMenuItem(R.string.ai_scene_style_copy, R.string.ai_scene_style_copy, R.drawable.ic_copy),
+)
+
 private val styleSelectionActions = listOf(
     NgExpandableActionMenuItem(
         itemId = R.string.enable_selection,
@@ -97,13 +101,14 @@ private val styleSelectionActions = listOf(
 )
 
 @Composable
-internal fun AiPortraitStyleManagementScreen(
+internal fun AiImageStyleManagementScreen(
     styles: List<PortraitStyle>,
     onBack: () -> Unit,
     onSave: (String?, String, String) -> Boolean,
     onEnabledChange: (Set<String>, Boolean) -> Unit,
     onDelete: (Set<String>) -> Unit,
     onReorder: (List<String>) -> Unit,
+    templateIds: Set<String> = emptySet(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -123,6 +128,7 @@ internal fun AiPortraitStyleManagementScreen(
     }
     val visibleIds = remember(visibleStyles) { visibleStyles.mapTo(linkedSetOf(), PortraitStyle::id) }
     val visibleSelection = selectedIds.intersect(visibleIds)
+    val deletableSelection = visibleSelection - templateIds
     LaunchedEffect(visibleIds) {
         selectedIds = selectedIds.intersect(visibleIds)
     }
@@ -139,6 +145,7 @@ internal fun AiPortraitStyleManagementScreen(
         )
         PortraitStyleList(
             styles = visibleStyles,
+            templateIds = templateIds,
             selectedIds = visibleSelection,
             searching = normalizedQuery.isNotEmpty(),
             onSelectionChange = { id, checked ->
@@ -159,17 +166,20 @@ internal fun AiPortraitStyleManagementScreen(
             onSelectAll = { selectedIds = visibleIds },
             onInvertSelection = { selectedIds = visibleIds - visibleSelection },
             onEnabledChange = { enabled -> onEnabledChange(visibleSelection, enabled) },
-            onDelete = { deletingIds = visibleSelection },
+            onDelete = if (deletableSelection.isNotEmpty()) ({ deletingIds = deletableSelection }) else null,
         )
     }
 
     val editingStyle = editingId?.let { id -> styles.firstOrNull { it.id == id } }
+    val copyTemplate = editingStyle?.id?.let(templateIds::contains) == true
     if (isEditing && (editingId == null || editingStyle != null)) {
         AiPortraitStyleEditDialog(
             style = editingStyle,
+            sceneStyle = templateIds.isNotEmpty(),
+            copyTemplate = copyTemplate,
             onCancel = { isEditing = false },
             onSave = { name, prompt ->
-                if (onSave(editingId, name, prompt)) isEditing = false
+                if (onSave(editingId.takeUnless { copyTemplate }, name, prompt)) isEditing = false
             },
         )
     }
@@ -244,6 +254,7 @@ private fun PortraitStyleToolbar(
 @Composable
 private fun PortraitStyleList(
     styles: List<PortraitStyle>,
+    templateIds: Set<String>,
     selectedIds: Set<String>,
     searching: Boolean,
     onSelectionChange: (String, Boolean) -> Unit,
@@ -315,6 +326,7 @@ private fun PortraitStyleList(
                 itemsIndexed(orderedStyles, key = { _, style -> style.id }) { index, style ->
                     PortraitStyleRow(
                         style = style,
+                        isTemplate = style.id in templateIds,
                         selected = style.id in selectedIds,
                         showDivider = index < orderedStyles.lastIndex,
                         onSelectionChange = { onSelectionChange(style.id, it) },
@@ -342,6 +354,7 @@ private fun PortraitStyleList(
 @Composable
 private fun PortraitStyleRow(
     style: PortraitStyle,
+    isTemplate: Boolean,
     selected: Boolean,
     showDivider: Boolean,
     onSelectionChange: (Boolean) -> Unit,
@@ -423,11 +436,11 @@ private fun PortraitStyleRow(
                 NgExpandableActionMenu(
                     expanded = menuState.expanded,
                     onDismissRequest = menuState::onDismissRequest,
-                    items = styleItemActions,
+                    items = if (isTemplate) templateActions else styleItemActions,
                     onItemClick = { item ->
                         menuState.close()
                         when (item.itemId) {
-                            R.string.edit -> onEdit()
+                            R.string.edit, R.string.ai_scene_style_copy -> onEdit()
                             R.string.delete -> onDelete()
                         }
                     },
@@ -452,10 +465,11 @@ private fun PortraitStyleSelectionBar(
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)?,
 ) {
     val menuState = remember { NgPopupToggleState() }
-    val menuWidth = rememberNgExpandableActionMenuContentWidth(styleSelectionActions)
+    val actions = if (onDelete == null) styleSelectionActions.dropLast(1) else styleSelectionActions
+    val menuWidth = rememberNgExpandableActionMenuContentWidth(actions)
     val railWidth = 220.dp
     val moreSegmentWidth = railWidth / 3f
     LaunchedEffect(selectedCount) {
@@ -513,13 +527,13 @@ private fun PortraitStyleSelectionBar(
                         NgExpandableActionMenu(
                             expanded = menuState.expanded,
                             onDismissRequest = menuState::onDismissRequest,
-                            items = styleSelectionActions,
+                            items = actions,
                             onItemClick = { item ->
                                 menuState.close()
                                 when (item.itemId) {
                                     R.string.enable_selection -> onEnabledChange(true)
                                     R.string.disable_selection -> onEnabledChange(false)
-                                    R.string.delete -> onDelete()
+                                    R.string.delete -> onDelete?.invoke()
                                 }
                             },
                             width = menuWidth,

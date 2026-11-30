@@ -32,9 +32,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.help.ai.AiBuiltinFeature
+import io.legado.app.help.ai.AiBuiltinImageFeature
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiExternalSearchSettings
+import io.legado.app.help.ai.AiModel
+import io.legado.app.help.ai.AiModelSelection
 import io.legado.app.help.ai.AiProviderSetting
+import io.legado.app.help.ai.aiBuiltinModels
+import io.legado.app.help.ai.aiBuiltinImageModels
+import io.legado.app.help.ai.characterCardModel
 import io.legado.app.help.ai.imageGenerationModel
 import io.legado.app.ui.design.components.NgSettingsTrailing
 import io.legado.app.ui.design.components.compose.NgDockSlider
@@ -110,15 +117,6 @@ internal fun Context.characterCardModelSettingsState(
     providers: List<AiProviderSetting>,
 ): AiCharacterCardModelSettingsState {
     val selected = AiConfig.selectedCharacterCardModel(providers)
-    val modelSummary = when {
-        selected != null -> getString(
-            R.string.ai_purify_model_selected_summary,
-            selected.model.displayName(),
-            selected.provider.name,
-        )
-        AiConfig.characterCardModelId.isBlank() -> getString(R.string.ai_purify_model_not_selected)
-        else -> getString(R.string.ai_purify_model_unavailable)
-    }
     val reasoningAvailable = selected?.model?.supportsReasoning() == true
     val reasoningSummary = when {
         selected == null -> getString(R.string.ai_purify_reasoning_select_model_first)
@@ -126,11 +124,11 @@ internal fun Context.characterCardModelSettingsState(
         else -> AiConfig.characterCardReasoningLevel.displayName(this)
     }
     return AiCharacterCardModelSettingsState(
-        modelSummary = modelSummary,
+        modelSummary = builtinFeatureModelSummary(AiBuiltinFeature.CHARACTER_CARD, providers),
         reasoningSummary = reasoningSummary,
         reasoningAvailable = reasoningAvailable,
         concurrencyLimit = AiConfig.characterCardConcurrencyLimit,
-        imageModelSummary = imageGenerationModelSummary(providers),
+        imageModelSummary = imageGenerationModelSummary(providers, AiBuiltinImageFeature.CHARACTER_CARD),
     )
 }
 
@@ -160,6 +158,7 @@ internal fun AiCharacterCardModelSettingsScreen(
             title = stringResource(R.string.ai_purify_reasoning_level),
             summary = state.reasoningSummary,
             iconRes = R.drawable.ic_ai_capability_reasoning,
+            summaryMaxLines = 2,
             modifier = Modifier.alpha(if (state.reasoningAvailable) 1f else 0.55f),
             onClick = onSelectReasoning,
         )
@@ -203,14 +202,20 @@ internal fun AiCharacterCardModelSettingsScreen(
     }
 }
 
-private fun Context.imageGenerationModelSummary(providers: List<AiProviderSetting>): String {
-    val selection = AiConfig.imageGenerationSelection
-        ?: return getString(R.string.ai_purify_model_not_selected)
+internal fun Context.imageGenerationModelSummary(
+    providers: List<AiProviderSetting>,
+    feature: AiBuiltinImageFeature? = null,
+): String {
+    val selection = if (feature == null) {
+        aiBuiltinImageModels.defaultSelection() ?: return getString(R.string.ai_purify_model_not_selected)
+    } else {
+        aiBuiltinImageModels.overrideSelection(feature) ?: return getString(R.string.ai_builtin_follow_default)
+    }
     val provider = providers.firstOrNull { it.id == selection.providerId }
         ?: return getString(R.string.ai_purify_model_unavailable)
     val model = provider.imageGenerationModel(selection.modelId)
         ?: return getString(R.string.ai_purify_model_unavailable)
-    return getString(R.string.ai_purify_model_selected_summary, model.displayName(), provider.name)
+    return model.displayName()
 }
 
 @Immutable
@@ -609,6 +614,158 @@ internal fun AiPurifySettingsScreen(
                 onAction = onAction,
             )
         }
+    }
+}
+
+internal fun AiProviderSetting.builtinTextModels(): List<AiModel> {
+    val available = effectiveAvailableModelIds().toSet()
+    if (available.isEmpty()) return emptyList()
+    return displayModels().filter { it.safeId() in available && it.supportsChatText() }
+}
+
+internal fun AiProviderSetting.sharedBuiltinModels(): List<AiModel> =
+    builtinTextModels().mapNotNull { characterCardModel(it.safeId()) }
+
+internal fun Context.builtinDefaultModelSummary(providers: List<AiProviderSetting>): String {
+    val selection = aiBuiltinModels.defaultSelection()
+        ?: return getString(R.string.ai_builtin_default_model_unset)
+    return builtinModelSummary(selection, providers)
+}
+
+private fun Context.builtinModelSummary(
+    selection: AiModelSelection?,
+    providers: List<AiProviderSetting>,
+    feature: AiBuiltinFeature? = null,
+    includeProvider: Boolean = true,
+): String {
+    if (selection == null) return getString(R.string.ai_purify_model_not_selected)
+    val provider = providers.firstOrNull { it.enabled && it.id == selection.providerId }
+        ?: return getString(R.string.ai_purify_model_unavailable)
+    val model = when (feature) {
+        null -> provider.sharedBuiltinModels().firstOrNull { it.safeId() == selection.modelId }
+        AiBuiltinFeature.CHARACTER_CARD -> provider.characterCardModel(selection.modelId)
+        else -> provider.builtinTextModels().firstOrNull { it.safeId() == selection.modelId }
+    } ?: return getString(R.string.ai_purify_model_unavailable)
+    return if (includeProvider) {
+        getString(R.string.ai_purify_model_selected_summary, model.displayName(), provider.name)
+    } else model.displayName()
+}
+
+internal fun Context.builtinFeatureModelSummary(
+    feature: AiBuiltinFeature,
+    providers: List<AiProviderSetting>,
+): String {
+    val customSelection = aiBuiltinModels.overrideSelection(feature)
+        ?: return getString(R.string.ai_builtin_follow_default)
+    return getString(
+        R.string.ai_builtin_model_source_summary,
+        getString(R.string.ai_builtin_override_model),
+        builtinModelSummary(customSelection, providers, feature),
+    )
+}
+
+@Immutable
+internal data class AiBuiltinModelSettingsState(
+    val defaultSummary: String = "",
+    val defaultImageSummary: String = "",
+    val overrideSummaries: Map<AiBuiltinFeature, String> = emptyMap(),
+)
+
+internal fun Context.builtinModelSettingsState(providers: List<AiProviderSetting>): AiBuiltinModelSettingsState {
+    val default = aiBuiltinModels.defaultSelection()
+    val overrides = AiBuiltinFeature.entries.mapNotNull { feature ->
+        aiBuiltinModels.overrideSelection(feature)?.let { selection ->
+            feature to builtinModelSummary(selection, providers, feature, includeProvider = false)
+        }
+    }.toMap()
+    return AiBuiltinModelSettingsState(
+        defaultSummary = builtinModelSummary(default, providers, includeProvider = false),
+        defaultImageSummary = imageGenerationModelSummary(providers),
+        overrideSummaries = overrides,
+    )
+}
+
+@Composable
+internal fun AiBuiltinModelSettingsScreen(
+    state: AiBuiltinModelSettingsState,
+    onSelectDefault: () -> Unit,
+    onSelectDefaultImage: () -> Unit,
+    onOpenFeature: (AiBuiltinFeature) -> Unit,
+) {
+    AiSingleGroupSettingsScreen {
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_builtin_default_model),
+            summary = state.defaultSummary,
+            iconRes = R.drawable.ic_ai_default_model,
+            onClick = onSelectDefault,
+        )
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_builtin_default_image_model),
+            summary = state.defaultImageSummary,
+            iconRes = R.drawable.ic_ai_model_image,
+            onClick = onSelectDefaultImage,
+        )
+        AiBuiltinFeature.entries.forEach { feature ->
+            val (title, icon) = when (feature) {
+                AiBuiltinFeature.PURIFY -> R.string.ai_purify to R.drawable.ic_ai_purify
+                AiBuiltinFeature.CHARACTER_CARD -> R.string.ai_character_card to R.drawable.ic_read_menu_characters
+                AiBuiltinFeature.READ_ALOUD -> R.string.ai_read_aloud to R.drawable.ic_ai_capability_tts
+                AiBuiltinFeature.SCENE_ILLUSTRATION -> R.string.ai_scene_illustration to R.drawable.ic_ai_model_image
+            }
+            AiSettingsEntry(
+                title = stringResource(title),
+                summary = state.overrideSummaries[feature] ?: stringResource(R.string.ai_builtin_follow_default),
+                iconRes = icon,
+                onClick = { onOpenFeature(feature) },
+            )
+        }
+    }
+}
+
+@Immutable
+internal data class AiSceneIllustrationSettingsState(
+    val modelSummary: String = "",
+    val reasoningSummary: String = "",
+    val reasoningAvailable: Boolean = false,
+    val imageModelSummary: String = "",
+)
+
+@Composable
+internal fun AiSceneIllustrationSettingsScreen(
+    state: AiSceneIllustrationSettingsState,
+    onSelectModel: () -> Unit,
+    onSelectReasoning: () -> Unit,
+    onSelectImageModel: () -> Unit,
+    enabledSceneStyles: Int,
+    onManageStyles: () -> Unit,
+) {
+    AiSingleGroupSettingsScreen {
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_builtin_feature_model),
+            summary = state.modelSummary,
+            iconRes = R.drawable.ic_ai_capability_reasoning,
+            summaryMaxLines = 2,
+            onClick = onSelectModel,
+        )
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_purify_reasoning_level),
+            summary = state.reasoningSummary,
+            iconRes = R.drawable.ic_ai_capability_reasoning,
+            modifier = Modifier.alpha(if (state.reasoningAvailable) 1f else 0.55f),
+            onClick = onSelectReasoning,
+        )
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_image_generation_model),
+            summary = state.imageModelSummary,
+            iconRes = R.drawable.ic_ai_model_image,
+            onClick = onSelectImageModel,
+        )
+        AiSettingsEntry(
+            title = stringResource(R.string.ai_scene_style_manage),
+            summary = stringResource(R.string.ai_portrait_style_enabled_count, enabledSceneStyles),
+            iconRes = R.drawable.ic_ai_portrait_style,
+            onClick = onManageStyles,
+        )
     }
 }
 

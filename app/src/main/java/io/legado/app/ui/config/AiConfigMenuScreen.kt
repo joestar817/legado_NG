@@ -26,10 +26,8 @@ internal data class AiConfigMenuScreenState(
     val skillSummary: String = "",
     val chatEntryStyle: AiChatEntryStyle = AiChatEntryStyle.NONE,
     val installedPets: List<PetChoice> = emptyList(),
-    val purifySummary: String = "",
-    val characterCardSummary: String = "",
+    val builtinModelSummary: String = "",
     val assistantSummary: String = "",
-    val readAloudSummary: String = "",
 )
 
 @Composable
@@ -81,28 +79,16 @@ internal fun AiConfigMenuScreen(
                 onClick = onManagePets
             )
             AiConfigMenuEntry(
-                title = stringResource(R.string.ai_purify),
-                summary = state.purifySummary,
-                iconRes = R.drawable.ic_ai_purify,
-                onClick = { onOpenPage(AiConfigFragment.PAGE_PURIFY) }
-            )
-            AiConfigMenuEntry(
-                title = stringResource(R.string.ai_character_card),
-                summary = state.characterCardSummary,
-                iconRes = R.drawable.ic_read_menu_characters,
-                onClick = { onOpenPage(AiConfigFragment.PAGE_CHARACTER_CARD) }
+                title = stringResource(R.string.ai_builtin_features),
+                summary = state.builtinModelSummary,
+                iconRes = R.drawable.ic_ai_capability_reasoning,
+                onClick = { onOpenPage(AiConfigFragment.PAGE_BUILTIN) }
             )
             AiConfigMenuEntry(
                 title = stringResource(R.string.ai_assistant),
                 summary = state.assistantSummary,
                 iconRes = R.drawable.ic_ai_chat_suggestion,
                 onClick = { onOpenPage(AiConfigFragment.PAGE_ASSISTANT) }
-            )
-            AiConfigMenuEntry(
-                title = stringResource(R.string.ai_read_aloud),
-                summary = state.readAloudSummary,
-                iconRes = R.drawable.ic_ai_capability_tts,
-                onClick = { onOpenPage(AiConfigFragment.PAGE_READ_ALOUD) }
             )
         }
     }

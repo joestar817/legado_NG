@@ -627,7 +627,38 @@
                             android:layout_marginTop="3dp"
                             android:ellipsize="middle"
                             android:singleLine="true"
-                            android:text="@string/book_characters"
+                            android:text="@string/read_bottom_characters"
+                            android:textColor="@color/primaryText"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/ll_read_ai"
+                        android:layout_width="60dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_horizontal"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:contentDescription="@string/read_bottom_ai"
+                        android:focusable="true"
+                        android:orientation="vertical"
+                        android:paddingBottom="7dp"
+                        android:visibility="gone">
+
+                        <androidx.appcompat.widget.AppCompatImageView
+                            android:layout_width="match_parent"
+                            android:layout_height="20dp"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_read_aloud_mode_settings"
+                            app:tint="@color/primaryText" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="3dp"
+                            android:singleLine="true"
+                            android:text="@string/read_bottom_ai"
                             android:textColor="@color/primaryText"
                             android:textSize="12sp" />
                     </LinearLayout>

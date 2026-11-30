@@ -11,4 +11,9 @@
     <string name="ai_portrait_style_prompt">Style prompt</string>
     <string name="ai_portrait_style_delete_message">Delete “%1$s”?</string>
     <string name="ai_portrait_style_delete_selection_message">Delete the selected styles?</string>
+    <string name="ai_scene_style_manage">Scene style management</string>
+    <string name="ai_scene_style_copy">Duplicate style</string>
+    <string name="ai_scene_style_copy_name">%1$s copy</string>
+    <string name="ai_scene_style_label">Style label</string>
+    <string name="ai_scene_style_description">Style description</string>
 </resources>

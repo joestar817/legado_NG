@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
@@ -67,7 +66,7 @@ internal object ReadTypographySettingDialog {
             }
             val foreground = typographyForeground()
             val secondary = foreground.copy(
-                alpha = if (ReadBookConfig.isNightTheme && !AppConfig.isEInkMode) {
+                alpha = if (NgTheme.snapshot.isDark && !NgTheme.snapshot.isEInk) {
                     190f / 255f
                 } else {
                     170f / 255f
@@ -194,7 +193,7 @@ internal object ReadTypographySettingDialog {
             }
             val foreground = typographyForeground()
             val secondary = foreground.copy(
-                alpha = if (ReadBookConfig.isNightTheme && !AppConfig.isEInkMode) {
+                alpha = if (NgTheme.snapshot.isDark && !NgTheme.snapshot.isEInk) {
                     190f / 255f
                 } else {
                     170f / 255f
@@ -305,8 +304,5 @@ internal object ReadTypographySettingDialog {
     }
 
     @androidx.compose.runtime.Composable
-    private fun typographyForeground(): Color {
-        val night = ReadBookConfig.isNightTheme && !AppConfig.isEInkMode
-        return Color(if (night) AndroidColor.WHITE else AndroidColor.rgb(45, 43, 40))
-    }
+    private fun typographyForeground(): Color = Color(NgTheme.colors.onSurface)
 }

@@ -26,6 +26,8 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ReaderSceneIllustrations
+import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.isLocal
@@ -881,6 +883,10 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
             previousBook?.migrateTo(book, toc)
             if (book.isWebFile) {
                 loadWebFile(book, request)
+            }
+            previousBook?.let {
+                ReaderSceneIllustrations.inherit(it.bookUrl, book.bookUrl, toc)
+                ReaderScenePreferences.inherit(it, book)
             }
             if (request.inBookshelf) {
                 book.removeType(BookType.updateError)

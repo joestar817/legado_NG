@@ -43,7 +43,7 @@ async function readyHandoff() {
     const document = { identity: 'new', path: 'new.xhtml', url: 'https://epub.test/new', contentUrl: 'https://epub.test/new.json' };
     const c = { retainedFrame: old, cancelLoad: null, revision: 0, selectionMove: null, configurationKey: null, options: {},
         documents: [document], current: 0, backdrop: { style: {}, remove() {} }, host: { style: {} },
-        rect: { width: 400, height: 800 }, highlights: [], selectionTransparent: false,
+        rect: { width: 400, height: 800 }, highlights: [], selectionTransparent: false, sceneDraftValues: [],
         check() {}, resize() {}, repaint: async () => {}, selectionProjection: () => null,
         window: { __ngEpubCancelBackground() {} },
         iframe: { style: { set opacity(value) { events.push('new:opacity-' + value); } } },

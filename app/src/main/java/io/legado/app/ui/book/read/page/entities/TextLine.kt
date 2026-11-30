@@ -21,6 +21,7 @@ import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextPage.Companion.emptyTextPage
 import io.legado.app.ui.book.read.page.entities.column.BaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
+import io.legado.app.ui.book.read.page.entities.column.SceneIllustrationColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.ReadCharStyle
 import io.legado.app.ui.book.read.page.provider.sameImageAs
@@ -59,6 +60,7 @@ data class TextLine(
 ) {
 
     val columns: List<BaseColumn> get() = textColumns
+    internal val hasLiveScene: Boolean get() = columns.firstOrNull() is SceneIllustrationColumn
     /** ContentProcessor 正文段落索引；标题不占正文段落。仅用于当前排版的定位。 */
     @Transient
     var sourceParagraphIndex: Int = -1
@@ -170,7 +172,7 @@ data class TextLine(
         val inlineNoteSpacers = view.textHighlightNoteSpacerPositions(this)
         if (inlineNoteSpacers.isNotEmpty()) {
             drawTextLineWithInlineNoteSpacers(view, canvas, inlineNoteSpacers)
-        } else if (AppConfig.optimizeRender) {
+        } else if (AppConfig.optimizeRender && !hasLiveScene) {
             canvasRecorder.recordIfNeededThenDraw(canvas, view.width, height.toInt()) {
                 drawTextLine(view, this)
             }

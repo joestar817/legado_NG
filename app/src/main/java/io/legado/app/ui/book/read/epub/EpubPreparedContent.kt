@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.epub
 
+import android.os.SystemClock
+import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.BookHelp
 import io.legado.app.model.epub.EpubContentLine
@@ -21,6 +23,33 @@ import io.legado.app.ui.book.read.page.provider.ReadHighlightMatcher
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.EpubReadStylePackage
 import io.legado.app.help.book.ContentPositionMap
+import io.legado.app.help.book.ReaderSceneIllustrations
+import io.legado.app.help.book.ReaderSceneDraft
+import io.legado.app.help.book.ReaderSceneDrafts
+import org.json.JSONArray
+
+internal fun ReaderSceneDraft.webState(): JSONObject = JSONObject().apply {
+    put("id", id)
+    when (val value = frame) {
+        is ReaderSceneDraft.Frame.Waiting -> {
+            put("stage", "waiting").put("label", value.label)
+                .put("elapsed", (SystemClock.elapsedRealtime() - value.startedAt).coerceAtLeast(0L))
+        }
+        is ReaderSceneDraft.Frame.Failed -> {
+            put("stage", "failed").put("label", value.label).put("restore", value.canRestore)
+            put("retry", appCtx.getString(R.string.retry))
+            put("secondary", appCtx.getString(if (value.canRestore) R.string.reader_scene_restore else R.string.cancel))
+        }
+        is ReaderSceneDraft.Frame.Picture -> {
+            put("stage", if (value.confirmed) "confirmed" else "picture").put("image", value.image.id)
+            put("label", appCtx.getString(R.string.reader_scene_pending_confirm))
+            put("redraw", appCtx.getString(R.string.reader_scene_redraw))
+            put("discard", appCtx.getString(R.string.reader_scene_discard))
+            put("confirm", appCtx.getString(R.string.confirm))
+        }
+        null -> put("stage", "empty")
+    }
+}
 
 /** One existing prepared chapter, projected onto its original documents without running rules again. */
 internal class EpubPreparedContent private constructor(
@@ -45,7 +74,9 @@ internal class EpubPreparedContent private constructor(
                         val styleFonts: Map<String, ByteArray> = emptyMap(),
                         val nineSlices: Map<String, io.legado.app.model.epub.EpubNineSliceImage> = emptyMap(),
                         val backgrounds: Map<String, io.legado.app.model.epub.EpubBackgroundImage> = emptyMap(),
-                        val titles: List<EpubTitleProjection> = emptyList()) {
+                        val titles: List<EpubTitleProjection> = emptyList(),
+                        val sceneImages: Map<String, ReaderSceneIllustrations.Saved> = emptyMap(),
+                        val sceneDrafts: List<ReaderSceneDraft> = emptyList()) {
         // Projection payloads are immutable after preparation. A style copy supplies a
         // new payload and computes its own snapshot before it reaches either surface.
         val payloadJson: String = payload.toString()
@@ -131,6 +162,14 @@ internal class EpubPreparedContent private constructor(
             var last = 0
             var nextOccurrence = 0
             val titleLines = chapter.pages.flatMap { it.lines }.filter { it.isTitle }
+            val drafts = ReaderSceneDrafts.forChapter(chapter.chapter, chapter.sourceParagraphs)
+            val illustrations = ReaderSceneIllustrations.load(chapter.chapter, chapter.sourceParagraphs) - drafts.keys
+            val imageOffsets = if (illustrations.isEmpty() && drafts.isEmpty()) emptyMap() else chapter.pages
+                .asSequence().flatMap { it.lines.asSequence() }
+                .filter { !it.isTitle && it.charSize > 0 && (it.sourceParagraphIndex in illustrations || it.sourceParagraphIndex in drafts) }
+                .associate { it.sourceParagraphIndex to (it.chapterPosition + it.charSize - 1) }
+            val anchoredImages = imageOffsets.mapNotNull { (paragraph, offset) -> illustrations[paragraph]?.let { offset to it } }
+            val anchoredDrafts = imageOffsets.mapNotNull { (paragraph, offset) -> drafts[paragraph]?.let { offset to it } }
             val documents = mapped.documents.mapIndexed { index, document ->
                 checkCancelled()
                 val (first, end) = document.contentBounds(last)
@@ -148,12 +187,31 @@ internal class EpubPreparedContent private constructor(
                     val height = if (box.size == 4) box[3] else svg.attr("height").removeSuffix("px").toFloatOrNull()
                     EpubPageSize(requireNotNull(width) { "固定 SVG 缺少宽度" }, requireNotNull(height) { "固定 SVG 缺少高度" })
                 } else null
-                Document(location, document.source.html, document.toReaderJson("$key-$index").put("text", mapped.text)
+                val documentImages = anchoredImages.filter { (offset, _) -> svgSize == null && offset in first until end }
+                val documentDrafts = anchoredDrafts.filter { (offset, _) -> svgSize == null && offset in first until end }
+                val payload = document.toReaderJson("$key-$index").put("text", mapped.text)
                     .put("charStyles", charStyles.styles).put("nightCharStyles", charStyles.nightStyles)
-                    .put("styleRanges", charStyles.ranges).put("nightStyleRanges", charStyles.nightRanges),
+                    .put("styleRanges", charStyles.ranges).put("nightStyleRanges", charStyles.nightRanges)
+                if (documentImages.isNotEmpty()) {
+                    payload.put("sceneImages", JSONArray().apply {
+                        documentImages.forEach { (offset, saved) ->
+                            put(JSONObject().put("offset", offset).put("id", saved.image.id)
+                                .put("width", saved.image.width).put("height", saved.image.height))
+                        }
+                    })
+                }
+                if (documentDrafts.isNotEmpty()) payload.put("sceneDrafts", JSONArray().apply {
+                    documentDrafts.forEach { (offset, draft) ->
+                        val (width, height) = draft.dimensions
+                        put(draft.webState().put("offset", offset).put("width", width).put("height", height))
+                    }
+                })
+                Document(location, document.source.html, payload,
                     first, end, if (index == mapped.documents.lastIndex) chapter.chapter.endFragmentId else null,
                     spineIndex, chapter, mapped.text, svgSize, charStyles.fonts, charStyles.nineSlices, charStyles.backgrounds,
-                    EpubTitleProjection.from(document, titleLines))
+                    EpubTitleProjection.from(document, titleLines),
+                    documentImages.associate { (_, saved) -> saved.image.id to saved },
+                    documentDrafts.map { it.second })
             }
             check(documents.isNotEmpty()) { "EPUB 章节没有正文文档" }
             startup.mark("payload-ready")

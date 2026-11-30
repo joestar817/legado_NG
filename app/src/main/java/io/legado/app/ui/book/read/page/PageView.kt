@@ -30,6 +30,7 @@ import io.legado.app.ui.book.read.CharacterNameMarks
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.applyReadStatusBarPadding
 import io.legado.app.ui.book.read.page.api.ReaderSelection
+import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.entities.TextPos
@@ -690,9 +691,32 @@ class PageView(context: Context) : FrameLayout(context) {
         return binding.contentTextView.relativePage(relativePagePos)
     }
 
+    internal fun selectionPage(relativePagePos: Int): TextPage =
+        binding.contentTextView.selectionPage(relativePagePos)
+
+    internal fun selectionChapter(index: Int): TextChapter? =
+        binding.contentTextView.selectionChapter(index)
+
+    internal val hasRetainedSelection get() = binding.contentTextView.hasRetainedSelection
+
+    internal fun retainSelectionViewport() = binding.contentTextView.retainSelectionViewport()
+
+    internal fun extendSelectionToPage(direction: Int, movingStart: Boolean, x: Float) =
+        binding.contentTextView.extendSelectionToPage(direction, movingStart, x - imgBgPaddingStart)
+
+    internal fun finishSelectionTurn(moved: Boolean) = binding.contentTextView.finishSelectionTurn(moved)
+
+    internal fun extendSelectionToVisibleEdge(direction: Int, movingStart: Boolean, x: Float) =
+        binding.contentTextView.extendSelectionToVisibleEdge(direction, movingStart, x - imgBgPaddingStart)
+
+    internal fun selectionEdge(y: Float, edgeSize: Float): Int =
+        binding.contentTextView.selectionEdge(y - headerHeight, edgeSize)
+
     val textPage get() = binding.contentTextView.textPage
 
     val selectedText: String get() = binding.contentTextView.getSelectedText()
+
+    internal fun refreshSceneDrafts() = binding.contentTextView.invalidate()
 
     val selectStartPos get() = binding.contentTextView.selectStart
 }

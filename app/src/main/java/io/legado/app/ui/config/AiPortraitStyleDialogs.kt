@@ -45,10 +45,14 @@ internal fun AiPortraitStyleEditDialog(
     style: PortraitStyle?,
     onCancel: () -> Unit,
     onSave: (String, String) -> Unit,
+    sceneStyle: Boolean = false,
+    copyTemplate: Boolean = false,
 ) {
-    var name by rememberSaveable(style?.id) { mutableStateOf(style?.name.orEmpty()) }
+    val originalName = style?.name.orEmpty()
+    val initialName = if (copyTemplate) stringResource(R.string.ai_scene_style_copy_name, originalName) else originalName
+    var name by rememberSaveable(style?.id) { mutableStateOf(initialName) }
     var prompt by rememberSaveable(style?.id) { mutableStateOf(style?.prompt.orEmpty()) }
-    val nameLabel = stringResource(R.string.name)
+    val nameLabel = stringResource(if (sceneStyle) R.string.ai_scene_style_label else R.string.name)
     Dialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(
@@ -58,7 +62,11 @@ internal fun AiPortraitStyleEditDialog(
     ) {
         NgCompactEditorDialog(
             title = stringResource(
-                if (style == null) R.string.ai_portrait_style_add else R.string.ai_portrait_style_edit,
+                when {
+                    copyTemplate -> R.string.ai_scene_style_copy
+                    style == null -> R.string.ai_portrait_style_add
+                    else -> R.string.ai_portrait_style_edit
+                },
             ),
             modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp),
             titleFontSize = 20.sp,
@@ -91,7 +99,7 @@ internal fun AiPortraitStyleEditDialog(
                 NgFormMultilineField(
                     value = prompt,
                     onValueChange = { prompt = it },
-                    label = stringResource(R.string.ai_portrait_style_prompt),
+                    label = stringResource(if (sceneStyle) R.string.ai_scene_style_description else R.string.ai_portrait_style_prompt),
                     variant = NgFormMultilineFieldVariant.DIALOG_UNDERLINE,
                     minHeight = 100.dp,
                     maxHeight = 220.dp,

@@ -47,6 +47,10 @@ import io.legado.app.help.ai.AiPurifyRuleCandidate as AiPurifyGeneratedRule
 import io.legado.app.help.ai.AiPurifyRuleGenerateResult
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.ReaderSceneDraft
+import io.legado.app.help.book.ReaderSceneIllustrations
+import io.legado.app.help.book.ReaderScenePreferences
+import io.legado.app.help.book.SceneDraftAction
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isEpub
 import io.legado.app.help.book.isLocal
@@ -98,6 +102,7 @@ import io.legado.app.ui.book.read.config.AiPurifyRuleHit
 import io.legado.app.ui.book.read.config.AiPurifyRuleUi
 import io.legado.app.ui.book.read.config.aiPurifyTextDiff
 import io.legado.app.ui.book.read.config.MoreConfigDialog
+import io.legado.app.ui.book.read.config.ReadAiFeatureSettingsDialog
 import io.legado.app.ui.book.read.config.ReadCharacterSettingsDialog
 import io.legado.app.ui.book.read.config.ReadContentSettingsDialog
 import io.legado.app.ui.book.read.config.ReadStyleDialog
@@ -232,6 +237,13 @@ class ReadBookActivity : BaseReadBookActivity(),
     private var menu: Menu? = null
     private var backupJob: Job? = null
     private var aiPurifySession: ReaderAiPurifySession? = null
+    private var sceneIllustrationSession: ReaderManualIllustrationSession? = null
+    private var sceneNavigationJob: Job? = null
+    private val inlineIllustrations = ReaderInlineIllustration(
+        this, ::relayoutSceneDraft,
+        onStarted = { binding.readView.followNewSceneDraft(it) },
+        redraw = { binding.readView.refreshSceneDrafts() },
+    )
     private var textHighlightObserveJob: Job? = null
     private var characterNamesObserveJob: Job? = null
     private var characterStyleRefreshJob: Job? = null
@@ -441,6 +453,12 @@ class ReadBookActivity : BaseReadBookActivity(),
             ReadBook.webBookProgress?.let {
                 ReadBook.setProgress(it)
                 ReadBook.webBookProgress = null
+            }
+            // A preset imported outside the reader can become active while this view is paused.
+            if (isInitFinish && binding.readView.pendingConfiguredPageAnim != null) {
+                binding.readView.upBg()
+                binding.readView.upStyle()
+                ReadBook.loadContent(resetPageOffset = false)
             }
         }
         upSystemUiVisibility()
@@ -1053,6 +1071,11 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     override fun onMenuItemSelected(itemId: Int): Boolean {
         when (itemId) {
+            R.id.menu_scene_illustration -> {
+                onClickAiSceneIllustration()
+                return true
+            }
+
             R.id.menu_edit_content -> {
                 openSelectedContentEditor()
                 return true
@@ -1451,6 +1474,88 @@ class ReadBookActivity : BaseReadBookActivity(),
         openAiPurifyDrawer()
     }
 
+    private fun onClickAiSceneIllustration() {
+        val book = ReadBook.book?.takeIf { it.menuCapabilities.textContent } ?: return
+        val selection = binding.readView.sceneIllustrationSelection()
+        if (selection.isEmpty()) {
+            toastOnUi(R.string.reader_scene_select_text)
+            return
+        }
+        sceneIllustrationSession?.dispose()
+        binding.readView.cancelSelect()
+        sceneIllustrationSession = ReaderManualIllustrationSession(this, book.copy(), selection,
+            inlineIllustrations, ReaderScenePreferences.load(book.bookUrl)).also { it.open() }
+    }
+
+    private fun relayoutSceneDraft(draft: ReaderSceneDraft) {
+        if (ReadBook.book?.bookUrl == draft.chapter.bookUrl &&
+            draft.chapter.index in (ReadBook.durChapterIndex - 1)..(ReadBook.durChapterIndex + 1)) {
+            ReadBook.loadContent(draft.chapter.index, resetPageOffset = false) {
+                binding.readView.post { binding.readView.finishSceneDraftLayout(draft) }
+            }
+        }
+    }
+
+    internal fun onSceneDraftAction(id: String, action: SceneDraftAction) = inlineIllustrations.action(id, action)
+
+    internal fun onSceneAppearanceChanged(bookUrl: String) {
+        val book = ReadBook.book?.takeIf { it.bookUrl == bookUrl } ?: return
+        binding.readView.cancelSceneDraftFollow()
+        sceneNavigationJob?.cancel()
+        sceneNavigationJob = null
+        if (book.isEpub) binding.readView.refreshEpubStyle()
+        else ReadBook.loadContent(resetPageOffset = false)
+    }
+
+    internal fun onSavedScenePreview(saved: ReaderSceneIllustrations.Saved, onDeleted: () -> Unit = {}) =
+        inlineIllustrations.previewSaved(saved, onDeleted)
+
+    internal fun jumpToSavedSceneIllustration(saved: ReaderSceneIllustrations.Saved, onUnavailable: () -> Unit) {
+        val book = ReadBook.book?.takeIf { it.bookUrl == saved.chapter.bookUrl } ?: return
+        binding.readView.cancelSceneDraftFollow()
+        sceneNavigationJob?.cancel()
+        sceneNavigationJob = lifecycleScope.launch {
+            val request = coroutineContext[Job]
+            val unavailable: () -> Unit = {
+                if (sceneNavigationJob === request && ReadBook.book === book && !isFinishing && !isDestroyed) {
+                    onUnavailable()
+                }
+            }
+            try {
+                val chapter = withContext(IO) { ReaderSceneIllustrations.resolveChapter(saved) }
+                if (ReadBook.book !== book || isFinishing || isDestroyed) return@launch
+                if (chapter == null || chapter.index !in 0 until ReadBook.chapterSize) return@launch unavailable()
+
+                fun currentChapter() = ReadBook.curTextChapter?.takeIf {
+                    it.isCompleted && it.chapter.bookUrl == chapter.bookUrl && it.chapter.url == chapter.url &&
+                        it.chapter.index == chapter.index && ReadBook.durChapterIndex == chapter.index
+                }
+
+                val target = currentChapter() ?: run {
+                    ReadBook.openChapterAndAwaitLayout(chapter.index)
+                    currentChapter()
+                } ?: return@launch unavailable()
+                binding.readView.revealSceneIllustration(
+                    target, saved.image.id, alignInScroll = true, onUnavailable = unavailable,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                unavailable()
+            }
+        }
+    }
+
+    internal fun refreshSavedSceneIllustration(saved: ReaderSceneIllustrations.Saved) {
+        val chapter = saved.chapter
+        if (isFinishing || isDestroyed || ReadBook.book?.bookUrl != chapter.bookUrl) return
+        if (saved.fromPreviousSource && chapter.url.isEmpty()) {
+            ReadBook.loadContent(resetPageOffset = false)
+        } else if (chapter.index in (ReadBook.durChapterIndex - 1)..(ReadBook.durChapterIndex + 1)) {
+            ReadBook.loadContent(chapter.index, resetPageOffset = false)
+        }
+    }
+
     override fun onClickAiCharacterCards() {
         val book = ReadBook.book?.takeIf { it.menuCapabilities.textContent }
         val chapter = ReadBook.curTextChapter?.takeIf { it.chapter.index == ReadBook.durChapterIndex }
@@ -1467,10 +1572,17 @@ class ReadBookActivity : BaseReadBookActivity(),
         )
     }
 
-    internal fun openAiPurifySettings() {
+    override fun showAiFeatureSettings() {
+        showDialogFragment<ReadAiFeatureSettingsDialog>()
+    }
+
+    internal fun openReaderAiSettings(page: String?) {
         startActivity(Intent(this, ConfigActivity::class.java).apply {
             putExtra("configTag", ConfigTag.AI_CONFIG)
-            putExtra(AiConfigFragment.EXTRA_INITIAL_PAGE, AiConfigFragment.PAGE_PURIFY)
+            if (page != null) {
+                putExtra(AiConfigFragment.EXTRA_INITIAL_PAGE, page)
+                putExtra(ConfigActivity.EXTRA_AI_CONFIG_DIRECT_ENTRY, true)
+            }
         })
     }
 
@@ -2069,7 +2181,10 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun upPageAnim(upRecorder: Boolean) {
         lifecycleScope.launch {
-            binding.readView.upPageAnim(upRecorder)
+            val readView = binding.readView
+            if (upRecorder || readView.pendingConfiguredPageAnim != null) {
+                readView.upPageAnim(upRecorder)
+            }
         }
     }
 
@@ -2849,6 +2964,9 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onDestroy() {
         aiPurifySession?.cancel()
+        sceneIllustrationSession?.dispose()
+        sceneIllustrationSession = null
+        inlineIllustrations.dispose()
         epubOpeningPreview?.close()
         epubOpeningPreview = null
         epubOpeningPreparation?.close()

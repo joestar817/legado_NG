@@ -1,12 +1,6 @@
 package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
-import android.graphics.Color as AndroidColor
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,25 +19,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.config.ReadAppearanceMode
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadCharacterMarkMode
 import io.legado.app.help.config.ReadCharacterMarkSettings
 import io.legado.app.help.config.ReadHighlightRule
 import io.legado.app.ui.book.read.ReadBookActivity
-import io.legado.app.ui.book.read.ReadDrawerContentTheme
-import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
@@ -52,56 +40,33 @@ import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.theme.NgTheme
 
-class ReadCharacterSettingsDialog : BaseComposeDialogFragment() {
+class ReadCharacterSettingsDialog : ReadSettingsDialogFragment() {
     private var registered = false
     private val reader get() = activity as? ReadBookActivity
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.transparent)
-            decorView.setPadding(0, 0, 0, 0)
-            attributes = attributes.apply {
-                dimAmount = 0f
-                gravity = Gravity.BOTTOM
-            }
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+    override fun createReaderSettingsContent(): @Composable () -> Unit {
         if (!registered) reader?.let {
             it.bottomDialog++
             registered = true
         }
         val context = requireContext()
-        val snapshot = ReadDrawerStyle.themeSnapshot(context)
-        (view as ComposeView).apply {
-            setBackgroundColor(AndroidColor.TRANSPARENT)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                var settings by remember { mutableStateOf(ReadCharacterMarkSettings.load(context)) }
-                ReadDrawerContentTheme(snapshot = snapshot) {
-                    NgDismissibleDrawer(onDismiss = { dismissAllowingStateLoss() }) {
-                        ReadCharacterSettingsScreen(
-                            settings = settings,
-                            onChange = { newSettings ->
-                                if (settings != newSettings) {
-                                    val previous = settings
-                                    settings = newSettings
-                                    newSettings.save(context)
-                                    reader?.onCharacterMarkSettingsChanged(previous, newSettings)
-                                }
-                            },
-                            onOpenList = {
-                                dismissAllowingStateLoss()
-                                reader?.openReadingCharacterList()
-                            },
-                        )
+        return {
+            var settings by remember { mutableStateOf(ReadCharacterMarkSettings.load(context)) }
+            ReadCharacterSettingsScreen(
+                settings = settings,
+                onChange = { newSettings ->
+                    if (settings != newSettings) {
+                        val previous = settings
+                        settings = newSettings
+                        newSettings.save(context)
+                        reader?.onCharacterMarkSettingsChanged(previous, newSettings)
                     }
-                }
-            }
+                },
+                onOpenList = {
+                    dismissAllowingStateLoss()
+                    reader?.openReadingCharacterList()
+                },
+            )
         }
     }
 
@@ -173,7 +138,7 @@ internal fun ReadCharacterSettingsScreen(
         NgFormSelectOption(stringResource(R.string.highlight_rule_underline_none), ReadCharacterMarkMode.OFF.key),
     )
     ReadSettingsDrawer(
-        title = stringResource(R.string.book_characters),
+        title = stringResource(R.string.read_bottom_characters),
         maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.68f,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

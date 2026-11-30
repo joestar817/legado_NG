@@ -81,7 +81,7 @@ internal fun FloatingSettingsPage(
             )
         } else {
             ReadStyleSubpageHeader(stringResource(R.string.read_menu_floating), contentColor, actions.onBack,
-                circularBack = true, centerTitle = true)
+                backTouchSize = 44.dp, centerTitle = true)
         }
         Box(Modifier.padding(horizontal = 16.dp)) {
             FloatingSettingsTabSelector(state.floatingTab, contentColor, actions.onFloatingTabChanged)
@@ -276,17 +276,14 @@ private fun FloatingToolSettings(state: ReadStyleUiState, color: Color, actions:
             onSelected = { actions.onFloatingCatalogStyleChanged(catalogStyles[it]) },
         )
         NgFormGroupDivider()
-        PresetSwitchRow(stringResource(R.string.show_floating_toolbar), R.drawable.ic_bookshelf_top_bar_floating,
-            state.floatingShowToolbar, color, actions.onFloatingToolbarChanged)
-        NgFormGroupDivider()
         Box(Modifier.padding(horizontal = 14.dp)) {
-            EditorNavigationRow(stringResource(R.string.read_floating_side_tool_order), color = color,
-                leadingIconRes = R.drawable.ic_sort, onClick = actions.onFloatingSideToolOrder)
+            EditorNavigationRow(stringResource(R.string.read_floating_side_toolbar_manage), color = color,
+                leadingIconRes = R.drawable.ic_read_side_toolbar, onClick = actions.onFloatingSideToolOrder)
         }
         NgFormGroupDivider()
         Box(Modifier.padding(horizontal = 14.dp)) {
-            EditorNavigationRow(stringResource(R.string.read_floating_selection_order), color = color,
-                leadingIconRes = R.drawable.ic_sort, onClick = actions.onFloatingToolbarOrder)
+            EditorNavigationRow(stringResource(R.string.read_floating_selection_toolbar_manage), color = color,
+                leadingIconRes = R.drawable.ic_read_selection_toolbar, onClick = actions.onFloatingToolbarOrder)
         }
         NgFormGroupDivider()
         PresetSwitchRow(stringResource(R.string.read_floating_show_chapter_progress),

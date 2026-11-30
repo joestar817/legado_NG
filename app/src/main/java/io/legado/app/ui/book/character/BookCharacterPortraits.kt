@@ -27,6 +27,15 @@ internal object BookCharacterPortraits {
         }
     }
 
+    fun savedAvatarFile(context: Context, value: String?): File? {
+        val uri = localUri(value)?.takeIf { it.scheme == "file" } ?: return null
+        val file = uri.path?.let(::File) ?: return null
+        if (!file.name.startsWith("portrait-") || file.extension != "image") return null
+        return runCatching {
+            file.canonicalFile.takeIf { it.parentFile == directory(context).canonicalFile && it.isFile }
+        }.getOrNull()
+    }
+
     fun copyFrom(context: Context, selection: String): File {
         val uri = requireNotNull(localUri(selection))
         val directory = directory(context)
@@ -91,7 +100,7 @@ internal object BookCharacterPortraits {
         if (value != canonicalUri) return
         appDb.runInTransaction {
             val dao = appDb.bookCharacterDao
-            if (!dao.hasPortraitReference(canonicalUri) && dao.albumsMentioningPortrait(canonicalUri).none { json ->
+            if (!dao.hasCharacterImageReference(canonicalUri) && dao.albumsMentioningPortrait(canonicalUri).none { json ->
                     GSON.fromJson(json, CharacterPortraitAlbum::class.java).images.any { it.uri == canonicalUri }
                 }) {
                 file.delete()

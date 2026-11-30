@@ -13,6 +13,7 @@ function reader(mode = 'HORIZONTAL') {
     const context = {
         state: { token: 'child', status: 'ready', mode }, viewportWidth: 428, viewportHeight: 800,
         selectedRange: selection, dragAnchor: anchor, picture: null,
+        sceneDrafts: new Map(), sceneDraftActions: new WeakMap(), scenePreviewHits: new WeakMap(),
         point: { node: {}, offset: 7, hitOffset: 5 },
         document: { baseURI: 'https://epub.test/chapter.xhtml', elementFromPoint: () => context.picture }, URL,
         caret: () => context.point, nearestVisibleCaret: () => context.point,
@@ -35,7 +36,8 @@ let checks = 0;
     assert.ok(capability.includes('getElementsByTagNameNS'));
     function fixture() {
         const f = reader(), c = f.context;
-        Object.assign(c, { selectedRange: null, noteHitRects: [], highlightRects: [], triggerObservers: new Set(), anchors: [] });
+        Object.assign(c, { selectedRange: null, noteHitRects: [], highlightRects: [], triggerObservers: new Set(), anchors: [],
+            clearSelection() { c.selectedRange = null; } });
         c.document.getElementsByTagNameNS = (namespace, localName) => {
             assert.equal(namespace, '*'); assert.equal(localName, 'a');
             return c.anchors;
@@ -46,6 +48,14 @@ let checks = 0;
     {
         const f = fixture();
         assert.equal(f.hasTargets(), false); assert.equal(f.tap().href, null); checks++;
+    }
+    {
+        const f = fixture(), button = {};
+        f.context.picture = { parentElement: button };
+        f.context.sceneDrafts.set('draft', {});
+        f.context.sceneDraftActions.set(button, { sceneDraft: 'draft', sceneAction: 'CONFIRM' });
+        assert.equal(f.hasTargets(), true);
+        assert.deepEqual(copy(f.tap()), { token: 'child', sceneDraft: 'draft', sceneAction: 'CONFIRM' }); checks++;
     }
     for (const [namespace, prefix] of [['http://www.w3.org/1999/xhtml', null], ['http://www.w3.org/2000/svg', 'svg']]) {
         const f = fixture(), link = { localName: 'a', namespaceURI: namespace, prefix,
@@ -85,7 +95,8 @@ let checks = 0;
             sourceText: '', chapterBoundaries: [], galleries: [], galleryIndexes: new Map() });
         const start = source.indexOf('        state: function () {');
         const stateFunction = source.slice(start + '        state: '.length, source.indexOf('} });', start) + 1);
-        const api = vm.runInNewContext(`${capability}\n({state:${stateFunction}});`, c);
+        const bleedRects = source.slice(source.indexOf('    function bleedRects()'), source.indexOf('    window.__ngEpub ='));
+        const api = vm.runInNewContext(`${capability}\n${bleedRects}\n({state:${stateFunction}});`, c);
         assert.equal(api.state().hasTapTargets, false);
         c.anchors.push({ localName: 'a', namespaceURI: 'http://www.w3.org/2000/svg' });
         assert.equal(api.state().hasTapTargets, true); checks++;
@@ -265,7 +276,7 @@ async function firstFrameProjection() {
         const events = [], context = { revision: 0, configurationKey: null, backdrop: null, current: 0,
             documents: [{ identity: 'chapter', path: 'chapter.xhtml', contentUrl: 'content' }], options: {}, status: {}, selectionMove: null,
             rect: { left: 10, top: 20, width: 300, height: 500 }, contentRect: null,
-            host: { style: {} }, highlights: [], selectionTransparent: false,
+            host: { style: {} }, highlights: [], selectionTransparent: false, sceneDraftValues: [],
             resize() {}, check() {}, releaseRetainedFrame() {}, repaint: async () => events.push('repaint'),
             api: { configure: async () => events.push('layout'), state: () => ({ token: 'child', status: 'ready' }),
                 interact(value) { if (value.action === 'clear') { events.push('clear'); return { token: 'child' }; }

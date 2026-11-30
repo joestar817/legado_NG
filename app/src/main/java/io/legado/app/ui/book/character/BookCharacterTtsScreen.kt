@@ -125,6 +125,7 @@ internal data class BookCharacterTtsUiRow(
     val summary: String?,
     val kind: BookCharacterTtsRowKind,
     val hasCharacterCard: Boolean = false,
+    val avatarUri: String? = null,
 )
 
 internal data class DisabledRoleUiItem(
@@ -734,15 +735,17 @@ private fun CharacterAvatar(row: BookCharacterTtsUiRow) {
         color = containerColor,
         shape = CircleShape,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(
-                text = row.avatar,
-                color = Color.White,
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-            )
+        BookCharacterAvatarImage(row.avatarUri, Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = row.avatar,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

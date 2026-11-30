@@ -17,6 +17,8 @@ import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.ReaderSceneIllustrations
+import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.getBookSource
 import io.legado.app.help.book.isEpub
@@ -88,7 +90,7 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
             else -> appDb.bookDao.getBook(bookUrl)
         } ?: return
-        ReadBook.upReadBookConfig(book)
+        ReadBook.upReadBookConfig(book, reloadContent = false)
     }
 
     /**
@@ -144,7 +146,7 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         } else {
             ReadBook.resetData(book)
         }
-        ReadBook.upReadBookConfig(book)
+        if (!applyBookReadConfig(book, reloadContent = isSameBook)) return
         startup?.mark("reader-bound")
         prepareReplaceRuleResetOnEnter(book)
         isInitFinish = true
@@ -379,12 +381,16 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         changeSourceCoroutine?.cancel()
         changeSourceCoroutine = execute {
             ReadBook.upMsg(context.getString(R.string.loading))
-            ReadBook.book?.migrateTo(book, toc)
+            val previous = ReadBook.book
+            previous?.migrateTo(book, toc)
+            previous?.let { ReaderSceneIllustrations.inherit(it.bookUrl, book.bookUrl, toc) }
             book.removeType(BookType.updateError)
             ReadBook.book?.delete()
             appDb.bookDao.insert(book)
             appDb.bookChapterDao.insert(*toc.toTypedArray())
+            previous?.let { ReaderScenePreferences.inherit(it, book) }
             ReadBook.resetData(book)
+            if (!applyBookReadConfig(book, reloadContent = false)) return@execute
             ReadBook.upMsg(null)
             ReadBook.loadContent(resetPageOffset = true)
         }.onError {
@@ -394,6 +400,13 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             postEvent(EventBus.SOURCE_CHANGED, book.bookUrl)
         }
     }
+
+    private suspend fun applyBookReadConfig(book: Book, reloadContent: Boolean): Boolean =
+        withContext(Dispatchers.Main.immediate) {
+            if (ReadBook.book !== book) return@withContext false
+            ReadBook.upReadBookConfig(book, reloadContent)
+            true
+        }
 
     /**
      * 自动换源

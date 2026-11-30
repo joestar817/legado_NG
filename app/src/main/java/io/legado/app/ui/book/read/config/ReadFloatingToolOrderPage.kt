@@ -54,7 +54,13 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 @Composable
-internal fun ReadFloatingToolOrderPage(onBack: () -> Unit, onChanged: () -> Unit, maxEnabled: () -> Int) {
+internal fun ReadFloatingToolOrderPage(
+    showToolbar: Boolean,
+    onShowToolbarChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onChanged: () -> Unit,
+    maxEnabled: () -> Int,
+) {
     var keys by rememberSaveable { mutableStateOf(ReadFloatingToolSettings.order().map { it.key }) }
     var disabled by rememberSaveable { mutableStateOf(ReadFloatingToolSettings.disabledKeys().toList()) }
     val tools = keys.map { key -> ReadFloatingTool.entries.first { it.key == key } }
@@ -69,14 +75,22 @@ internal fun ReadFloatingToolOrderPage(onBack: () -> Unit, onChanged: () -> Unit
     }
     val color = Color(NgTheme.colors.onSurface)
     val muted = Color(NgTheme.colors.onSurfaceVariant)
-    val maxListHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.85f - 140.dp).coerceAtLeast(100.dp)
+    val maxListHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.85f - 196.dp).coerceAtLeast(100.dp)
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        ReadToolOrderHeader(stringResource(R.string.read_floating_side_tool_title), color, onBack)
+        ReadToolOrderHeader(stringResource(R.string.read_floating_side_toolbar_manage), color, onBack)
         Spacer(Modifier.height(6.dp))
         NgFormPanel(
             variant = NgFormPanelVariant.LARGE_ROUNDED,
             modifier = Modifier.padding(horizontal = 16.dp),
         ) {
+            PresetSwitchRow(
+                title = stringResource(R.string.show_floating_toolbar),
+                iconRes = R.drawable.ic_read_side_toolbar,
+                checked = showToolbar,
+                contentColor = color,
+                onCheckedChange = onShowToolbarChange,
+            )
+            NgFormGroupDivider()
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,

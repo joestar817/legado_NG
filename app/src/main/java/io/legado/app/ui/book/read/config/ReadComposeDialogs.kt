@@ -2,6 +2,8 @@ package io.legado.app.ui.book.read.config
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.Window
@@ -44,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -60,6 +64,7 @@ internal fun showReadComposeDialog(
     onDismiss: () -> Unit = {},
     themeSnapshot: NgThemeSnapshot = ReadDrawerStyle.themeSnapshot(context),
     bottomAligned: Boolean = false,
+    fullScreen: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ): ComponentDialog {
     val dialog = ComponentDialog(context)
@@ -81,6 +86,33 @@ internal fun showReadComposeDialog(
         }
     )
     dialog.show()
+    if (fullScreen) {
+        dialog.window?.apply {
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+            addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+            setBackgroundDrawable(ColorDrawable(AndroidColor.BLACK))
+            decorView.setPadding(0, 0, 0, 0)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                attributes = attributes.apply {
+                    layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        setFitInsetsTypes(0)
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                statusBarColor = AndroidColor.TRANSPARENT
+                navigationBarColor = AndroidColor.TRANSPARENT
+            }
+            WindowInsetsControllerCompat(this, decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+        return dialog
+    }
     dialog.applyNgWindow(marginDp = marginDp, dimAmount = dimAmount)
     if (bottomAligned) {
         dialog.window?.apply {

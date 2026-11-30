@@ -145,7 +145,6 @@ object ReadBook : CoroutineScope by MainScope() {
         clearTextChapter()
         callBack?.upContent()
         callBack?.upMenuView()
-        callBack?.upPageAnim()
         upWebBook(book)
         lastBookProgress = null
         webBookProgress = null
@@ -219,14 +218,17 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
-    fun upReadBookConfig(book: Book) {
+    fun upReadBookConfig(book: Book, reloadContent: Boolean = true) {
         val oldIndex = ReadBookConfig.styleSelect
         val bookStyleChanged = ReadBookConfig.bindBook(book)
         ReadBookConfig.isComic = book.isImage
         if (oldIndex != ReadBookConfig.styleSelect || bookStyleChanged) {
-            postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
+            val updates = arrayListOf(1, 2)
+            if (reloadContent) updates.add(5)
+            postEvent(EventBus.UP_CONFIG, updates)
             postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
         }
+        if (ReadBook.book === book) callBack?.upPageAnim()
     }
 
     fun setProgress(progress: BookProgress) {
@@ -689,8 +691,11 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
+    internal suspend fun openChapterForReadAloud(index: Int) =
+        openChapterAndAwaitLayout(index, upContent = false)
+
     /** Wait for the existing loader, including pre-downloads that already own this chapter. */
-    internal suspend fun openChapterForReadAloud(index: Int) {
+    internal suspend fun openChapterAndAwaitLayout(index: Int, upContent: Boolean = true) {
         lateinit var request: ProgressSyncToken
         var registration: Pair<ChapterLoadCompletions.Key, CompletableDeferred<Unit>>? = null
         try {
@@ -699,7 +704,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 if (index !in 0 until chapterSize || tocOrderPausedBookUrl == targetBook.bookUrl) {
                     throw CancellationException("Reader changed")
                 }
-                openChapter(index, 0, false, null, null, onOpened = {
+                openChapter(index, 0, upContent, null, null, onOpened = {
                     request = checkNotNull(captureProgressSync(targetBook))
                     val key = ChapterLoadCompletions.Key(targetBook.bookUrl, request.loadGeneration, index)
                     registration = key to chapterLoadCompletions.register(key)

@@ -1,10 +1,6 @@
 package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,9 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -41,7 +35,6 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import com.github.liuyueyi.quick.transfer.constants.TransType
 import io.legado.app.R
-import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
@@ -49,16 +42,12 @@ import io.legado.app.help.config.ParagraphCommentIconSettings
 import io.legado.app.help.config.ParagraphCommentIconSource
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
-import io.legado.app.ui.book.read.ReadDrawerContentTheme
-import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.postEvent
 
@@ -76,29 +65,14 @@ internal fun applyReadChineseConverter(index: Int) {
     postEvent(EventBus.UP_CONFIG, arrayListOf(5))
 }
 
-class ReadContentSettingsDialog : BaseComposeDialogFragment() {
+class ReadContentSettingsDialog : ReadSettingsDialogFragment() {
     private var screenState by mutableStateOf<ReadContentSettingsState?>(null)
-    private var themeSnapshot by mutableStateOf<NgThemeSnapshot?>(null)
     private var bottomDialogRegistered = false
 
     private val readActivity: ReadBookActivity?
         get() = activity as? ReadBookActivity
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.transparent)
-            decorView.setPadding(0, 0, 0, 0)
-            attributes = attributes.apply {
-                dimAmount = 0f
-                gravity = Gravity.BOTTOM
-            }
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: android.os.Bundle?) {
+    override fun createReaderSettingsContent(): @Composable () -> Unit {
         if (!bottomDialogRegistered) {
             readActivity?.let {
                 it.bottomDialog++
@@ -106,44 +80,30 @@ class ReadContentSettingsDialog : BaseComposeDialogFragment() {
             }
         }
         refreshUi()
-        themeSnapshot = ReadDrawerStyle.themeSnapshot(requireContext())
-        (view as ComposeView).apply {
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                themeSnapshot?.let { snapshot ->
-                    ReadDrawerContentTheme(snapshot = snapshot) {
-                        NgDismissibleDrawer(onDismiss = { dismissAllowingStateLoss() }) {
-                            var showParagraphIcons by rememberSaveable { mutableStateOf(false) }
-                            BackHandler(enabled = showParagraphIcons) { showParagraphIcons = false }
-                            if (showParagraphIcons) {
-                                ReadParagraphCommentIconSettings(onBack = { showParagraphIcons = false })
-                                return@NgDismissibleDrawer
-                            }
-                            screenState?.let { state ->
-                                ReadContentSettingsScreen(
-                                    state = state,
-                                    onChineseConverterChanged = ::changeChineseConverter,
-                                    onReplaceChanged = { enabled ->
-                                        readActivity?.setReadContentReplaceEnabled(enabled)
-                                        refreshUi()
-                                    },
-                                    onOpenReplaceRules = { readActivity?.openReplaceRule() },
-                                    onRemoveSameTitleChanged = { enabled ->
-                                        readActivity?.setReadContentRemoveSameTitle(enabled)
-                                        refreshUi()
-                                    },
-                                    onReSegmentChanged = { enabled ->
-                                        readActivity?.setReadContentReSegment(enabled)
-                                        refreshUi()
-                                    },
-                                    onParagraphIcons = { showParagraphIcons = true },
-                                    onAiPurifySettings = { readActivity?.openAiPurifySettings() },
-                                )
-                            }
-                        }
-                    }
-                }
+        return {
+            var showParagraphIcons by rememberSaveable { mutableStateOf(false) }
+            BackHandler(enabled = showParagraphIcons) { showParagraphIcons = false }
+            if (showParagraphIcons) {
+                ReadParagraphCommentIconSettings(onBack = { showParagraphIcons = false })
+            } else screenState?.let { state ->
+                ReadContentSettingsScreen(
+                    state = state,
+                    onChineseConverterChanged = ::changeChineseConverter,
+                    onReplaceChanged = { enabled ->
+                        readActivity?.setReadContentReplaceEnabled(enabled)
+                        refreshUi()
+                    },
+                    onOpenReplaceRules = { readActivity?.openReplaceRule() },
+                    onRemoveSameTitleChanged = { enabled ->
+                        readActivity?.setReadContentRemoveSameTitle(enabled)
+                        refreshUi()
+                    },
+                    onReSegmentChanged = { enabled ->
+                        readActivity?.setReadContentReSegment(enabled)
+                        refreshUi()
+                    },
+                    onParagraphIcons = { showParagraphIcons = true },
+                )
             }
         }
     }
@@ -184,7 +144,6 @@ internal fun ReadContentSettingsScreen(
     onRemoveSameTitleChanged: (Boolean) -> Unit,
     onReSegmentChanged: (Boolean) -> Unit,
     onParagraphIcons: () -> Unit,
-    onAiPurifySettings: () -> Unit,
 ) {
     val contentColor = Color(NgTheme.colors.onSurface)
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -290,13 +249,6 @@ internal fun ReadContentSettingsScreen(
                         }
                         Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp),
                             Color(NgTheme.colors.onSurfaceVariant))
-                    }
-                    NgFormGroupDivider()
-                    Box(Modifier.padding(horizontal = 14.dp)) {
-                        ActionSettingRow(
-                            title = stringResource(R.string.ai_purify_settings),
-                            onClick = onAiPurifySettings,
-                        )
                     }
                 }
             }

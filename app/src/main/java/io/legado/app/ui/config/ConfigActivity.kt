@@ -37,6 +37,10 @@ interface ConfigBackHandler {
 
 class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() {
 
+    companion object {
+        internal const val EXTRA_AI_CONFIG_DIRECT_ENTRY = "aiConfigDirectEntry"
+    }
+
     override val binding by viewBinding(ActivityConfigBinding::inflate)
     override val viewModel by viewModels<ConfigViewModel>()
 
@@ -73,9 +77,15 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
             ConfigTag.RULE_CONFIG -> replaceFragment<RuleConfigMenuFragment>(configTag)
             ConfigTag.SERVICE_CONFIG -> replaceFragment<ServiceConfigFragment>(configTag)
             ConfigTag.AI_CONFIG -> {
-                when (intent.getStringExtra(AiConfigFragment.EXTRA_INITIAL_PAGE)) {
-                    AiConfigFragment.PAGE_SEARCH_SERVICES -> replaceFragment<AiSearchServiceFragment>(configTag)
-                    null -> replaceFragment<AiConfigMenuFragment>(configTag)
+                val page = intent.getStringExtra(AiConfigFragment.EXTRA_INITIAL_PAGE)
+                when {
+                    page == AiConfigFragment.PAGE_SEARCH_SERVICES -> replaceFragment<AiSearchServiceFragment>(configTag)
+                    page == null -> replaceFragment<AiConfigMenuFragment>(configTag)
+                    intent.getBooleanExtra(EXTRA_AI_CONFIG_DIRECT_ENTRY, false) -> {
+                        supportFragmentManager.beginTransaction()
+                            .replace(R.id.configFrameLayout, AiConfigFragment.newEntryPageInstance(page), configTag)
+                            .commit()
+                    }
                     else -> replaceFragment<AiConfigFragment>(configTag)
                 }
             }
@@ -175,7 +185,7 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
         val fragment = if (page == AiConfigFragment.PAGE_SEARCH_SERVICES) {
             AiSearchServiceFragment()
         } else {
-            AiConfigFragment.newMenuPageInstance(page)
+            AiConfigFragment.newEntryPageInstance(page)
         }
         supportFragmentManager.beginTransaction()
             .replace(

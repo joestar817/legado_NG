@@ -65,6 +65,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BookCharacter
+import io.legado.app.help.ai.AiBuiltinImageFeature
 import io.legado.app.help.ai.AiImageGenerationClient
 import io.legado.app.help.ai.AiImageGenerationHttpException
 import io.legado.app.help.ai.AiImageGenerationTarget
@@ -72,9 +73,11 @@ import io.legado.app.help.ai.AiImageOutputSize
 import io.legado.app.help.ai.PortraitStyle
 import io.legado.app.help.ai.PortraitStyleStore
 import io.legado.app.help.ai.defaultPortraitStyleId
+import io.legado.app.help.ai.selectionKey
 import io.legado.app.ui.book.read.CharacterCardHeaderElapsedTime
 import io.legado.app.ui.book.read.ReaderCharacterCardTiming
 import io.legado.app.ui.config.AiConfigFragment
+import io.legado.app.ui.config.AiImageSizeSelectRow
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.NgThemeSheetActionButton
@@ -299,7 +302,7 @@ internal fun BookCharacterPortraitGenerationContent(
                 .onFailure { AppLog.put("读取本书上次立绘画风失败", it) }
                 .getOrNull()
             val target = try {
-                AiImageGenerationClient.defaultTarget()
+                AiImageGenerationClient.targetFor(AiBuiltinImageFeature.CHARACTER_CARD)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -714,31 +717,10 @@ private fun PortraitGenerationSettings(
             useVisibleWindowBounds = true,
         )
         NgFormGroupDivider(horizontalPadding = 14.dp)
-        val sizes = remember(target) {
-            target?.sizes.orEmpty().sortedBy { it.width.compareTo(it.height) }.associateBy { it.selectionKey }
-        }
-        NgFormSelectRow(
-            title = stringResource(R.string.ai_character_portrait_size),
-            selectedValue = size?.selectionKey.orEmpty(),
-            options = sizes.map { (key, entry) ->
-                val label = when {
-                    entry.width < entry.height -> R.string.ai_character_portrait_size_vertical
-                    entry.width > entry.height -> R.string.ai_character_portrait_size_horizontal
-                    else -> R.string.ai_character_portrait_size_square
-                }
-                NgFormSelectOption(stringResource(label, entry.width, entry.height), key)
-            },
-            onValueChange = { key -> onSizeChange(sizes.getValue(key)) },
-            arrowIcon = arrow,
-            enabled = size != null,
-            menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
-            useVisibleWindowBounds = true,
-        )
+        AiImageSizeSelectRow(target?.sizes.orEmpty(), size, onSizeChange)
         referenceContent()
     }
 }
-
-private val AiImageOutputSize.selectionKey: String get() = "$ratio/$size"
 
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
