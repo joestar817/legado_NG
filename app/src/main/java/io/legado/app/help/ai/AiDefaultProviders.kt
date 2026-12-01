@@ -53,7 +53,7 @@ object AiDefaultProviders {
         AiProviderSetting(
             id = OPENCODE_ID,
             type = AiProviderType.OPENAI,
-            name = "OpenCode",
+            name = "OpenCode Go",
             baseUrl = "https://opencode.ai/inference/go",
             chatCompletionsPath = "/openai/v1/chat/completions",
             responsesApiPath = "/openai/v1/responses",

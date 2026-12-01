@@ -15,7 +15,8 @@ class OpenCodeProviderTest {
 
     @Test
     fun `built in provider uses OpenCode Go chat and model endpoints`() {
-        assertEquals("OpenCode", provider.name)
+        assertEquals("opencode", provider.id)
+        assertEquals("OpenCode Go", provider.name)
         assertEquals(AiProviderType.OPENAI, provider.type)
         assertTrue(provider.builtIn)
         assertEquals("https://opencode.ai/inference/go", provider.baseUrl)
