@@ -1141,6 +1141,7 @@
     <string name="ai_image_works_load_failed">Could not load creations</string>
     <string name="ai_image_works_update_failed">Could not update creations</string>
     <string name="ai_image_album_save">Save to gallery</string>
+    <string name="ai_image_album_save_short">To gallery</string>
     <string name="ai_image_album_saved">Saved %1$d to the gallery</string>
     <string name="ai_image_album_save_partial">Saved %1$d to the gallery. %2$d failed.</string>
     <string name="ai_image_album_permission">Storage permission is required to save to the gallery</string>

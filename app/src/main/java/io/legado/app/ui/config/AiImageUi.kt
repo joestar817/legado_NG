@@ -86,13 +86,17 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.integration.compose.GlideImage
 import io.legado.app.R
 import io.legado.app.help.ai.AI_IMAGE_ATTACHMENT_LIMIT
 import io.legado.app.help.ai.AiChatGptException
 import io.legado.app.help.ai.AiImageAssets
+import io.legado.app.help.ai.ensureAiImageAlbumWritePermission
 import io.legado.app.help.ai.imageFileExtension
 import io.legado.app.help.ai.imageMimeType
+import io.legado.app.help.ai.saveAiImageToAlbum
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.widget.compose.NgFunctionMenu
 import io.legado.app.ui.widget.compose.NgFunctionMenuAction
@@ -373,6 +377,7 @@ internal fun AiChatImageResult(
         ) { it.error(R.drawable.image_loading_error) }
 
         val menu = remember { NgPopupToggleState() }
+        val saveToAlbum = rememberAiImageAlbumSave(file)
         val download = rememberAiImageDownload(file)
         val share = rememberAiImageShare(file)
         Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
@@ -397,6 +402,10 @@ internal fun AiChatImageResult(
                         add(NgFunctionMenuAction(Icons.Rounded.FileDownload, stringResource(R.string.action_download)) {
                             menu.close()
                             download()
+                        })
+                        add(NgFunctionMenuAction(Icons.Rounded.PhotoLibrary, stringResource(R.string.ai_image_album_save_short)) {
+                            menu.close()
+                            saveToAlbum()
                         })
                         if (onEdit != null) {
                             add(NgFunctionMenuAction(Icons.Rounded.Edit, stringResource(R.string.ai_image_continue)) {
@@ -522,6 +531,34 @@ private fun AiImagePreviewButton(icon: ImageVector, label: String, onClick: () -
         modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF2C2C2C)),
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp), tint = Color.White)
+    }
+}
+
+@Composable
+private fun rememberAiImageAlbumSave(file: File): () -> Unit {
+    val context = LocalContext.current.applicationContext
+    val scope = LocalLifecycleOwner.current.lifecycleScope
+    var saving by remember(file) { mutableStateOf(false) }
+    return save@{
+        if (saving) return@save
+        saving = true
+        scope.launch {
+            val message = try {
+                ensureAiImageAlbumWritePermission(context)
+                withContext(Dispatchers.IO) { saveAiImageToAlbum(context, file) }
+                context.getString(R.string.ai_image_album_saved, 1)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val reason = if (error is SecurityException && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    R.string.ai_image_album_permission
+                } else R.string.ai_image_save_failed
+                context.getString(reason)
+            } finally {
+                saving = false
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 }
 

@@ -1168,6 +1168,7 @@
     <string name="ai_image_works_load_failed">无法读取作品</string>
     <string name="ai_image_works_update_failed">无法更新作品列表</string>
     <string name="ai_image_album_save">保存到相册</string>
+    <string name="ai_image_album_save_short">存入相册</string>
     <string name="ai_image_album_saved">已保存 %1$d 张到相册</string>
     <string name="ai_image_album_save_partial">已保存 %1$d 张到相册，%2$d 张保存失败</string>
     <string name="ai_image_album_permission">请授予存储权限以保存到相册</string>

@@ -185,7 +185,7 @@ class AiImageWorksTest {
         }
     }
 
-    private class TestAlbumProvider(private val directory: File) : ContentProvider() {
+    internal class TestAlbumProvider(private val directory: File) : ContentProvider() {
         data class Image(val values: ContentValues, val file: File)
 
         var inserted = 0
