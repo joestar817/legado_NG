@@ -26,6 +26,7 @@ import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AiCharacterCardProgress
 import io.legado.app.help.ai.AiCharacterCardSession
+import io.legado.app.help.ai.AiBuiltinFeature
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.discoverCharacterCardCandidates
 import io.legado.app.model.ReadBook
@@ -41,7 +42,6 @@ import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.info.BookAiAssistantLauncher
 import io.legado.app.ui.book.read.config.showReadComposeDialog
 import io.legado.app.ui.book.read.config.showReadConfirmDialog
-import io.legado.app.ui.config.displayName
 import io.legado.app.ui.design.components.compose.NgFormNavigationRow
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
@@ -122,7 +122,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
         job = lifecycleScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) {
-                    val results = discoverCharacterCardCandidates(paragraphs, model) { report.value = it }
+                    val results = discoverCharacterCardCandidates(paragraphs, model.selection) { report.value = it }
                     readerCharacterCandidates(results, appDb.bookCharacterDao.getCharacters(workKey))
                 }
                 if (run != attempt) return@launch
@@ -172,7 +172,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
         val attempt = ++run
         val report = MutableStateFlow(previous)
         val perCharacter = mutableMapOf<String, AiCharacterCardProgress>()
-        val reasoning = AiConfig.characterCardReasoningLevel
+        val reasoning = AiBuiltinFeature.CHARACTER_CARD.reasoningChoice
         fun updateProgress(name: String, transform: (AiCharacterCardProgress) -> AiCharacterCardProgress) {
             synchronized(perCharacter) {
                 perCharacter[name] = transform(perCharacter[name] ?: AiCharacterCardProgress())
@@ -187,7 +187,7 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
             activeCandidates = activeCandidates + candidate
             try {
                 val entry = BookAiAssistantLauncher.characterCardSelection(book, name, chapterIndex, chapterTitle)
-                val session = AiCharacterCardSession(entry, model, reasoning)
+                val session = AiCharacterCardSession(entry, model.selection, reasoning)
                 val draft = withContext(Dispatchers.IO) {
                     val result = session.generate { snapshot -> updateProgress(name) { snapshot } }
                     val form = result.form ?: error(

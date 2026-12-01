@@ -305,6 +305,7 @@ object AiProviderStore {
             name = name,
             apiKey = savedProvider.apiKey,
             apiKeyOrigin = savedProvider.apiKeyOrigin,
+            pendingCatalogKeyFingerprint = savedProvider.pendingCatalogKeyFingerprint,
             catalogRevision = savedProvider.catalogRevision,
             catalogRefreshRequired = savedProvider.catalogRefreshRequired,
             catalogLoaded = savedProvider.catalogLoaded,

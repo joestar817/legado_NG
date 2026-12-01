@@ -25,7 +25,13 @@ data class AiModel(
     val modelSettings: AiModelSettings? = null,
     @SerializedName("manualModelEndpoint")
     val manualModelEndpoint: String? = null,
-)
+) {
+    internal fun displayName(): String = displayName.orEmpty().ifBlank {
+        val modelId = id.orEmpty()
+        val rawName = name.orEmpty().ifBlank { modelId }.trim()
+        rawName.substringAfterLast('/').ifBlank { modelId.substringAfterLast('/').ifBlank { modelId } }
+    }
+}
 
 internal fun AiModel.safeInputModalities(): List<AiModelModality> = inputModalities.orEmpty()
 

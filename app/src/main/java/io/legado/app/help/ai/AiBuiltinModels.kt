@@ -14,11 +14,18 @@ internal interface AiBuiltinModelFeature {
 internal enum class AiBuiltinFeature(
     override val providerKey: String,
     override val modelKey: String,
+    private val reasoningKey: String,
+    private val initialReasoning: String = DISABLE_REASONING_CHOICE,
+    val requiresTools: Boolean = false,
 ) : AiBuiltinModelFeature {
-    PURIFY(PreferKey.aiPurifyProviderId, PreferKey.aiPurifyModelId),
-    CHARACTER_CARD(PreferKey.aiCharacterCardProviderId, PreferKey.aiCharacterCardModelId),
-    READ_ALOUD(PreferKey.aiReadAloudStoryboardProviderId, PreferKey.aiReadAloudStoryboardModelId),
-    SCENE_ILLUSTRATION(PreferKey.aiSceneIllustrationProviderId, PreferKey.aiSceneIllustrationModelId),
+    PURIFY(PreferKey.aiPurifyProviderId, PreferKey.aiPurifyModelId, PreferKey.aiPurifyReasoningLevel, DEFAULT_REASONING_CHOICE),
+    CHARACTER_CARD(PreferKey.aiCharacterCardProviderId, PreferKey.aiCharacterCardModelId, PreferKey.aiCharacterCardReasoningLevel, requiresTools = true),
+    READ_ALOUD(PreferKey.aiReadAloudStoryboardProviderId, PreferKey.aiReadAloudStoryboardModelId, PreferKey.aiReadAloudStoryboardReasoningLevel),
+    SCENE_ILLUSTRATION(PreferKey.aiSceneIllustrationProviderId, PreferKey.aiSceneIllustrationModelId, PreferKey.aiSceneIllustrationReasoningLevel);
+
+    var reasoningChoice: String
+        get() = appCtx.defaultSharedPreferences.getString(reasoningKey, null) ?: initialReasoning
+        set(value) = appCtx.defaultSharedPreferences.edit { putString(reasoningKey, value) }
 }
 
 internal enum class AiBuiltinImageFeature(

@@ -1,17 +1,6 @@
 package io.legado.app.ui.book.character
 
 import com.google.gson.JsonParser
-import io.legado.app.help.ai.AiCharacterCardModel
-import io.legado.app.help.ai.AiChatClient
-import io.legado.app.help.ai.AiDefaultProviders
-import io.legado.app.help.ai.AiModel
-import io.legado.app.help.ai.AiModelSettings
-import io.legado.app.help.ai.AiGeminiContentCodec
-import io.legado.app.help.ai.AiClaudeMessagesCodec
-import io.legado.app.help.ai.AiOpenAiResponsesCodec
-import io.legado.app.help.ai.modelConfigurationKey
-import okhttp3.Request
-import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
@@ -148,47 +137,5 @@ class CharacterPortraitChapterTest {
         assertEquals(paragraphs.joinToString("\n"), parts.joinToString("") { it.text })
         assertTrue(parts.single { it.clickedOffset != null }.markedText().contains("〔点击处〕这位姑娘"))
         assertTrue(portraitChapterParts(paragraphs, -1, 101).all { it.clickedOffset == null })
-    }
-
-    @Test fun mandatoryAndUnverifiedThinkingModesCannotBeUsedForExtraction() {
-        val gemini = AiDefaultProviders.all().single { it.id == "gemini" }
-        assertNull(AiCharacterCardModel(gemini, AiModel("gemini-2.5-pro")).portraitExtractionParams(1600))
-        assertNull(AiCharacterCardModel(gemini, AiModel("unknown")).portraitExtractionParams(1600))
-        val flash = checkNotNull(AiCharacterCardModel(gemini, AiModel("gemini-2.5-flash")).portraitExtractionParams(1600))
-        assertTrue(flash.disableThinking)
-        assertFalse(flash.enableThinking)
-    }
-
-    @Test fun hy4PortraitExtractionSendsAnExplicitThinkingSwitchOnTheActualWireBody() {
-        val provider = AiDefaultProviders.all().single { it.id == "workbuddy" }
-        val model = AiModel("hy4flash-free")
-        val params = checkNotNull(AiCharacterCardModel(provider, model).portraitExtractionParams(4096))
-        val body = AiChatClient().buildRequestBody(provider, model, emptyList(), emptyList(), params, true)
-        assertEquals("disabled", body.getAsJsonObject("thinking").get("type").asString)
-        assertEquals(4096, body.get("max_tokens").asInt)
-    }
-
-    @Test fun nativeAndResponsesRequestsOverrideHighReasoningAtTheWire() {
-        fun body(request: Request) = JsonParser.parseString(Buffer().apply {
-            checkNotNull(request.body).writeTo(this)
-        }.readUtf8()).asJsonObject
-        for ((id, modelId) in listOf("gemini" to "gemini-2.5-flash", "claude" to "claude-sonnet-4-5", "openai" to "gpt-5.4")) {
-            val provider = AiDefaultProviders.all().single { it.id == id }.copy(apiKey = "fixture")
-            val model = AiModel(modelId, modelSettings = AiModelSettings(
-                catalogEndpoint = provider.modelConfigurationKey(), reasoningEffort = "high",
-            ))
-            val params = checkNotNull(AiCharacterCardModel(provider, model).portraitExtractionParams(1600))
-            val codec = when (id) {
-                "gemini" -> AiGeminiContentCodec(provider, modelId)
-                "claude" -> AiClaudeMessagesCodec(provider, modelId)
-                else -> AiOpenAiResponsesCodec(provider, modelId, "/responses")
-            }
-            val wire = body(codec.request(emptyList(), emptyList(), params, false, null))
-            when (id) {
-                "gemini" -> assertEquals(0, wire.getAsJsonObject("generationConfig").getAsJsonObject("thinkingConfig").get("thinkingBudget").asInt)
-                "claude" -> assertEquals("disabled", wire.getAsJsonObject("thinking").get("type").asString)
-                else -> assertEquals("none", wire.getAsJsonObject("reasoning").get("effort").asString)
-            }
-        }
     }
 }

@@ -2,12 +2,11 @@ package io.legado.app.help.ai
 
 internal data class ChapterExtractionLimits(val window: Int, val initial: Int, val retry: Int)
 
-internal fun AiCharacterCardModel.chapterExtractionLimits(): ChapterExtractionLimits {
+internal fun AiTextModel.chapterExtractionLimits(): ChapterExtractionLimits {
     val window = capAssistantContextWindow(AiConfig.assistantContextWindowTokens, provider.assistantContextWindowLimit(model))
     val requested = minOf(8192, (window / 2).coerceAtLeast(1))
-    val retry = provider.resolveTextOutputTokens(model, requested) ?: requested
-    val reasoning = provider.isWorkBuddyAccountProvider() || AiModelAbility.REASONING in model.safeAbilities()
-    return ChapterExtractionLimits(window, minOf(retry, if (reasoning) 4096 else 1600), retry)
+    val retry = outputBudget(requested)
+    return ChapterExtractionLimits(window, minOf(retry, outputBudget(standard = 1600, withReasoning = 4096)), retry)
 }
 
 internal suspend fun requestChapterExtractionText(

@@ -131,8 +131,10 @@ internal fun ReaderScenePictureEditor(
                 }
                 NgFormPanel {
                     val output = picture.output
-                    SceneParameterRow(R.drawable.ic_ai_model_image, stringResource(R.string.reader_scene_image_model),
-                        stringResource(R.string.reader_scene_model_summary, output.target.modelName, output.target.providerName))
+                    SceneParameterRow(
+                        R.drawable.ic_ai_model_image, stringResource(R.string.reader_scene_image_model),
+                        output.target.modelName, summaryMaxLines = 1,
+                    )
                     NgFormGroupDivider(horizontalPadding = 14.dp)
                     ReaderSceneSizeSelectRow(output.target.sizes, options.size) {
                         focus.clearFocus()
@@ -251,7 +253,10 @@ internal fun ReaderSceneExcerptDrawer(excerpt: ReaderSceneExcerpt, onBack: () ->
 }
 
 @Composable
-private fun SceneParameterRow(@DrawableRes icon: Int, title: String, summary: String) {
+private fun SceneParameterRow(
+    @DrawableRes icon: Int, title: String, summary: String,
+    summaryMaxLines: Int = Int.MAX_VALUE,
+) {
     Row(
         Modifier.fillMaxWidth()
             .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 9.dp),
@@ -260,7 +265,10 @@ private fun SceneParameterRow(@DrawableRes icon: Int, title: String, summary: St
         AppearanceSettingIcon(icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = Color(NgTheme.colors.onSurface), fontSize = 15.sp)
-            Text(summary, color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 13.sp, lineHeight = 18.sp)
+            Text(
+                summary, color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 13.sp, lineHeight = 18.sp,
+                maxLines = summaryMaxLines, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

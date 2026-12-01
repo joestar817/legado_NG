@@ -31,6 +31,33 @@ class AiWorkBuddyProviderTest {
     private val preset = AiDefaultProviders.all().single { it.isWorkBuddyAccountProvider() }
 
     @Test
+    fun requiredOffSendsTheSwitchForACataloguedHy4AndDoesNotTreatAnUnknownModelAsPlain() = runBlocking {
+        val provider = preset.copy(workBuddyAccountId = "fixture")
+        val catalog = json("""{"agents":[{"name":"cli","models":["hy4flash-free","deepseek-v4.1-flash","unknown"]}],
+            "models":[{"id":"hy4flash-free","supportsReasoning":true},
+                {"id":"deepseek-v4.1-flash","supportsReasoning":true},{"id":"unknown"}]}""")
+        val models = parseWorkBuddyModels(catalog, provider.modelConfigurationKey())
+        val requests = mutableListOf<JsonObject>()
+        val http = mockHttp { request ->
+            requests += Buffer().also { request.body!!.writeTo(it) }.readUtf8().let(::json)
+            streamReply("白", "衣")
+        }
+        val chat = AiChatClient(workBuddy = AiWorkBuddySessions(Storage(account()), { http })) { http }
+        val input = listOf(AiMessage(AiMessage.Role.USER, "写一段立绘描述"))
+        for (model in models.take(2)) {
+            val target = AiTextModel(provider, model)
+            for (label in listOf("AI角色立绘", "AI角色卡立绘")) {
+                val params = AiTextParams(maxTokens = 1600, networkLogSource = label)
+                assertEquals("白衣", target.generateWithoutReasoning(chat, input, params).content)
+            }
+        }
+        assertEquals(listOf("hy4flash-free", "hy4flash-free", "deepseek-v4.1-flash", "deepseek-v4.1-flash"),
+            requests.map { it.get("model").asString })
+        assertTrue(requests.all { it.getAsJsonObject("thinking").get("type").asString == "disabled" })
+        assertNull(AiTextModel(provider, models.last()).withoutReasoning(AiTextParams()))
+    }
+
+    @Test
     fun catalogueRefreshKeepsAnExplicitToolOptOut() {
         val configured = preset.copy(workBuddyAccountId = "fixture")
         val endpoint = configured.modelConfigurationKey()

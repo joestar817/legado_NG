@@ -339,9 +339,11 @@ private val modelPresets = mapOf(
     ),
 )
 
-internal fun modelPreset(officialProvider: String?, modelId: String): AiModelPreset? =
-    officialProvider?.let(modelPresets::get)?.get(modelId.lowercase())
+internal fun modelPreset(officialProvider: String?, modelId: String): AiModelPreset? {
+    if (officialProvider == AiDefaultProviders.WORK_BUDDY_ID) return workBuddyModelPreset(modelId)
+    return officialProvider?.let(modelPresets::get)?.get(modelId.lowercase())
         ?: if (officialProvider == "openai") openAiSpecializedModelPreset(modelId) else null
+}
 
 // Share model strengths only. Capabilities such as request fields and limits belong to a channel.
 private val sharedEffortsByModel = (deepSeekModels + modelPresets.getValue("openai") +
@@ -360,6 +362,7 @@ internal fun sharedModelEfforts(modelId: String): List<String>? {
 }
 
 internal fun AiProviderSetting.modelPresetProviderId(): String? {
+    if (isWorkBuddyAccountProvider()) return AiDefaultProviders.WORK_BUDDY_ID
     val official = officialModelProviderId() ?: return null
     if (official == "deepseek") return official.takeIf { officialDeepSeekModelConfigEndpoint() != null }
     if (type == AiProviderType.OPENAI && chatCompletionsPath.trimEnd('/') != "/chat/completions") return null

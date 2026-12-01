@@ -87,7 +87,6 @@ import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormInlineTextRow
-import io.legado.app.ui.design.components.compose.NgFormInlineTextRowVariant
 import io.legado.app.ui.design.components.compose.NgFormMultilineField
 import io.legado.app.ui.design.components.compose.NgFormMultilineFieldVariant
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -697,13 +696,12 @@ private fun PortraitGenerationSettings(
         NgFormInlineTextRow(
             title = stringResource(R.string.ai_model),
             value = when {
-                target != null -> stringResource(R.string.ai_purify_model_selected_summary, target.modelName, target.providerName)
+                target != null -> target.modelName
                 loadingTarget -> stringResource(R.string.ai_character_portrait_loading_model)
                 else -> stringResource(R.string.ai_purify_model_unavailable)
             },
             onValueChange = {},
             readOnly = true,
-            variant = NgFormInlineTextRowVariant.WRAPPING_VALUE,
         )
         NgFormGroupDivider(horizontalPadding = 14.dp)
         NgFormSelectRow(

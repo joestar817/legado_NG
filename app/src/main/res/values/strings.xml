@@ -482,8 +482,12 @@
     <string name="ai_builtin_default_image_model">Default image generation model</string>
     <string name="ai_builtin_default_model_unset">Default reasoning model not set</string>
     <string name="ai_builtin_feature_model">Reasoning model</string>
+    <string name="ai_builtin_key_missing">API Key not configured</string>
+    <string name="ai_builtin_provider_disabled">Provider disabled</string>
+    <string name="ai_builtin_account_required">Check provider sign-in and authorization</string>
+    <string name="ai_builtin_text_required">This feature requires a text model</string>
+    <string name="ai_builtin_tools_required">This feature requires tool calling</string>
     <string name="ai_builtin_follow_default">Use default</string>
-    <string name="ai_builtin_override_model">Custom model</string>
     <string name="ai_builtin_model_source_summary">%1$s · %2$s</string>
     <string name="ai_builtin_default_model_tab">Default model</string>
     <string name="ai_builtin_follow_all">Use default for all</string>
@@ -613,7 +617,6 @@
     <string name="ai_purify_model_setting">Clean model</string>
     <string name="ai_purify_model_not_selected">Not selected</string>
     <string name="ai_purify_model_unavailable">Selected model is unavailable</string>
-    <string name="ai_purify_model_selected_summary">%1$s (%2$s)</string>
     <string name="ai_purify_model_search_hint">Search model name</string>
     <string name="ai_purify_model_empty">No text models available for cleaning</string>
     <string name="ai_purify_reasoning_level">Reasoning depth</string>
@@ -3341,7 +3344,6 @@
     <string name="reader_scene_avatar_off">Off for this book</string>
     <string name="reader_scene_avatar_empty">No matching avatars</string>
     <string name="reader_scene_image_model">Image model</string>
-    <string name="reader_scene_model_summary">%1$s (%2$s)</string>
     <string name="reader_scene_placement">Insertion point</string>
     <string name="reader_scene_after_paragraph">%1$s · after paragraph %2$d</string>
     <string name="reader_scene_selected_source">Selected text for this scene</string>

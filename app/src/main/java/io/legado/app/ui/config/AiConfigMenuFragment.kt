@@ -14,8 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseFragment
 import io.legado.app.help.ai.AiConfig
-import io.legado.app.help.ai.AiModel
-import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.help.ai.AiSkillRegistry
 import io.legado.app.ui.design.theme.NgAppTheme
@@ -25,11 +23,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AiConfigMenuFragment : BaseFragment(R.layout.fragment_ai_config_menu) {
-
-    private data class ModelSelection(
-        val provider: AiProviderSetting,
-        val model: AiModel
-    )
 
     private var screenState by mutableStateOf(AiConfigMenuScreenState())
     private var skillSummaryJob: Job? = null
@@ -90,7 +83,7 @@ class AiConfigMenuFragment : BaseFragment(R.layout.fragment_ai_config_menu) {
             chatEntryStyle = AiConfig.chatEntryStyle,
             installedPets = PetPluginStore.installedChoices(),
             builtinModelSummary = requireContext().builtinDefaultModelSummary(providers),
-            assistantSummary = assistantModelSummary(providers),
+            assistantSummary = AiAssistantConfigUi.selectedModelLabel(providers),
         )
         refreshSkillSummary()
     }
@@ -110,34 +103,4 @@ class AiConfigMenuFragment : BaseFragment(R.layout.fragment_ai_config_menu) {
             )
         }
     }
-
-    private fun assistantModelSummary(providers: List<AiProviderSetting>): String {
-        val selected = selectedAssistantModel(providers)
-        return when {
-            selected == null && AiConfig.assistantModelId.isBlank() ->
-                getString(R.string.ai_assistant_model_not_selected)
-            selected == null -> getString(R.string.ai_assistant_model_unavailable)
-            else -> selected.modelSummary()
-        }
-    }
-
-    private fun selectedAssistantModel(providers: List<AiProviderSetting>): ModelSelection? {
-        val providerId = AiConfig.assistantProviderId
-        val modelId = AiConfig.assistantModelId
-        if (providerId.isBlank() || modelId.isBlank()) return null
-        val provider = providers.firstOrNull { it.id == providerId }
-            ?.takeIf { it.enabled }
-            ?: return null
-        val model = provider.assistantEligibleModels().firstOrNull { it.safeId() == modelId } ?: return null
-        return ModelSelection(provider, model)
-    }
-
-    private fun ModelSelection.modelSummary(): String {
-        return getString(
-            R.string.ai_purify_model_selected_summary,
-            model.displayName(),
-            provider.name
-        )
-    }
-
 }

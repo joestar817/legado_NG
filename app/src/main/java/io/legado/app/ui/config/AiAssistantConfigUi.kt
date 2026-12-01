@@ -3,14 +3,11 @@ package io.legado.app.ui.config
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -31,7 +28,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
-import io.legado.app.help.ai.AiAssistantReasoning
+import io.legado.app.help.ai.AiReasoningSelection
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiDefaultProviders
 import io.legado.app.help.ai.AiManager
@@ -44,8 +41,6 @@ import io.legado.app.help.ai.AiModelType
 import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.help.ai.AiProviderType
-import io.legado.app.help.ai.AiReasoningLevel
-import io.legado.app.help.ai.ENABLE_REASONING_CHOICE
 import io.legado.app.help.ai.assistantModelChoice
 import io.legado.app.help.ai.assistantModelChoices
 import io.legado.app.help.ai.hasRequestCredentials
@@ -54,7 +49,6 @@ import io.legado.app.help.ai.effectiveModelInfo
 import io.legado.app.help.ai.isTextChatModel
 import io.legado.app.help.ai.missingCatalogModelName
 import io.legado.app.help.ai.modelPresetProviderId
-import io.legado.app.help.ai.reasoningBudgetChoice
 import io.legado.app.help.ai.withCatalogCapabilities
 import io.legado.app.help.ai.resolveModelGenerationRoute
 import io.legado.app.help.ai.usesAccountLogin
@@ -62,7 +56,6 @@ import io.legado.app.help.config.NgThemeRuntimeAssets
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgDrawerDefaults
-import io.legado.app.ui.widget.dialog.NgLongListBottomSheet
 import io.legado.app.ui.widget.dialog.createNgBottomDrawerComposeHost
 import io.legado.app.ui.widget.dialog.createNgBottomDrawerViewHost
 import io.legado.app.utils.applyTint
@@ -102,21 +95,23 @@ object AiAssistantConfigUi {
         val model: AiModel
     )
 
-    fun selectedModel(): AssistantModelOption? {
+    fun selectedModel(providers: List<AiProviderSetting>? = null): AssistantModelOption? {
         val providerId = AiConfig.assistantProviderId
         val modelId = AiConfig.assistantModelId
         if (providerId.isBlank() || modelId.isBlank()) {
             return null
         }
-        val provider = AiProviderStore.provider(providerId)?.takeIf { it.enabled } ?: return null
+        val provider = if (providers == null) AiProviderStore.provider(providerId)
+            else providers.firstOrNull { it.id == providerId }
+        if (provider == null || !provider.enabled) return null
         val model = provider.assistantModelChoice(modelId)?.model
             ?: return null
         return AssistantModelOption(provider, model)
     }
 
-    fun selectedModelLabel(): String {
-        return selectedModel()?.model?.displayName()
-            ?: missingSelectedModelLabel()
+    fun selectedModelLabel(providers: List<AiProviderSetting>? = null): String {
+        return selectedModel(providers)?.model?.displayName()
+            ?: missingSelectedModelLabel(providers)
             ?: appCtx.getString(
                 if (AiConfig.assistantModelId.isBlank()) R.string.ai_assistant_model_not_selected
                 else R.string.ai_assistant_model_unavailable,
@@ -135,10 +130,6 @@ object AiAssistantConfigUi {
         return selectedModel()?.let { selected ->
             selected.model.iconRes(selected.provider.iconRes())
         } ?: R.drawable.ic_ai_setting
-    }
-
-    fun selectedReasoningEnabled(): Boolean {
-        return selectedModel()?.assistantReasoning()?.active == true
     }
 
     fun showModelSelectSheet(
@@ -282,160 +273,6 @@ object AiAssistantConfigUi {
             }
         }
         loadJob?.start()
-    }
-
-    fun showReasoningSheet(
-        context: Context,
-        onChanged: () -> Unit
-    ) {
-        val selected = selectedModel()
-        if (selected == null) {
-            Toast.makeText(
-                context,
-                R.string.ai_assistant_reasoning_select_model_first,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        val picker = selected.reasoningPicker()
-        if (!picker.available) {
-            Toast.makeText(
-                context,
-                R.string.ai_assistant_reasoning_unsupported,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        val labels = picker.labels(context)
-        val accentColor = context.accentColor
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(16.dpToPx(context), 10.dpToPx(context), 16.dpToPx(context), 28.dpToPx(context))
-        }
-        root.addView(View(context).apply {
-            background = GradientDrawable().apply {
-                cornerRadius = 2.dpToPx(context).toFloat()
-                setColor(ContextCompat.getColor(context, R.color.ng_on_surface_variant))
-            }
-        }, LinearLayout.LayoutParams(40.dpToPx(context), 4.dpToPx(context)).apply {
-            bottomMargin = 26.dpToPx(context)
-        })
-        root.addView(TextView(context).apply {
-            NgThemeRuntimeAssets.applyAppTypeface(context, this)
-            text = context.getString(R.string.ai_assistant_reasoning_title)
-            setTextColor(ContextCompat.getColor(context, R.color.ng_on_surface))
-            setTypeface(NgThemeRuntimeAssets.appTypeface(context) ?: Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 18f
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            bottomMargin = 14.dpToPx(context)
-        })
-        val contentPanel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            minimumHeight = 240.dpToPx(context)
-            setPadding(
-                20.dpToPx(context),
-                20.dpToPx(context),
-                20.dpToPx(context),
-                20.dpToPx(context),
-            )
-            background = GradientDrawable().apply {
-                cornerRadius = 18.dpToPx(context).toFloat()
-                setColor(NgDrawerDefaults.adaptiveContentCardColor(context))
-            }
-        }
-        val currentLabel = TextView(context).apply {
-            NgThemeRuntimeAssets.applyAppTypeface(context, this)
-            text = picker.selectedLabel(context)
-            setTextColor(ContextCompat.getColor(context, R.color.ng_on_surface))
-            textSize = 18f
-            gravity = Gravity.CENTER
-        }
-        val currentIcon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_ai_capability_reasoning)
-            imageTintList = if (picker.tintIcon(picker.selectedIndex)) {
-                ColorStateList.valueOf(accentColor)
-            } else {
-                null
-            }
-        }
-        contentPanel.addView(
-            currentIcon,
-            LinearLayout.LayoutParams(42.dpToPx(context), 42.dpToPx(context)),
-        )
-        contentPanel.addView(currentLabel, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = 8.dpToPx(context)
-            bottomMargin = 22.dpToPx(context)
-        })
-        val stepBar = ReasoningStepBar(context).apply {
-            stepCount = labels.size
-            selectedIndex = picker.selectedIndex
-            stepColor = accentColor
-            onSelectedIndexChanged = { index ->
-                picker.select(index)
-                currentLabel.text = labels[index]
-                currentIcon.imageTintList = if (picker.tintIcon(index)) {
-                    ColorStateList.valueOf(accentColor)
-                } else {
-                    null
-                }
-                onChanged()
-            }
-        }
-        contentPanel.addView(stepBar, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            42.dpToPx(context)
-        ))
-        contentPanel.addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            labels.forEach { label ->
-                addView(TextView(context).apply {
-                    NgThemeRuntimeAssets.applyAppTypeface(context, this)
-                    text = label
-                    gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(context, R.color.ng_on_surface_variant))
-                    textSize = 13f
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    weight = 1f
-                })
-            }
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            topMargin = 12.dpToPx(context)
-        })
-        root.addView(
-            contentPanel,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ),
-        )
-        val dialog = BottomSheetDialog(context)
-        dialog.setContentView(
-            context.createNgBottomDrawerViewHost(
-                contentView = root,
-                fillMaxHeight = false,
-                contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE,
-            )
-        )
-        dialog.setOnShowListener {
-            val sheet = dialog.findViewById<View>(
-                com.google.android.material.R.id.design_bottom_sheet
-            ) ?: return@setOnShowListener
-            sheet.setBackgroundColor(Color.TRANSPARENT)
-            BottomSheetBehavior.from(sheet).state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        dialog.showWithAppNavigationBarVisibility()
     }
 
     fun showInternalMcpSheet(
@@ -743,147 +580,6 @@ object AiAssistantConfigUi {
     }
 }
 
-internal class ReasoningStepBar(context: Context) : View(context) {
-
-    var stepCount: Int = 0
-        set(value) {
-            field = value.coerceAtLeast(0)
-            selectedIndex = selectedIndex.coerceIn(0, (field - 1).coerceAtLeast(0))
-            invalidate()
-        }
-
-    var selectedIndex: Int = 0
-        set(value) {
-            field = value.coerceIn(0, (stepCount - 1).coerceAtLeast(0))
-            invalidate()
-        }
-
-    var stepColor: Int = Color.TRANSPARENT
-        set(value) {
-            field = value
-            activePaint.color = value
-            selectedPaint.color = value
-            tickPaint.color = ColorUtils.setAlphaComponent(value, 190)
-            inactivePaint.color = ColorUtils.setAlphaComponent(value, 38)
-            invalidate()
-        }
-
-    var onSelectedIndexChanged: ((Int) -> Unit)? = null
-
-    private val density = resources.displayMetrics.density
-    private val radius = 4.5f * density
-    private val selectedRadius = 6f * density
-    private val tickStroke = 1.5f * density
-    private val trackStroke = 2f * density
-    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = tickStroke
-    }
-    private val inactivePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = trackStroke
-    }
-    private val activePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = trackStroke
-    }
-    private val selectedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-
-    init {
-        isClickable = true
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (stepCount <= 1 || width <= 0 || height <= 0) {
-            return
-        }
-        val y = height / 2f
-        repeat(stepCount - 1) { index ->
-            val leftX = stepCenterX(index) + stepRadius(index)
-            val rightX = stepCenterX(index + 1) - stepRadius(index + 1)
-            canvas.drawLine(
-                leftX,
-                y,
-                rightX,
-                y,
-                if (index < selectedIndex) activePaint else inactivePaint
-            )
-        }
-        repeat(stepCount) { index ->
-            val x = stepCenterX(index)
-            if (index == selectedIndex) {
-                canvas.drawCircle(x, y, selectedRadius, selectedPaint)
-            } else {
-                canvas.drawCircle(x, y, radius, tickPaint)
-            }
-        }
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled || stepCount <= 1) {
-            return super.onTouchEvent(event)
-        }
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                updateSelection(event.x)
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                updateSelection(event.x)
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                updateSelection(event.x)
-                parent?.requestDisallowInterceptTouchEvent(false)
-                performClick()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                parent?.requestDisallowInterceptTouchEvent(false)
-                return true
-            }
-        }
-        return super.onTouchEvent(event)
-    }
-
-    override fun performClick(): Boolean {
-        super.performClick()
-        return true
-    }
-
-    private fun updateSelection(x: Float) {
-        val index = nearestStepIndex(x)
-        if (index != selectedIndex) {
-            selectedIndex = index
-            onSelectedIndexChanged?.invoke(index)
-        }
-    }
-
-    private fun nearestStepIndex(x: Float): Int {
-        val startX = stepCenterX(0)
-        val endX = stepCenterX(stepCount - 1)
-        val progress = ((x.coerceIn(startX, endX) - startX) / (endX - startX))
-            .coerceIn(0f, 1f)
-        return (progress * (stepCount - 1) + 0.5f).toInt()
-            .coerceIn(0, stepCount - 1)
-    }
-
-    private fun stepCenterX(index: Int): Float {
-        val segmentWidth = width.toFloat() / stepCount
-        return segmentWidth * index + segmentWidth / 2f
-    }
-
-    private fun stepRadius(index: Int): Float {
-        return if (index == selectedIndex) selectedRadius else radius
-    }
-}
-
 internal enum class ModelCapabilityTag(
     val iconRes: Int,
     val labelRes: Int,
@@ -1009,15 +705,6 @@ internal fun AiModel.supportsReasoning(): Boolean {
     return AiModelAbility.REASONING in safeAbilities()
 }
 
-internal fun AiModel.displayName(): String {
-    return safeDisplayName().ifBlank {
-        val rawName = safeName().ifBlank { safeId() }.trim()
-        rawName.substringAfterLast('/').ifBlank {
-            safeId().substringAfterLast('/').ifBlank { safeId() }
-        }
-    }
-}
-
 internal fun AiModel.capabilityTags(includeModalities: Boolean = true): List<ModelCapabilityTag> {
     val abilities = safeAbilities()
     if (AiModelAbility.ASR in abilities) {
@@ -1138,70 +825,12 @@ private fun resolveModelIconRes(modelName: String): Int? {
     }
 }
 
-internal class AssistantReasoningPicker(
-    private val reasoning: AiAssistantReasoning,
-    private val onSelect: (String) -> Unit,
-) {
-    val available: Boolean get() = reasoning.hasControls
-    val selectedIndex: Int get() = reasoning.options.indexOf(reasoning.selected).coerceAtLeast(0)
-    val budgetRange: IntRange? get() = reasoning.budgetRange
-    val budgetTokens: Int? get() = reasoning.budgetTokens
-
-    fun labels(context: Context): List<String> = reasoning.options.map { value ->
-        if (budgetTokens != null && value == reasoning.selected) context.getString(R.string.ai_reasoning_budget)
-        else label(context, value)
-    }
-
-    fun currentLabels(context: Context): List<String> = reasoning.options.map { label(context, it) }
-
-    fun selectedLabel(context: Context): String = label(context, reasoning.selected)
-
-    fun description(context: Context): String? = if (reasoning.isTrial) {
-        context.getString(R.string.ai_assistant_reasoning_trial)
-    } else {
-        null
-    }
-
-    fun tintIcon(index: Int): Boolean = reasoning.isActive(reasoning.options[index])
-
-    fun select(index: Int) {
-        reasoning.options.getOrNull(index)?.let(onSelect)
-    }
-
-    fun selectBudget(tokens: Int) {
-        if (reasoning.budgetRange?.contains(tokens) == true) onSelect(reasoningBudgetChoice(tokens))
-    }
-
-    private fun label(context: Context, value: String): String {
-        reasoning.budgetTokens?.takeIf { value == reasoning.selected }?.let { tokens ->
-            return context.getString(R.string.ai_catalog_token_count, java.text.NumberFormat.getIntegerInstance().format(tokens))
-        }
-        return when (value) {
-            AiReasoningLevel.OFF.prefValue -> AiReasoningLevel.OFF.displayName(context)
-            AiReasoningLevel.AUTO.prefValue -> AiReasoningLevel.AUTO.displayName(context)
-            ENABLE_REASONING_CHOICE -> context.getString(R.string.ai_reasoning_level_on)
-            else -> value
-        }
-    }
-}
-
-internal fun AiAssistantConfigUi.AssistantModelOption.assistantReasoning(): AiAssistantReasoning =
+internal fun AiAssistantConfigUi.AssistantModelOption.assistantReasoning(): AiReasoningSelection =
     AiConfig.assistantModelReasoning(provider, model)
 
-internal fun AiAssistantConfigUi.AssistantModelOption.reasoningPicker(): AssistantReasoningPicker {
-    return AssistantReasoningPicker(assistantReasoning()) {
+internal fun AiAssistantConfigUi.AssistantModelOption.reasoningPicker(): AiModelReasoningPicker {
+    return AiModelReasoningPicker(assistantReasoning()) {
         AiConfig.saveAssistantModelReasoning(provider, model, it)
-    }
-}
-
-internal fun AiReasoningLevel.displayName(context: Context): String {
-    return when (this) {
-        AiReasoningLevel.OFF -> context.getString(R.string.ai_reasoning_level_off)
-        AiReasoningLevel.AUTO -> context.getString(R.string.ai_reasoning_level_auto)
-        AiReasoningLevel.LOW -> context.getString(R.string.ai_reasoning_level_low)
-        AiReasoningLevel.MEDIUM -> context.getString(R.string.ai_reasoning_level_medium)
-        AiReasoningLevel.HIGH -> context.getString(R.string.ai_reasoning_level_high)
-        AiReasoningLevel.ULTRA -> context.getString(R.string.ai_reasoning_level_ultra)
     }
 }
 

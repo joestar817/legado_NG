@@ -76,6 +76,8 @@ data class AiProviderSetting(
     val chatGptAccountId: String? = null,
     @SerializedName("workBuddyAccountId")
     val workBuddyAccountId: String? = null,
+    @SerializedName("pendingCatalogKeyFingerprint")
+    val pendingCatalogKeyFingerprint: String? = null,
 )
 
 internal fun AiProviderSetting.isChatGptSubscription(): Boolean = builtIn && id == AiDefaultProviders.CHATGPT_ID

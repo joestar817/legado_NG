@@ -24,6 +24,35 @@ class AiSharedTextGenerationTest {
     )
 
     @Test
+    fun requiredOffStopsBeforeSendingWhenTheRouteCannotDisableReasoning() {
+        val client = mockClient("") { _, _ -> throw AssertionError("Unexpected model request") }
+        val target = AiTextModel(setting(AiProviderType.GOOGLE), AiModel("gemini-2.5-pro"))
+        assertThrows(AiReasoningNotDisabledException::class.java) {
+            runBlocking { target.generateWithoutReasoning(client, input, AiTextParams()) }
+        }
+    }
+
+    @Test
+    fun requiredOffRejectsReasoningInStreamingAndCompleteResponses() {
+        val provider = setting(AiProviderType.OPENAI).copy(thinkingParam = "thinking")
+        val model = AiModel("local-chat")
+        val payloads = listOf(
+            false to """{"choices":[{"message":{"role":"assistant","content":"text","reasoning_content":"thought"},"finish_reason":"stop"}]}""",
+            false to """{"choices":[{"message":{"role":"assistant","content":"text","reasoning_content":"thought"},"finish_reason":"length"}]}""",
+            true to "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thought\"}}]}\n\ndata: [DONE]\n\n",
+        )
+        for ((stream, payload) in payloads) {
+            val client = mockClient(payload, if (stream) "text/event-stream" else "application/json") { _, body ->
+                assertEquals("disabled", body.getAsJsonObject("thinking").get("type").asString)
+            }
+            val target = AiTextModel(provider.copy(streamResponseEnabled = stream), model)
+            assertThrows(AiReasoningNotDisabledException::class.java) {
+                runBlocking { target.generateWithoutReasoning(client, input, AiTextParams()) }
+            }
+        }
+    }
+
+    @Test
     fun textWorkflowsHonorTheModelResponseRouteAndStreaming() = runBlocking {
         val setting = setting(AiProviderType.OPENAI).copy(streamResponseEnabled = true)
         val model = AiModel(

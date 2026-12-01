@@ -15,6 +15,7 @@ internal class AiOpenAiResponsesCodec(
     private val nativeTools: List<JsonObject> = emptyList(),
     private val webEvents: AiNativeWebEvents? = null,
     private val chatGptAccessToken: String? = null,
+    private val modelInfo: AiModelInfo? = setting.models.firstOrNull { it.id == modelId }?.let(setting::reasoningCatalogInfo),
 ) : AiChatCodec {
     private val codex = setting.isCodexSubscription()
     private val subscription = setting.isOpenAiAccountProvider()
@@ -43,8 +44,7 @@ internal class AiOpenAiResponsesCodec(
             params.disableThinking -> "none"
             params.enableThinking -> params.reasoningEffort
             else -> null
-        }?.takeIf { value -> !subscription || setting.models.firstOrNull { it.id == modelId }
-            ?.modelInfo?.effortLevels?.value?.contains(value) == true }
+        }?.takeIf { value -> !subscription || value in modelInfo?.effortLevels?.value.orEmpty() }
         val body = JsonObject().apply {
             addProperty("model", modelId)
             addProperty("stream", stream || subscription)

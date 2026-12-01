@@ -61,7 +61,6 @@ import io.legado.app.help.ai.AiPromptStore
 import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.help.ai.AiProviderType
-import io.legado.app.help.ai.AiReasoningLevel
 import io.legado.app.help.ai.AiSkillDefinition
 import io.legado.app.help.ai.AiSkillExistsException
 import io.legado.app.help.ai.AiSkillRegistry
@@ -80,10 +79,13 @@ import io.legado.app.help.ai.apiKeyNeedsReentry
 import io.legado.app.help.ai.assistantContextWindowLabel
 import io.legado.app.help.ai.assistantContextWindowLimit
 import io.legado.app.help.ai.assistantContextWindowOptions
-import io.legado.app.help.ai.assistantModelChoice
 import io.legado.app.help.ai.capAssistantContextWindow
 import io.legado.app.help.ai.catalogFetchRequired
-import io.legado.app.help.ai.characterCardModel
+import io.legado.app.help.ai.AiTextModelResolution
+import io.legado.app.help.ai.builtinTextCandidates
+import io.legado.app.help.ai.modelProviderIssue
+import io.legado.app.help.ai.resolveBuiltinTextModel
+import io.legado.app.help.ai.saveBuiltinTextModel
 import io.legado.app.help.ai.effectiveModelCapabilities
 import io.legado.app.help.ai.effectiveModelInfo
 import io.legado.app.help.ai.hasRequestCredentials
@@ -641,8 +643,10 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         }.isSuccess
     }
 
-    private fun <F : AiBuiltinModelFeature> followDefaultForAllBuiltinFeatures(models: AiBuiltinModelPreferences<F>) {
-        val previous = models.followDefaultForAll()
+    private fun <F : AiBuiltinModelFeature> showFollowDefaultUndo(
+        models: AiBuiltinModelPreferences<F>,
+        previous: Map<F, AiModelSelection>,
+    ) {
         if (previous.isEmpty()) return
         refreshModelSettings()
         binding.root.longSnackbar(
@@ -672,14 +676,18 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             cancelText = getString(R.string.cancel),
             dismissBeforeConfirm = true,
             onConfirm = {
-                val currentProvider = AiProviderStore.provider(selection.providerId)?.takeIf { it.enabled }
-                if (models.defaultSelection() != selection ||
-                    currentProvider?.modelsForSelection(target)?.any { it.safeId() == selection.modelId } != true
-                ) {
-                    toastOnUi(R.string.ai_purify_model_unavailable)
+                val previous = synchronized(AiProviderStore) {
+                    val current = AiProviderStore.provider(selection.providerId)
+                    if (models.defaultSelection() == selection &&
+                        current?.modelsForSelection(target)?.any { it.id == selection.modelId } == true
+                    ) models.followDefaultForAll() else null
+                }
+                if (previous == null) {
+                    val issue = if (target.isImage) null else resolveBuiltinTextModel(null, selection) as? AiTextModelResolution.Unavailable
+                    toastOnUi(issue?.reason ?: R.string.ai_purify_model_unavailable)
                 } else {
                     picker.dismiss()
-                    followDefaultForAllBuiltinFeatures(models)
+                    showFollowDefaultUndo(models, previous)
                 }
             },
         )
@@ -871,7 +879,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             chatEntryStyle = AiConfig.chatEntryStyle,
             installedPets = PetPluginStore.installedChoices(),
             builtinModelSummary = requireContext().builtinDefaultModelSummary(providers),
-            assistantSummary = assistantModelSummaryText(providers),
+            assistantSummary = AiAssistantConfigUi.selectedModelLabel(providers),
         )
     }
 
@@ -1301,7 +1309,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                     AiSceneIllustrationSettingsScreen(
                         state = sceneIllustrationSettingsState,
                         onSelectModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.SCENE_ILLUSTRATION) },
-                        onSelectReasoning = ::showSceneIllustrationReasoningDialog,
+                        onSelectReasoning = { showBuiltinReasoningDialog(AiBuiltinFeature.SCENE_ILLUSTRATION) },
                         onSelectImageModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.SCENE_IMAGE) },
                         enabledSceneStyles = sceneStyles.count { it.enabled },
                         onManageStyles = ::showSceneStyleManagement,
@@ -1319,7 +1327,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                         onManagePortraitStyles = ::showPortraitStyleManagement,
                         onSelectModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.CHARACTER_CARD) },
                         onSelectImageModel = { showComposeModelSelectionSheet(AiModelSelectionTarget.CHARACTER_IMAGE) },
-                        onSelectReasoning = ::showCharacterCardReasoningDialog,
+                        onSelectReasoning = { showBuiltinReasoningDialog(AiBuiltinFeature.CHARACTER_CARD) },
                         onConcurrencyLimitChange = { value ->
                             characterCardSettingsState =
                                 characterCardSettingsState.copy(concurrencyLimit = value)
@@ -1983,7 +1991,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     private fun handlePurifyModelSettingsAction(action: AiPurifyModelSettingsAction) {
         when (action) {
             AiPurifyModelSettingsAction.SelectModel -> showPurifyModelSelectDialog()
-            AiPurifyModelSettingsAction.SelectReasoning -> showPurifyReasoningDialog()
+            AiPurifyModelSettingsAction.SelectReasoning -> showBuiltinReasoningDialog(AiBuiltinFeature.PURIFY)
             AiPurifyModelSettingsAction.OpenSettings -> showPurifySettings()
         }
     }
@@ -1994,7 +2002,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                 showReadAloudStoryboardModelSelectDialog()
             }
             AiReadAloudModelSettingsAction.SelectReasoning -> {
-                showReadAloudStoryboardReasoningDialog()
+                showBuiltinReasoningDialog(AiBuiltinFeature.READ_ALOUD)
             }
             is AiReadAloudModelSettingsAction.PreloadCountChanged -> {
                 val value = action.value.coerceIn(
@@ -2609,24 +2617,13 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         val providers = AiProviderStore.providers()
         val context = requireContext()
         builtinModelSettingsState = context.builtinModelSettingsState(providers)
-        val sceneModel = selectedBuiltinTextModel(AiBuiltinFeature.SCENE_ILLUSTRATION, providers)
-        val sceneReasoningAvailable = sceneModel?.model?.supportsReasoning() == true
         sceneIllustrationSettingsState = AiSceneIllustrationSettingsState(
             modelSummary = context.builtinFeatureModelSummary(AiBuiltinFeature.SCENE_ILLUSTRATION, providers),
-            reasoningSummary = when {
-                sceneModel == null -> getString(R.string.ai_scene_illustration_reasoning_select_model_first)
-                !sceneReasoningAvailable -> getString(R.string.ai_purify_reasoning_unsupported)
-                else -> AiConfig.sceneIllustrationReasoningLevel.displayName()
-            },
-            reasoningAvailable = sceneReasoningAvailable,
+            reasoning = context.builtinReasoningSetting(AiBuiltinFeature.SCENE_ILLUSTRATION, providers),
             imageModelSummary = context.imageGenerationModelSummary(providers, AiBuiltinImageFeature.SCENE_ILLUSTRATION),
         )
         characterCardSettingsState = context.characterCardModelSettingsState(providers)
-        val reasoningEnabled = selectedPurifyModel()?.model?.supportsReasoning() == true
-        val readAloudReasoningEnabled =
-            selectedReadAloudStoryboardModel()?.model?.supportsReasoning() == true
-        val assistantModel = selectedAssistantModel()
-        val assistantReasoningEnabled = assistantModel?.assistantReasoning()?.hasControls == true
+        val assistantModel = AiAssistantConfigUi.selectedModel(providers)
         val assistantWindow = capAssistantContextWindow(
             AiConfig.assistantContextWindowTokens,
             assistantModel?.let { it.provider.assistantContextWindowLimit(it.model) },
@@ -2643,23 +2640,22 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         )
         purifyModelSettingsScreenState = AiPurifyModelSettingsScreenState(
             modelSummary = context.builtinFeatureModelSummary(AiBuiltinFeature.PURIFY, providers),
-            reasoningSummary = purifyReasoningSummaryText(),
+            reasoning = context.builtinReasoningSetting(AiBuiltinFeature.PURIFY, providers),
             settingsSummary = purifySettingsSummary,
-            reasoningAvailable = reasoningEnabled,
         )
         readAloudModelSettingsScreenState = AiReadAloudModelSettingsScreenState(
             modelSummary = context.builtinFeatureModelSummary(AiBuiltinFeature.READ_ALOUD, providers),
-            reasoningSummary = readAloudStoryboardReasoningSummaryText(),
+            reasoning = context.builtinReasoningSetting(AiBuiltinFeature.READ_ALOUD, providers),
             preloadCount = AiConfig.readAloudStoryboardPreloadCount,
             preloadSummary = getString(
                 R.string.ai_read_aloud_storyboard_preload_summary,
                 AiConfig.readAloudStoryboardPreloadCount,
             ),
-            reasoningAvailable = readAloudReasoningEnabled,
         )
         assistantModelSettingsScreenState = AiAssistantModelSettingsScreenState(
-            modelSummary = assistantModelSummaryText(),
-            reasoningSummary = assistantReasoningSummaryText(),
+            modelSummary = AiAssistantConfigUi.selectedModelLabel(providers),
+            reasoning = context.reasoningSetting(assistantModel?.reasoningPicker(),
+                R.string.ai_assistant_reasoning_select_model_first, R.string.ai_assistant_reasoning_unsupported),
             contextWindowSummary = getString(
                 R.string.ai_assistant_context_window_summary,
                 assistantContextWindowLabel(assistantWindow),
@@ -2694,106 +2690,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             operationPermissionSummary = operationPermissionModeSummary(
                 AiConfig.operationPermissionMode
             ),
-            reasoningAvailable = assistantReasoningEnabled,
         )
-    }
-
-    private fun purifyReasoningSummaryText(
-        providers: List<AiProviderSetting>? = null
-    ): String {
-        val selected = selectedPurifyModel(providers)
-        return when {
-            selected == null -> getString(R.string.ai_purify_reasoning_select_model_first)
-            !selected.model.supportsReasoning() -> getString(R.string.ai_purify_reasoning_unsupported)
-            else -> getString(
-                R.string.ai_purify_reasoning_level_summary,
-                AiConfig.purifyReasoningLevel.displayName()
-            )
-        }
-    }
-
-    private fun assistantModelSummaryText(
-        providers: List<AiProviderSetting>? = null
-    ): String {
-        val selected = selectedAssistantModel(providers)
-        return when {
-            selected == null && AiConfig.assistantModelId.isBlank() ->
-                getString(R.string.ai_assistant_model_not_selected)
-            selected == null ->
-                AiAssistantConfigUi.missingSelectedModelLabel(providers)
-                    ?: getString(R.string.ai_assistant_model_unavailable)
-            else ->
-                getString(
-                    R.string.ai_purify_model_selected_summary,
-                    selected.model.displayName(),
-                    selected.provider.name
-                )
-        }
-    }
-
-    private fun assistantReasoningSummaryText(
-        providers: List<AiProviderSetting>? = null
-    ): String {
-        val picker = selectedAssistantModel(providers)?.reasoningPicker()
-        return when {
-            picker == null -> getString(R.string.ai_assistant_reasoning_select_model_first)
-            !picker.available -> getString(R.string.ai_assistant_reasoning_unsupported)
-            else -> getString(
-                R.string.ai_purify_reasoning_level_summary,
-                picker.selectedLabel(requireContext())
-            )
-        }
-    }
-
-    private fun readAloudStoryboardReasoningSummaryText(
-        providers: List<AiProviderSetting>? = null
-    ): String {
-        val selected = selectedReadAloudStoryboardModel(providers)
-        return when {
-            selected == null -> getString(R.string.ai_read_aloud_reasoning_select_model_first)
-            !selected.model.supportsReasoning() ->
-                getString(R.string.ai_read_aloud_reasoning_unsupported)
-            else -> getString(
-                R.string.ai_purify_reasoning_level_summary,
-                AiConfig.readAloudStoryboardReasoningLevel.displayName()
-            )
-        }
-    }
-
-    private fun selectedPurifyModel(
-        providers: List<AiProviderSetting>? = null
-    ): PurifyModelOption? = selectedBuiltinTextModel(AiBuiltinFeature.PURIFY, providers)
-
-    private fun selectedReadAloudStoryboardModel(
-        providers: List<AiProviderSetting>? = null
-    ): PurifyModelOption? = selectedBuiltinTextModel(AiBuiltinFeature.READ_ALOUD, providers)
-
-    private fun selectedBuiltinTextModel(
-        feature: AiBuiltinFeature,
-        providers: List<AiProviderSetting>?,
-    ): PurifyModelOption? {
-        val selection = aiBuiltinModels.selection(feature) ?: return null
-        val provider = if (providers == null) {
-            AiProviderStore.provider(selection.providerId)
-        } else {
-            providers.firstOrNull { it.id == selection.providerId }
-        }?.takeIf { it.enabled } ?: return null
-        val model = provider.builtinTextModels().firstOrNull { it.safeId() == selection.modelId } ?: return null
-        return PurifyModelOption(provider, model)
-    }
-
-    private fun selectedAssistantModel(
-        providers: List<AiProviderSetting>? = null
-    ): AiAssistantConfigUi.AssistantModelOption? {
-        if (providers == null) return AiAssistantConfigUi.selectedModel()
-        val providerId = AiConfig.assistantProviderId
-        val modelId = AiConfig.assistantModelId
-        if (providerId.isBlank() || modelId.isBlank()) return null
-        val provider = providers.firstOrNull { it.id == providerId }
-            ?.takeIf { it.enabled }
-            ?: return null
-        val model = provider.assistantModelChoice(modelId)?.model ?: return null
-        return AiAssistantConfigUi.AssistantModelOption(provider, model)
     }
 
     private enum class AiModelSelectionTarget(
@@ -2815,24 +2712,29 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     }
 
     private fun AiProviderSetting.modelsForSelection(target: AiModelSelectionTarget): List<AiModel> =
-        when {
-            target.isImage -> imageGenerationModels()
-            target == AiModelSelectionTarget.BUILTIN_DEFAULT -> sharedBuiltinModels()
-            target == AiModelSelectionTarget.CHARACTER_CARD -> displayModels().mapNotNull { characterCardModel(it.safeId()) }
-            else -> builtinTextModels()
-        }
+        if (target.isImage) imageGenerationModels() else builtinTextCandidates(target.feature)
 
     private fun modelSelectionProviders(
         target: AiModelSelectionTarget
     ): List<AiModelSelectionProviderUiModel> {
-        if (target == AiModelSelectionTarget.ASSISTANT) {
-            return assistantModelSelectionProviders()
+        if (target == AiModelSelectionTarget.ASSISTANT) return assistantModelSelectionProviders()
+        val providers = AiProviderStore.providers()
+        val saved = when {
+            target.isImage -> null
+            target.feature != null -> aiBuiltinModels.selection(target.feature)
+            else -> aiBuiltinModels.defaultSelection()
         }
-        return AiProviderStore.providers().modelSelectionEligibleProviders().mapNotNull { provider ->
-            val option = provider.toModelSelectionProviderUiModel(provider.modelsForSelection(target))
-            option.takeIf {
-                !target.isImage || it.models.isNotEmpty() || it.needsFetch
+        return providers.mapNotNull { provider ->
+            val issue = provider.modelProviderIssue()
+            if (issue != null) {
+                if (saved == null || saved.providerId != provider.id) return@mapNotNull null
+                return@mapNotNull AiModelSelectionProviderUiModel(
+                    id = provider.id, name = provider.name, iconRes = provider.iconRes(), models = emptyList(),
+                    emptyText = requireContext().builtinModelSummary(saved, providers, AiTextModelResolution.Unavailable(issue)),
+                )
             }
+            val option = provider.toModelSelectionProviderUiModel(provider.modelsForSelection(target))
+            option.takeIf { !target.isImage || it.models.isNotEmpty() || it.needsFetch }
         }
     }
 
@@ -2851,10 +2753,14 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             name = getString(R.string.ai_builtin_default_model_tab),
             iconRes = if (target.isImage) R.drawable.ic_ai_model_image else R.drawable.ic_ai_capability_reasoning,
             models = listOfNotNull(model),
-            emptyText = getString(
-                if (selection == null) R.string.ai_builtin_default_model_unset
-                else R.string.ai_purify_model_unavailable
-            ),
+            emptyText = when {
+                selection == null -> getString(R.string.ai_builtin_default_model_unset)
+                model == null && !target.isImage -> {
+                    val current = AiProviderStore.providers()
+                    requireContext().builtinModelSummary(selection, current, resolveBuiltinTextModel(target.feature, selection, current))
+                }
+                else -> getString(R.string.ai_purify_model_unavailable)
+            },
         )
         return listOf(defaultProvider) + providers
     }
@@ -2964,24 +2870,24 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                     }) else null,
                     followDefaultForAllEnabled = hasOverrides && sheetState.selectedTarget() != null,
                     onSelect = select@{ providerId, modelId ->
-                        if (target.hasDefaultTab && providerId == BUILTIN_DEFAULT_MODEL_TAB_ID) {
-                            if (imageFeature != null) aiBuiltinImageModels.saveOverride(imageFeature, null)
-                            else aiBuiltinModels.saveOverride(checkNotNull(feature), null)
-                            finishSelection()
-                            return@select
+                        val followDefault = target.hasDefaultTab && providerId == BUILTIN_DEFAULT_MODEL_TAB_ID
+                        val selection = AiModelSelection(providerId, modelId)
+                        val issue = when {
+                            target.isImage && followDefault -> {
+                                aiBuiltinImageModels.saveOverride(checkNotNull(imageFeature), null)
+                                null
+                            }
+                            target.isImage -> if (AiConfig.saveImageGenerationModel(imageFeature, selection)) null
+                                else R.string.ai_purify_model_unavailable
+                            target == AiModelSelectionTarget.ASSISTANT -> if (AiConfig.saveAssistantModel(providerId, modelId)) null
+                                else R.string.ai_assistant_model_unavailable
+                            else -> (saveBuiltinTextModel(feature, selection.takeUnless { followDefault })
+                                as? AiTextModelResolution.Unavailable)?.reason
                         }
-                        val saved = when {
-                            target.isImage -> AiConfig.saveImageGenerationModel(imageFeature, AiModelSelection(providerId, modelId))
-                            target == AiModelSelectionTarget.ASSISTANT -> AiConfig.saveAssistantModel(providerId, modelId)
-                            else -> saveBuiltinModel(target, AiModelSelection(providerId, modelId))
-                        }
-                        if (!saved) {
-                            val message = if (target == AiModelSelectionTarget.ASSISTANT) {
-                                R.string.ai_assistant_model_unavailable
-                            } else R.string.ai_purify_model_unavailable
-                            toastOnUi(message)
+                        if (issue != null) {
+                            toastOnUi(issue)
                             sheetState = sheetState.copy(providers = withBuiltinDefaultTab(target))
-                            if (target.isImage) refreshModelSettings()
+                            refreshModelSettings()
                             return@select
                         }
                         finishSelection()
@@ -3013,47 +2919,28 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         showComposeModelSelectionSheet(AiModelSelectionTarget.READ_ALOUD)
     }
 
-    private fun purifyModelProviders(): List<AiProviderSetting> {
-        return AiProviderStore.providers().filter { provider ->
-            provider.enabled && provider.builtinTextModels().isNotEmpty()
-        }
-    }
-
     private fun showAssistantModelSelectDialog() {
         showComposeModelSelectionSheet(AiModelSelectionTarget.ASSISTANT)
     }
 
-    private fun showPurifyReasoningDialog() {
-        val selected = selectedPurifyModel()
-        if (selected == null) {
-            Toast.makeText(
-                requireContext(),
-                R.string.ai_purify_reasoning_select_model_first,
-                Toast.LENGTH_SHORT
-            ).show()
+    private fun showBuiltinReasoningDialog(feature: AiBuiltinFeature) {
+        val state = requireContext().builtinReasoningSetting(feature, AiProviderStore.providers())
+        if (!state.available) {
+            toastOnUi(state.summary)
             return
         }
-        if (!selected.model.supportsReasoning()) {
-            Toast.makeText(
-                requireContext(),
-                R.string.ai_purify_reasoning_unsupported,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        showReasoningLevelDialog(
-            title = getString(R.string.ai_purify_reasoning_title),
-            currentLevel = AiConfig.purifyReasoningLevel,
-            iconTintWhenOff = true
-        ) { level ->
-            AiConfig.purifyReasoningLevel = level
-            refreshModelSettings()
-            refreshMain()
+        val title = if (feature == AiBuiltinFeature.READ_ALOUD) R.string.ai_read_aloud_reasoning_title
+            else R.string.ai_purify_reasoning_title
+        showComposeAiScaleDialog(traceName = "builtin_reasoning_depth") {
+            AiModelReasoningControls(getString(title), createPicker = { feature.reasoningPicker() }) {
+                refreshModelSettings()
+                refreshMain()
+            }
         }
     }
 
     private fun showAssistantContextWindowDialog() {
-        val selectedModel = selectedAssistantModel()
+        val selectedModel = AiAssistantConfigUi.selectedModel()
         val limit = selectedModel?.let { it.provider.assistantContextWindowLimit(it.model) }
         val options = assistantContextWindowOptions(limit)
         val initialWindow = capAssistantContextWindow(AiConfig.assistantContextWindowTokens, limit)
@@ -3062,36 +2949,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                 AiConfig.assistantContextWindowTokens = value
                 refreshModelSettings()
             }
-        }
-    }
-
-    private fun showCharacterCardReasoningDialog() {
-        if (!characterCardSettingsState.reasoningAvailable) {
-            toastOnUi(characterCardSettingsState.reasoningSummary)
-            return
-        }
-        showReasoningLevelDialog(
-            title = getString(R.string.ai_purify_reasoning_title),
-            currentLevel = AiConfig.characterCardReasoningLevel,
-            iconTintWhenOff = true,
-        ) { level ->
-            AiConfig.characterCardReasoningLevel = level
-            refreshModelSettings()
-        }
-    }
-
-    private fun showSceneIllustrationReasoningDialog() {
-        if (!sceneIllustrationSettingsState.reasoningAvailable) {
-            toastOnUi(sceneIllustrationSettingsState.reasoningSummary)
-            return
-        }
-        showReasoningLevelDialog(
-            title = getString(R.string.ai_purify_reasoning_title),
-            currentLevel = AiConfig.sceneIllustrationReasoningLevel,
-            iconTintWhenOff = true,
-        ) { level ->
-            AiConfig.sceneIllustrationReasoningLevel = level
-            refreshModelSettings()
         }
     }
 
@@ -3105,37 +2962,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         }
     }
 
-    private fun showReadAloudStoryboardReasoningDialog() {
-        val selected = selectedReadAloudStoryboardModel()
-        if (selected == null) {
-            Toast.makeText(
-                requireContext(),
-                R.string.ai_read_aloud_reasoning_select_model_first,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        if (!selected.model.supportsReasoning()) {
-            Toast.makeText(
-                requireContext(),
-                R.string.ai_read_aloud_reasoning_unsupported,
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        showReasoningLevelDialog(
-            title = getString(R.string.ai_read_aloud_reasoning_title),
-            currentLevel = AiConfig.readAloudStoryboardReasoningLevel,
-            iconTintWhenOff = true
-        ) { level ->
-            AiConfig.readAloudStoryboardReasoningLevel = level
-            refreshModelSettings()
-            refreshMain()
-        }
-    }
-
     private fun showAssistantReasoningDialog() {
-        val selected = selectedAssistantModel()
+        val selected = AiAssistantConfigUi.selectedModel()
         if (selected == null) {
             Toast.makeText(
                 requireContext(),
@@ -3158,54 +2986,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                 refreshModelSettings()
                 refreshMain()
             }
-        }
-    }
-
-    private fun showReasoningLevelDialog(
-        title: String,
-        currentLevel: AiReasoningLevel,
-        iconTintWhenOff: Boolean,
-        onLevelChanged: (AiReasoningLevel) -> Unit
-    ) {
-        val levels = AiReasoningLevel.entries.toList()
-        val labels = levels.map { it.displayName() }
-        showDiscreteScaleDialog(
-            title = title,
-            iconRes = R.drawable.ic_ai_capability_reasoning,
-            labels = labels,
-            selectedIndex = levels.indexOf(currentLevel).coerceAtLeast(0),
-            tintIcon = { index ->
-                iconTintWhenOff || levels.getOrNull(index) != AiReasoningLevel.OFF
-            }
-        ) { index ->
-            levels.getOrNull(index)?.let(onLevelChanged)
-        }
-    }
-
-    private fun showDiscreteScaleDialog(
-        title: String,
-        description: String? = null,
-        iconRes: Int,
-        labels: List<String>,
-        currentLabels: List<String> = labels,
-        selectedIndex: Int,
-        tintIcon: (Int) -> Boolean = { true },
-        fitLabels: Boolean = false,
-        onSelectedIndexChanged: (Int) -> Unit
-    ) {
-        if (labels.isEmpty()) return
-        showComposeAiScaleDialog {
-            AiDiscreteScaleDialogContent(
-                title = title,
-                description = description,
-                iconRes = iconRes,
-                labels = labels,
-                currentLabels = currentLabels,
-                initialSelectedIndex = selectedIndex,
-                tintIcon = tintIcon,
-                fitLabels = fitLabels,
-                onSelectedIndexChanged = onSelectedIndexChanged,
-            )
         }
     }
 
@@ -3240,31 +3020,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         dialog.show()
         trace?.snapshot("show_returned")
     }
-
-    private fun saveBuiltinModel(target: AiModelSelectionTarget, selection: AiModelSelection): Boolean {
-        val provider = AiProviderStore.provider(selection.providerId)?.takeIf { it.enabled } ?: return false
-        if (provider.modelsForSelection(target).none { it.safeId() == selection.modelId }) return false
-        val feature = target.feature
-        if (feature == null) aiBuiltinModels.saveDefault(selection)
-        else aiBuiltinModels.saveOverride(feature, selection)
-        return true
-    }
-
-    private fun AiReasoningLevel.displayName(): String {
-        return when (this) {
-            AiReasoningLevel.OFF -> getString(R.string.ai_reasoning_level_off)
-            AiReasoningLevel.AUTO -> getString(R.string.ai_reasoning_level_auto)
-            AiReasoningLevel.LOW -> getString(R.string.ai_reasoning_level_low)
-            AiReasoningLevel.MEDIUM -> getString(R.string.ai_reasoning_level_medium)
-            AiReasoningLevel.HIGH -> getString(R.string.ai_reasoning_level_high)
-            AiReasoningLevel.ULTRA -> getString(R.string.ai_reasoning_level_ultra)
-        }
-    }
-
-    private data class PurifyModelOption(
-        val provider: AiProviderSetting,
-        val model: AiModel
-    )
 
     private fun readProviderFromForm(): AiProviderSetting? {
         val source = currentProviderId?.let { AiProviderStore.provider(it) } ?: return null

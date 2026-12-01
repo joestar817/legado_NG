@@ -64,6 +64,7 @@ internal const val DEFAULT_REASONING_CHOICE = "auto"
 internal const val DISABLE_REASONING_CHOICE = "off"
 internal const val ENABLE_REASONING_CHOICE = "on"
 private const val REASONING_BUDGET_PREFIX = "budget:"
+internal fun isReasoningBudgetChoice(value: String) = value.startsWith(REASONING_BUDGET_PREFIX)
 
 internal val modelEffortChoices = listOf("low", "medium", "high", "xhigh", "max", "ultra")
 private val effortOrder = listOf("minimal") + modelEffortChoices
@@ -89,23 +90,27 @@ internal data class AiModelReasoning(
     val budgetRange: IntRange? = null,
     val budgetOutputLimit: Int? = null,
     val defaultThinkingEnabled: Boolean? = null,
+    val nonReasoningModel: Boolean = false,
 )
 
-internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning {
+internal fun AiProviderSetting.modelReasoning(model: AiModel, useReasoningOverride: Boolean = true): AiModelReasoning {
     val source = modelConfigurationKey()
     val info = reasoningCatalogInfo(model)
     val settings = model.modelSettingsFor(source)
     val vendor = modelPresetProviderId()
     val preset = modelPreset(vendor, model.id)
     val resolved = effectiveModelCapabilities(model, source, vendor)
-    val manualAbility = settings?.takeIf { it.overridesCapability(AiModelCapabilityField.REASONING) }?.let {
+    val manualAbility = settings?.takeIf { useReasoningOverride && it.overridesCapability(AiModelCapabilityField.REASONING) }?.let {
         AiModelAbility.REASONING in model.safeAbilities()
     }
     val unavailable = resolved.safeType() != AiModelType.CHAT ||
         AiModelRegistry.shouldClearDeclaredCapabilities(model.id) ||
-        (vendor == "openrouter" && model.id.lowercase() in setOf("openrouter/auto", "openrouter/free")) ||
-        info?.reasoning?.value == false || manualAbility == false
+        (vendor == "openrouter" && model.id.lowercase() in setOf("openrouter/auto", "openrouter/free"))
     if (unavailable) return AiModelReasoning(false, AiModelEffortOptions(emptyList(), emptyList(), emptyList()))
+    val nonReasoning = (info?.reasoning?.value ?: preset?.reasoning) == false
+    if (nonReasoning || manualAbility == false) return AiModelReasoning(
+        false, AiModelEffortOptions(emptyList(), emptyList(), emptyList()), nonReasoningModel = nonReasoning,
+    )
 
     if (type != AiProviderType.OPENAI) {
         val native = nativeModelReasoning(model.id, info)
@@ -133,7 +138,10 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
 
     val configured = assistantReasoningFields(model.id)
     val hasConfiguredFields = thinkingParam.isNotBlank() || effortParam.isNotBlank()
+    val accountEffortsOnly = isOpenAiAccountProvider()
     val protocol = when {
+        accountEffortsOnly -> AiReasoningProtocol.EFFORT
+        usesAccountLogin() && preset?.reasoningProtocol != null -> preset.reasoningProtocol
         hasConfiguredFields -> AiReasoningProtocol.CONFIGURED
         vendor == "openrouter" -> AiReasoningProtocol.OPENROUTER
         preset?.reasoningProtocol != null -> preset.reasoningProtocol
@@ -148,6 +156,7 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
     val declared = info?.effortLevels?.value
     val wireEfforts = openRouterEfforts.takeIf { protocol == AiReasoningProtocol.OPENROUTER }
     val channelEfforts = when {
+        accountEffortsOnly -> declared.orEmpty()
         declared != null && effortLimit != null -> declared.filter(effortLimit::contains)
         declared != null -> declared
         effortLimit != null -> effortLimit
@@ -155,8 +164,9 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
     }?.selectableEfforts()?.filter { wireEfforts?.contains(it) != false }
     val detected = channelEfforts ?: sharedModelEfforts(model.id)
 
-    val knownSupport = manualAbility == true || AiModelAbility.REASONING in resolved.safeAbilities() ||
-        info?.canDisableThinking != null || detected?.isNotEmpty() == true ||
+    val knownSupport = manualAbility == true || info?.reasoning?.value == true || preset?.reasoningProtocol != null ||
+        AiModelAbility.REASONING in resolved.safeAbilities() ||
+        info?.canDisableThinking != null || "none" in declared.orEmpty() || detected?.isNotEmpty() == true ||
         (protocol == AiReasoningProtocol.CONFIGURED && hasConfiguredFields)
     val canTry = assistantChoice(model) != null
     val isTrial = detected == null && canTry
@@ -185,6 +195,13 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
         else -> false
     }
     val mandatory = (info?.canDisableThinking?.value ?: preset?.canDisableThinking) == false
+    val route = resolveModelGenerationRoute(model).protocol
+    val wireCanDisable = when {
+        accountEffortsOnly -> "none" in declared.orEmpty()
+        route != AiModelGenerationTestProtocol.RESPONSES -> hasSwitch || hasDisableValue
+        protocol == AiReasoningProtocol.OPENROUTER -> generationUrl(route).isOpenRouterApi("responses")
+        else -> protocol == AiReasoningProtocol.EFFORT && hasDisableValue
+    }
     val anthropic = model.id.removePrefix("~").startsWith("anthropic/", ignoreCase = true)
     val outputLimit = info?.maxOutputTokens?.value?.takeIf { it > 0 }
     val budgetRange = when {
@@ -197,15 +214,13 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
         protocol == AiReasoningProtocol.ENABLE_THINKING -> preset?.reasoningBudgetRange
         else -> null
     }?.takeIf {
-        val generationProtocol = resolveModelGenerationRoute(model).protocol
-        generationProtocol != AiModelGenerationTestProtocol.RESPONSES ||
-            generationUrl(generationProtocol).isOpenRouterApi("responses")
+        route != AiModelGenerationTestProtocol.RESPONSES || generationUrl(route).isOpenRouterApi("responses")
     }
     return AiModelReasoning(
         supported = knownSupport || isTrial,
         efforts = options,
         isTrial = isTrial,
-        canDisable = knownSupport && !mandatory && (hasSwitch || hasDisableValue),
+        canDisable = knownSupport && !mandatory && wireCanDisable,
         canEnable = knownSupport && !mandatory && hasSwitch && ordered.isEmpty(),
         protocol = protocol,
         budgetRange = budgetRange,
@@ -215,7 +230,7 @@ internal fun AiProviderSetting.modelReasoning(model: AiModel): AiModelReasoning 
     )
 }
 
-internal data class AiAssistantReasoning(
+internal data class AiReasoningSelection(
     val options: List<String>,
     val selected: String,
     val supported: Boolean,
@@ -250,7 +265,7 @@ internal fun AiProviderSetting.modelAssistantReasoning(
     assistantEffort: String?,
     inheritedLevel: AiReasoningLevel?,
     modelEffort: String? = null,
-): AiAssistantReasoning {
+): AiReasoningSelection {
     val capability = modelReasoning(model)
     val settings = model.modelSettingsFor(modelConfigurationKey())
     // Keep old provider settings working. Experimental levels otherwise need a choice for this model.
@@ -262,26 +277,30 @@ internal fun AiProviderSetting.modelAssistantReasoning(
     }
     val preferred = modelEffort ?: assistantEffort.takeIf { useLegacyChoice } ?: settings?.reasoningEffort
         ?: inheritedChoice.takeIf { useLegacyChoice }
-    val budget = preferred?.takeIf { it.startsWith(REASONING_BUDGET_PREFIX) }
+    return capability.resolveChoice(preferred)
+}
+
+internal fun AiModelReasoning.resolveChoice(preferred: String?): AiReasoningSelection {
+    val budget = preferred?.takeIf(::isReasoningBudgetChoice)
         ?.removePrefix(REASONING_BUDGET_PREFIX)?.toIntOrNull()
-        ?.takeIf { capability.budgetRange?.contains(it) == true }
+        ?.takeIf { budgetRange?.contains(it) == true }
     val options = buildList {
-        if (capability.canDisable) add(DISABLE_REASONING_CHOICE)
+        if (canDisable) add(DISABLE_REASONING_CHOICE)
         add(DEFAULT_REASONING_CHOICE)
-        if (capability.canEnable) add(ENABLE_REASONING_CHOICE)
-        if (capability.protocol != null) addAll(capability.efforts.enabled)
+        if (canEnable) add(ENABLE_REASONING_CHOICE)
+        if (protocol != null) addAll(efforts.enabled)
         if (budget != null) add(reasoningBudgetChoice(budget))
     }
-    return AiAssistantReasoning(
+    return AiReasoningSelection(
         options = options,
         selected = budget?.let(::reasoningBudgetChoice) ?: preferred?.takeIf(options::contains) ?: DEFAULT_REASONING_CHOICE,
-        supported = capability.supported,
-        isTrial = capability.isTrial,
-        protocol = capability.protocol,
-        budgetRange = capability.budgetRange,
+        supported = supported,
+        isTrial = isTrial,
+        protocol = protocol,
+        budgetRange = budgetRange,
         budgetTokens = budget,
-        budgetOutputLimit = capability.budgetOutputLimit,
-        autoThinkingEnabled = capability.defaultThinkingEnabled ?: !capability.isTrial,
+        budgetOutputLimit = budgetOutputLimit,
+        autoThinkingEnabled = defaultThinkingEnabled ?: !isTrial,
     )
 }
 

@@ -10,10 +10,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
+import io.legado.app.help.ai.AiBuiltinFeature
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiModel
+import io.legado.app.help.ai.AiModelSelection
+import io.legado.app.help.ai.aiBuiltinModels
 import io.legado.app.help.ai.AiProviderStore
-import io.legado.app.help.ai.AiReasoningLevel
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.ui.main.bookshelf.bookshelfMenuItems
 import io.legado.app.utils.defaultSharedPreferences
@@ -80,25 +82,15 @@ class AiAssistantModelSelectionTest {
     }
 
     @Test
-    fun clearingPurifyAndStoryboardAlsoResetsTheirReasoning() {
-        AiConfig.savePurifyModel("provider", "purify")
-        AiConfig.purifyReasoningLevel = AiReasoningLevel.HIGH
-        AiConfig.saveReadAloudStoryboardModel("provider", "storyboard")
-        AiConfig.readAloudStoryboardReasoningLevel = AiReasoningLevel.MEDIUM
-
-        AiConfig.clearPurifyModel()
-
-        assertTrue(AiConfig.purifyProviderId.isEmpty())
-        assertTrue(AiConfig.purifyModelId.isEmpty())
-        assertEquals(AiReasoningLevel.OFF, AiConfig.purifyReasoningLevel)
-        assertEquals("storyboard", AiConfig.readAloudStoryboardModelId)
-        assertEquals(AiReasoningLevel.MEDIUM, AiConfig.readAloudStoryboardReasoningLevel)
+    fun clearingStoryboardAlsoResetsItsReasoning() {
+        aiBuiltinModels.saveOverride(AiBuiltinFeature.READ_ALOUD, AiModelSelection("provider", "storyboard"))
+        AiBuiltinFeature.READ_ALOUD.reasoningChoice = "medium"
 
         AiConfig.clearReadAloudStoryboardModel()
 
         assertTrue(AiConfig.readAloudStoryboardProviderId.isEmpty())
         assertTrue(AiConfig.readAloudStoryboardModelId.isEmpty())
-        assertEquals(AiReasoningLevel.OFF, AiConfig.readAloudStoryboardReasoningLevel)
+        assertEquals("off", AiBuiltinFeature.READ_ALOUD.reasoningChoice)
     }
 
     @Test

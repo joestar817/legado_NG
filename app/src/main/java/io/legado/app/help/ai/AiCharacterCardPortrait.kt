@@ -21,7 +21,7 @@ internal data class CharacterCardPortrait(
 /** A separate text request whose inputs are the selected identity and nearby book text. */
 internal suspend fun generateCharacterCardPortrait(
     client: AiChatClient,
-    choice: AiCharacterCardModel,
+    choice: AiTextModel,
     context: JsonObject,
     name: String,
     aliases: List<String>,
@@ -47,14 +47,13 @@ internal suspend fun generateCharacterCardPortrait(
                 CharacterCardPortraitSource(chapter.index, chapter.title, content)
             }
         val input = characterCardPortraitInput(chapterIndex, name, aliases, chapters, textBudget, styleOptions) ?: return null
-        val result = client.generateText(
-            setting = choice.provider,
-            model = choice.model,
+        val result = choice.generateWithoutReasoning(
+            client,
             messages = listOf(
                 AiMessage(AiMessage.Role.SYSTEM, instructions),
                 AiMessage(AiMessage.Role.USER, input.toString()),
             ),
-            params = AiTextParams(maxTokens = outputBudget, disableThinking = true, networkLogSource = "AI角色卡立绘"),
+            params = AiTextParams(maxTokens = outputBudget, networkLogSource = "AI角色卡立绘"),
         )
         val offeredStyleIds = styleOptions.mapTo(hashSetOf()) { it.asJsonObject.get("id").asString }
         return characterCardPortraitResult(result.content, offeredStyleIds)

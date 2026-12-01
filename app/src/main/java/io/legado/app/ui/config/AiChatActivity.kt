@@ -184,6 +184,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -796,8 +797,10 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     val messageModelProviders = remember(configVersion) {
         AiProviderStore.providers().associateBy { it.id }
     }
-    val selectedReasoningEnabled = remember(configVersion) {
-        AiAssistantConfigUi.selectedReasoningEnabled()
+    val reasoningModel = remember(configVersion) { AiAssistantConfigUi.selectedModel() }
+    val selectedReasoning = remember(configVersion, context) {
+        context.reasoningSetting(reasoningModel?.reasoningPicker(),
+            R.string.ai_assistant_reasoning_select_model_first, R.string.ai_assistant_reasoning_unsupported)
     }
     val searchSettings by AiExternalSearchStore.changes.collectAsState()
     val bookSearchMode = activeAgentMode.id == AgentModeRegistry.BOOK_SEARCH_ID
@@ -2429,7 +2432,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                     if (messages.isEmpty()) R.string.ai_book_search_hint else R.string.ai_book_search_follow_up
                                 ) else null,
                                 modelIconRes = selectedModelIconRes,
-                                reasoningEnabled = selectedReasoningEnabled,
+                                reasoning = selectedReasoning,
                                 webAccess = webAccess,
                                 mcpEnabled = internalMcpEnabled && enabledMcpCapabilityIds.isNotEmpty(),
                                 skillEnabled = inputAttachments.any {
@@ -2480,20 +2483,8 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                     }
                                 },
                                 onReasoningClick = {
-                                    val model = AiAssistantConfigUi.selectedModel()
-                                    when {
-                                        model == null -> Toast.makeText(
-                                            context,
-                                            R.string.ai_assistant_reasoning_select_model_first,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        !model.assistantReasoning().hasControls -> Toast.makeText(
-                                            context,
-                                            R.string.ai_assistant_reasoning_unsupported,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        else -> showReasoningSheet = true
-                                    }
+                                    if (selectedReasoning.available) showReasoningSheet = true
+                                    else Toast.makeText(context, selectedReasoning.summary, Toast.LENGTH_SHORT).show()
                                 },
                                 onMcpClick = {
                                     if (activeAgentMode.allowsManualMcpCapabilities || bookSearchMode) {
@@ -2918,10 +2909,9 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         }
     }
     if (showReasoningSheet) {
-        val selectedModel = remember(configVersion) { AiAssistantConfigUi.selectedModel() }
-        if (selectedModel != null) {
+        if (reasoningModel != null && selectedReasoning.available) {
             AiChatReasoningSheet(
-                model = selectedModel,
+                model = reasoningModel,
                 onChanged = { configVersion++ },
                 onDismiss = { showReasoningSheet = false },
             )
@@ -7966,7 +7956,7 @@ private fun RikkaChatInput(
     inputNotice: (@Composable () -> Unit)?,
     inputHint: String?,
     @DrawableRes modelIconRes: Int,
-    reasoningEnabled: Boolean,
+    reasoning: AiReasoningSetting,
     webAccess: AiWebAccess?,
     mcpEnabled: Boolean,
     skillEnabled: Boolean,
@@ -8082,11 +8072,20 @@ private fun RikkaChatInput(
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             InputModelIcon(modelIconRes, onModelClick)
-                            InputDrawableIcon(
-                                iconRes = R.drawable.ic_ai_capability_reasoning,
-                                active = reasoningEnabled,
-                                onClick = onReasoningClick
-                            )
+                            val depthTitle = stringResource(R.string.ai_assistant_reasoning_level)
+                            Surface(
+                                onClick = onReasoningClick,
+                                modifier = Modifier.size(34.dp).semantics {
+                                    contentDescription = depthTitle
+                                    stateDescription = reasoning.summary
+                                },
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AiReasoningGauge(reasoning.dial, Modifier.size(ChatInputIconSize))
+                                }
+                            }
                             if (webAccess != null) {
                                 AiChatWebButton(webAccess) {
                                     focusManager.clearFocus()

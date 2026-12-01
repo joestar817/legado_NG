@@ -25,10 +25,13 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
-import io.legado.app.help.ai.AiCharacterCardModel
+import io.legado.app.help.ai.AiTextModel
 import io.legado.app.help.ai.AiCharacterCardProgress
 import io.legado.app.help.ai.AiCharacterCardSession
+import io.legado.app.help.ai.AiBuiltinFeature
 import io.legado.app.help.ai.AiConfig
+import io.legado.app.help.ai.AiTextModelResolution
+import io.legado.app.help.ai.selectedTextModel
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.character.BookCharacterDrawerVariant
 import io.legado.app.ui.book.character.BookCharacterEditDialogContent
@@ -46,7 +49,6 @@ import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.config.AiConfigFragment
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
-import io.legado.app.ui.config.displayName
 import io.legado.app.ui.design.components.compose.NgFormNavigationRow
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
@@ -71,19 +73,19 @@ internal data class ReaderCharacterCardTiming(
     fun finish(nowMs: Long): ReaderCharacterCardTiming = copy(totalElapsedMs = elapsedMillis(nowMs))
 }
 
-internal fun ReadBookActivity.readerCharacterCardModel(onMcpEnabled: () -> Unit): AiCharacterCardModel? {
+internal fun ReadBookActivity.readerCharacterCardModel(onMcpEnabled: () -> Unit): AiTextModel? {
     fun openSettings() {
         startActivity(Intent(this, ConfigActivity::class.java).apply {
             putExtra("configTag", ConfigTag.AI_CONFIG)
             putExtra(AiConfigFragment.EXTRA_INITIAL_PAGE, AiConfigFragment.PAGE_CHARACTER_CARD)
         })
     }
-    val model = AiConfig.selectedCharacterCardModel()
-    if (model == null) {
+    val result = AiBuiltinFeature.CHARACTER_CARD.selectedTextModel()
+    if (result is AiTextModelResolution.Unavailable) {
         showReadConfirmDialog(
             context = this,
             title = getString(R.string.ai_character_card),
-            message = getString(R.string.ai_character_card_pick_model),
+            message = getString(result.reason),
             confirmLabel = getString(R.string.ai_setting),
             cancelLabel = getString(R.string.cancel),
             onConfirm = ::openSettings,
@@ -104,7 +106,7 @@ internal fun ReadBookActivity.readerCharacterCardModel(onMcpEnabled: () -> Unit)
         )
         return null
     }
-    return model
+    return result.requireModel()
 }
 
 internal fun ReadBookActivity.showAiCharacterCardSelection(
@@ -149,7 +151,7 @@ internal fun ReadBookActivity.showAiCharacterCardSelection(
         progress.value = AiCharacterCardProgress()
         val timing = ReaderCharacterCardTiming(SystemClock.elapsedRealtime())
         generationTiming = timing
-        val session = AiCharacterCardSession(entry, model, AiConfig.characterCardReasoningLevel)
+        val session = AiCharacterCardSession(entry, model.selection, AiBuiltinFeature.CHARACTER_CARD.reasoningChoice)
         job = lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { session.generate { progress.value = it } }

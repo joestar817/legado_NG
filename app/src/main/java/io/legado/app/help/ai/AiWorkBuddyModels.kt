@@ -6,6 +6,12 @@ import io.legado.app.R
 private val nonChatTags = setOf("text-to-image", "image-to-image", "text-to-video", "image-to-video")
 private val nonChatPrefixes = listOf("nes-", "completion-", "codewise-")
 private val creditMultiplierPattern = Regex("""x([0-9]+(?:\.[0-9]+)?)(?:\s+credits)?""")
+private val workBuddyReasoningPresets = listOf("hy4", "hy4std", "hy4flash", "hy4flashfree").associateWith {
+    AiModelPreset(reasoningProtocol = AiReasoningProtocol.THINKING, canDisableThinking = true)
+}
+
+internal fun workBuddyModelPreset(modelId: String): AiModelPreset? =
+    workBuddyReasoningPresets[modelId.lowercase().replace("-", "")]
 
 internal fun parseWorkBuddyModels(data: JsonObject, modelSource: String): List<AiModel> {
     val agent = data.arrayOrNull("agents")?.filterIsInstance<JsonObject>()
@@ -28,7 +34,7 @@ internal fun parseWorkBuddyModels(data: JsonObject, modelSource: String): List<A
         val name = item.workBuddyText("name") ?: id
         val vendor = item.workBuddyText("vendor")
         val context = item.workBuddyLong("maxInputTokens")?.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
-        val reasoning = item.get("supportsReasoning")?.takeIf { it.isJsonPrimitive }?.asBoolean == true
+        val reasoning = item.get("supportsReasoning")?.takeIf { it.isJsonPrimitive }?.asString?.lowercase()?.toBooleanStrictOrNull()
         val text = listOf(AiModelModality.TEXT)
         AiModel(
             id = id,
@@ -38,7 +44,7 @@ internal fun parseWorkBuddyModels(data: JsonObject, modelSource: String): List<A
             outputModalities = text,
             abilities = buildList {
                 add(AiModelAbility.TOOL)
-                if (reasoning) add(AiModelAbility.REASONING)
+                if (reasoning == true) add(AiModelAbility.REASONING)
             },
             modelInfo = AiModelInfo(
                 endpoint = modelSource,
@@ -49,7 +55,7 @@ internal fun parseWorkBuddyModels(data: JsonObject, modelSource: String): List<A
                 inputModalities = AiModelValue(listOf("text")),
                 outputModalities = AiModelValue(listOf("text")),
                 toolCalling = AiModelValue(true),
-                reasoning = AiModelValue(reasoning),
+                reasoning = reasoning.catalogValue(),
                 creditMultiplier = item.workBuddyText("credits")?.let(::parseCreditMultiplier),
             ),
         )

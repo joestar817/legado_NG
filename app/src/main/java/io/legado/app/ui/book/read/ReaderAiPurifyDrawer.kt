@@ -28,7 +28,6 @@ import io.legado.app.ui.book.read.config.AiPurifyRuleDetailsDrawer
 import io.legado.app.ui.book.read.config.AiPurifyRuleUi
 import io.legado.app.ui.book.read.config.AiPurifyRunUi
 import io.legado.app.ui.book.read.config.showReadComposeDialog
-import io.legado.app.ui.config.displayName
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO

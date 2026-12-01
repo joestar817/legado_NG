@@ -22,12 +22,6 @@ private const val CHARACTER_CARD_INTRO_RULES =
         "先交代最能说明他是谁的身份，再写有依据的关键性格与动机。只在有必要时留一个有辨识度的关系或能力。" +
         "把具体事件当作判断依据。省略年份、履历、逐章经过、采样说明和立绘描述。信息少时可以更短。"
 
-internal data class AiCharacterCardModel(val provider: AiProviderSetting, val model: AiModel)
-
-internal fun AiProviderSetting.characterCardModel(modelId: String): AiModel? =
-    availableCatalogModel(modelId)?.let(::effectiveModelCapabilities)
-        ?.takeIf { it.isTextChatModel() && AiModelAbility.TOOL in it.safeAbilities() }
-
 internal data class AiCharacterCardTool(
     val name: String,
     val status: ToolExecutionStatus?,
@@ -99,10 +93,11 @@ internal data class AiCharacterCardPreview(
 /** Generates the selected character's draft for the reader's native review form. */
 internal class AiCharacterCardSession(
     private val entry: CharacterCardSelectionEntry,
-    private val choice: AiCharacterCardModel,
-    private val reasoning: AiReasoningLevel,
+    private val selection: AiModelSelection,
+    private val reasoningChoice: String,
 ) {
     suspend fun generate(onProgress: (AiCharacterCardProgress) -> Unit): AiCharacterCardPreview {
+        val choice = resolveBuiltinTextModel(AiBuiltinFeature.CHARACTER_CARD, selection).requireModel()
         val tracker = AiCharacterCardProgressTracker()
         val client = AiChatClient(
             onModelRequestUsage = { onProgress(tracker.recordUsage(it)) },
@@ -122,8 +117,6 @@ internal class AiCharacterCardSession(
         })
         AiChatContextManager.syncModeEntryContext(messages, entry.context)
         messages += client.newUserMessage(buildUserUploadContent(entry.prompt, selection))
-        val level = reasoning.takeIf { AiModelAbility.REASONING in choice.model.safeAbilities() }
-            ?: AiReasoningLevel.OFF
         val result = client.send(
             messages = messages,
             conversationId = UUID.randomUUID().toString(),
@@ -134,15 +127,9 @@ internal class AiCharacterCardSession(
             memoryPolicy = mode.memoryPolicy,
             runtimeHooks = mode.runtimeHooks + skill.runtimeHooks,
             enabledMcpCapabilityIds = skill.mcpCapabilities,
-            selection = AiModelSelection(choice.provider.id, choice.model.id),
-            paramsOverride = { params ->
-                params.copy(
-                    enableThinking = level != AiReasoningLevel.OFF && level != AiReasoningLevel.AUTO,
-                    disableThinking = level == AiReasoningLevel.OFF,
-                    reasoningEffort = level.reasoningEffort,
-                    networkLogSource = "AI角色卡",
-                )
-            },
+            builtinTextModel = choice,
+            reasoningChoice = reasoningChoice,
+            networkLogSource = "AI角色卡",
             toolAllowed = { tool, arguments ->
                 tool != AiAgentSkillTools.USE_SKILL &&
                     tool != CODEX_IMAGE_TOOL &&
@@ -160,7 +147,7 @@ internal class AiCharacterCardSession(
         val form = selectedCharacterCardPreview(content, selectedName)
         val intro = form?.intro
         val conciseIntro = if (intro != null && intro.length > CHARACTER_CARD_INTRO_MAX_CHARS) {
-            shortenIntro(client, intro)
+            shortenIntro(client, choice, intro)
         } else {
             intro
         }
@@ -181,7 +168,7 @@ internal class AiCharacterCardSession(
         )
     }
 
-    private suspend fun shortenIntro(client: AiChatClient, intro: String): String? {
+    private suspend fun shortenIntro(client: AiChatClient, choice: AiTextModel, intro: String): String? {
         return try {
             withTimeoutOrNull(CHARACTER_CARD_INTRO_REWRITE_TIMEOUT_MS) {
                 val draft = JsonObject().apply { addProperty("draft", intro) }

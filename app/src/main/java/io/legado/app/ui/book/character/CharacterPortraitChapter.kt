@@ -8,24 +8,15 @@ import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AiAssistantReplyEndException
 import io.legado.app.help.ai.AiAssistantReplyEndReason
 import io.legado.app.help.ai.AiChatClient
-import io.legado.app.help.ai.AiConfig
-import io.legado.app.help.ai.AiMessage
-import io.legado.app.help.ai.AiCharacterCardModel
-import io.legado.app.help.ai.AiReasoningProtocol
-import io.legado.app.help.ai.AiTextParams
-import io.legado.app.help.ai.chapterExtractionLimits
-import io.legado.app.help.ai.assistantReplyEndReason
-import io.legado.app.help.ai.isWorkBuddyAccountProvider
-import io.legado.app.help.ai.isOpenAiAccountProvider
-import io.legado.app.help.ai.modelReasoning
-import io.legado.app.help.ai.effectiveModelInfo
 import io.legado.app.help.ai.AiChatContextManager
-import io.legado.app.help.ai.AiModelGenerationTestProtocol
-import io.legado.app.help.ai.claudeNativeReasoning
-import io.legado.app.help.ai.geminiNativeReasoning
-import io.legado.app.help.ai.modelPresetProviderId
-import io.legado.app.help.ai.reasoningCatalogInfo
-import io.legado.app.help.ai.resolveModelGenerationRoute
+import io.legado.app.help.ai.AiBuiltinFeature
+import io.legado.app.help.ai.selectedTextModel
+import io.legado.app.help.ai.AiMessage
+import io.legado.app.help.ai.AiReasoningNotDisabledException
+import io.legado.app.help.ai.AiTextParams
+import io.legado.app.help.ai.assistantReplyEndReason
+import io.legado.app.help.ai.chapterExtractionLimits
+import io.legado.app.help.ai.generateWithoutReasoning
 import io.legado.app.model.ReadBook
 import splitties.init.appCtx
 
@@ -47,14 +38,14 @@ private suspend fun CharacterPortraitChapter.extractAppearance(
         chapter != null && chapter.sourceParagraphs.isNotEmpty()) {
         appCtx.getString(R.string.ai_character_card_candidates_no_text)
     }
-    val choice = checkNotNull(AiConfig.selectedCharacterCardModel()) { appCtx.getString(R.string.ai_character_card_pick_model) }
+    val choice = AiBuiltinFeature.CHARACTER_CARD.selectedTextModel().requireModel()
     val limits = choice.chapterExtractionLimits()
-    val params = choice.portraitExtractionParams(minOf(1600, limits.initial))
-        ?: error(appCtx.getString(R.string.album_extract_reasoning_required))
+    val outputBudget = minOf(1600, limits.initial)
+    val params = AiTextParams(maxTokens = outputBudget, networkLogSource = "AI角色立绘")
     val input = portraitChapterInput(name, aliases, chapter.title, descriptionToEdit)
     val outputInstruction = if (descriptionToEdit == null) referencedAppearanceInstruction else appearanceEditInstruction
     val instruction = "$appearanceInstruction\n$outputInstruction"
-    val textBudget = limits.window - checkNotNull(params.maxTokens) - 128 -
+    val textBudget = limits.window - outputBudget - 128 -
         AiChatContextManager.estimateTextTokens(input.toString() + instruction + missingQuoteInstruction)
     check(textBudget > 96) { appCtx.getString(R.string.album_extract_context_small) }
     val client = AiChatClient()
@@ -64,20 +55,18 @@ private suspend fun CharacterPortraitChapter.extractAppearance(
             AiMessage(AiMessage.Role.USER, input.apply { addProperty("text", part.markedText()) }.toString()),
         )
         val result = try {
-            client.generateText(choice.provider, choice.model, messages, params) { update ->
-                check(update.reasoning.isNullOrBlank()) { appCtx.getString(R.string.album_extract_reasoning_required) }
-            }.also {
-                check(it.reasoning.isNullOrBlank()) { appCtx.getString(R.string.album_extract_reasoning_required) }
+            choice.generateWithoutReasoning(client, messages, params).also {
                 assistantReplyEndReason(it.finishReason, streamEnded = true, refused = false)?.let { reason ->
                     throw AiAssistantReplyEndException(reason)
                 }
             }
+        } catch (error: AiReasoningNotDisabledException) {
+            throw IllegalStateException(appCtx.getString(R.string.album_extract_reasoning_required), error)
         } catch (error: AiAssistantReplyEndException) {
-            val message = when {
-                !error.partialReasoning.isNullOrBlank() -> R.string.album_extract_reasoning_required
-                error.reason == AiAssistantReplyEndReason.TRUNCATED -> R.string.album_extract_truncated
-                error.reason == AiAssistantReplyEndReason.REFUSED -> R.string.album_extract_refused
-                else -> R.string.ai_assistant_reply_interrupted
+            val message = when (error.reason) {
+                AiAssistantReplyEndReason.TRUNCATED -> R.string.album_extract_truncated
+                AiAssistantReplyEndReason.REFUSED -> R.string.album_extract_refused
+                AiAssistantReplyEndReason.INTERRUPTED -> R.string.ai_assistant_reply_interrupted
             }
             throw IllegalStateException(appCtx.getString(message), error)
         }
@@ -175,37 +164,6 @@ internal fun portraitChapterParts(paragraphs: List<String>, tapped: Int, tokenBu
         start = end
     }
     return parts
-}
-
-internal fun AiCharacterCardModel.portraitExtractionParams(maxTokens: Int): AiTextParams? {
-    val info = provider.effectiveModelInfo(model)
-    val plain = info.reasoning?.value == false || (info.reasoning == null && provider.modelPresetProviderId() == "openai" &&
-        (model.id.startsWith("gpt-4.1") || model.id.startsWith("gpt-4o") || model.id == "chatgpt-4o-latest"))
-    val base = AiTextParams(maxTokens = maxTokens, networkLogSource = "AI角色立绘")
-    if (plain) return base
-    if (info.canDisableThinking?.value == false) return null
-    // Resolve the wire switch independently of the user's chosen thinking level or enabled effort list.
-    val capability = provider.modelReasoning(model.copy(modelSettings = null))
-    val hy4 = provider.isWorkBuddyAccountProvider() &&
-        model.id.lowercase().replace("-", "") in setOf("hy4flashfree", "hy4flash", "hy4", "hy4std")
-    val route = provider.resolveModelGenerationRoute(model).protocol
-    val catalog = provider.reasoningCatalogInfo(model)
-    val protocol = when {
-        hy4 -> AiReasoningProtocol.THINKING
-        provider.isOpenAiAccountProvider() -> {
-            if ("none" !in model.modelInfo?.effortLevels?.value.orEmpty()) return null
-            AiReasoningProtocol.EFFORT
-        }
-        route == AiModelGenerationTestProtocol.CLAUDE_MESSAGES ->
-            AiReasoningProtocol.NATIVE.takeIf { claudeNativeReasoning(model.id, catalog)?.canDisable == true } ?: return null
-        route == AiModelGenerationTestProtocol.GEMINI_GENERATE_CONTENT ->
-            AiReasoningProtocol.NATIVE.takeIf { geminiNativeReasoning(model.id, catalog)?.canDisable == true } ?: return null
-        route == AiModelGenerationTestProtocol.RESPONSES && capability.protocol !in
-            setOf(AiReasoningProtocol.EFFORT, AiReasoningProtocol.OPENROUTER) -> return null
-        capability.canDisable -> capability.protocol
-        else -> return null
-    }
-    return base.copy(disableThinking = true, assistantReasoningProtocol = protocol)
 }
 
 // Match a line break and the next line's indentation; spaces within a line remain part of the evidence.

@@ -541,12 +541,12 @@ class AiSharedModelConfigurationTest {
         return provider.mergeModelInfo(listed).single()
     }
 
-    private fun requestBody(provider: AiProviderSetting, model: AiModel, reasoning: AiAssistantReasoning, stream: Boolean) =
+    private fun requestBody(provider: AiProviderSetting, model: AiModel, reasoning: AiReasoningSelection, stream: Boolean) =
         AiChatClient().buildRequestBody(
             provider, model, emptyList(), emptyList(), reasoning.applyTo(AiTextParams()), stream,
         )
 
-    private fun payload(provider: AiProviderSetting, model: AiModel, reasoning: AiAssistantReasoning) = JsonObject().apply {
+    private fun payload(provider: AiProviderSetting, model: AiModel, reasoning: AiReasoningSelection) = JsonObject().apply {
         addReasoningParams(reasoning.applyTo(AiTextParams()), provider.assistantReasoningFields(model.id))
     }
 }

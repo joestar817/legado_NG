@@ -272,11 +272,13 @@ class AiChatClient internal constructor(
         requireWebSearch: Boolean = false,
         webUserText: String? = null,
         onWebUpdate: (AiWebActivity, AiWebAccess) -> Unit = { _, _ -> },
-        selection: AiModelSelection = AiModelSelection(AiConfig.assistantProviderId, AiConfig.assistantModelId),
+        builtinTextModel: AiTextModel? = null,
+        selection: AiModelSelection = builtinTextModel?.selection ?: AiModelSelection(AiConfig.assistantProviderId, AiConfig.assistantModelId),
         onToolActivity: (String?) -> Unit = {},
         previousImageId: String? = null,
         onImageStarted: (editing: Boolean) -> Unit = {},
-        paramsOverride: ((AiTextParams) -> AiTextParams)? = null,
+        reasoningChoice: String? = null,
+        networkLogSource: String? = null,
         toolAllowed: ((String, JsonObject?) -> Boolean)? = null,
         onToolConfirmationRequired: suspend (List<AiPendingToolCall>) -> Boolean = { false },
         toolResultForModel: (String, JsonObject) -> JsonObject = { _, result -> result },
@@ -284,7 +286,7 @@ class AiChatClient internal constructor(
     ): AiChatTurnResult {
         val user = messages.lastOrNull { it.stringOrNull("role") == "user" }
         val attachedImages = user?.chatImageAssets().orEmpty()
-        if (!requireWebSearch && user?.isDirectImageAction() == true) {
+        if (builtinTextModel == null && !requireWebSearch && user?.isDirectImageAction() == true) {
             val provider = selection.requireCodexImageProvider()
             onToolActivity(CODEX_IMAGE_TOOL)
             onImageStarted(attachedImages.isNotEmpty())
@@ -311,20 +313,24 @@ class AiChatClient internal constructor(
                 imageAssetIds = listOf(assetId)
             )
         }
-        check(selection.providerId.isNotBlank() && selection.modelId.isNotBlank()) {
-            "请先在模型设置中选择聊天模型"
+        val target = builtinTextModel ?: run {
+            check(selection.providerId.isNotBlank() && selection.modelId.isNotBlank()) {
+                "请先在模型设置中选择聊天模型"
+            }
+            val provider = AiProviderStore.provider(selection.providerId)
+                ?: error(appCtx.getString(R.string.ai_assistant_model_reselect))
+            AiTextModel(provider, resolveModel(provider, selection.modelId))
         }
-        val setting = AiProviderStore.provider(selection.providerId)
-            ?: error(appCtx.getString(R.string.ai_assistant_model_reselect))
-        val model = resolveModel(setting, selection.modelId)
+        val setting = target.provider
+        val model = target.model
         val protocol = setting.requireModelGenerationProtocol(model)
         val modelSettings = model.modelSettingsFor(setting.officialDeepSeekModelConfigEndpoint())
         val contextWindow = assistantContextWindow(setting, model)
-        val assistantParams = AiTextParams(temperature = AiConfig.temperature)
+        val assistantParams = AiTextParams(temperature = AiConfig.temperature, networkLogSource = networkLogSource)
         val outputParams = modelSettings?.applyOutputLimit(
             assistantParams, model.catalogInfo(modelSettings), contextWindow,
         ) ?: assistantParams
-        val params = paramsOverride?.invoke(outputParams)
+        val params = reasoningChoice?.let { AiTextModel(setting, model).withReasoning(it, outputParams) }
             ?: AiConfig.assistantModelReasoning(setting, model).applyTo(outputParams)
         val webRoute = setting.nativeWebRoute(model, AiModelGenerationRoute(protocol, null))
         val webPlan = AiExternalSearchStore.current().resolveWebToolPlan(
@@ -444,7 +450,7 @@ class AiChatClient internal constructor(
             messages = requestMessages,
             toolDefinitions = tools,
             anchor = promptUsageAnchor,
-            providerId = selection.providerId,
+            providerId = setting.id,
             modelId = model.id
         )
         try {
@@ -634,7 +640,7 @@ class AiChatClient internal constructor(
                     usage = completion.usage,
                     messages = requestMessages,
                     toolDefinitions = tools,
-                    providerId = selection.providerId,
+                    providerId = setting.id,
                     modelId = model.id
                 ) ?: tokenCalibration
                 val contextMessages = requestMessages.map { it.deepCopy().asJsonObject }
@@ -696,7 +702,7 @@ class AiChatClient internal constructor(
                 usage = completion.usage,
                 messages = requestMessages,
                 toolDefinitions = tools,
-                providerId = selection.providerId,
+                providerId = setting.id,
                 modelId = model.id
             ) ?: tokenCalibration
             val parsedToolCalls = toolCalls.mapNotNull { call ->
@@ -1497,7 +1503,7 @@ class AiChatClient internal constructor(
             AiModelGenerationTestProtocol.RESPONSES -> {
                 if (apiPath == null) throw AiEndpointException("Responses API endpoint is not configured")
                 AiOpenAiResponsesCodec(setting, model.id, apiPath, deepSeekRoute != null,
-                    nativeTools, webEvents, chatGptAccessToken = chatGptAccessToken)
+                    nativeTools, webEvents, chatGptAccessToken = chatGptAccessToken, modelInfo = setting.reasoningCatalogInfo(model))
             }
             AiModelGenerationTestProtocol.CHAT_COMPLETIONS -> null
         }

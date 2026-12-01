@@ -13,11 +13,12 @@ private val candidateWhitespace = Regex("[\\s\\u3000]+")
 /** A typical chapter needs a single text request to find the names. */
 internal suspend fun discoverCharacterCardCandidates(
     paragraphs: List<String>,
-    choice: AiCharacterCardModel,
+    selection: AiModelSelection,
     onProgress: (AiCharacterCardProgress) -> Unit,
 ): List<String> {
     val text = characterCardCandidateText(paragraphs)
     check(text.isNotBlank()) { appCtx.getString(R.string.ai_character_card_candidates_no_text) }
+    val choice = resolveBuiltinTextModel(AiBuiltinFeature.CHARACTER_CARD, selection).requireModel()
     val tracker = AiCharacterCardProgressTracker()
     val client = AiChatClient(
         onModelRequestUsage = { onProgress(tracker.recordUsage(it)) },

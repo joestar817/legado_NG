@@ -648,7 +648,6 @@ object AiTtsStoryboardHelper {
         cachedScenes: List<SceneRange>
     ): GenerateResult {
         val selection = AiConfig.requireReadAloudStoryboardModel()
-        val supportsReasoning = selection.supportsReasoning()
         val prepared = if (cachedScenes.isNotEmpty()) {
             val preparedRequest = request.withNaturalScenes(cachedScenes)
             PreparedModelResult(
@@ -657,40 +656,37 @@ object AiTtsStoryboardHelper {
                     request = preparedRequest,
                     selection = selection,
                     systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    supportsReasoning = supportsReasoning,
                     targetUnits = preparedRequest.units
                 )
             )
         } else if (request.combineSceneAndRouting) {
             runCatching {
-                requestCombinedScenesAndUnits(request, selection, supportsReasoning)
+                requestCombinedScenesAndUnits(request, selection)
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
                 io.legado.app.constant.AppLog.put(
                     "基础分镜合并请求无效，已回退到分步生成\n${error.localizedMessage}",
                     error
                 )
-                val preparedRequest = request.withNaturalScenes(selection, supportsReasoning)
+                val preparedRequest = request.withNaturalScenes(selection)
                 PreparedModelResult(
                     request = preparedRequest,
                     assignments = requestModelUnits(
                         request = preparedRequest,
                         selection = selection,
                         systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                        supportsReasoning = supportsReasoning,
                         targetUnits = preparedRequest.units
                     )
                 )
             }
         } else {
-            val preparedRequest = request.withNaturalScenes(selection, supportsReasoning)
+            val preparedRequest = request.withNaturalScenes(selection)
             PreparedModelResult(
                 request = preparedRequest,
                 assignments = requestModelUnits(
                     request = preparedRequest,
                     selection = selection,
                     systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    supportsReasoning = supportsReasoning,
                     targetUnits = preparedRequest.units
                 )
             )
@@ -735,7 +731,6 @@ object AiTtsStoryboardHelper {
     private suspend fun requestCombinedScenesAndUnits(
         request: StoryboardRequest,
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): PreparedModelResult {
         val content = selection.requestStoryboardText(
             logSource = "AI听书 · 合并分镜",
@@ -749,7 +744,6 @@ object AiTtsStoryboardHelper {
             ),
             params = selection.storyboardUnitParams(
                 targetUnitCount = request.units.size,
-                supportsReasoning = supportsReasoning
             )
         )
         return parseAndValidateCombined(
@@ -760,11 +754,10 @@ object AiTtsStoryboardHelper {
 
     private suspend fun StoryboardRequest.withNaturalScenes(
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): StoryboardRequest {
         if (paragraphs.isEmpty()) return this
         val generated = runCatching {
-            requestSceneRanges(selection, supportsReasoning)
+            requestSceneRanges(selection)
         }.getOrElse { error ->
             if (error is CancellationException) {
                 throw error
@@ -797,7 +790,6 @@ object AiTtsStoryboardHelper {
 
     private suspend fun StoryboardRequest.requestSceneRanges(
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): List<SceneRange> {
         val payload = ScenePayload(
             chapter = PayloadChapter(chapterIndex, chapterTitle),
@@ -814,7 +806,6 @@ object AiTtsStoryboardHelper {
             ),
             params = AiConfig.readAloudStoryboardParams(
                 targetUnitCount = paragraphs.size,
-                supportsReasoning = supportsReasoning,
                 largeUnitOutput = false
             )
         )
@@ -825,7 +816,6 @@ object AiTtsStoryboardHelper {
         request: StoryboardRequest,
         selection: AiModelSelection,
         systemPrompt: String,
-        supportsReasoning: Boolean,
         targetUnits: List<CandidateUnit>
     ): List<ModelUnitResult> {
         val assignments = requestStoryboardUnitBatches(targetUnits, onSplit = { count, error ->
@@ -838,7 +828,6 @@ object AiTtsStoryboardHelper {
                 request = request,
                 selection = selection,
                 systemPrompt = systemPrompt,
-                supportsReasoning = supportsReasoning,
                 targetUnits = batch
             )
         }
@@ -910,7 +899,6 @@ object AiTtsStoryboardHelper {
         request: StoryboardRequest,
         selection: AiModelSelection,
         systemPrompt: String,
-        supportsReasoning: Boolean,
         targetUnits: List<CandidateUnit>
     ): List<ModelUnitResult> {
         val payload = request.toPayload(targetUnits)
@@ -922,7 +910,6 @@ object AiTtsStoryboardHelper {
             ),
             params = selection.storyboardUnitParams(
                 targetUnitCount = targetUnits.size,
-                supportsReasoning = supportsReasoning
             )
         )
         return parseAndValidate(
@@ -945,7 +932,8 @@ object AiTtsStoryboardHelper {
                 messages,
                 params.copy(networkLogSource = logSource),
                 providerId,
-                modelId
+                modelId,
+                reasoningChoice = AiBuiltinFeature.READ_ALOUD.reasoningChoice,
             )
         } catch (error: AiAssistantReplyEndException) {
             if (error.reason == AiAssistantReplyEndReason.TRUNCATED) {
@@ -962,9 +950,8 @@ object AiTtsStoryboardHelper {
 
     private fun AiModelSelection.storyboardUnitParams(
         targetUnitCount: Int,
-        supportsReasoning: Boolean
     ): AiTextParams {
-        val params = AiConfig.readAloudStoryboardParams(targetUnitCount, supportsReasoning)
+        val params = AiConfig.readAloudStoryboardParams(targetUnitCount)
         val outputLimit = AiProviderStore.provider(providerId)?.workBuddyStoryboardOutputLimit(modelId)
         return outputLimit?.let { params.copy(maxTokens = it) } ?: params
     }
@@ -2860,14 +2847,6 @@ object AiTtsStoryboardHelper {
         } else {
             "AI 返回空内容"
         }
-    }
-
-    private fun AiModelSelection.supportsReasoning(): Boolean {
-        return AiProviderStore.provider(providerId)
-            ?.models
-            ?.firstOrNull { it.id == modelId }
-            ?.abilities
-            ?.contains(AiModelAbility.REASONING) == true
     }
 
     private data class UnitSpan(

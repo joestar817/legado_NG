@@ -18,6 +18,9 @@ private val openAiSearchChatModels = setOf("gpt-5-search-api", "gpt-5-search-api
 internal fun isOpenAiChatCompletionsOnlyModel(modelId: String): Boolean =
     modelId.lowercase().let { it in openAiAudioChatModels || it in openAiSearchChatModels }
 
+private fun String.isOpenAiNonReasoningModel() =
+    this == "gpt-4.1" || startsWith("gpt-4.1-") || this == "gpt-4o" || startsWith("gpt-4o-") || this == "chatgpt-4o-latest"
+
 internal fun openAiSpecializedModelPreset(modelId: String): AiModelPreset? {
     val id = modelId.lowercase()
     return when {
@@ -52,6 +55,7 @@ internal fun openAiSpecializedModelPreset(modelId: String): AiModelPreset? {
             inputModalities = listOf("text", "audio"), outputModalities = listOf("text", "audio"), type = AiModelType.CHAT,
         )
         id in openAiSearchChatModels -> AiModelPreset(toolCalling = false, type = AiModelType.CHAT)
+        id.isOpenAiNonReasoningModel() -> AiModelPreset(reasoning = false)
         else -> null
     }
 }
@@ -59,6 +63,7 @@ internal fun openAiSpecializedModelPreset(modelId: String): AiModelPreset? {
 internal fun documentedOpenAiModelPresets(): Map<String, AiModelPreset> = buildMap {
     for (id in documentedOpenAiModelIds()) {
         put(id, AiModelPreset(
+            reasoning = false.takeIf { id.isOpenAiNonReasoningModel() },
             inputModalities = if (id in textOnlyOpenAiModels) listOf("text") else listOf("text", "image"),
             outputModalities = listOf("text"),
             toolCalling = when (id) {

@@ -1,7 +1,9 @@
 package io.legado.app.help.ai
 
+import io.legado.app.R
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.ByteString.Companion.encodeUtf8
 import java.util.UUID
 
 internal fun AiProviderSetting.catalogFetchRequired(): Boolean =
@@ -19,6 +21,14 @@ internal fun AiProviderSetting.hasRequestCredentials(): Boolean {
     return !account.needsReauthorization() && sessions.allowsPlan(account)
 }
 
+internal fun AiProviderSetting.modelProviderIssue(): Int? = when {
+    !enabled -> R.string.ai_builtin_provider_disabled
+    hasRequestCredentials() -> null
+    usesAccountLogin() -> R.string.ai_builtin_account_required
+    apiKeyNeedsReentry() -> R.string.ai_api_key_wrong_origin
+    else -> R.string.ai_builtin_key_missing
+}
+
 internal fun AiProviderSetting.apiKeyForRequest(): String {
     if (apiKeyNeedsReentry()) throw AiEndpointException("Re-enter the API Key for the current Base URL")
     return apiKey
@@ -33,19 +43,35 @@ internal fun AiProviderSetting.withRequestConfiguration(
         previous == null || apiKey != previous.apiKey || useExistingKeyHere -> baseOrigin().orEmpty()
         else -> previous.apiKeyOrigin ?: previous.baseOrigin().orEmpty()
     }
-    val changed = previous != null && !hasSameCatalogConfiguration(previous)
+    val sameSource = previous != null && hasSameCatalogSource(previous)
+    val keyChanged = previous != null && apiKey != previous.apiKey
+    val changed = previous != null && (!sameSource || keyChanged)
+    // Form edits can save intermediate key values. Only the key of the last verified catalog may restore it.
+    val cachedKey = when {
+        previous == null || !sameSource || usesAccountLogin() -> null
+        previous.catalogRefreshRequired -> previous.pendingCatalogKeyFingerprint
+        keyChanged && !previous.catalogFetchRequired() && previous.hasRequestCredentials() -> previous.catalogKeyFingerprint()
+        else -> null
+    }
+    val restored = cachedKey != null && keyChanged && apiKey.isNotBlank() && cachedKey == catalogKeyFingerprint()
+    val needsRefresh = (changed || catalogRefreshRequired) && !restored
     return copy(
         apiKeyOrigin = keyOrigin,
-        catalogRevision = if (changed || previous == null) UUID.randomUUID().toString() else previous.catalogRevision,
-        catalogRefreshRequired = changed || catalogRefreshRequired,
+        catalogRevision = if (changed || previous == null) UUID.randomUUID().toString()
+            else previous.catalogRevision,
+        catalogRefreshRequired = needsRefresh,
+        pendingCatalogKeyFingerprint = cachedKey.takeIf { needsRefresh },
     ).reconcileManualModels()
 }
 
 internal fun AiProviderSetting.matchesCatalogRequest(requested: AiProviderSetting): Boolean =
-    catalogRevision == requested.catalogRevision && hasSameCatalogConfiguration(requested)
+    catalogRevision == requested.catalogRevision && apiKey == requested.apiKey && hasSameCatalogSource(requested)
 
-private fun AiProviderSetting.hasSameCatalogConfiguration(other: AiProviderSetting): Boolean =
-    id == other.id && type == other.type && apiKey == other.apiKey &&
+private fun AiProviderSetting.catalogKeyFingerprint(): String =
+    (modelConfigurationKey() + '\u0000' + apiKey).encodeUtf8().sha256().hex()
+
+private fun AiProviderSetting.hasSameCatalogSource(other: AiProviderSetting): Boolean =
+    id == other.id && builtIn == other.builtIn && type == other.type &&
         chatGptAccountId == other.chatGptAccountId && workBuddyAccountId == other.workBuddyAccountId &&
         baseUrl == other.baseUrl && chatCompletionsPath == other.chatCompletionsPath &&
         useCustomModelsUrl == other.useCustomModelsUrl &&

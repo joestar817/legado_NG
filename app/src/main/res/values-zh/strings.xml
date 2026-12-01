@@ -476,8 +476,12 @@
     <string name="ai_builtin_default_image_model">默认生图模型</string>
     <string name="ai_builtin_default_model_unset">默认推理模型未设置</string>
     <string name="ai_builtin_feature_model">推理模型</string>
+    <string name="ai_builtin_key_missing">未配置 API Key</string>
+    <string name="ai_builtin_provider_disabled">提供商已停用</string>
+    <string name="ai_builtin_account_required">请检查提供商账号登录及授权</string>
+    <string name="ai_builtin_text_required">此功能需要文本模型</string>
+    <string name="ai_builtin_tools_required">此功能需要支持工具调用的模型</string>
     <string name="ai_builtin_follow_default">跟随默认</string>
-    <string name="ai_builtin_override_model">单独设置</string>
     <string name="ai_builtin_model_source_summary">%1$s · %2$s</string>
     <string name="ai_builtin_default_model_tab">默认模型</string>
     <string name="ai_builtin_follow_all">全部跟随默认</string>
@@ -534,7 +538,6 @@
     <string name="reader_scene_avatar_off">本书已关闭</string>
     <string name="reader_scene_avatar_empty">未匹配到可用头像</string>
     <string name="reader_scene_image_model">生图模型</string>
-    <string name="reader_scene_model_summary">%1$s（%2$s）</string>
     <string name="reader_scene_placement">插入位置</string>
     <string name="reader_scene_after_paragraph">%1$s · 第 %2$d 段之后</string>
     <string name="reader_scene_selected_source">本场选中的原文</string>
@@ -643,7 +646,6 @@
     <string name="ai_purify_model_setting">净化模型</string>
     <string name="ai_purify_model_not_selected">未选择</string>
     <string name="ai_purify_model_unavailable">已选择的模型不可用</string>
-    <string name="ai_purify_model_selected_summary">%1$s（%2$s）</string>
     <string name="ai_purify_model_search_hint">输入模型名称搜索</string>
     <string name="ai_purify_model_empty">没有可用于净化的文本模型</string>
     <string name="ai_purify_reasoning_level">思考深度</string>

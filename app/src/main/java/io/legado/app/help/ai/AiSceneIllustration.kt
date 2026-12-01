@@ -76,7 +76,7 @@ internal class AiSceneIllustration(
                 val stageModel = if (stage == SceneStoryboardStage.REVIEW) {
                     model
                 } else {
-                    model.copy(level = AiReasoningLevel.OFF)
+                    model.copy(reasoningChoice = null)
                 }
                 requestStoryboardStage(stageModel, instructions, stageInput, stage)
             } ?: fail(R.string.reader_scene_invalid_storyboard)
@@ -93,26 +93,21 @@ internal class AiSceneIllustration(
     private data class SceneTextModel(
         val selection: AiModelSelection,
         val window: Int?,
-        val level: AiReasoningLevel,
+        val reasoningChoice: String?,
         val promptOutputBudget: Int,
         val outputLimit: Int,
     )
 
     private fun requireTextModel(): SceneTextModel {
-        val selection = aiBuiltinModels.selection(AiBuiltinFeature.SCENE_ILLUSTRATION)
-            ?: fail(R.string.reader_scene_select_model)
-        val provider = AiProviderStore.provider(selection.providerId)?.takeIf { it.enabled }
-            ?: fail(R.string.reader_scene_select_model)
-        val model = provider.availableCatalogModel(selection.modelId)
-            ?.let(provider::effectiveModelCapabilities)?.takeIf { it.isTextChatModel() }
-            ?: fail(R.string.reader_scene_select_model)
-        val level = AiConfig.sceneIllustrationReasoningLevel
-            .takeIf { AiModelAbility.REASONING in model.safeAbilities() } ?: AiReasoningLevel.OFF
-        val requested = if (level == AiReasoningLevel.OFF) 1600 else 4096
+        val target = AiBuiltinFeature.SCENE_ILLUSTRATION.selectedTextModel().requireModel()
+        val (provider, model) = target
+        val preferred = AiBuiltinFeature.SCENE_ILLUSTRATION.reasoningChoice
+        val reasoning = provider.modelReasoning(model).resolveChoice(preferred)
+        val requested = if (!reasoning.supported || reasoning.selected == DISABLE_REASONING_CHOICE) 1600 else 4096
         return SceneTextModel(
-            selection,
+            target.selection,
             provider.assistantContextWindowLimit(model),
-            level,
+            preferred,
             provider.resolveTextOutputTokens(model, requested) ?: requested,
             provider.resolveTextOutputTokens(model, Int.MAX_VALUE) ?: Int.MAX_VALUE,
         )
@@ -155,14 +150,12 @@ internal class AiSceneIllustration(
         messages = listOf(AiMessage(AiMessage.Role.SYSTEM, instructions), AiMessage(AiMessage.Role.USER, input)),
         params = AiTextParams(
             maxTokens = outputBudget,
-            enableThinking = model.level != AiReasoningLevel.OFF && model.level != AiReasoningLevel.AUTO,
-            disableThinking = model.level == AiReasoningLevel.OFF,
-            reasoningEffort = model.level.reasoningEffort,
+            disableThinking = model.reasoningChoice == null,
             jsonResponse = true,
             networkLogSource = logSource,
         ),
-        providerId = model.selection.providerId,
-        modelId = model.selection.modelId,
+        target = resolveBuiltinTextModel(AiBuiltinFeature.SCENE_ILLUSTRATION, model.selection).requireModel(),
+        reasoningChoice = model.reasoningChoice,
     )
 
     suspend fun generate(
@@ -189,7 +182,7 @@ internal class AiSceneIllustration(
         val stage = SceneStoryboardStage.BOUNDARIES
         val instructions = AiSkillPackageRegistry.readText(id, stage.file, skill.contentHash).content
             .replace("整章正文", "用户所选的连续正文").replace("章末", "选区末尾")
-        val reply = requestStoryboardStage(requireTextModel().copy(level = AiReasoningLevel.OFF),
+        val reply = requestStoryboardStage(requireTextModel().copy(reasoningChoice = null),
             instructions, sceneStoryboardInput(chapter.title, selected), stage)
         parseManualSceneRanges(reply, selected) ?: fail(R.string.reader_scene_invalid_storyboard)
     }
