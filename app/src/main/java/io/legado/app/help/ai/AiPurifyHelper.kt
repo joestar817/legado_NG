@@ -2,7 +2,10 @@ package io.legado.app.help.ai
 
 import com.google.gson.annotations.SerializedName
 import io.legado.app.utils.GSON
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 object AiPurifyHelper {
 
@@ -183,19 +186,17 @@ object AiPurifyHelper {
     }
 
     private suspend fun generateRuleBatchWithRetry(inputs: List<BatchInput>): AiPurifyRuleGenerateResult {
-        val maxAttempts = AiConfig.purifyChapterRetryCount + 1
-        var lastError: Throwable? = null
-        repeat(maxAttempts) { attemptIndex ->
+        repeat(AiConfig.purifyChapterRetryCount) { attemptIndex ->
             try {
                 return generateRuleBatch(inputs)
-            } catch (e: Throwable) {
-                lastError = e
-                if (attemptIndex < maxAttempts - 1) {
-                    delay(300L * (attemptIndex + 1))
-                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                delay(300L * (attemptIndex + 1))
             }
         }
-        throw lastError ?: IllegalStateException("AI 规则生成失败")
+        return generateRuleBatch(inputs)
     }
 
     private fun parseRuleOutput(text: String): RuleOutput {

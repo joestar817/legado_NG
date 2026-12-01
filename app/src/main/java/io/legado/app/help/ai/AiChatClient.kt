@@ -34,15 +34,11 @@ import okhttp3.Request
 import okhttp3.Response
 import splitties.init.appCtx
 import java.io.IOException
-import java.io.InterruptedIOException
 
-private const val MODEL_GENERATION_TEST_TIMEOUT_SECONDS = 20
 private const val CHAT_STREAM_TAIL_TIMEOUT_NANOS = 1_000_000_000L
 private val openAiOSeries = Regex("^o[134](?:-|$)")
 
 internal class AiChatStreamResponseException(message: String) : IOException(message)
-
-private class AiChatHttpResponseException(val status: Int) : IOException()
 
 class AiChatClient internal constructor(
     private val externalSearchClient: () -> AiExternalSearchClient = { AiExternalSearchClient() },
@@ -104,17 +100,17 @@ class AiChatClient internal constructor(
             workBuddy.hasCredentials(setting.workBuddyAccountId)
         } else setting.hasRequestCredentials()
         if (!hasCredentials) {
-            return AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.MISSING_API_KEY)
+            return AiModelGenerationTestResult.Failure(AiGenerationFailureReason.MISSING_API_KEY)
         }
         when (setting.resolveModelGenerationRoute(model, protocolOverride = protocol, stream = stream).issue) {
             AiModelGenerationIssue.UNSUPPORTED_PROTOCOL ->
-                return AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.UNSUPPORTED_PROTOCOL)
+                return AiModelGenerationTestResult.Failure(AiGenerationFailureReason.UNSUPPORTED_PROTOCOL)
             AiModelGenerationIssue.STREAMING_REQUIRED ->
-                return AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.STREAMING_REQUIRED)
+                return AiModelGenerationTestResult.Failure(AiGenerationFailureReason.STREAMING_REQUIRED)
             null -> Unit
         }
         if (setting.type == AiProviderType.OPENAI && setting.generationApiPath(protocol) == null) {
-            return AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.INVALID_ENDPOINT)
+            return AiModelGenerationTestResult.Failure(AiGenerationFailureReason.INVALID_ENDPOINT)
         }
         val messages = listOf(JsonObject().apply {
             addProperty("role", "user")
@@ -122,10 +118,7 @@ class AiChatClient internal constructor(
         })
         var partialReply = ""
         return try {
-            val timeoutSeconds = minOf(setting.timeoutSeconds, MODEL_GENERATION_TEST_TIMEOUT_SECONDS)
-            val testClient = if (setting.isWorkBuddyAccountProvider()) clientForTimeout(timeoutSeconds)
-            else aiHttpClient(timeoutSeconds)
-            val completion = testClient.newBuilder()
+            val completion = clientForTimeout(setting.timeoutSeconds).newBuilder()
                 .retryOnConnectionFailure(false)
                 .build()
                 .completeChat(
@@ -157,22 +150,10 @@ class AiChatClient internal constructor(
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             val partial = partialReply.trim()
-            val reason = when {
-                error is AiChatHttpResponseException || (error is AiWorkBuddyException && error.status != null) ->
-                    AiModelGenerationTestFailure.HTTP
-                error is AiEndpointException -> AiModelGenerationTestFailure.INVALID_ENDPOINT
-                error is InterruptedIOException -> AiModelGenerationTestFailure.TIMEOUT
-                error is AiChatIncompleteStreamException || partial.isNotEmpty() ->
-                    AiModelGenerationTestFailure.INTERRUPTED
-                error is AiChatStreamResponseException || error is AiWorkBuddyException ->
-                    AiModelGenerationTestFailure.INVALID_RESPONSE
-                error is IOException -> AiModelGenerationTestFailure.NETWORK
-                else -> AiModelGenerationTestFailure.INVALID_RESPONSE
-            }
             AiModelGenerationTestResult.Failure(
-                reason = reason,
+                failure = error.generationFailure(partial.isNotEmpty())
+                    ?: AiGenerationFailure(AiGenerationFailureReason.INVALID_RESPONSE),
                 reply = partial,
-                httpStatus = (error as? AiChatHttpResponseException)?.status ?: (error as? AiWorkBuddyException)?.status,
             )
         }
     }
@@ -1468,6 +1449,7 @@ class AiChatClient internal constructor(
         webEvents: AiNativeWebEvents? = null,
     ): ChatCompletionSnapshot {
         val requestParams = setting.filterGenerationParams(model, params)
+        val target = "${setting.name} · ${model.id}"
         if (setting.isWorkBuddyAccountProvider()) {
             val wireMessages = messages.prepareVisionMessages(supportsImages = false)
             val enabledTools = if (AiModelAbility.TOOL in model.abilities) tools else emptyList()
@@ -1485,7 +1467,7 @@ class AiChatClient internal constructor(
                 request.logAiGeneration { recordUsage ->
                     client.executeStreamChat(
                         request, "reasoning_content", null, onStreamUpdate, generationTest, assistantTurn,
-                        null, null, workBuddyResponse = true,
+                        null, null, target, workBuddyResponse = true,
                     ).also {
                         recordUsage(it.usage)
                         if (!generationTest) it.requireAssistantEnd()
@@ -1509,7 +1491,9 @@ class AiChatClient internal constructor(
                 AiClaudeMessagesCodec(setting, model.id, setting.reasoningCatalogInfo(model),
                     deepSeekRoute != null, nativeTools, webEvents)
             AiModelGenerationTestProtocol.GEMINI_GENERATE_CONTENT ->
-                AiGeminiContentCodec(setting, model.id, setting.reasoningCatalogInfo(model))
+                AiGeminiContentCodec(
+                    setting, model.id, setting.reasoningCatalogInfo(model), stopOnFinishReason = generationTest,
+                )
             AiModelGenerationTestProtocol.RESPONSES -> {
                 if (apiPath == null) throw AiEndpointException("Responses API endpoint is not configured")
                 AiOpenAiResponsesCodec(setting, model.id, apiPath, deepSeekRoute != null,
@@ -1526,16 +1510,20 @@ class AiChatClient internal constructor(
             return request.logAiGeneration { recordUsage ->
                 var partialContent = ""
                 var partialReasoning: String? = null
-                val client = if (subscription) chatGptHttpClient(setting.timeoutSeconds) else this
+                val client = if (subscription) chatGptHttpClient(this) else this
                 val reply = client.newCall(request).readCancellableStream { response ->
                     response.use {
                         if (chatGptAccessToken != null && !it.isSuccessful) {
-                            val error = chatGptRequestError(it.code, it.chatGptJson())
+                            val error = runCatching { chatGptRequestError(it.code, it.chatGptJson()) }
+                                .getOrElse { _ -> chatGptRequestError(it.code, null) }
                             val resolved = sessions?.resolveRequestError(setting.chatGptAccountId, chatGptAccessToken, error)
                                 ?: error
-                            if (!generationTest) throw resolved
+                            val accountHint = if (resolved.providerCode != null || it.code == 401) resolved.messageRes else null
+                            throw AiChatGptException(
+                                resolved.messageRes, resolved.providerCode, it.generationHttpFailure(target, accountHint),
+                            )
                         }
-                        it.requireChatHttpSuccess(generationTest)
+                        it.requireChatHttpSuccess(target)
                         if (stream) {
                             it.body.charStream().buffered().use { reader ->
                                 try {
@@ -1553,17 +1541,21 @@ class AiChatClient internal constructor(
                                         ))
                                     }
                                 } catch (error: Exception) {
-                                    val resolved = if (chatGptAccessToken != null && error is AiChatGptException) {
-                                        sessions?.resolveRequestError(setting.chatGptAccountId, chatGptAccessToken, error)
-                                            ?: error
-                                    } else error
+                                    val resolved = when {
+                                        chatGptAccessToken != null && error is AiChatGptException ->
+                                            sessions?.resolveRequestError(setting.chatGptAccountId, chatGptAccessToken, error) ?: error
+                                        error is AiGenerationException -> AiGenerationException(
+                                            error.failure.copy(detail = error.failure.detail?.safeGenerationDetail(request)),
+                                        )
+                                        else -> error
+                                    }
                                     if (!assistantTurn) throw resolved
                                     throwInterruptedStream(resolved, partialContent, partialReasoning)
                                 }
                             }
                         } else {
                             val json = JsonParser.parseString(it.body.string()).asJsonObject
-                            json.requireNoAiError()
+                            json.requireNoAiError(request = request)
                             codec.readJson(json)
                         }
                     }
@@ -1600,10 +1592,10 @@ class AiChatClient internal constructor(
         return request.logAiGeneration { recordUsage ->
             val completion = if (stream) {
                 executeStreamChat(request, reasoningKey, openRouterHistory, onStreamUpdate, generationTest,
-                    assistantTurn, deepSeekHistory, webEvents)
+                    assistantTurn, deepSeekHistory, webEvents, target)
             } else {
                 executeJsonChat(
-                    request, reasoningKey, openRouterHistory, generationTest, deepSeekHistory, webEvents,
+                    request, reasoningKey, openRouterHistory, generationTest, deepSeekHistory, webEvents, target,
                     allowDeltaContent = !assistantTurn && !generationTest,
                 )
             }
@@ -1645,10 +1637,8 @@ class AiChatClient internal constructor(
         null -> GenerationState.COMPLETED
     }
 
-    private fun Response.requireChatHttpSuccess(generationTest: Boolean) {
-        if (isSuccessful) return
-        if (generationTest) throw AiChatHttpResponseException(code)
-        error("HTTP $code: ${body.string().take(500)}")
+    private fun Response.requireChatHttpSuccess(target: String) {
+        if (!isSuccessful) throw AiGenerationException(generationHttpFailure(target))
     }
 
     internal fun buildRequestBody(
@@ -1719,27 +1709,22 @@ class AiChatClient internal constructor(
         generationTest: Boolean,
         deepSeekHistory: AiNativeChatHistory?,
         webEvents: AiNativeWebEvents?,
+        target: String,
         allowDeltaContent: Boolean,
     ): ChatCompletionSnapshot {
-        val responseBody = if (generationTest) {
-            newCall(request).readCancellableStream { response ->
-                response.use {
-                    it.requireChatHttpSuccess(generationTest)
-                    it.body.string()
-                }
+        val responseBody = newCall(request).readCancellableStream { response ->
+            response.use {
+                it.requireChatHttpSuccess(target)
+                it.body.string()
             }
-        } else {
-            val (response, body) = executeJsonOrThrow(request)
-            if (!response.isSuccessful) error("HTTP ${response.code}: ${body.take(500)}")
-            body
         }
         val json = JsonParser.parseString(responseBody).asJsonObject
-        if (deepSeekHistory != null) json.requireNoAiError()
-        val choice = json.arrayOrNull("choices")
+        val choice = json.get("choices")?.takeIf { it.isJsonArray }?.asJsonArray
             ?.firstOrNull()
             ?.takeIf { it.isJsonObject }
             ?.asJsonObject
-            ?: error("OpenAI response missing choices")
+        if (choice == null || deepSeekHistory != null) json.requireNoAiError(request = request)
+        checkNotNull(choice) { "OpenAI response missing choices" }
         val deltaContent = if (allowDeltaContent) choice.objectOrNull("delta")?.get("content").contentText()
         else ""
         val message = choice.objectOrNull("message") ?: if (deltaContent.isNotBlank()) JsonObject()
@@ -1784,12 +1769,13 @@ class AiChatClient internal constructor(
         assistantTurn: Boolean,
         deepSeekHistory: AiNativeChatHistory?,
         webEvents: AiNativeWebEvents?,
+        target: String,
         workBuddyResponse: Boolean = false,
     ): ChatCompletionSnapshot {
         return newCall(request).readCancellableStream { response ->
             response.use {
                 val responseBody = it.body
-                if (workBuddyResponse) it.requireWorkBuddyStream() else it.requireChatHttpSuccess(generationTest)
+                if (workBuddyResponse) it.requireWorkBuddyStream(target) else it.requireChatHttpSuccess(target)
                 var model: String? = null
                 var finishReason: String? = null
                 var streamDone = false
@@ -1849,7 +1835,7 @@ class AiChatClient internal constructor(
                                 ?.asString?.trim().orEmpty()
                             if (streamError.isJsonObject || message.isNotEmpty()) {
                                 val error = AiChatStreamResponseException(
-                                    message.take(500).ifEmpty { "提供商流式响应出错" }
+                                    message.safeGenerationDetail(request) ?: "提供商流式响应出错"
                                 )
                                 if (!assistantTurn) throw error
                                 throwInterruptedStream(error, contentBuilder.toString(), reasoningBuilder.toString())

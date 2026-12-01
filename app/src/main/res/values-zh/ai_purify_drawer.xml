@@ -34,7 +34,7 @@
     <string name="ai_purify_drawer_scope">规则范围</string>
     <string name="ai_purify_drawer_scope_book">当前书正文</string>
     <string name="ai_purify_drawer_scope_source">当前书或同书源正文</string>
-    <string name="ai_purify_drawer_skipped">已跳过 %1$d 章失败结果，可重试</string>
+    <string name="ai_purify_failed_chapters">失败 %1$d 章 · %2$s</string>
     <string name="ai_purify_drawer_book_changed">当前书籍已切换</string>
     <plurals name="ai_purify_drawer_rule_count">
         <item quantity="other">%d 条</item>

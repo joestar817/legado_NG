@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import io.legado.app.R
 import io.legado.app.help.ai.AiConfig
+import io.legado.app.help.ai.generationFailureMessage
 import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.config.AiPurifyChapterReviewDrawer
@@ -118,13 +119,10 @@ internal class ReaderAiPurifySession(
                 }
                 ensureActive()
                 if (!canContinue()) return@launch
-                if (result.skippedChapters > 0) {
-                    activity.toastOnUi(activity.getString(R.string.ai_purify_drawer_skipped, result.skippedChapters))
-                }
                 when {
                     result.autoApply -> applyResult(result, result.ruleKeys, background)
                     background && result.ruleCount == 0 -> {
-                        activity.toastOnUi(R.string.ai_purify_drawer_no_changes)
+                        activity.toastOnUi(result.chapterFailureMessage ?: activity.getString(R.string.ai_purify_drawer_no_changes))
                         cancel()
                     }
                     else -> {
@@ -152,7 +150,7 @@ internal class ReaderAiPurifySession(
                 } else {
                     run = run?.copy(
                         elapsedMs = SystemClock.elapsedRealtime() - initial.startedAtMs,
-                        error = error.localizedMessage ?: error.toString(),
+                        error = error.generationFailureMessage(activity),
                     )
                 }
             }
@@ -207,10 +205,7 @@ internal class ReaderAiPurifySession(
     }
 
     private fun toastFailure(error: Exception) {
-        activity.toastOnUi(
-            error.localizedMessage?.takeIf(String::isNotBlank)
-                ?: activity.getString(R.string.ai_purify_drawer_failed),
-        )
+        activity.toastOnUi(error.generationFailureMessage(activity))
     }
 
     private fun dismissDialog() {

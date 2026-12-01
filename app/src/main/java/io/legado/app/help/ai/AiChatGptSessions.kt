@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import splitties.init.appCtx
@@ -21,8 +22,10 @@ import java.io.IOException
 internal class AiChatGptException(
     @StringRes val messageRes: Int,
     val providerCode: String? = null,
+    val httpFailure: AiGenerationFailure? = null,
 ) : IllegalStateException() {
     override val message: String get() = appCtx.getString(messageRes)
+    override fun getLocalizedMessage(): String = httpFailure?.message(appCtx) ?: message
 }
 
 /** Registration, renewal and revocation for the official Sign in with ChatGPT flow. */
@@ -239,7 +242,9 @@ internal object AiChatGptSessions : AiOpenAiAccountSessions {
         "refresh_token_expired", "refresh_token_invalidated", "refresh_token_reused")
 }
 
-internal fun chatGptHttpClient(timeoutSeconds: Int) = aiHttpClient(timeoutSeconds).newBuilder()
+internal fun chatGptHttpClient(timeoutSeconds: Int) = chatGptHttpClient(aiHttpClient(timeoutSeconds))
+
+internal fun chatGptHttpClient(client: OkHttpClient) = client.newBuilder()
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
 
 internal fun Response.chatGptJson(): JsonObject? = runCatching {

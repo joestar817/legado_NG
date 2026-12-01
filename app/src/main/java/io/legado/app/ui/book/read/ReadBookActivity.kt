@@ -42,6 +42,7 @@ import io.legado.app.help.AppWebDav
 import io.legado.app.help.TTS
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.AiPurifyHelper
+import io.legado.app.help.ai.generationFailureMessage
 import io.legado.app.help.ai.AiPurifyResult
 import io.legado.app.help.ai.AiPurifyRuleCandidate as AiPurifyGeneratedRule
 import io.legado.app.help.ai.AiPurifyRuleGenerateResult
@@ -1622,8 +1623,9 @@ class ReadBookActivity : BaseReadBookActivity(),
             val failures = attempts.mapIndexedNotNull { index, attempt ->
                 attempt.exceptionOrNull()?.let { AiPurifyChapterFailure(samples[index], it) }
             }
-            if (results.isEmpty() && failures.isNotEmpty()) {
-                throw NoStackTraceException(formatAiPurifyChapterFailures(failures))
+            val failureMessage = failures.takeIf { it.isNotEmpty() }?.let(::formatAiPurifyChapterFailures)
+            if (results.isEmpty() && failureMessage != null) {
+                throw NoStackTraceException(failureMessage)
             }
             val candidates = buildAiPurifyRuleCandidatesFromGenerated(results)
             val autoApply = shouldAutoApplyAiPurifyChapterCandidates(sampleCount, candidates)
@@ -1635,7 +1637,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                     else estimateAiPurifyCleanedCount(results.map { it.first }, candidates),
                 rules = candidates.map { it.toAiPurifyRuleUi() },
                 autoApply = autoApply,
-                skippedChapters = failures.size,
+                chapterFailureMessage = failureMessage,
                 apply = { selected ->
                     applyAiPurifyRuleCandidates(candidates.filter { it.key in selected }, book.bookUrl, ruleScope)
                 },
@@ -1644,26 +1646,12 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     private fun formatAiPurifyChapterFailures(failures: List<AiPurifyChapterFailure>): String {
-        return buildString {
-            append("AI 净化失败 ")
-            append(failures.size)
-            append(" 章")
-            failures.take(5).forEach { failure ->
-                append('\n')
-                append("第")
-                append(failure.sample.index + 1)
-                append("章")
-                failure.sample.title.takeIf { it.isNotBlank() }?.let {
-                    append("《")
-                    append(it)
-                    append("》")
-                }
-                append("：")
-                append(failure.error.localizedMessage ?: failure.error.toString())
+        return failures.groupBy { it.error.generationFailureMessage(this) }.entries.joinToString("\n\n") { (reason, group) ->
+            val chapters = group.joinToString(", ", limit = 5, truncated = "…") { (sample) ->
+                val number = getString(R.string.ai_purify_drawer_chapter, sample.index + 1)
+                listOf(number, sample.title).filter(String::isNotBlank).joinToString(" ")
             }
-            if (failures.size > 5) {
-                append("\n...")
-            }
+            "$reason\n${getString(R.string.ai_purify_failed_chapters, group.size, chapters)}"
         }
     }
 

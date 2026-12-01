@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,13 +44,14 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.ai.AiChatClient
+import io.legado.app.help.ai.AiGenerationFailure
+import io.legado.app.help.ai.generationFailure
 import io.legado.app.help.ai.AiModel
 import io.legado.app.help.ai.AiModelGenerationIssue
-import io.legado.app.help.ai.AiModelGenerationTestFailure
+import io.legado.app.help.ai.AiGenerationFailureReason
 import io.legado.app.help.ai.AiModelGenerationTestProtocol
 import io.legado.app.help.ai.AiModelGenerationTestResult
 import io.legado.app.help.ai.AiProviderSetting
-import io.legado.app.help.ai.isOfficialOpenCodeGo
 import io.legado.app.help.ai.modelGenerationTestProtocols
 import io.legado.app.help.ai.resolveModelGenerationRoute
 import io.legado.app.help.ai.usesAccountLogin
@@ -179,7 +181,7 @@ internal fun AiModelGenerationTestDialog(
                             label = stringResource(R.string.ai_model_test_result),
                             topAligned = true,
                         ) {
-                            GenerationTestResult(running, result, issue, provider.isOfficialOpenCodeGo())
+                            GenerationTestResult(running, result, issue)
                         }
                     }
                     Row(
@@ -206,9 +208,9 @@ internal fun AiModelGenerationTestDialog(
                                             )
                                         } catch (error: CancellationException) {
                                             throw error
-                                        } catch (_: Exception) {
+                                        } catch (error: Exception) {
                                             result = AiModelGenerationTestResult.Failure(
-                                                AiModelGenerationTestFailure.INVALID_RESPONSE,
+                                                error.generationFailure() ?: AiGenerationFailure(AiGenerationFailureReason.INVALID_RESPONSE),
                                             )
                                         } finally {
                                             job = null
@@ -314,7 +316,6 @@ private fun GenerationTestResult(
     running: Boolean,
     result: AiModelGenerationTestResult?,
     issue: AiModelGenerationIssue?,
-    officialOpenCodeGo: Boolean,
 ) {
     when {
         running -> LinearProgressIndicator(
@@ -331,7 +332,7 @@ private fun GenerationTestResult(
             )
         }
         result is AiModelGenerationTestResult.Failure -> {
-            GenerationTestText(result.message(officialOpenCodeGo), Color(NgTheme.colors.error))
+            GenerationTestText(result.failure.message(LocalContext.current), Color(NgTheme.colors.error))
             if (result.reply.isNotBlank()) {
                 GenerationTestText(stringResource(R.string.ai_model_test_partial_reply, result.reply))
             }
@@ -352,27 +353,4 @@ internal fun AiModelGenerationTestProtocol.displayName(): String = when (this) {
     AiModelGenerationTestProtocol.RESPONSES -> "Responses"
     AiModelGenerationTestProtocol.CLAUDE_MESSAGES -> "Claude Messages"
     AiModelGenerationTestProtocol.GEMINI_GENERATE_CONTENT -> "Gemini GenerateContent"
-}
-
-@Composable
-private fun AiModelGenerationTestResult.Failure.message(officialOpenCodeGo: Boolean): String = when (reason) {
-    AiModelGenerationTestFailure.MISSING_API_KEY -> stringResource(R.string.ai_api_key_required)
-    AiModelGenerationTestFailure.INVALID_ENDPOINT -> stringResource(R.string.ai_model_test_invalid_endpoint)
-    AiModelGenerationTestFailure.UNSUPPORTED_PROTOCOL -> stringResource(R.string.ai_model_interface_unsupported)
-    AiModelGenerationTestFailure.STREAMING_REQUIRED -> stringResource(R.string.ai_model_streaming_required)
-    AiModelGenerationTestFailure.HTTP -> httpStatus?.let { status ->
-        when {
-            officialOpenCodeGo && status == 401 -> stringResource(R.string.ai_opencode_invalid_key)
-            officialOpenCodeGo && status == 403 -> stringResource(R.string.ai_opencode_go_model_denied)
-            else -> stringResource(R.string.ai_model_test_http_error, status)
-        }
-    } ?: stringResource(R.string.ai_model_test_invalid_response)
-    AiModelGenerationTestFailure.NETWORK -> stringResource(R.string.ai_model_test_network_error)
-    AiModelGenerationTestFailure.TIMEOUT -> stringResource(R.string.ai_model_test_timeout)
-    AiModelGenerationTestFailure.INTERRUPTED -> stringResource(R.string.ai_model_test_interrupted)
-    AiModelGenerationTestFailure.TRUNCATED -> stringResource(R.string.ai_model_test_truncated)
-    AiModelGenerationTestFailure.REFUSED -> stringResource(R.string.ai_model_test_refused)
-    AiModelGenerationTestFailure.TOOL_CALL -> stringResource(R.string.ai_model_test_tool_call)
-    AiModelGenerationTestFailure.EMPTY_REPLY -> stringResource(R.string.ai_model_test_empty_reply)
-    AiModelGenerationTestFailure.INVALID_RESPONSE -> stringResource(R.string.ai_model_test_invalid_response)
 }

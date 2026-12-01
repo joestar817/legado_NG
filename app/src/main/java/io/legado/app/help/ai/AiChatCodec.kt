@@ -41,14 +41,11 @@ internal data class AiChatReply(
     }
 }
 
-internal fun JsonObject.requireNoAiError(event: String? = null) {
-    val detail = get("error")?.takeUnless { it.isJsonNull }?.let { error ->
-        if (error.isJsonObject) error.asJsonObject.stringOrNull("message") ?: error.toString()
-        else if (error.isJsonPrimitive) error.asString
-        else error.toString()
-    }
-    if (detail != null || event == "error" || stringOrNull("type") == "error") {
-        error(detail?.take(500) ?: "提供商返回错误")
+internal fun JsonObject.requireNoAiError(event: String? = null, request: Request? = null) {
+    if (get("error")?.isJsonNull == false || event == "error" || stringOrNull("type") == "error") {
+        throw AiGenerationException(AiGenerationFailure(
+            AiGenerationFailureReason.PROVIDER, detail = generationErrorDetail()?.safeGenerationDetail(request),
+        ))
     }
 }
 

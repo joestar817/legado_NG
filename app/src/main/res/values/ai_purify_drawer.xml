@@ -34,7 +34,7 @@
     <string name="ai_purify_drawer_scope">Rule scope</string>
     <string name="ai_purify_drawer_scope_book">Current book text</string>
     <string name="ai_purify_drawer_scope_source">Text in this book or source</string>
-    <string name="ai_purify_drawer_skipped">Skipped %1$d chapters. You can retry.</string>
+    <string name="ai_purify_failed_chapters">Failed chapters (%1$d) · %2$s</string>
     <string name="ai_purify_drawer_book_changed">The current book changed</string>
     <plurals name="ai_purify_drawer_rule_count">
         <item quantity="one">%d rule</item>

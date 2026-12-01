@@ -40,7 +40,9 @@ internal class AiWorkBuddyException(
     @StringRes val messageRes: Int,
     val status: Int? = null,
     val providerCode: Int? = null,
+    val httpFailure: AiGenerationFailure? = null,
 ) : IOException() {
+    override fun getLocalizedMessage(): String = httpFailure?.message(appCtx) ?: message
     override val message: String
         get() {
             val description = appCtx.getString(messageRes)
@@ -299,8 +301,10 @@ private suspend fun OkHttpClient.readWorkBuddyJson(request: Request): JsonObject
         }
     }
 
-internal fun Response.requireWorkBuddyStream() {
-    requireWorkBuddySuccess()
+internal fun Response.requireWorkBuddyStream(target: String) {
+    if (!isSuccessful) throw AiWorkBuddyException(
+        R.string.ai_workbuddy_request_rejected, status = code, httpFailure = generationHttpFailure(target),
+    )
     val type = body.contentType()
     if (type?.type == "text" && type.subtype == "event-stream") return
     val code = workBuddyJson()?.workBuddyCode()

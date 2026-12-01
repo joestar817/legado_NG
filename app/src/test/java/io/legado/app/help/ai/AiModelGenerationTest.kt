@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.legado.app.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -120,8 +122,9 @@ class AiModelGenerationTest {
     }
 
     @Test
-    fun selectedModeAndModelAreUsedForExactlyOneRequestEach() = runBlocking {
+    fun selectedModeModelAndProviderTimeoutAreUsedForEachRequest() = runBlocking {
         val requests = LinkedBlockingQueue<JsonObject>()
+        val readTimeouts = LinkedBlockingQueue<Int>()
         withServer({ exchange ->
             val request = exchange.readJson()
             requests.add(request)
@@ -141,10 +144,17 @@ class AiModelGenerationTest {
                 )
             }
         }) { setting ->
-            val client = AiChatClient()
+            val client = AiChatClient { seconds ->
+                aiHttpClient(seconds).newBuilder().addInterceptor { chain ->
+                    readTimeouts.add(chain.readTimeoutMillis())
+                    chain.proceed(chain.request())
+                }.build()
+            }
             val model = AiModel("selected-model")
-            assertEquals(AiModelGenerationTestResult.Success("好的"), client.testModelGeneration(setting, model, true))
+            val slowProvider = setting.copy(timeoutSeconds = 45)
+            assertEquals(AiModelGenerationTestResult.Success("好的"), client.testModelGeneration(slowProvider, model, true))
             assertEquals(AiModelGenerationTestResult.Success("OK。"), client.testModelGeneration(setting, model, false))
+            assertEquals(listOf(45_000, 5_000), readTimeouts.toList())
             assertEquals(listOf(true, false), requests.map { it.get("stream").asBoolean })
             requests.forEach { request ->
                 assertEquals(model.id, request.stringOrNull("model"))
@@ -161,6 +171,18 @@ class AiModelGenerationTest {
     }
 
     @Test
+    fun subscriptionGenerationKeepsProviderTimeoutsAndConnectionRestrictions() {
+        for (seconds in listOf(5, 45)) {
+            val client = chatGptHttpClient(aiHttpClient(seconds))
+            assertEquals(seconds * 1_000, client.callTimeoutMillis)
+            assertEquals(seconds * 1_000, client.readTimeoutMillis)
+            assertFalse(client.followRedirects)
+            assertFalse(client.followSslRedirects)
+            assertFalse(client.retryOnConnectionFailure)
+        }
+    }
+
+    @Test
     fun interruptedStreamRetainsOnlyVisibleReply() = runBlocking {
         withServer({ exchange ->
             exchange.readJson()
@@ -170,7 +192,7 @@ class AiModelGenerationTest {
             )
         }) { setting ->
             assertEquals(
-                AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.INTERRUPTED, "O"),
+                AiModelGenerationTestResult.Failure(AiGenerationFailureReason.INTERRUPTED, "O"),
                 AiChatClient().testModelGeneration(setting, AiModel("selected"), true),
             )
         }
@@ -178,25 +200,30 @@ class AiModelGenerationTest {
 
     @Test
     fun completedStreamDoesNotWaitForDoneOrSocketClose() = runBlocking {
-        val closeStream = CountDownLatch(1)
-        withServer({ exchange ->
-            exchange.readJson()
-            exchange.respondStreaming { body ->
-                body.write(
-                    ("""data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}""" +
-                        "\n\n").encodeToByteArray(),
-                )
-                body.flush()
-                closeStream.await(20, TimeUnit.SECONDS)
-            }
-        }) { setting ->
-            try {
-                val result = withTimeout(10_000) {
-                    AiChatClient().testModelGeneration(setting.copy(timeoutSeconds = 20), AiModel("selected"), true)
+        val terminalFrames = mapOf(
+            AiProviderType.OPENAI to """{"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}""",
+            AiProviderType.GOOGLE to """{"candidates":[{"content":{"parts":[{"text":"OK"}]},"finishReason":"STOP"}]}""",
+        )
+        for ((type, frame) in terminalFrames) {
+            val closeStream = CountDownLatch(1)
+            withServer({ exchange ->
+                exchange.readJson()
+                exchange.respondStreaming { body ->
+                    body.write("data: $frame\n\n".encodeToByteArray())
+                    body.flush()
+                    closeStream.await(15, TimeUnit.SECONDS)
                 }
-                assertEquals(AiModelGenerationTestResult.Success("OK"), result)
-            } finally {
-                closeStream.countDown()
+            }) { setting ->
+                try {
+                    val result = withTimeout(10_000) {
+                        AiChatClient().testModelGeneration(
+                            setting.copy(type = type, timeoutSeconds = 45), AiModel("selected"), true,
+                        )
+                    }
+                    assertEquals(AiModelGenerationTestResult.Success("OK"), result)
+                } finally {
+                    closeStream.countDown()
+                }
             }
         }
     }
@@ -228,7 +255,7 @@ class AiModelGenerationTest {
                     AiChatClient().testModelGeneration(setting, AiModel("selected"), true)
                 }
                 assertEquals(
-                    AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.TIMEOUT, "O"),
+                    AiModelGenerationTestResult.Failure(AiGenerationFailureReason.TIMEOUT, "O"),
                     result,
                 )
             } finally {
@@ -238,16 +265,181 @@ class AiModelGenerationTest {
     }
 
     @Test
-    fun reportsHttpStatusWithoutReturningProviderBody() = runBlocking {
+    fun sendsOneTestRequestAndShowsOnlySafeDiagnosticFieldsInEitherMode() = runBlocking {
+        val requests = AtomicInteger()
         withServer({ exchange ->
+            requests.incrementAndGet()
             exchange.readJson()
-            exchange.respond("""{"error":{"message":"fixture echo"}}""", code = 401)
+            exchange.respond("""{"error":{"message":"Rejected key fixture","private":"do not display"}}""", code = 401)
         }) { setting ->
             for (stream in listOf(false, true)) {
-                assertEquals(
-                    AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.HTTP, httpStatus = 401),
-                    AiChatClient().testModelGeneration(setting, AiModel("selected"), stream),
-                )
+                val result = AiChatClient().testModelGeneration(setting, AiModel("selected"), stream)
+                    as AiModelGenerationTestResult.Failure
+                assertEquals(401, result.failure.httpStatus)
+                assertEquals("Rejected key [redacted]", result.failure.detail)
+                assertEquals("Fixture · selected", result.failure.target)
+            }
+            assertEquals(2, requests.get())
+        }
+    }
+
+    @Test
+    fun finalChapterFailureAndOneModelTestShowTheSameCause() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        for (status in listOf(401, 403, 429, 503)) {
+            val requests = AtomicInteger()
+            withServer({ exchange ->
+                val first = requests.incrementAndGet() == 1
+                exchange.readJson()
+                if (status == 429) exchange.responseHeaders.set("Retry-After", "60")
+                val message = if (first) "first attempt" else "final reason"
+                exchange.respond("""{"error":{"message":"$message"}}""", code = status)
+            }) { setting ->
+                val provider = setting.selectForPurification()
+                AiConfig.purifyChapterRetryCount = 2
+                val error = runCatching { AiPurifyHelper.generateRuleCandidates(listOf("正文。")) }.exceptionOrNull()!!
+                assertEquals(3, requests.get())
+                val result = AiChatClient().testModelGeneration(provider, provider.models.single(), false)
+                    as AiModelGenerationTestResult.Failure
+                assertEquals(4, requests.get())
+                val message = result.failure.message(context)
+                assertEquals(error.generationFailureMessage(context), message)
+                assertEquals("final reason", result.failure.detail)
+                assertTrue(message.contains("HTTP $status"))
+                assertFalse(message.contains("first attempt"))
+                assertEquals(if (status == 429) 60L else null, result.failure.retryAfterSeconds)
+                if (status == 429) assertTrue(message.contains(context.getString(R.string.ai_generation_retry_after, 60L)))
+            }
+        }
+    }
+
+    @Test
+    fun zeroChapterRetriesStopsImmediatelyAndARetryCanRecover() = runBlocking {
+        val requests = AtomicInteger()
+        withServer({ exchange ->
+            exchange.readJson()
+            if (requests.incrementAndGet() < 3) {
+                exchange.respond("gateway is down", code = 502, contentType = "text/plain")
+            } else {
+                exchange.respond("""{"choices":[{"message":{"role":"assistant","content":"{\"rules\":[]}"},"finish_reason":"stop"}]}""")
+            }
+        }) { setting ->
+            setting.selectForPurification()
+            AiConfig.purifyChapterRetryCount = 0
+            val error = runCatching { AiPurifyHelper.generateRuleCandidates(listOf("正文。")) }.exceptionOrNull()!!
+            assertEquals("gateway is down", error.generationFailure()?.detail)
+            assertEquals(1, requests.get())
+            AiConfig.purifyChapterRetryCount = 3
+            assertTrue(AiPurifyHelper.generateRuleCandidates(listOf("正文。")).rules.isEmpty())
+            assertEquals(3, requests.get())
+        }
+    }
+
+    @Test
+    fun quotaAndGatewayHtmlAreHandledWithoutGuessingTheCause() = runBlocking {
+        withServer({ exchange ->
+            exchange.readJson()
+            if (exchange.requestURI.path.endsWith("custom-generation")) {
+                exchange.respond("<html>private gateway dump</html>", code = 403, contentType = "text/html")
+            } else {
+                exchange.respond("""{"error":{"code":"insufficient_quota","message":"Monthly quota exhausted"}}""", code = 429)
+            }
+        }) { setting ->
+            val provider = setting.copy(builtIn = false, responsesApiPath = "/custom-generation")
+            val client = AiChatClient()
+            val model = AiModel("selected")
+            val quota = client.testModelGeneration(provider, model, false) as AiModelGenerationTestResult.Failure
+            assertEquals("Monthly quota exhausted (insufficient_quota)", quota.failure.detail)
+            assertEquals(null, quota.failure.retryAfterSeconds)
+            val html = client.testModelGeneration(provider, model, true, AiModelGenerationTestProtocol.RESPONSES)
+                as AiModelGenerationTestResult.Failure
+            assertEquals(403, html.failure.httpStatus)
+            assertEquals(R.string.ai_generation_forbidden, html.failure.hint)
+            assertEquals(null, html.failure.detail)
+        }
+    }
+
+    @Test
+    fun aProviderErrorAfterPartialOutputKeepsTheVisibleTextAndHasNoHttpFailureCode() = runBlocking {
+        withServer({ exchange ->
+            exchange.readJson()
+            exchange.respond(
+                """data: {"choices":[{"delta":{"content":"一段"},"finish_reason":null}]}
+                    |
+                    |data: {"error":{"message":"provider stopped the stream"}}
+                    |
+                """.trimMargin(),
+                contentType = "text/event-stream",
+            )
+        }) { setting ->
+            val result = AiChatClient().testModelGeneration(setting, AiModel("selected"), true)
+                as AiModelGenerationTestResult.Failure
+            assertEquals("一段", result.reply)
+            assertEquals(AiGenerationFailureReason.INTERRUPTED, result.failure.reason)
+            assertEquals("provider stopped the stream", result.failure.detail)
+            assertEquals(null, result.failure.httpStatus)
+        }
+    }
+
+    @Test
+    fun anHttpDateForRetryAfterIsOnlyDisplayedAndAnInvalidHeaderIsIgnored() = runBlocking {
+        val calls = AtomicInteger()
+        withServer({ exchange ->
+            exchange.readJson()
+            val header = if (calls.incrementAndGet() == 1) {
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC).plusMinutes(5)
+                    .format(java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+            } else "eventually"
+            exchange.responseHeaders.set("Retry-After", header)
+            exchange.respond("""{"detail":"too many requests"}""", code = 429)
+        }) { setting ->
+            val client = AiChatClient()
+            suspend fun attempt() = (client.testModelGeneration(setting, AiModel("selected"), false)
+                as AiModelGenerationTestResult.Failure).failure
+            assertTrue((attempt().retryAfterSeconds ?: -1L) in 290L..300L)
+            assertEquals(null, attempt().retryAfterSeconds)
+            assertEquals(2, calls.get())
+        }
+    }
+
+    @Test
+    fun failuresBeforeAnHttpResponseHaveNoStatusCode() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val cases = listOf(
+            java.net.UnknownHostException() to R.string.ai_generation_unknown_host,
+            javax.net.ssl.SSLHandshakeException("handshake") to R.string.ai_generation_tls_error,
+            java.net.SocketTimeoutException() to R.string.ai_model_test_timeout,
+        )
+        for ((error, hint) in cases) {
+            assertEquals(null, error.generationFailure()?.httpStatus)
+            assertEquals(context.getString(hint), error.generationFailureMessage(context))
+        }
+    }
+
+    @Test
+    fun cancellingChapterGenerationDoesNotConsumeRemainingRetries() = runBlocking {
+        val requests = AtomicInteger()
+        val started = CompletableDeferred<Unit>()
+        val finish = CountDownLatch(1)
+        withServer({ exchange ->
+            requests.incrementAndGet()
+            exchange.readJson()
+            started.complete(Unit)
+            finish.await(5, TimeUnit.SECONDS)
+            runCatching { exchange.respond("cancelled", code = 503) }
+        }) { setting ->
+            setting.selectForPurification()
+            AiConfig.purifyChapterRetryCount = 3
+            try {
+                val job = launch { AiPurifyHelper.generateRuleCandidates(listOf("正文。")) }
+                withTimeout(5_000) {
+                    started.await()
+                    job.cancelAndJoin()
+                }
+                assertTrue(job.isCancelled)
+                assertEquals(1, requests.get())
+            } finally {
+                finish.countDown()
             }
         }
     }
@@ -283,21 +475,30 @@ class AiModelGenerationTest {
     @Test
     fun finishReasonsAndNonTextRepliesDoNotCountAsSuccess() {
         assertEquals(
-            AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.TRUNCATED, "partial"),
+            AiModelGenerationTestResult.Failure(AiGenerationFailureReason.TRUNCATED, "partial"),
             evaluateModelGenerationTestReply("partial", "length", true, false, false),
         )
         assertEquals(
-            AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.REFUSED),
+            AiModelGenerationTestResult.Failure(AiGenerationFailureReason.REFUSED),
             evaluateModelGenerationTestReply("", "stop", true, false, true),
         )
         assertEquals(
-            AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.TOOL_CALL),
+            AiModelGenerationTestResult.Failure(AiGenerationFailureReason.TOOL_CALL),
             evaluateModelGenerationTestReply("", "stop", true, true, false),
         )
         assertEquals(
-            AiModelGenerationTestResult.Failure(AiModelGenerationTestFailure.EMPTY_REPLY),
+            AiModelGenerationTestResult.Failure(AiGenerationFailureReason.EMPTY_REPLY),
             evaluateModelGenerationTestReply("", "stop", true, false, false),
         )
+    }
+
+    private fun AiProviderSetting.selectForPurification(): AiProviderSetting {
+        val model = AiModel("selected", inputModalities = listOf(AiModelModality.TEXT),
+            outputModalities = listOf(AiModelModality.TEXT))
+        val provider = copy(builtIn = false, streamResponseEnabled = false).withFetchedModels(listOf(model))
+        AiProviderStore.saveProviders(listOf(provider))
+        AiConfig.savePurifyModel(provider.id, model.id)
+        return provider
     }
 
     private suspend fun withServer(
@@ -307,6 +508,7 @@ class AiModelGenerationTest {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/chat/completions") { exchange -> handler(exchange) }
         server.createContext("/v1/custom-generation") { exchange -> handler(exchange) }
+        server.createContext("/v1/models/selected:streamGenerateContent") { exchange -> handler(exchange) }
         server.start()
         try {
             verify(

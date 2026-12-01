@@ -113,7 +113,7 @@ internal data class AiPurifyResultUi(
     val rules: List<AiPurifyRuleUi> = emptyList(),
     val paragraph: AiPurifyParagraphUi? = null,
     val autoApply: Boolean = false,
-    val skippedChapters: Int = 0,
+    val chapterFailureMessage: String? = null,
     val apply: suspend (Set<String>) -> Unit,
 ) {
     val ruleCount = if (paragraph == null) rules.size else if (paragraph.original != paragraph.cleaned) 1 else 0
@@ -401,6 +401,7 @@ internal fun AiPurifyProgressDrawer(
                     text = when {
                         run.running -> stringResource(run.stage)
                         run.error != null -> run.error
+                        run.result?.chapterFailureMessage != null -> run.result.chapterFailureMessage
                         else -> run.scope
                     },
                     modifier = Modifier.padding(top = 6.dp),
@@ -514,11 +515,8 @@ internal fun AiPurifySummaryCard(
                     ),
                 )
             }
-            if (result.skippedChapters > 0) {
-                AiPurifyCaption(
-                    stringResource(R.string.ai_purify_drawer_skipped, result.skippedChapters),
-                    Modifier.padding(13.dp),
-                )
+            result.chapterFailureMessage?.let {
+                AiPurifyCaption(it, Modifier.padding(13.dp))
             }
         }
         run.error?.let {
