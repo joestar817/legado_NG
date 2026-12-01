@@ -807,6 +807,9 @@
     <string name="ai_provider_name">提供商名称</string>
     <string name="ai_provider_name_summary">用于显示的提供商名称</string>
     <string name="ai_base_url">API Base URL</string>
+    <string name="ai_api_route_option">%1$s · %2$s</string>
+    <string name="ai_api_route_international_primary">国际站主线路</string>
+    <string name="ai_api_route_international_backup">国际站备用线路</string>
     <string name="ai_base_url_summary">例如：https://api.openai.com/v1</string>
     <string name="ai_api_key">API Key</string>
     <string name="ai_api_key_toggle_visibility">显示或隐藏 API Key</string>

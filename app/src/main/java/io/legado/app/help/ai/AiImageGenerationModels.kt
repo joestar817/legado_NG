@@ -17,6 +17,7 @@ private val presetEndpoints by lazy {
     buildMap {
         for (preset in AiDefaultProviders.all()) {
             put(preset.type to preset.baseUrl.trimEnd('/'), preset)
+            for (route in preset.baseUrlOptions()) put(preset.type to route.baseUrl, preset)
         }
     }
 }

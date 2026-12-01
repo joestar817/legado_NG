@@ -5,6 +5,7 @@ import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderType
 import io.legado.app.help.ai.aiProviderHost
 import io.legado.app.help.ai.apiKeyNeedsReentry
+import io.legado.app.help.ai.baseUrlOptions
 import io.legado.app.help.ai.generationApiPath
 import io.legado.app.help.ai.modelGenerationTestProtocol
 import io.legado.app.help.ai.modelGenerationTestProtocols
@@ -24,6 +25,7 @@ internal fun AiProviderSetting.toProviderFormScreenState(
         apiKey = apiKey,
         apiKeyNeedsReentry = apiKeyNeedsReentry(),
         baseUrl = baseUrl,
+        baseUrlOptions = baseUrlOptions(),
         chatPath = chatCompletionsPath,
         timeoutSeconds = timeoutSeconds.toString(),
         enabled = enabled,

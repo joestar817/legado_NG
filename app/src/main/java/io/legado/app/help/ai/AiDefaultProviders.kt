@@ -114,7 +114,7 @@ object AiDefaultProviders {
             id = AGNES_ID,
             type = AiProviderType.OPENAI,
             name = "Agnes AI",
-            baseUrl = "https://apihub.agnes-ai.com/v1",
+            baseUrl = AgnesInternationalApi.primary.baseUrl,
             model = "agnes-3.0-flash",
             modelsUrl = "/models",
             responsesApiPath = "/responses",

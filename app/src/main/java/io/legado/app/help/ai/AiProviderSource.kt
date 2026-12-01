@@ -38,12 +38,15 @@ internal fun AiProviderSetting.withRequestConfiguration(
     previous: AiProviderSetting?,
     useExistingKeyHere: Boolean = false,
 ): AiProviderSetting {
+    val switchedAgnesRoute = previous != null && baseUrl != previous.baseUrl &&
+        agnesInternationalRoute() != null && previous.agnesInternationalRoute() != null
     val keyOrigin = when {
         apiKey.isBlank() -> null
         previous == null || apiKey != previous.apiKey || useExistingKeyHere -> baseOrigin().orEmpty()
+        switchedAgnesRoute && !previous.apiKeyNeedsReentry() -> baseOrigin()
         else -> previous.apiKeyOrigin ?: previous.baseOrigin().orEmpty()
     }
-    val sameSource = previous != null && hasSameCatalogSource(previous)
+    val sameSource = previous != null && hasSameCatalogSource(previous, equivalentRoute = switchedAgnesRoute)
     val keyChanged = previous != null && apiKey != previous.apiKey
     val changed = previous != null && (!sameSource || keyChanged)
     // Form edits can save intermediate key values. Only the key of the last verified catalog may restore it.
@@ -57,7 +60,7 @@ internal fun AiProviderSetting.withRequestConfiguration(
     val needsRefresh = (changed || catalogRefreshRequired) && !restored
     return copy(
         apiKeyOrigin = keyOrigin,
-        catalogRevision = if (changed || previous == null) UUID.randomUUID().toString()
+        catalogRevision = if (changed || switchedAgnesRoute || previous == null) UUID.randomUUID().toString()
             else previous.catalogRevision,
         catalogRefreshRequired = needsRefresh,
         pendingCatalogKeyFingerprint = cachedKey.takeIf { needsRefresh },
@@ -70,10 +73,12 @@ internal fun AiProviderSetting.matchesCatalogRequest(requested: AiProviderSettin
 private fun AiProviderSetting.catalogKeyFingerprint(): String =
     (modelConfigurationKey() + '\u0000' + apiKey).encodeUtf8().sha256().hex()
 
-private fun AiProviderSetting.hasSameCatalogSource(other: AiProviderSetting): Boolean =
+private fun AiProviderSetting.hasSameCatalogSource(
+    other: AiProviderSetting, equivalentRoute: Boolean = false,
+): Boolean =
     id == other.id && builtIn == other.builtIn && type == other.type &&
         chatGptAccountId == other.chatGptAccountId && workBuddyAccountId == other.workBuddyAccountId &&
-        baseUrl == other.baseUrl && chatCompletionsPath == other.chatCompletionsPath &&
+        (baseUrl == other.baseUrl || equivalentRoute) && chatCompletionsPath == other.chatCompletionsPath &&
         useCustomModelsUrl == other.useCustomModelsUrl &&
         (!useCustomModelsUrl || modelsUrl == other.modelsUrl)
 
@@ -82,5 +87,11 @@ private fun AiProviderSetting.baseOrigin(): String? =
         ?.takeUnless { it.hasUserInfo() || it.query != null || it.fragment != null }
         ?.newBuilder()?.encodedPath("/")?.build()?.toString()
 
-internal fun HttpUrl.catalogSourceId(): String =
-    UUID.nameUUIDFromBytes(newBuilder().fragment(null).build().toString().toByteArray(Charsets.UTF_8)).toString()
+internal fun HttpUrl.catalogSourceId(setting: AiProviderSetting? = null): String {
+    val source = newBuilder().fragment(null)
+    val route = setting?.agnesInternationalRoute()
+    if (route != null && sameOriginAs(route.endpoint) && !hasUserInfo()) {
+        source.host(AgnesInternationalApi.primary.endpoint.host)
+    }
+    return UUID.nameUUIDFromBytes(source.build().toString().toByteArray(Charsets.UTF_8)).toString()
+}

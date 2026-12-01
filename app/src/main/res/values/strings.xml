@@ -778,6 +778,9 @@
     <string name="ai_provider_name">Provider name</string>
     <string name="ai_provider_name_summary">Display name for this provider</string>
     <string name="ai_base_url">API base URL</string>
+    <string name="ai_api_route_option">%1$s · %2$s</string>
+    <string name="ai_api_route_international_primary">Primary</string>
+    <string name="ai_api_route_international_backup">Backup</string>
     <string name="ai_base_url_summary">For example: https://api.openai.com/v1</string>
     <string name="ai_api_key">API key</string>
     <string name="ai_api_key_toggle_visibility">Show or hide API key</string>

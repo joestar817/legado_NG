@@ -374,10 +374,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     override fun onDestroyView() {
         addModelTarget = null
         clearWorkBuddyCredits()
-        activity?.findViewById<TitleBar>(R.id.title_bar)?.let { titleBar ->
-            titleBar.isVisible = true
-            titleBar.setTemporarySolidSurface(false)
-        }
+        activity?.findViewById<TitleBar>(R.id.title_bar)?.setTemporarySolidSurface(false)
         clearPageActions()
         super.onDestroyView()
         requestJob?.cancel()
@@ -458,38 +455,26 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         }
     }
 
-    internal fun usesFloatingSettingsTitleBar(): Boolean = when (currentPage) {
-        Page.MAIN,
-        Page.BUILTIN_MODEL_SETTINGS,
-        Page.SCENE_ILLUSTRATION_SETTINGS,
-        Page.PURIFY_MODEL_SETTINGS,
-        Page.CHARACTER_CARD_MODEL_SETTINGS,
-        Page.READ_ALOUD_MODEL_SETTINGS,
-        Page.ASSISTANT_MODEL_SETTINGS,
-        Page.PURIFY_SETTINGS -> true
-        else -> false
-    }
+    internal enum class TitleBarMode { IN_PAGE, HOST_FLOATING, HOST_STANDARD }
+
+    internal val titleBarMode: TitleBarMode
+        get() = when (currentPage) {
+            Page.PROVIDERS, Page.DETAIL, Page.PROMPTS,
+            Page.SCENE_STYLE_MANAGEMENT, Page.PORTRAIT_STYLE_MANAGEMENT -> TitleBarMode.IN_PAGE
+            Page.PROMPT_DETAIL -> TitleBarMode.HOST_STANDARD
+            Page.MAIN, Page.BUILTIN_MODEL_SETTINGS, Page.SCENE_ILLUSTRATION_SETTINGS,
+            Page.PURIFY_MODEL_SETTINGS, Page.CHARACTER_CARD_MODEL_SETTINGS, Page.READ_ALOUD_MODEL_SETTINGS,
+            Page.ASSISTANT_MODEL_SETTINGS, Page.PURIFY_SETTINGS -> TitleBarMode.HOST_FLOATING
+        }
 
     private fun setPageTitle(title: CharSequence) {
         clearPageActions()
         activity?.title = title
-        requireActivity().findViewById<TitleBar>(R.id.title_bar)?.let { titleBar ->
-            titleBar.isVisible = true
-            titleBar.title = title
-        }
         (activity as? ConfigActivity)?.refreshTitleBarChrome(this)
     }
 
     private fun setPageTitle(resId: Int) {
         setPageTitle(getString(resId))
-    }
-
-    private fun setProviderFloatingChrome(enabled: Boolean) {
-        setSharedTitleBarVisible(!enabled)
-    }
-
-    private fun setSharedTitleBarVisible(visible: Boolean) {
-        activity?.findViewById<TitleBar>(R.id.title_bar)?.isVisible = visible
     }
 
     private fun configureSkillDetailPageActions(skill: AiSkillDefinition) {
@@ -546,7 +531,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         currentSkill = null
         currentPrompt = null
         setPageTitle(R.string.ai_provider_menu)
-        setProviderFloatingChrome(true)
         refreshProviders()
     }
 
@@ -584,7 +568,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         currentSkill = null
         currentPrompt = null
         setPageTitle(R.string.ai_prompt_menu)
-        setSharedTitleBarVisible(false)
         refreshPrompts()
     }
 
@@ -630,7 +613,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         currentPage = Page.SCENE_STYLE_MANAGEMENT
         setFeatureComposePage(currentPage)
         setPageTitle(R.string.ai_scene_style_manage)
-        setSharedTitleBarVisible(false)
         updateSceneStyles(ScenePictureStyleStore::list)
     }
 
@@ -728,7 +710,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         currentPage = Page.PORTRAIT_STYLE_MANAGEMENT
         setFeatureComposePage(Page.PORTRAIT_STYLE_MANAGEMENT)
         setPageTitle(R.string.ai_portrait_style_manage)
-        setSharedTitleBarVisible(false)
         refreshPortraitStyles()
     }
 
@@ -1163,8 +1144,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                 if (updated == providerFormScreenState) return
                 providerFormScreenState = updated
                 val provider = saveCurrentProvider(
-                    updateHeader = action.field == AiProviderFormField.NAME ||
-                        action.field == AiProviderFormField.BASE_URL,
                     keepProtocolPathDraft = action.field == AiProviderFormField.CHAT_PATH ||
                         action.field == AiProviderFormField.RESPONSES_PATH,
                 )
@@ -1254,7 +1233,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
     private fun showProviderDetailTab(tab: ProviderDetailTab) {
         providerDetailTab = tab
         providerDetailScreenState = providerDetailScreenState.copy(selectedTab = tab.ordinal)
-        setProviderFloatingChrome(true)
         if (tab == ProviderDetailTab.MODELS) {
             binding.composeProviderDetail.clearFocus()
             binding.composeProviderDetail.hideSoftInput()
@@ -3028,7 +3006,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
 
     private fun saveCurrentProvider(
         showToast: Boolean = false,
-        updateHeader: Boolean = false,
         useExistingKeyHere: Boolean = false,
         keepProtocolPathDraft: Boolean = false,
     ): AiProviderSetting? {
@@ -3039,8 +3016,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         providerFormScreenState = providerFormScreenState
             .copy(apiKeyNeedsReentry = provider.apiKeyNeedsReentry())
             .withProtocolFields(provider, keepPathDraft = keepProtocolPathDraft)
-        if (updateHeader) {
-            setPageTitle(provider.name)
+        if (providerDetailScreenState.providerName != provider.name) {
+            activity?.title = provider.name
             providerDetailScreenState = providerDetailScreenState.copy(
                 providerName = provider.name,
             )

@@ -85,8 +85,10 @@ internal fun AiProviderSetting.modelConfigurationKey(): String {
     }
     // The official DeepSeek sample already persisted this key.
     officialDeepSeekModelConfigEndpoint()?.let { return it }
+    // The two international routes share one catalog, including edits saved on the original .com route.
+    val modelBase = if (agnesInternationalRoute() != null) AgnesInternationalApi.primary.baseUrl else baseUrl.trim().trimEnd('/')
     val identity = listOf(
-        id, type.prefValue, baseUrl.trim().trimEnd('/'), chatCompletionsPath.trim(),
+        id, type.prefValue, modelBase, chatCompletionsPath.trim(),
         modelsUrl.trim().takeIf { useCustomModelsUrl }.orEmpty(),
     ).joinToString("\u0000")
     return "provider-model:${UUID.nameUUIDFromBytes(identity.toByteArray(Charsets.UTF_8))}"
@@ -94,6 +96,7 @@ internal fun AiProviderSetting.modelConfigurationKey(): String {
 
 internal fun AiProviderSetting.officialModelProviderId(): String? {
     if (!builtIn) return null
+    if (id == AiDefaultProviders.AGNES_ID) return id.takeIf { agnesInternationalRoute() != null }
     val preset = officialModelProviders[id] ?: return null
     val endpoint = baseUrl.toHttpUrlOrNull() ?: return null
     val expected = preset.baseUrl.toHttpUrlOrNull() ?: return null

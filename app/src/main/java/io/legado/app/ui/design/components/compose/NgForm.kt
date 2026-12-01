@@ -1708,14 +1708,14 @@ fun NgFormSelectField(
     enabled: Boolean = true,
     density: NgFormDensity = NgFormDensity.REGULAR,
     menuVariant: NgFormSelectMenuVariant = NgFormSelectMenuVariant.MATCH_ROW,
+    selectedLabel: String = options.firstOrNull { it.value == selectedValue }?.label ?: selectedValue,
+    menuItemFontWeight: FontWeight? = null,
 ) {
     val colors = NgTheme.colors
     val shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp)
     val layoutDensity = LocalDensity.current
     var expanded by remember { mutableStateOf(false) }
     var fieldWidthPx by remember { mutableStateOf(0) }
-    val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label
-        ?: selectedValue
     val contentAlpha = if (enabled) 1f else 0.45f
     val compact = density == NgFormDensity.COMPACT
     val fieldHeight = if (compact) 32.dp else 34.dp
@@ -1805,6 +1805,7 @@ fun NgFormSelectField(
                                 text = option.label,
                                 color = Color(colors.onSurface).copy(alpha = if (option.enabled) 1f else 0.45f),
                                 style = if (contentWidth) optionStyle else LocalTextStyle.current,
+                                fontWeight = menuItemFontWeight,
                                 fontSize = 15.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

@@ -2,6 +2,8 @@ package io.legado.app.ui.config
 
 import io.legado.app.help.ai.AiDefaultProviders
 import io.legado.app.help.ai.AiProviderSetting
+import io.legado.app.help.ai.AgnesInternationalApi
+import io.legado.app.help.ai.optionForBaseUrl
 import io.legado.app.help.ai.officialModelProviderId
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -50,6 +52,9 @@ internal object AiProviderHelpDocuments {
     fun forProvider(providerId: String, builtIn: Boolean, baseUrl: String): String? {
         if (!builtIn) return null
         val document = documents[providerId] ?: return null
+        if (providerId == AiDefaultProviders.AGNES_ID) {
+            return document.takeIf { AgnesInternationalApi.routes.optionForBaseUrl(baseUrl) != null }
+        }
         val preset = presetEndpoints[providerId] ?: return null
         val endpoint = baseUrl.toHttpUrlOrNull() ?: return null
         if (!endpoint.isHttps || endpoint.host != preset.host) return null

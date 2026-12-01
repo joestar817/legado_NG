@@ -38,7 +38,7 @@ class OpenAiCompatibleProvider : AiProvider {
                     resolved.sameOriginAs(request.url) && (deepSeekEndpoint == null ||
                             request.url.deepSeekCatalogEndpoint() == deepSeekEndpoint && resolved.deepSeekCatalogEndpoint() != null)
                 }
-                return parseModels(json, infoEndpoint, setting.openAiCatalogFormat(resolved), resolved.catalogSourceId())
+                return parseModels(json, infoEndpoint, setting.openAiCatalogFormat(resolved), resolved.catalogSourceId(setting))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiEndpointException) {

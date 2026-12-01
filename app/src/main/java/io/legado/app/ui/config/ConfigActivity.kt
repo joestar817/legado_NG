@@ -140,6 +140,12 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
         fragment: Fragment? = supportFragmentManager.findFragmentById(R.id.configFrameLayout),
     ) {
         if (fragment !== supportFragmentManager.findFragmentById(R.id.configFrameLayout)) return
+        if (fragment is AiConfigFragment) {
+            val mode = fragment.titleBarMode
+            binding.titleBar.isVisible = mode == AiConfigFragment.TitleBarMode.HOST_STANDARD
+            binding.floatingTitleBar.isVisible = mode == AiConfigFragment.TitleBarMode.HOST_FLOATING
+            return
+        }
         val floating = when (fragment) {
             is ThemeConfigFragment ->
                 intent.getStringExtra("configTag") == ConfigTag.APPEARANCE_CONFIG ||
@@ -155,7 +161,6 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
             is ReadAloudConfigFragment,
             is DefaultTtsVoiceConfigFragment,
             is ThemeColorConfigFragment -> true
-            is AiConfigFragment -> fragment.usesFloatingSettingsTitleBar()
             is TtsEngineConfigFragment -> fragment.usesFloatingSettingsTitleBar()
             else -> false
         }

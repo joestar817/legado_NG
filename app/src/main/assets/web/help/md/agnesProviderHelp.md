@@ -19,6 +19,6 @@ NG 预设接入 Agnes AI 国际站。填写 API Key 后，可刷新账号的模�
 
 ### 在 NG 中使用
 
-1. 在「配置」页粘贴 API Key，使用预填的地址，点击「测试连通性」。
+1. 在「配置」页粘贴国际站 API Key。在「API Base URL」下拉框中选择线路，默认使用主线路 `https://apihub.agnes-ai.com/v1`，连接不畅时可手动选择备用线路 `https://apihub.agnes-ai.cn/v1`。两条线路使用同一把 Key。点击「测试连通性」可检查所选线路。
 2. 在「模型」页下拉刷新并启用 `agnes-3.0-flash`。
 3. 在 AI 助理中选择该模型开始聊天。
