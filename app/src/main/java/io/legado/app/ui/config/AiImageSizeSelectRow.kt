@@ -26,6 +26,9 @@ internal fun AiImageSizeSelectRow(
         title = title,
         selectedValue = selected?.selectionKey.orEmpty(),
         options = choices.map { (key, entry) ->
+            if (entry == AiImageOutputSize.ModelDefault) {
+                return@map NgFormSelectOption(stringResource(R.string.ai_image_size_model_default), key)
+            }
             val label = when {
                 entry.width < entry.height -> R.string.ai_character_portrait_size_vertical
                 entry.width > entry.height -> R.string.ai_character_portrait_size_horizontal

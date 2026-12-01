@@ -170,6 +170,7 @@
     <string name="ai_character_portrait_generate_title">生成立绘</string>
     <string name="ai_character_portrait_style">画风</string>
     <string name="ai_character_portrait_size">图片尺寸</string>
+    <string name="ai_image_size_model_default">模型默认</string>
     <string name="ai_character_portrait_preview">立绘预览</string>
     <string name="ai_character_portrait_style_campus">清透校园插画</string>
     <string name="ai_character_portrait_direction_campus">画法：清透的现代校园网文插画。\n线条与明暗：细线勾勒五官，轻柔色块画出明暗，神态自然又有插画特征。\n衣褶：衣着以好看的轮廓和色块构成，只保留能体现动作的褶皱。\n光线与质感：用柔光和克制的纹理保持清爽，避免写真的皮肤和布料细节。</string>

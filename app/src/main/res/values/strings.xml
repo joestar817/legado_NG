@@ -175,6 +175,7 @@
     <string name="ai_character_portrait_generate_title">Generate portrait</string>
     <string name="ai_character_portrait_style">Art style</string>
     <string name="ai_character_portrait_size">Image size</string>
+    <string name="ai_image_size_model_default">Model default</string>
     <string name="ai_character_portrait_preview">Portrait preview</string>
     <string name="ai_character_portrait_style_campus">Soft campus illustration</string>
     <string name="ai_character_portrait_direction_campus">Style: Draw an airy, contemporary illustration for a campus novel.\nLinework and shading: Use clean, delicate lines, softly painted color and shadow, and expressive yet stylized facial features.\nClothing: Use clean clothing shapes with a few intentional folds.\nLight and texture: Use soft light and restrained texture to keep the illustration airy and balanced. Avoid photographic skin or fabric.</string>

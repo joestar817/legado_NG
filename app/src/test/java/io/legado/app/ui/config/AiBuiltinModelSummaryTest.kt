@@ -12,10 +12,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
 import io.legado.app.help.ai.AiBuiltinFeature
+import io.legado.app.help.ai.AiBuiltinImageFeature
 import io.legado.app.help.ai.AiConfig
+import io.legado.app.help.ai.AiImageGenerationClient
 import io.legado.app.help.ai.AiModel
 import io.legado.app.help.ai.AiModelInfo
 import io.legado.app.help.ai.AiModelSelection
+import io.legado.app.help.ai.AiModelType
 import io.legado.app.help.ai.AiModelValue
 import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderStore
@@ -98,13 +101,25 @@ internal fun verifyBuiltinModelNamesAndDepth(context: Context) {
     )
     val rich = model("custom-rich", "DeepSeek-V4.1-Flash", listOf("low", "high"))
     val limited = model("custom-limited", "默认测试模型", listOf("low"))
-    AiProviderStore.saveProvider(provider.withFetchedModels(listOf(rich, limited)))
+    val image = AiModel(
+        id = "fixture/portrait-v1", type = AiModelType.IMAGE,
+        modelInfo = AiModelInfo(
+            endpoint = provider.modelConfigurationKey(),
+            inputModalities = AiModelValue(listOf("text")), outputModalities = AiModelValue(listOf("image")),
+        ),
+    )
+    AiProviderStore.saveProvider(provider.withFetchedModels(listOf(rich, limited, image)))
     val providers = AiProviderStore.providers()
     val custom = AiModelSelection(provider.id, rich.id)
     saveBuiltinTextModel(null, AiModelSelection(provider.id, limited.id)).requireModel()
     check(context.builtinDefaultModelSummary(providers) == limited.displayName)
     check(AiConfig.saveAssistantModel(provider.id, rich.id))
     check(AiAssistantConfigUi.selectedModelLabel(providers) == rich.displayName)
+    for (feature in AiBuiltinImageFeature.entries) {
+        check(AiConfig.saveImageGenerationModel(feature, AiModelSelection(provider.id, image.id)))
+        check(context.imageGenerationModelSummary(providers, feature) == "portrait-v1")
+        check(AiImageGenerationClient.targetFor(feature)?.modelName == "portrait-v1")
+    }
 
     for (feature in listOf(AiBuiltinFeature.PURIFY, AiBuiltinFeature.CHARACTER_CARD)) {
         fun assertState(summary: String, displayedDepth: String, requestEffort: String?) {

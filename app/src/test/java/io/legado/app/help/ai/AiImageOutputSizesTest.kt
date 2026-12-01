@@ -13,11 +13,11 @@ class AiImageOutputSizesTest {
 
     @Test
     fun agnesFlashProfilesHaveAllDocumentedRatioAndTierCombinations() {
-        val table = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.5-flash"))
+        val table = requireNotNull(agnes.imageGenerationApi()?.sizes("agnes-image-2.5-flash"))
         val ratios = listOf("1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9")
         val tiers = listOf("1K", "2K", "3K", "4K")
 
-        assertEquals(table, agnes.imageOutputSizeTable("agnes-image-2.1-flash"))
+        assertEquals(table, agnes.imageGenerationApi()?.sizes("agnes-image-2.1-flash"))
         assertFalse(table.examplesOnly)
         assertEquals(tiers, table.sizeTiers)
         assertEquals(ratios.flatMap { ratio -> tiers.map { ratio to it } }, table.entries.map { it.ratio to it.size })
@@ -33,7 +33,7 @@ class AiImageOutputSizesTest {
 
     @Test
     fun gptImage2FamilySharesTheDocumentedPixelExamples() {
-        val table = requireNotNull(openAi.imageOutputSizeTable("gpt-image-2"))
+        val table = requireNotNull(openAi.imageGenerationApi()?.sizes("gpt-image-2"))
 
         for (id in listOf(
             "gpt-image-2-2026-04-21",
@@ -43,7 +43,7 @@ class AiImageOutputSizesTest {
             "gpt-image-2.6-flare",
             "gpt-image-2.6-sunburst",
         )) {
-            assertEquals(table, openAi.imageOutputSizeTable(id))
+            assertEquals(table, openAi.imageGenerationApi()?.sizes(id))
         }
         assertTrue(table.examplesOnly)
         assertTrue(table.sizeTiers.isEmpty())
@@ -59,9 +59,9 @@ class AiImageOutputSizesTest {
 
     @Test
     fun otherOpenAiImageModelsUseTheStandardPixelSizes() {
-        val table = requireNotNull(openAi.imageOutputSizeTable("gpt-image-1.5"))
+        val table = requireNotNull(openAi.imageGenerationApi()?.sizes("gpt-image-1.5"))
 
-        assertEquals(table, openAi.imageOutputSizeTable("future-text-to-image"))
+        assertEquals(table, openAi.imageGenerationApi()?.sizes("future-text-to-image"))
         assertFalse(table.examplesOnly)
         assertTrue(table.sizeTiers.isEmpty())
         assertEquals(listOf("1024x1024", "1536x1024", "1024x1536"), table.entries.map(AiImageOutputSize::size))
@@ -69,7 +69,7 @@ class AiImageOutputSizesTest {
 
     @Test
     fun agnes20UsesDocumentedPixelSizeExamples() {
-        val table = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.0-flash"))
+        val table = requireNotNull(agnes.imageGenerationApi()?.sizes("agnes-image-2.0-flash"))
 
         assertTrue(table.sizeTiers.isEmpty())
         assertEquals(listOf("1024x1024", "1024x768", "768x1024"), table.entries.map(AiImageOutputSize::size))
@@ -77,9 +77,9 @@ class AiImageOutputSizesTest {
 
     @Test
     fun sceneUsesTheChosenSizeAndKeepsItsPortraitDefaultWhenTheModelChanges() {
-        val agnesSizes = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.5-flash")).entries
-        val openAiSizes = requireNotNull(openAi.imageOutputSizeTable("gpt-image-2")).entries
-        val agnes20Sizes = requireNotNull(agnes.imageOutputSizeTable("agnes-image-2.0-flash")).entries
+        val agnesSizes = requireNotNull(agnes.imageGenerationApi()?.sizes("agnes-image-2.5-flash")).entries
+        val openAiSizes = requireNotNull(openAi.imageGenerationApi()?.sizes("gpt-image-2")).entries
+        val agnes20Sizes = requireNotNull(agnes.imageGenerationApi()?.sizes("agnes-image-2.0-flash")).entries
         val landscape = agnesSizes.single { it.ratio == "16:9" && it.size == "2K" }
 
         assertEquals(landscape, agnesSizes.preferredSceneSize(landscape.selectionKey))
@@ -89,12 +89,12 @@ class AiImageOutputSizesTest {
     }
 
     @Test
-    fun onlySupportedOfficialEndpointsHaveImageProtocols() {
+    fun officialAdaptersStayBoundToTheirEndpointsAndCustomSourcesUseTheirDeclaredApi() {
         val openAiProxy = openAi.copy(baseUrl = "https://example.invalid/v1")
         val customAgnes = agnes.copy(builtIn = false)
 
-        assertNull(openAiProxy.imageOutputSizeTable("gpt-image-2"))
-        assertNull(customAgnes.imageOutputSizeTable("agnes-image-2.5-flash"))
-        assertNull(agnes.imageOutputSizeTable("gpt-image-2"))
+        assertNull(openAiProxy.imageGenerationApi()?.sizes("gpt-image-2"))
+        assertEquals(agnes.imageGenerationApi()?.sizes("agnes-image-2.5-flash"), customAgnes.imageGenerationApi()?.sizes("agnes-image-2.5-flash"))
+        assertNull(agnes.imageGenerationApi()?.sizes("gpt-image-2"))
     }
 }

@@ -348,8 +348,8 @@ class BookCharacterPortraitUiTest {
         fun targetFor(feature: AiBuiltinImageFeature) = AiImageGenerationTarget(
             feature = feature,
             selection = AiModelSelection("fixture", "fixture"),
+            modelSource = "fixture",
             modelName = "Fixture",
-            providerName = "Fixture",
             sizes = listOf(AiImageOutputSize("2:3", "1024x1536", 1024, 1536)),
             supportsReference = false,
         )
@@ -388,7 +388,7 @@ class BookCharacterPortraitUiTest {
         val model = AiModelRegistry.enrich(AiModel("gpt-image-2"))
         val provider = AiDefaultProviders.all().first { it.id == "openai" }.copy(enabled = true, apiKey = "fixture")
         AiProviderStore.saveProviders(listOf(provider.withFetchedModels(listOf(model))))
-        assertTrue(AiConfig.saveImageGenerationModel(provider.id, model.id))
+        assertTrue(AiConfig.saveImageGenerationModel(null, AiModelSelection(provider.id, model.id)))
         val imageFile = context.cacheDir.resolve("reference.png")
         imageFile.outputStream().use {
             Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -415,6 +415,8 @@ class BookCharacterPortraitUiTest {
                 }
             }
             compose.waitUntil(10_000) { compose.onAllNodesWithText(image.title).fetchSemanticsNodes().isNotEmpty() }
+            val modelName = checkNotNull(AiImageGenerationClient.targetFor(AiBuiltinImageFeature.CHARACTER_CARD)).modelName
+            compose.waitUntil(10_000) { compose.onAllNodesWithText(modelName).fetchSemanticsNodes().isNotEmpty() }
             val extract = compose.onNodeWithText(context.getString(R.string.album_extract))
             repeat(2) {
                 extract.performClick()

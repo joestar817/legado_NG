@@ -100,7 +100,10 @@ internal class ReaderInlineIllustration(
         if (entries.values.any { it.draft.chapter.bookUrl == chapter.bookUrl &&
                 it.draft.chapter.url == chapter.url && it.draft.paragraph == anchor.index && it.draft.source == source }
         ) return
-        val draft = ReaderSceneDraft(chapter, anchor.index, source, size.width, size.height)
+        // Reserve the usual portrait frame until a model-default image supplies its own dimensions.
+        val draft = if (size == AiImageOutputSize.ModelDefault) {
+            ReaderSceneDraft(chapter, anchor.index, source, 768, 1024)
+        } else ReaderSceneDraft(chapter, anchor.index, source, size.width, size.height)
         val entry = Entry(draft, title, excerpt, anchor.chapter.sourceParagraphs, service, picture, prepare)
         entries[draft.id] = entry
         ReaderSceneDrafts.add(draft)
@@ -158,7 +161,12 @@ internal class ReaderInlineIllustration(
     }
 
     private fun publish(entry: Entry, frame: ReaderSceneDraft.Frame?, size: AiImageOutputSize? = null) {
-        val resized = size != null && entry.draft.resize(size.width, size.height)
+        val resized = when {
+            size == AiImageOutputSize.ModelDefault && frame is ReaderSceneDraft.Frame.Picture ->
+                entry.draft.resize(frame.image.width, frame.image.height)
+            size != null && size != AiImageOutputSize.ModelDefault -> entry.draft.resize(size.width, size.height)
+            else -> false
+        }
         entry.draft.frame = frame
         if (resized) relayout(entry.draft) else redraw()
     }

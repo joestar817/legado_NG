@@ -7,8 +7,14 @@ import org.junit.Test
 
 class AiImageGenerationModelsTest {
     @Test
-    fun openAiAndAgnesCatalogsOfferImageModelsAlongsideChatModels() {
+    fun enabledCatalogsOfferImageModelsAlongsideChatModels() {
         val cases = listOf(
+            Triple("gemini", "gemini-2.5-flash-image", "gemini-2.5-flash"),
+            Triple("gemini", "gemini-3.1-flash-image", "gemini-3.1-pro-preview"),
+            Triple("volcengine", "doubao-seedream-4-5-251128", "doubao-seed-1-6"),
+            Triple("volcengine", "doubao-seedream-5-0-lite-260128", "doubao-seed-1-6"),
+            Triple("volcengine", "dola-seedream-5-5-261028", "doubao-seed-1-6"),
+            Triple("volcengine", "seedream-4-0-250828", "doubao-seed-1-6"),
             Triple("openai", "gpt-image-2", "gpt-4o"),
             Triple(AiDefaultProviders.AGNES_ID, "agnes-image-2.0-flash", "agnes-3.0-flash"),
             Triple(AiDefaultProviders.AGNES_ID, "agnes-image-2.1-flash", "agnes-3.0-flash"),
@@ -58,7 +64,7 @@ class AiImageGenerationModelsTest {
         for (id in enabledIds) {
             val model = requireNotNull(filtered.imageGenerationModel(id))
             assertEquals(id, model.id)
-            assertEquals(id != newModel.id, model.supportsImageReference())
+            assertEquals(id != newModel.id, filtered.resolveImageModel(id)?.supportsReference)
         }
     }
 
@@ -76,7 +82,7 @@ class AiImageGenerationModelsTest {
             provider.copy(availableModelIds = emptyList()),
             provider.copy(catalogRefreshRequired = true),
             provider.copy(baseUrl = "https://example.invalid/v1"),
-            provider.copy(builtIn = false),
+            provider.copy(builtIn = false, type = AiProviderType.CLAUDE),
         )
         for (setting in unavailable) {
             assertTrue(setting.imageGenerationModels().isEmpty())
@@ -98,6 +104,6 @@ class AiImageGenerationModelsTest {
 
         assertTrue(provider.imageGenerationModels().isEmpty())
         assertNull(provider.imageGenerationModel(model.id))
-        assertNull(provider.copy(id = "custom").imageGenerationProtocol())
+        assertNull(provider.copy(id = "custom").imageGenerationApi())
     }
 }

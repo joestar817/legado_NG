@@ -692,12 +692,12 @@ object AiModelRegistry {
     }
 
     private val DOUBAO_SEEDREAM = defineAiModel {
-        tokens("doubao", "seedream")
+        tokens("seedream")
         imageOutput()
     }
 
     private val DOUBAO_SEEDREAM_EDIT = defineAiModel {
-        tokens("doubao", "seedream", "4|5")
+        tokens("seedream", "4|5")
         imageEditOutput()
     }
 
