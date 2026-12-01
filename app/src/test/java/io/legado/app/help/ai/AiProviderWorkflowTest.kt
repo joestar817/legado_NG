@@ -41,6 +41,100 @@ import java.util.concurrent.atomic.AtomicReference
 @Config(sdk = [35], application = Application::class)
 class AiProviderWorkflowTest {
     @Test
+    fun publicOpenAiSearchAndChatImagesUseTheApiKeyAndKeepThePreviousImageEditable() = runBlocking {
+        ApplicationProvider.getApplicationContext<Application>().injectAsAppCtx()
+        val model = AiModel("gpt-6.2-sol")
+        val provider = AiDefaultProviders.all().single { it.id == "openai" }.copy(
+            apiKey = "public-api-key",
+            useResponsesApi = true,
+        ).withFetchedModels(listOf(model))
+        AiProviderStore.saveProviders(listOf(provider))
+        assertTrue(AiConfig.saveAssistantModel(provider.id, model.id))
+        AiConfig.internalMcpEnabled = false
+        val png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV4sAAAAASUVORK5CYII="
+        val link = "https://example.org/notice"
+        val requests = LinkedBlockingQueue<JsonObject>()
+        val replies = LinkedBlockingQueue<String>()
+        val transport = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("https://api.openai.com/v1/responses", request.url.toString())
+            assertEquals("Bearer public-api-key", request.header("Authorization"))
+            requests += JsonParser.parseString(Buffer().apply { request.body!!.writeTo(this) }.readUtf8()).asJsonObject
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(replies.remove().toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val assistant = AiChatClient(clientForTimeout = { transport })
+        val before = AiExternalSearchStore.current()
+        try {
+            AiExternalSearchStore.update {
+                AiExternalSearchSettings(
+                    deepSeek = AiExternalSearchService(apiKey = "external-fixture"),
+                    selectedService = AiExternalSearchProvider.DEEPSEEK.id,
+                    backupEnabled = true,
+                )
+            }
+            replies += """{"status":"completed","output":[
+                {"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search"}},
+                {"type":"message","role":"assistant","content":[{"type":"output_text","text":"See notice.",
+                  "annotations":[{"type":"url_citation","url":"$link","title":"Notice","start_index":0,"end_index":11}]}]},
+                {"type":"image_generation_call","id":"ig_1","status":"completed","result":"$png"}
+            ]}"""
+            val checkpoints = mutableListOf<AiChatDurableContextUpdate>()
+            val first = assistant.send(
+                mutableListOf(assistant.newUserMessage("搜索最新公告并画一张示意图")),
+                "hosted-image-session", "first", allowWeb = true, allowHostedImages = true,
+                onDurableContextUpdate = { checkpoints += it },
+            )
+            val request = requests.remove()
+            assertFalse(request.get("store").asBoolean)
+            assertFalse(request.has("tool_choice"))
+            assertEquals(listOf("web_search", OPENAI_IMAGE_TOOL), request.arrayOrNull("tools").objectParts()
+                .mapNotNull { it.stringOrNull("type") }.filter { it != "function" })
+            assertTrue(request.getAsJsonArray("include").any { it.asString == "web_search_call.action.sources" })
+            assertEquals(listOf(AiWebSource(link, "Notice")), first.webActivity?.sources)
+            assertEquals(listOf(AiWebCitation(11, link)), first.webActivity?.inlineCitations)
+            val generated = first.imageAssetIds.single()
+            assertEquals(first.imageAssetIds, checkpoints.last().imageAssetIds)
+            assertEquals(png, AiImageAssets.loadInputs(listOf(generated)).single().base64)
+            assertFalse(first.contextMessages.any { png in it.toString() })
+
+            replies += """{"status":"completed","output":[
+                {"type":"image_generation_call","id":"ig_2","status":"completed","result":"$png"}
+            ]}"""
+            val edited = assistant.send(
+                (first.contextMessages + assistant.newUserMessage("把刚才那张改成夜景")).toMutableList(),
+                "hosted-image-session", "edit", previousImageId = generated, allowHostedImages = true,
+            )
+            val reference = requests.remove().arrayOrNull("input").objectParts().last()
+                .arrayOrNull("content").objectParts().single { it.stringOrNull("type") == "input_image" }
+            assertEquals("data:image/png;base64,$png", reference.stringOrNull("image_url"))
+            assertEquals("", edited.content)
+            assertTrue(edited.imageAssetIds.single() != generated)
+            assertFalse(edited.contextMessages.any { png in it.toString() })
+
+            replies += """{"status":"completed","output":[
+                {"type":"image_generation_call","id":"ig_3","status":"completed","result":"$png"}
+            ]}"""
+            val explicitEdit = assistant.newUserMessage(
+                "改成清晨", imageAssetIds = edited.imageAssetIds, directImageAction = true,
+            )
+            val final = assistant.send(
+                (edited.contextMessages + explicitEdit).toMutableList(),
+                "hosted-image-session", "explicit-edit", allowWeb = true, allowHostedImages = true,
+            )
+            val explicitRequest = requests.remove()
+            assertEquals(OPENAI_IMAGE_TOOL, explicitRequest.objectOrNull("tool_choice")?.stringOrNull("type"))
+            assertEquals(listOf(OPENAI_IMAGE_TOOL),
+                explicitRequest.arrayOrNull("tools").objectParts().map { it.stringOrNull("type") })
+            assertEquals(1, explicitRequest.arrayOrNull("input").objectParts().count { it.stringOrNull("role") == "user" })
+            assertEquals(png, AiImageAssets.loadInputs(final.imageAssetIds).single().base64)
+            assertTrue(requests.isEmpty())
+        } finally {
+            AiExternalSearchStore.update { before }
+        }
+    }
+
+    @Test
     fun purificationRejectsATruncatedPrefixBeforeProducingAReplacement() = runBlocking {
         ApplicationProvider.getApplicationContext<Application>().injectAsAppCtx()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)

@@ -46,6 +46,92 @@ class AiOpenAiResponsesCodecTest {
     }
 
     @Test
+    fun hostedToolsRequireTheOfficialResponsesRouteAndWinInAutoMode() {
+        val openAi = AiDefaultProviders.all().single { it.id == "openai" }.copy(useResponsesApi = true)
+        val model = AiModel(
+            "gpt-6.2-sol",
+            inputModalities = listOf(AiModelModality.TEXT, AiModelModality.IMAGE),
+            outputModalities = listOf(AiModelModality.TEXT),
+            abilities = listOf(AiModelAbility.TOOL),
+        )
+        val route = openAi.nativeWebRoute(model)
+        val fallback = AiExternalSearchSettings(
+            deepSeek = AiExternalSearchService(apiKey = "fixture-key"),
+            selectedService = AiExternalSearchProvider.DEEPSEEK.id,
+            backupEnabled = true,
+        )
+        val native = fallback.resolveWebToolPlan(route, model, true, "查一下最新消息", false) as AiWebToolPlan.Native
+        assertEquals("OpenAI", native.sourceName)
+        assertEquals("web_search", native.definitions.single().stringOrNull("type"))
+        assertTrue(fallback.copy(routing = AiWebRoutingMode.EXTERNAL)
+            .resolveWebToolPlan(route, model, true, "查一下", false) is AiWebToolPlan.External)
+        assertEquals(AiWebToolPlan.Off, fallback.copy(webEnabled = false)
+            .resolveWebToolPlan(route, model, true, "查一下", false))
+        for (other in listOf(
+            openAi.copy(useResponsesApi = false),
+            openAi.copy(builtIn = false, responsesApiPath = "https://api.openai.com.example.org/v1/responses"),
+            openAi.copy(builtIn = false, responsesApiPath = "/alternate/responses"),
+        )) {
+            assertNull(other.nativeWebRoute(model))
+            assertFalse(other.supportsOpenAiHostedChatTools(model))
+        }
+        val chat = openAi.copy(useResponsesApi = false)
+        val responsesModel = model.copy(modelSettings = AiModelSettings(
+            chat.modelConfigurationKey(), interfacePreference = AiModelInterfacePreference.RESPONSES,
+        ))
+        assertTrue(chat.supportsOpenAiHostedChatTools(responsesModel))
+        assertNull(openAi.nativeWebRoute(model.copy(id = "gpt-5-search-api")))
+    }
+
+    @Test
+    fun streamedImagesSurviveAnIncompleteStreamAndAreNotSavedTwice() {
+        val completed = mutableListOf<String>()
+        var starts = 0
+        val codec = AiOpenAiResponsesCodec(
+            setting("https://api.openai.com/v1"), "gpt-6.2-sol", "/responses",
+            imageRequest = AiOpenAiImageRequest(false, null, { starts++ }) { id, image ->
+                assertEquals("image/png", image.aiImageMimeType())
+                completed += id
+            },
+        )
+        val added = """{"type":"response.output_item.added","item":{"type":"image_generation_call","id":"ig_1"}}"""
+        val result = """{"type":"image_generation_call","id":"ig_1","status":"completed","result":"$png"}"""
+        val done = """{"type":"response.output_item.done","output_index":0,"item":$result}"""
+        assertThrows(AiChatIncompleteStreamException::class.java) {
+            codec.readStream(sse(added, done)) { _, _ -> }
+        }
+        val reply = codec.readStream(sse(
+            done,
+            """{"type":"response.completed","response":{"status":"completed","output":[$result]}}""",
+        )) { _, _ -> }
+        reply.requireCompleted()
+        assertTrue(reply.hasGeneratedImage)
+        assertEquals("", reply.content)
+        assertEquals(1, starts)
+        assertEquals(listOf("ig_1"), completed)
+        assertFalse(reply.message.toString().contains(png))
+    }
+
+    @Test
+    fun explicitImageActionRequiresAnActualImage() {
+        val codec = AiOpenAiResponsesCodec(
+            setting("https://api.openai.com/v1"), "gpt-6.2-sol", "/responses",
+            imageRequest = AiOpenAiImageRequest(true, null, {}, { _, _ -> error("Unexpected image") }),
+        )
+        val body = codec.body(listOf(message("user", "画一张图")), emptyList())
+        assertEquals(OPENAI_IMAGE_TOOL, body.objectOrNull("tool_choice")?.stringOrNull("type"))
+        assertFalse(body.get("store").asBoolean)
+        assertThrows(AiChatGptException::class.java) {
+            codec.readJson(objectFrom("""{"status":"completed","output":[]}"""))
+        }
+        assertThrows(AiChatGptException::class.java) {
+            codec.readJson(objectFrom("""{"status":"completed","output":[
+              {"type":"image_generation_call","id":"ig_bad","status":"completed","result":"bm90LWltYWdl"}
+            ]}"""))
+        }
+    }
+
+    @Test
     fun onlyOpenRouterSerializesAnIndependentResponsesThinkingBudget() {
         val router = AiDefaultProviders.all().single { it.id == "openrouter" }.copy(useResponsesApi = true)
         val model = AiModel(
@@ -227,6 +313,9 @@ class AiOpenAiResponsesCodecTest {
     private val toolDefinition = objectFrom("""
         {"type":"function","function":{"name":"mcp__test","parameters":{"type":"object"}}}
     """.trimIndent())
+
+    private val png =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV4sAAAAASUVORK5CYII="
 
     private val nativeToolReply = objectFrom("""
         {"status":"completed","model":"fixture-model","usage":{"input_tokens":12,"output_tokens":5,"total_tokens":17},

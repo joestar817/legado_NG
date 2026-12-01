@@ -16,11 +16,13 @@ import io.legado.app.help.ai.AiChatClient
 import io.legado.app.help.ai.AiChatHistoryStore
 import io.legado.app.help.ai.AiChatSessionSnapshot
 import io.legado.app.help.ai.AiConfig
+import io.legado.app.help.ai.AiDefaultProviders
 import io.legado.app.help.ai.AiExternalSearchClient
 import io.legado.app.help.ai.AiExternalSearchProvider
 import io.legado.app.help.ai.AiExternalSearchService
 import io.legado.app.help.ai.AiExternalSearchSettings
 import io.legado.app.help.ai.AiExternalSearchStore
+import io.legado.app.help.ai.AiImageAssets
 import io.legado.app.help.ai.AiImageDraft
 import io.legado.app.help.ai.AiModel
 import io.legado.app.help.ai.AiModelRegistry
@@ -31,6 +33,9 @@ import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.help.ai.AiProviderType
 import io.legado.app.help.ai.AiSkillRegistry
 import io.legado.app.help.ai.AiWebRoutingMode
+import io.legado.app.help.ai.arrayOrNull
+import io.legado.app.help.ai.objectParts
+import io.legado.app.help.ai.stringOrNull
 import io.legado.app.help.ai.withFetchedModels
 import io.legado.pet.api.PetActivities
 import kotlinx.coroutines.CompletableDeferred
@@ -47,6 +52,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.ByteString.Companion.decodeBase64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +65,7 @@ import org.robolectric.annotation.Config
 import splitties.init.injectAsAppCtx
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -134,6 +141,59 @@ class AiChatSessionRuntimeTest {
             assertFalse(restored.directImageDraft)
             restored.replaceImageDraftAssets(restored.imageDraftAssets + "work-two")
             assertFalse(restored.directImageDraft)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun hostedImageFollowUpKeepsTheNewerAttachment() = runBlocking {
+        ApplicationProvider.getApplicationContext<Application>().injectAsAppCtx()
+        val model = AiModel("gpt-6.2-sol")
+        val provider = AiDefaultProviders.all().single { it.id == "openai" }.copy(
+            apiKey = "image-fixture",
+            useResponsesApi = true,
+        ).withFetchedModels(listOf(model))
+        AiProviderStore.saveProviders(listOf(provider))
+        assertTrue(AiConfig.saveAssistantModel(provider.id, model.id))
+        AiConfig.internalMcpEnabled = false
+        val selection = AiModelSelection(provider.id, model.id)
+        val generated = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aV4sAAAAASUVORK5CYII="
+        val uploaded = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+        val requests = LinkedBlockingQueue<JsonObject>()
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val json = JsonParser.parseString(Buffer().apply { request.body!!.writeTo(this) }.readUtf8()).asJsonObject
+            requests += json
+            val item = if (requests.size == 1) {
+                """{"type":"image_generation_call","id":"ig_1","status":"completed","result":"$generated"}"""
+            } else {
+                """{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Answer"}]}"""
+            }
+            chain.jsonReply("""{"status":"completed","output":[$item]}""")
+        }.build()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val coordinator = AiChatSessions(scope, AiChatClient { http }, writeSnapshot = {})
+        val session = coordinator.openSession("hosted-image-reference-order")
+        suspend fun ask(question: String, imageIds: List<String> = emptyList()) {
+            session.ask(coordinator.client, question, selection, imageIds)
+            withTimeoutOrNull(20_000) { while (session.sending) delay(10) }
+            assertFalse(session.sending)
+            assertEquals(ChatDeliveryState.SENT, session.messages.last { it.role == ChatRole.USER }.deliveryState)
+        }
+        try {
+            ask("Draw a tree")
+            assertEquals(1, session.messages.last().imageAssetIds.size)
+            AiImageAssets.saveGenerated(session.id, "uploaded", requireNotNull(uploaded.decodeBase64()))
+            val upload = AiImageAssets.generatedId(session.id, "uploaded")
+            ask("Describe this photo", listOf(upload))
+            ask("What is on its left?")
+
+            assertEquals(3, requests.size)
+            val sentImages = requests.last().arrayOrNull("input").objectParts()
+                .flatMap { it.arrayOrNull("content").objectParts() }
+                .mapNotNull { it.stringOrNull("image_url") }
+            assertEquals(listOf("data:image/png;base64,$uploaded"), sentImages)
         } finally {
             scope.cancel()
         }
@@ -635,10 +695,18 @@ class AiChatSessionRuntimeTest {
         }
     }
 
-    private fun AiChatSessionRuntime.ask(client: AiChatClient, question: String, selection: AiModelSelection) {
-        val user = ChatUiMessage(role = ChatRole.USER, content = question, deliveryState = ChatDeliveryState.IN_FLIGHT)
+    private fun AiChatSessionRuntime.ask(
+        client: AiChatClient,
+        question: String,
+        selection: AiModelSelection,
+        imageIds: List<String> = emptyList(),
+    ) {
+        val user = ChatUiMessage(
+            role = ChatRole.USER, content = question, deliveryState = ChatDeliveryState.IN_FLIGHT,
+            imageAssetIds = imageIds,
+        )
         messages += user
-        uploadMessages += client.newUserMessage(question)
+        uploadMessages += client.newUserMessage(question, imageIds)
         sendCurrentMessages(listOf(user.id), selection)
     }
 

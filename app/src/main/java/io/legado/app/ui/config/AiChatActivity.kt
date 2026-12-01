@@ -282,6 +282,7 @@ import io.legado.app.help.ai.AI_IMAGE_ATTACHMENT_LIMIT
 import io.legado.app.help.ai.AiImageAssets
 import io.legado.app.help.ai.availableCodexImageProvider
 import io.legado.app.help.ai.isCodexChatSelection
+import io.legado.app.help.ai.supportsOpenAiHostedChatTools
 import io.legado.app.help.ai.isDirectImageAction
 import io.legado.app.help.ai.isCodexImage
 import io.legado.app.help.ai.AiChatSessionSnapshot
@@ -761,8 +762,12 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     var showCodexImageSettings by remember(activeSessionId) { mutableStateOf(false) }
     val imageAttachmentsAvailable = activeAgentMode.id == AgentModeRegistry.GENERAL_ID
     fun currentModelSelection() = AiModelSelection(AiConfig.assistantProviderId, AiConfig.assistantModelId)
-    val codexChatSelected = remember(configVersion) { currentModelSelection().isCodexChatSelection() }
-    val showImageActions = imageAttachmentsAvailable && codexChatSelected
+    fun supportsChatImageActions(selection: AiModelSelection = currentModelSelection()): Boolean =
+        selection.isCodexChatSelection() || AiAssistantConfigUi.selectedModel()?.let {
+            it.provider.supportsOpenAiHostedChatTools(it.model)
+        } == true
+    val imageModelSelected = remember(configVersion) { supportsChatImageActions() }
+    val showImageActions = imageAttachmentsAvailable && imageModelSelected
     val imageAttachmentMenu = remember(activeSessionId, showImageActions) { NgPopupToggleState() }
     val directImageDraft = showImageActions && chatSession.directImageDraft
     LaunchedEffect(chatSession, sessionRestored, showImageActions) {
@@ -1372,12 +1377,14 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     }
     AiChatToolApprovalDialog(context as? AiChatActivity, approval)
 
-    fun ensureCodexImageRoute(selection: AiModelSelection = currentModelSelection()): Boolean {
-        if (!selection.isCodexChatSelection()) {
-            Toast.makeText(context, R.string.ai_image_codex_model_required, Toast.LENGTH_SHORT).show()
+    fun ensureChatImageRoute(selection: AiModelSelection = currentModelSelection()): Boolean {
+        if (!supportsChatImageActions(selection)) {
+            Toast.makeText(context, R.string.ai_image_chat_generation_required, Toast.LENGTH_SHORT).show()
             return false
         }
-        if (AiProviderStore.provider(selection.providerId).availableCodexImageProvider() == null) {
+        if (selection.isCodexChatSelection() &&
+            AiProviderStore.provider(selection.providerId).availableCodexImageProvider() == null
+        ) {
             showCodexImageSettings = true
             return false
         }
@@ -1389,7 +1396,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         val direct = imageAttachmentsAvailable && lastUser?.isDirectImageAction() == true
         val selection = currentModelSelection()
         val ready = if (direct) {
-            ensureCodexImageRoute(selection)
+            ensureChatImageRoute(selection)
         } else {
             bookSearchAvailability() == AiBookSearchAvailability.READY &&
                 ensureSkillToolSupport() && ensureModelGenerationRoute()
@@ -1433,7 +1440,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     }
 
     fun continueEditingImage(file: File) {
-        if (!imageAttachmentsAvailable || chatSession.deleted || !ensureCodexImageRoute()) return
+        if (!imageAttachmentsAvailable || chatSession.deleted || !ensureChatImageRoute()) return
         val origin = chatSession
         imagePreview = null
         scope.launch {
@@ -1448,7 +1455,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             try {
                 val assetId = knownId ?: AiImageAssets.importExistingResult(file)
                 if (selectedSession.value === origin && !origin.deleted) {
-                    val editAsset = assetId.takeIf { currentModelSelection().isCodexChatSelection() }
+                    val editAsset = assetId.takeIf { supportsChatImageActions() }
                     addImageAttachments(listOf(assetId), editAsset = editAsset)
                 } else if (knownId == null) {
                     withContext(Dispatchers.IO) { AiImageAssets.discardUnsent(assetId) }
@@ -1474,7 +1481,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             ?: if (useMediaDraft) chatSession.imageDraftAssets.toList() else emptyList()
         val selection = currentModelSelection()
         val imageAction = imageRetry?.directImageAction
-            ?: (useMediaDraft && chatSession.directImageDraft && selection.isCodexChatSelection())
+            ?: (useMediaDraft && chatSession.directImageDraft && supportsChatImageActions(selection))
         if (!imageAction && !ensureSkillToolSupport()) return
         val content = (imageRetry?.content ?: messageOverride ?: input).trim()
         if (imageImporting && useMediaDraft) return
@@ -1487,7 +1494,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             Toast.makeText(context, R.string.ai_image_wait_turn, Toast.LENGTH_SHORT).show()
             return
         }
-        if (imageAction && !ensureCodexImageRoute(selection)) return
+        if (imageAction && !ensureChatImageRoute(selection)) return
         if (bookSearchAvailability() != AiBookSearchAvailability.READY) return
         if (!imageAction && !ensureModelGenerationRoute()) return
         val isBookSearch = activeAgentMode.id == AgentModeRegistry.BOOK_SEARCH_ID
@@ -2146,7 +2153,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             onAdd = { addImageAttachments(it) },
             onDirect = if (showImageActions) {
                 {
-                    if (ensureCodexImageRoute()) {
+                    if (ensureChatImageRoute()) {
                         chatSession.setExplicitImageDraft(true)
                         persistActiveSession()
                     }

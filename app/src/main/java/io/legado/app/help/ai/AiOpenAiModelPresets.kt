@@ -6,6 +6,15 @@ private val textOnlyOpenAiModels = setOf("o3-mini", "o3-mini-2025-01-31")
 private val openAiResponsesToolModels = setOf(
     "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-luna", "gpt-6-sol",
 )
+
+/** The documented GPT-6 models expose web search and image generation on the public Responses API. */
+internal fun AiProviderSetting.supportsOpenAiHostedChatTools(
+    model: AiModel,
+    generation: AiModelGenerationRoute = resolveModelGenerationRoute(model),
+): Boolean = model.isTextChatModel() && model.id.lowercase() in openAiResponsesToolModels &&
+    generation.issue == null && generation.protocol == AiModelGenerationTestProtocol.RESPONSES &&
+    isOfficialOpenAiGenerationPath(generation.protocol, "/v1/responses")
+
 private val openAiModelsWithoutFunctionCalling = setOf(
     "chatgpt-4o-latest", "o3-deep-research", "o3-deep-research-2025-06-26",
     "o4-mini-deep-research", "o4-mini-deep-research-2025-06-26",

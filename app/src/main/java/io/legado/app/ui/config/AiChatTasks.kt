@@ -10,6 +10,7 @@ import io.legado.app.help.ai.AiChatInteractionPolicyContract
 import io.legado.app.help.ai.AiChatInteractionPolicyRegistry
 import io.legado.app.help.ai.AiWebActivityAction
 import io.legado.app.help.ai.CODEX_IMAGE_TOOL
+import io.legado.app.help.ai.OPENAI_IMAGE_TOOL
 import io.legado.app.help.ai.isCodexImage
 import io.legado.pet.api.PetActivities
 import io.noties.markwon.Markwon
@@ -79,7 +80,7 @@ internal fun AiWebActivityAction.chatTaskState(): AiChatTaskState = when (this) 
 }
 
 internal fun toolChatTaskState(toolName: String): AiChatTaskState = when (toolName) {
-    CODEX_IMAGE_TOOL -> AiChatTaskState.GENERATING_IMAGE
+    CODEX_IMAGE_TOOL, OPENAI_IMAGE_TOOL -> AiChatTaskState.GENERATING_IMAGE
     "search_web" -> AiChatTaskState.WEB_SEARCH
     "read_web_url" -> AiChatTaskState.WEB_READ
     "bookshelf_chapter_list", "bookshelf_text_search" -> AiChatTaskState.CHAPTERS

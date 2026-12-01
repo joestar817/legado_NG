@@ -1159,6 +1159,8 @@
     <string name="ai_image_attachment_limit">Add up to %1$d images</string>
     <string name="ai_image_codex_required">Sign in and enable the Codex provider first</string>
     <string name="ai_image_codex_model_required">Switch to a Codex chat model to create or edit images</string>
+    <string name="ai_image_chat_generation_required">Select a chat model that supports image generation</string>
+    <string name="ai_openai_image_invalid">OpenAI did not return a usable image</string>
     <string name="ai_image_chat_model_required">Switch to a chat model that accepts images</string>
     <string name="ai_image_generating">Generating image</string>
     <string name="ai_image_editing">Editing image</string>

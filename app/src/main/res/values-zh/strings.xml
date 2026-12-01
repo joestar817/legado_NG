@@ -1186,6 +1186,8 @@
     <string name="ai_image_attachment_limit">最多添加 %1$d 张图片</string>
     <string name="ai_image_codex_required">请先在 Codex 提供商设置中登录并启用</string>
     <string name="ai_image_codex_model_required">请先切换到 Codex 聊天模型，再生图或改图</string>
+    <string name="ai_image_chat_generation_required">请选择支持聊天生图的模型</string>
+    <string name="ai_openai_image_invalid">OpenAI 未返回可用图片</string>
     <string name="ai_image_chat_model_required">请切换到支持图片输入的聊天模型</string>
     <string name="ai_image_generating">正在生成图片</string>
     <string name="ai_image_editing">正在编辑图片</string>
