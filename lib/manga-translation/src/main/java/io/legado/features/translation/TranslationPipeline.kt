@@ -64,7 +64,7 @@ internal class TranslationPipeline(
 ) {
     private val ALGORITHM_VERSION = "ng-manga-translation-v2"
     private val TEXT_CACHE_VERSION = "ng-manga-text-cache-v1"
-    private val RENDER_VERSION = "bubble-mask-v8"
+    private val RENDER_VERSION = "bubble-mask-v9"
     private val AI_TIMEOUT_MS = 60_000L
     private val ai = host.ai
     private val aiIdentity = ai?.identity.orEmpty()
@@ -517,7 +517,7 @@ internal class TranslationPipeline(
     @SuppressLint("CheckResult")
     private fun textPatch(source: Bitmap, bounds: Rect): Rect? {
         val size = max(bounds.width(), bounds.height())
-        val search = min(max(64, size * 3), ((1000 - size) / 2).coerceAtLeast(24))
+        val search = min(maxOf(64, source.width / 5, size * 3), ((1000 - size) / 2).coerceAtLeast(24))
         val patch = Rect(bounds)
         patch.inset(-search, -search)
         patch.intersect(0, 0, source.width, source.height)
@@ -563,8 +563,15 @@ internal class TranslationPipeline(
             MangaTextEraser.layoutCandidates(pixels, overlay, width, height, text, background, padding, preferred, obstacles)
         } else emptyList()
         val safe = expanded.ifEmpty {
-            listOfNotNull(MangaTextEraser.layoutBounds(pixels, overlay, width, height, text, background, padding,
-                occupied = obstacles, keepTextPosition = false))
+            val margin = (source.width / 16).coerceIn(12, 64)
+            val nearby = Rect(bounds).apply {
+                inset(-margin, -margin)
+                intersect(patch)
+            }.relativeTo(patch)
+            MangaTextEraser.layoutCandidates(
+                pixels, overlay, width, height, text, background, padding, nearby, obstacles,
+                requireTextOverlap = true,
+            )
         }
         if (safe.isEmpty()) return null
         val candidates = safe.map { Rect(it.left + patch.left, it.top + patch.top, it.right + patch.left, it.bottom + patch.top) }

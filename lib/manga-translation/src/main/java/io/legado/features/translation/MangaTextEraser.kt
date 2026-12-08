@@ -153,6 +153,7 @@ internal object MangaTextEraser {
         padding: Int,
         search: Box,
         occupied: List<Box>,
+        requireTextOverlap: Boolean = false,
     ): List<Box> {
         require(width > 0 && height > 0 && pixels.size.toLong() == width.toLong() * height)
         require(overlay.size == pixels.size && padding >= 0)
@@ -199,11 +200,16 @@ internal object MangaTextEraser {
                     if (previous != null && rectangleHeight < previous.height) continue
                     val candidate = Box(search.left + left, search.top + y + 1 - rectangleHeight,
                         search.left + x, search.top + y + 1)
+                    if (requireTextOverlap && candidate.intersection(text) == null) continue
                     if (previous == null || rectangleHeight > previous.height || distance(candidate) < distance(previous)) {
                         tallestByWidth[rectangleWidth] = candidate
                     }
                 }
-                stack[count++] = x
+                if (count > 0 && heights[stack[count - 1]] == heights[x]) {
+                    stack[count - 1] = x
+                } else {
+                    stack[count++] = x
+                }
             }
         }
         var tallest = 0
@@ -212,12 +218,9 @@ internal object MangaTextEraser {
         }.sortedBy(::distance)
     }
 
-    /** Finds a nearby enclosed, nearly uniform interior; open page backgrounds are rejected. */
+    /** Finds an enclosed, nearly uniform interior within the supplied image patch. */
     fun enclosedInterior(pixels: IntArray, width: Int, height: Int, text: Box, background: Int): Box? {
-        val radius = max(48, max(text.width, text.height) * 3)
-        val search = Box(max(0, text.left - radius), max(0, text.top - radius),
-            min(width, text.right + radius), min(height, text.bottom + radius))
-        if (search.width.toLong() * search.height > 1_000_000L) return null
+        if (width.toLong() * height > 1_000_000L) return null
         val centerX = (text.left + text.right) / 2
         val centerY = (text.top + text.bottom) / 2
         var seed = -1
@@ -230,32 +233,30 @@ internal object MangaTextEraser {
             }
         }
         if (seed < 0) return null
-        val visited = BitSet(search.width * search.height)
+        val visited = BitSet(pixels.size)
         val queue = ArrayDeque<Int>()
         queue.add(seed)
-        visited.set((seed / width - search.top) * search.width + seed % width - search.left)
+        visited.set(seed)
         var left = width
         var top = height
         var right = -1
         var bottom = -1
-        var touchesSearchEdge = false
         while (queue.isNotEmpty()) {
             val index = queue.removeFirst()
             val x = index % width
             val y = index / width
+            if (x == 0 || x == width - 1 || y == 0 || y == height - 1) return null
             left = min(left, x); top = min(top, y); right = max(right, x); bottom = max(bottom, y)
-            if (x == search.left || x == search.right - 1 || y == search.top || y == search.bottom - 1) touchesSearchEdge = true
-            for (ny in max(search.top, y - 1)..min(search.bottom - 1, y + 1)) {
-                for (nx in max(search.left, x - 1)..min(search.right - 1, x + 1)) {
-                    val local = (ny - search.top) * search.width + nx - search.left
-                    if (!visited[local] && nearColor(pixels[ny * width + nx], background, 40)) {
-                        visited.set(local)
-                        queue.add(ny * width + nx)
+            for (ny in y - 1..y + 1) {
+                for (nx in x - 1..x + 1) {
+                    val neighbor = ny * width + nx
+                    if (!visited[neighbor] && nearColor(pixels[neighbor], background, 40)) {
+                        visited.set(neighbor)
+                        queue.add(neighbor)
                     }
                 }
             }
         }
-        if (touchesSearchEdge || right < left || bottom < top) return null
         val interior = Box(left, top, right + 1, bottom + 1)
         if (interior.area < text.area || centerX !in interior.left until interior.right || centerY !in interior.top until interior.bottom) return null
         return interior
