@@ -58,7 +58,8 @@ object NgMangaTranslationBridge {
     }).also { instance = it }
 
     suspend fun translate(book: Book, url: String, chapterId: String, index: Int, priority: ResourcePriority, force: Boolean = false,
-        generation: Long = NgOriginalImageResources.generation(book.bookUrl)): TranslationFileLease {
+        generation: Long = NgOriginalImageResources.generation(book.bookUrl),
+        onNeedsTranslation: (suspend () -> Unit)? = null): TranslationFileLease {
         val settings = configuration.settings
         val stableChapter = withContext(Dispatchers.IO) {
             chapterId.toIntOrNull()?.let { appDb.bookChapterDao.getChapter(book.bookUrl, it)?.url } ?: chapterId
@@ -66,9 +67,9 @@ object NgMangaTranslationBridge {
         val input = NgOriginalImageResources.translationInput(book, url, stableChapter, index, priority, generation)
         if (book.isPdf) {
             val version = withContext(Dispatchers.IO) { NgMangaPdfBridge.fingerprint(book) }
-            return engine().resolve(input.reference.copy(image = input.reference.image.copy(configurationFingerprint = version)), settings, priority, force) { NgMangaPdfBridge.resolve(book, url, priority) }
+            return engine().resolve(input.reference.copy(image = input.reference.image.copy(configurationFingerprint = version)), settings, priority, force, onNeedsTranslation) { NgMangaPdfBridge.resolve(book, url, priority) }
         }
-        return engine().resolve(input.reference, settings, priority, force, input.original)
+        return engine().resolve(input.reference, settings, priority, force, onNeedsTranslation, input.original)
     }
     fun updateBackground(book: Book, pages: List<BaseMangaPage>, visible: Int, forward: Boolean, revision: Int) {
         val value = configuration

@@ -663,7 +663,7 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
             }
             val translationStatus = if (!ui.translationEnabled) null else when {
                 translation.busy || translatedImageLoading -> if (!loadingIndicatorVisible) null
-                    else if (translation.busy) MangaTranslationStatus.TRANSLATING else MangaTranslationStatus.LOADING
+                    else if (translation.translating && translation.busy) MangaTranslationStatus.TRANSLATING else MangaTranslationStatus.LOADING
                 translation.failed -> MangaTranslationStatus.FAILED
                 translation.status == TranslationPageStatus.PARTIAL -> MangaTranslationStatus.PARTIAL
                 else -> null

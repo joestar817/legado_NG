@@ -3,6 +3,7 @@ package io.legado.features.translation
 import io.legado.features.api.host.ResourcePriority
 import io.legado.features.api.manga.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.selects.select
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -10,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal class TranslationCoordinator : AutoCloseable {
     private class Entry(val identity: String, val epoch: Long) {
         val result = CompletableDeferred<TranslationPageResult>()
+        val needsTranslation = CompletableDeferred<Unit>()
         var job: Job? = null
         var subscribers = 0
         var readers = 0
@@ -25,7 +27,11 @@ internal class TranslationCoordinator : AutoCloseable {
     private var closed = false
 
     suspend fun resolve(identity: String, priority: ResourcePriority, force: Boolean = false,
-        work: suspend (publish: suspend (File, File) -> Unit) -> TranslationPageResult): TranslationFileLease {
+        onNeedsTranslation: (suspend () -> Unit)?,
+        work: suspend (
+            publish: suspend (File, File) -> Unit,
+            translate: suspend (suspend () -> TranslationPageResult) -> TranslationPageResult,
+        ) -> TranslationPageResult): TranslationFileLease {
         currentCoroutineContext().ensureActive()
         val entry = synchronized(monitor) {
             check(!closed) { "漫画翻译已关闭" }
@@ -40,7 +46,13 @@ internal class TranslationCoordinator : AutoCloseable {
             }
         }
         try {
-            val result = entry.result.await()
+            val result = if (onNeedsTranslation == null) entry.result.await() else select {
+                entry.result.onAwait { it }
+                entry.needsTranslation.onAwait {
+                    onNeedsTranslation()
+                    entry.result.await()
+                }
+            }
             currentCoroutineContext().ensureActive()
             synchronized(monitor) {
                 if (!current(entry)) throw CancellationException("漫画翻译会话已失效")
@@ -75,11 +87,15 @@ internal class TranslationCoordinator : AutoCloseable {
         drainDeletes()
     }
     private suspend fun execute(entry: Entry, priority: ResourcePriority,
-        work: suspend (suspend (File, File) -> Unit) -> TranslationPageResult) {
+        work: suspend (
+            publish: suspend (File, File) -> Unit,
+            translate: suspend (suspend () -> TranslationPageResult) -> TranslationPageResult,
+        ) -> TranslationPageResult) {
         try {
-            val result = gate.withPermit(entry.identity, priority != ResourcePriority.PREFETCH) {
-                currentCoroutineContext().ensureActive()
-                work { temporary, target -> publish(entry, temporary, target) }
+            currentCoroutineContext().ensureActive()
+            val result = work({ temporary, target -> publish(entry, temporary, target) }) { translate ->
+                entry.needsTranslation.complete(Unit)
+                gate.withPermit(entry.identity, priority != ResourcePriority.PREFETCH, translate)
             }
             synchronized(monitor) { if (current(entry)) entry.result.complete(result) else entry.result.cancel() }
         } catch (e: Throwable) { entry.result.completeExceptionally(e) }

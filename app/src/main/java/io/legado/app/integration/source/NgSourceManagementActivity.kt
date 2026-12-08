@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.compose.BackHandler
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +18,7 @@ import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgWindowLiquidGlassBackdropHost
 import io.legado.app.ui.design.theme.NgAppTheme
+import io.legado.app.ui.design.theme.NgColorMath
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Full-page management, with normal Activity back navigation between sections. */
@@ -51,6 +53,7 @@ internal fun NgSourceManagementPage(
     title: String,
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    contentSurface: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
@@ -70,7 +73,20 @@ internal fun NgSourceManagementPage(
                     modifier = Modifier.padding(horizontal = 12.dp),
                     trailingContent = actions,
                 )
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), content = content)
+                val bodyModifier = Modifier.weight(1f).fillMaxWidth()
+                if (contentSurface) {
+                    val colors = NgTheme.colors
+                    Surface(
+                        modifier = bodyModifier.padding(horizontal = 8.dp),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        color = Color(colors.surface).copy(alpha = 0.94f),
+                        contentColor = Color(NgColorMath.readableContentColor(colors.surface, colors.onSurface)),
+                    ) {
+                        Column(Modifier.fillMaxSize().padding(horizontal = 8.dp), content = content)
+                    }
+                } else {
+                    Column(bodyModifier.padding(horizontal = 16.dp), content = content)
+                }
             }
         }
     }

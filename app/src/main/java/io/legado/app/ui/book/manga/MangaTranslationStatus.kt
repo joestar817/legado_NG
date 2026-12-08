@@ -47,7 +47,9 @@ internal fun MangaTranslationStatusChip(
         modifier = modifier
             .clip(shape)
             .then(if (busy) Modifier else Modifier.clickable(role = Role.Button, onClick = onRetry))
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
         shape = shape,
         color = Color(0xE6212B30),
         contentColor = Color(0xFFF5F8F7),
@@ -56,8 +58,8 @@ internal fun MangaTranslationStatusChip(
         Row(
             modifier = Modifier
                 .animateContentSize(tween(180))
-                .heightIn(min = if (busy) 32.dp else 40.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = if (busy || status == MangaTranslationStatus.PARTIAL) 32.dp else 40.dp)
+                .padding(horizontal = if (status == MangaTranslationStatus.PARTIAL) 8.dp else 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -71,12 +73,12 @@ internal fun MangaTranslationStatusChip(
             } else {
                 Icon(
                     painter = painterResource(R.drawable.ic_refresh_black_24dp),
-                    contentDescription = null,
+                    contentDescription = if (status == MangaTranslationStatus.PARTIAL) "补译" else null,
                     tint = accent,
                     modifier = Modifier.size(15.dp),
                 )
             }
-            Text(
+            if (status != MangaTranslationStatus.PARTIAL) Text(
                 text = when (status) {
                     MangaTranslationStatus.TRANSLATING -> "翻译中"
                     MangaTranslationStatus.LOADING -> "译图加载中"

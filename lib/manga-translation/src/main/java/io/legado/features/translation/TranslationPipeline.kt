@@ -50,6 +50,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.ExecutionException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import androidx.core.graphics.get
@@ -62,11 +64,10 @@ internal class TranslationPipeline(
 ) {
     private val ALGORITHM_VERSION = "ng-manga-translation-v2"
     private val TEXT_CACHE_VERSION = "ng-manga-text-cache-v1"
-    private val RENDER_VERSION = "bubble-mask-v5"
+    private val RENDER_VERSION = "bubble-mask-v8"
     private val AI_TIMEOUT_MS = 60_000L
     private val ai = host.ai
     private val aiIdentity = ai?.identity.orEmpty()
-    private var noText = false
     private val aiTextGate = Mutex()
     private val aiUnavailableUntil = ConcurrentHashMap<String, Long>()
     private val imageVersions = object {
@@ -76,19 +77,20 @@ internal class TranslationPipeline(
         host.config.put("manga-translation-cache", "partial:$identity", MangaTranslationPageCache.isPartial(file).toString())
         host.config.put("manga-translation-cache", "partial-cache:$cacheKey", MangaTranslationPageCache.isPartial(file).toString())
     }
-    suspend fun translate(request: TranslationRequest, original: File, force: Boolean): TranslationPageResult {
-        val path = translateImage(host.context, request, force, taskKey(request).take(12), original)
-        val file = File(path)
-        return TranslationPageResult(file, if (noText) TranslationPageStatus.NO_TEXT else if (MangaTranslationPageCache.isPartial(file)) TranslationPageStatus.PARTIAL else TranslationPageStatus.COMPLETE)
+    data class Page(val original: File, val directory: File, val cacheKey: String, val identity: String) {
+        val trace: String get() = identity.take(12)
     }
+
+    private fun result(file: File, noText: Boolean) = TranslationPageResult(file, when {
+        noText -> TranslationPageStatus.NO_TEXT
+        MangaTranslationPageCache.isPartial(file) -> TranslationPageStatus.PARTIAL
+        else -> TranslationPageStatus.COMPLETE
+    })
+
     private fun digest(value: String) = sha256(value)
-    private suspend fun translateImage(
-        context: Context,
-        request: TranslationRequest,
-        force: Boolean,
-        trace: String,
-        original: File
-    ): String {
+    fun prepare(request: TranslationRequest, original: File): Page {
+        val identity = taskKey(request)
+        val trace = identity.take(12)
         log(trace, "IMAGE_SNAPSHOT_READY")
         log(trace, "IMAGE_LOAD_OK bytes=${original.length()}")
         val sourceDigest = sha256(original)
@@ -112,19 +114,27 @@ internal class TranslationPipeline(
             ).joinToString("|")
         )
         val directory = File(host.filesDirectory, "manga-translation/pages")
-        check(directory.isDirectory || directory.mkdirs()) { "译图缓存目录不可用" }
-        val identity = taskKey(request)
+        return Page(original, directory, cacheKey, identity)
+    }
+
+    fun cached(page: Page, force: Boolean): TranslationPageResult? {
+        val (_, directory, cacheKey, identity) = page
         val preferPartial = imageVersions.getBoolean("partial-cache:$cacheKey", false)
-        MangaTranslationPageCache.find(directory, cacheKey, force, preferPartial)?.takeIf { cached ->
+        return MangaTranslationPageCache.find(directory, cacheKey, force, preferPartial)?.takeIf { cached ->
             val check = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(cached.absolutePath, check)
             check.outWidth > 0 && check.outHeight > 0 && check.outWidth.toLong() * check.outHeight <= settings.maxPixels
         }?.let { cached ->
-            noText = imageVersions.getBoolean("noText:$cacheKey", false)
             recordPageState(identity, cacheKey, cached)
-            log(trace, "PAGE_CACHE_HIT")
-            return cached.absolutePath
+            log(page.trace, "PAGE_CACHE_HIT")
+            result(cached, imageVersions.getBoolean("noText:$cacheKey", false))
         }
+    }
+
+    suspend fun translate(page: Page): TranslationPageResult {
+        val (original, directory, cacheKey, identity) = page
+        val trace = page.trace
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "译图缓存目录不可用" }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(original.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "原图无法解码" }
@@ -139,7 +149,7 @@ internal class TranslationPipeline(
         return try {
             log(trace, "OCR_START engine=${settings.recognitionEngine} language=${settings.sourceLanguage} size=${bitmap.width}x${bitmap.height}")
             val recognized = try {
-                recognize(context, original, bitmap, trace)
+                recognize(host.context, original, bitmap, trace)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 log(trace, "OCR_FAILED", error)
@@ -152,7 +162,7 @@ internal class TranslationPipeline(
                     group.bounds.left, group.bounds.top, group.bounds.right, group.bounds.bottom))
             }
             check(regions.size <= 512) { "单页文字区域过多" }
-            noText = regions.isEmpty()
+            val noText = regions.isEmpty()
             log(trace, "OCR_DEDUP input=${recognized.size} output=${regions.size}")
             log(trace, "OCR_OK regions=${regions.size} duplicateIds=${recognized.size - recognized.distinctBy { it.id }.size}")
             regions.forEach { log(trace, "OCR_BLOCK id=${it.id} bounds=${it.bounds} text=${preview(it.text)}") }
@@ -161,7 +171,7 @@ internal class TranslationPipeline(
                 log(trace, "NO_TEXT original_image")
                 bitmap.copy(Bitmap.Config.ARGB_8888, false)
             } else {
-                val translations = translateText(regions, trace, taskKey(request))
+                val translations = translateText(regions, trace, identity)
                 log(trace, "COMPOSE_START translated=${translations.size}/${regions.size}")
                 val composition = compose(bitmap, regions, translations, trace)
                 val state = MangaTranslationPageCache.state(regions.mapTo(mutableSetOf()) { it.id },
@@ -185,7 +195,7 @@ internal class TranslationPipeline(
                 recordPageState(identity, cacheKey, target)
                 host.config.put("manga-translation-cache", "noText:$cacheKey", noText.toString())
                 log(trace, "PUBLISH_OK bytes=${target.length()} complete=$complete")
-                target.absolutePath
+                result(target, noText)
             } finally {
                 output.recycle()
             }
@@ -434,58 +444,46 @@ internal class TranslationPipeline(
             if (bounds.width() < 2 || bounds.height() < 2) return@mapNotNull null
             MangaTextReplacement(region.id, translation, bounds)
         }
-        val selected = mutableListOf<MangaTextReplacement>()
-        val representedIds = mutableMapOf<String, MutableSet<String>>()
-        val eraseRegions = mutableMapOf<String, MutableList<Rect>>()
-        candidates.sortedByDescending { it.bounds.width().toLong() * it.bounds.height() }.forEach { candidate ->
-            val existing = selected.firstOrNull { overlapsTextRegion(it.bounds, candidate.bounds) }
-            if (existing == null) {
-                selected.add(candidate)
-                representedIds[candidate.id] = mutableSetOf(candidate.id)
-                eraseRegions[candidate.id] = mutableListOf(candidate.bounds)
+        val detectedBubbles = candidates.associate { it.id to findBubble(source, it.bounds) }
+        val bubbles = detectedBubbles.values.filterNotNull().distinct()
+        val groups = candidates.groupBy { replacement ->
+            val bubble = detectedBubbles[replacement.id] ?: bubbles.filter { it.contains(replacement.bounds) }
+                .minByOrNull { it.width().toLong() * it.height() }
+            if (bubble == null) null to replacement.id else bubble to null
+        }
+        val placements = mutableListOf<MangaPreparedText>()
+        fun place(replacements: List<MangaTextReplacement>, bubble: Rect?): Boolean {
+            val ids = replacements.mapTo(mutableSetOf()) { it.id }
+            val occupied = buildList {
+                regions.forEach { if (it.id !in ids) add(it.bounds) }
+                placements.forEach { add(it.textLayout.occupiedBounds()) }
+            }
+            val erasure = prepareErasure(source, replacements.map { it.bounds }, bubble, occupied) ?: return false
+            val text = replacements.joinToString("\n") { it.text }
+            val color = MangaTranslationBackground.textColor(erasure.background)
+            val layout = fittedLayout(text, erasure.candidates, color)
+                ?: fittedLayout(replacements.joinToString(" ") { it.text }, erasure.candidates, color)
+                ?: return false
+            placements.add(MangaPreparedText(replacements, erasure, layout))
+            return true
+        }
+        for ((key, replacements) in groups) {
+            val bubble = key.first
+            if (place(replacements, bubble)) continue
+            if (replacements.size > 1) {
+                replacements.forEach { if (!place(listOf(it), bubble)) log(trace, "COMPOSE_KEEP_ORIGINAL id=${it.id} reason=text_does_not_fit") }
             } else {
-                representedIds.getValue(existing.id).add(candidate.id)
-                eraseRegions.getValue(existing.id).add(candidate.bounds)
-                log(trace, "COMPOSE_MERGE_OVERLAP id=${candidate.id} into=${existing.id}")
+                log(trace, "COMPOSE_KEEP_ORIGINAL id=${replacements.single().id} reason=text_does_not_fit")
             }
         }
-        var prepared = selected.mapNotNull { replacement ->
-            val background = surroundingColor(source, replacement.bounds)
-            val eraseBounds = Rect(replacement.bounds)
-            eraseRegions.getValue(replacement.id).forEach { eraseBounds.union(it) }
-            val erasure = prepareErasure(source, eraseBounds, background, trace, replacement.id)
-            val layout = erasure?.let {
-                fittedLayout(replacement.text, it.bounds, MangaTranslationBackground.textColor(background))
-            }
-            if (layout == null) {
-                log(trace, "COMPOSE_KEEP_ORIGINAL id=${replacement.id} reason=text_does_not_fit")
-                null
-            } else {
-                MangaPreparedText(replacement, checkNotNull(erasure), layout)
-            }
-        }
-        while (true) {
-            val availableIds = prepared.flatMap { representedIds.getValue(it.replacement.id) }.toSet()
-            val protectedRegions = regions.filter { it.id !in availableIds }
-            val safe = prepared.filter { item ->
-                val blocked = protectedRegions.any {
-                    Rect.intersects(it.bounds, item.replacement.bounds) || Rect.intersects(it.bounds, item.erasure.bounds)
-                }
-                if (blocked) log(trace, "COMPOSE_KEEP_ORIGINAL id=${item.replacement.id} reason=overlapping_untranslated_region")
-                !blocked
-            }
-            if (safe.size == prepared.size) break
-            prepared = safe
-        }
-        val completedIds = mutableSetOf<String>()
-        val replacementIds = prepared.flatMap { representedIds.getValue(it.replacement.id) }.toSet()
+        val replacementIds = placements.flatMap { item -> item.replacements.map { it.id } }.toSet()
         val compositionClip = canvas.save()
         try {
             regions.filter { it.id !in replacementIds }.forEach { region ->
                 if (Build.VERSION.SDK_INT >= 26) canvas.clipOutRect(region.bounds)
                 else { @Suppress("DEPRECATION") canvas.clipRect(region.bounds, android.graphics.Region.Op.DIFFERENCE) }
             }
-            prepared.forEach { item ->
+            placements.forEach { item ->
                 val erasure = item.erasure
                 val patch = erasure.patch
                 val paint = Paint().apply { color = erasure.background or 0xff000000.toInt() }
@@ -497,93 +495,117 @@ internal class TranslationPipeline(
                         (left + erasure.runs[index + 1] - start).toFloat(), top + 1f, paint)
                 }
             }
-            prepared.forEach { item ->
-                val bounds = item.erasure.bounds
+            placements.forEach { item ->
+                val (bounds, layout) = item.textLayout
                 val saved = canvas.save()
                 try {
                     canvas.clipRect(bounds)
-                    canvas.translate(bounds.left.toFloat(), bounds.top + (bounds.height() - item.layout.height) / 2f)
-                    item.layout.draw(canvas)
+                    canvas.translate(bounds.left.toFloat(), item.textLayout.top)
+                    layout.draw(canvas)
                 } finally {
                     canvas.restoreToCount(saved)
                 }
-                completedIds.addAll(representedIds.getValue(item.replacement.id))
-                log(trace, "COMPOSE_REPLACE id=${item.replacement.id} textSize=${item.layout.paint.textSize} lines=${item.layout.lineCount}")
+                log(trace, "COMPOSE_REPLACE ids=${item.replacements.map { it.id }} textSize=${layout.paint.textSize} lines=${layout.lineCount}")
             }
         } finally {
             canvas.restoreToCount(compositionClip)
         }
-        return MangaComposition(output, completedIds)
+        return MangaComposition(output, replacementIds)
         } catch (e: Throwable) { output.recycle(); throw e }
     }
 
     @SuppressLint("CheckResult")
-    private fun prepareErasure(source: Bitmap, bounds: Rect, background: Int, trace: String, id: String): MangaTextErasure? {
-        val padding = (min(bounds.width(), bounds.height()) * 0.12f).toInt().coerceIn(4, 12)
-        val desiredSearch = max(64, max(bounds.width(), bounds.height()) * 3)
-        val search = min(desiredSearch, ((1000 - max(bounds.width(), bounds.height())) / 2).coerceAtLeast(24))
+    private fun textPatch(source: Bitmap, bounds: Rect): Rect? {
+        val size = max(bounds.width(), bounds.height())
+        val search = min(max(64, size * 3), ((1000 - size) / 2).coerceAtLeast(24))
         val patch = Rect(bounds)
         patch.inset(-search, -search)
         patch.intersect(0, 0, source.width, source.height)
-        if (patch.width().toLong() * patch.height() > 1_000_000L) {
-            log(trace, "COMPOSE_KEEP_ORIGINAL id=$id reason=region_too_large")
-            return null
+        return patch.takeIf { it.width().toLong() * it.height() <= 1_000_000L }
+    }
+
+    private fun findBubble(source: Bitmap, bounds: Rect): Rect? {
+        val patch = textPatch(source, bounds) ?: return null
+        val width = patch.width()
+        val height = patch.height()
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, patch.left, patch.top, width, height)
+        return MangaTextEraser.enclosedInterior(pixels, width, height, bounds.relativeTo(patch), surroundingColor(source, bounds))
+            ?.let { Rect(it.left + patch.left, it.top + patch.top, it.right + patch.left, it.bottom + patch.top) }
+    }
+
+    private fun Rect.relativeTo(patch: Rect) = MangaTextEraser.Box(
+        left - patch.left, top - patch.top, right - patch.left, bottom - patch.top,
+    )
+
+    private fun prepareErasure(source: Bitmap, textAreas: List<Rect>, bubble: Rect?, occupied: List<Rect>): MangaTextErasure? {
+        val bounds = Rect(textAreas.first())
+        textAreas.drop(1).forEach(bounds::union)
+        val patch = textPatch(source, bounds) ?: return null
+        val width = patch.width()
+        val height = patch.height()
+        val pixels = IntArray(width * height)
+        source.getPixels(pixels, 0, width, patch.left, patch.top, width, height)
+        val background = surroundingColor(source, textAreas.first())
+        val padding = (textAreas.minOf { min(it.width(), it.height()) } * 0.12f).toInt().coerceIn(4, 12)
+        val eraseAreas = textAreas.map {
+            val text = it.relativeTo(patch)
+            MangaTextEraser.Box(
+                (text.left - padding).coerceAtLeast(0), (text.top - padding).coerceAtLeast(0),
+                (text.right + padding).coerceAtMost(width), (text.bottom + padding).coerceAtMost(height),
+            )
         }
-        val pixels = IntArray(patch.width() * patch.height())
-        source.getPixels(pixels, 0, patch.width(), patch.left, patch.top, patch.width(), patch.height())
-        val text = MangaTextEraser.Box(bounds.left - patch.left, bounds.top - patch.top,
-            bounds.right - patch.left, bounds.bottom - patch.top)
-        val eraseText = MangaTextEraser.Box(
-            (text.left - padding).coerceAtLeast(0), (text.top - padding).coerceAtLeast(0),
-            (text.right + padding).coerceAtMost(patch.width()), (text.bottom + padding).coerceAtMost(patch.height()),
-        )
-        val overlay = MangaTextEraser.overlay(pixels, patch.width(), patch.height(), eraseText, background, padding)
-        val erased = overlay.count { it ushr 24 > 0 }
-        val interior = MangaTextEraser.enclosedInterior(pixels, patch.width(), patch.height(), text, background)
-        val safe = MangaTextEraser.layoutBounds(pixels, overlay, patch.width(), patch.height(), text, background, padding,
-            interior ?: text)
-            ?: return null
-        val layoutBounds = Rect(safe.left + patch.left, safe.top + patch.top,
-            safe.right + patch.left, safe.bottom + patch.top)
-        log(trace, "COMPOSE_ERASE id=$id bounds=$bounds layout=$layoutBounds search=$search pixels=$erased bubble=${interior != null}")
-        return MangaTextErasure(patch, MangaTextEraser.runs(overlay, patch.width()), layoutBounds, background)
+        val overlay = MangaTextEraser.overlay(pixels, width, height, eraseAreas, background, padding)
+        val text = bounds.relativeTo(patch)
+        val preferred = bubble?.relativeTo(patch)?.intersection(MangaTextEraser.Box(0, 0, width, height))
+        val obstacles = occupied.filter { Rect.intersects(patch, it) }.map { it.relativeTo(patch) }
+        val expanded = if (preferred != null) {
+            MangaTextEraser.layoutCandidates(pixels, overlay, width, height, text, background, padding, preferred, obstacles)
+        } else emptyList()
+        val safe = expanded.ifEmpty {
+            listOfNotNull(MangaTextEraser.layoutBounds(pixels, overlay, width, height, text, background, padding,
+                occupied = obstacles, keepTextPosition = false))
+        }
+        if (safe.isEmpty()) return null
+        val candidates = safe.map { Rect(it.left + patch.left, it.top + patch.top, it.right + patch.left, it.bottom + patch.top) }
+        return MangaTextErasure(patch, MangaTextEraser.runs(overlay, width), candidates, background)
     }
 
-    private fun overlapsTextRegion(first: Rect, second: Rect): Boolean {
-        val intersection = Rect(first)
-        if (!intersection.intersect(second)) return false
-        val smaller = min(first.width().toLong() * first.height(), second.width().toLong() * second.height())
-        return intersection.width().toLong() * intersection.height() >= smaller * 0.85
-    }
-
-    private fun fittedLayout(text: String, bounds: Rect, color: Int): StaticLayout? {
-        fun create(size: Float): StaticLayout {
-            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                textSize = size
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
+    private fun fittedLayout(text: String, candidates: List<Rect>, color: Int): MangaTextLayout? {
+        fun create(paint: TextPaint, width: Int): StaticLayout {
             if (Build.VERSION.SDK_INT < 23) {
                 @Suppress("DEPRECATION")
-                return StaticLayout(text, paint, bounds.width(), Layout.Alignment.ALIGN_CENTER, 1f, 0f, true)
+                return StaticLayout(text, paint, width, Layout.Alignment.ALIGN_CENTER, 1f, 0f, true)
             }
-            return StaticLayout.Builder.obtain(text, 0, text.length, paint, bounds.width())
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER)
                 .setIncludePad(true)
                 .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
                 .build()
         }
-        fun fits(layout: StaticLayout) = layout.height <= bounds.height() &&
-            (0 until layout.lineCount).all { layout.getLineWidth(it) <= bounds.width() + 0.5f }
-        var low = 1f
-        var high = min(bounds.width(), bounds.height()).toFloat().coerceAtLeast(low)
-        var best = create(low)
-        if (!fits(best)) return null
+        fun findFit(size: Float): MangaTextLayout? {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                textSize = size
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            for (bounds in candidates) {
+                if (size > min(bounds.width(), bounds.height())) continue
+                val layout = create(paint, bounds.width())
+                if (layout.height <= bounds.height() &&
+                    (0 until layout.lineCount).all { layout.getLineWidth(it) <= bounds.width() + 0.5f }
+                ) return MangaTextLayout(bounds, layout)
+            }
+            return null
+        }
+        var low = 0.5f
+        var high = candidates.maxOf { min(it.width(), it.height()) }.toFloat()
+        var best = findFit(low) ?: return null
         repeat(14) {
             val size = (low + high) / 2
-            val layout = create(size)
-            if (fits(layout)) {
-                best = layout
+            val fit = findFit(size)
+            if (fit != null) {
+                best = fit
                 low = size
             } else {
                 high = size
@@ -646,9 +668,20 @@ internal class TranslationPipeline(
 
     private data class MangaTextReplacement(val id: String, val text: String, val bounds: Rect)
 
-    private data class MangaTextErasure(val patch: Rect, val runs: IntArray, val bounds: Rect, val background: Int)
+    private data class MangaTextErasure(val patch: Rect, val runs: IntArray, val candidates: List<Rect>, val background: Int)
 
-    private data class MangaPreparedText(val replacement: MangaTextReplacement, val erasure: MangaTextErasure, val layout: StaticLayout)
+    private data class MangaTextLayout(val bounds: Rect, val layout: StaticLayout) {
+        val top: Float get() = bounds.top + (bounds.height() - layout.height) / 2f
+
+        fun occupiedBounds(): Rect {
+            val lines = 0 until layout.lineCount
+            val left = floor(lines.minOf(layout::getLineLeft)).toInt().coerceIn(0, bounds.width())
+            val right = ceil(lines.maxOf(layout::getLineRight)).toInt().coerceIn(left, bounds.width())
+            return Rect(bounds.left + left, floor(top).toInt(), bounds.left + right, ceil(top + layout.height).toInt())
+        }
+    }
+
+    private data class MangaPreparedText(val replacements: List<MangaTextReplacement>, val erasure: MangaTextErasure, val textLayout: MangaTextLayout)
 
     private data class MangaComposition(val bitmap: Bitmap, val completedIds: Set<String>)
 

@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +37,7 @@ import com.bumptech.glide.Glide
 import io.legado.app.R
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.theme.NgColorMath
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.utils.startActivity
@@ -85,7 +88,7 @@ internal fun NgExtensionManagerScreen(
             finally { importing = false }
         }
     }
-    NgSourceManagementPage(title = "Mihon / Aniyomi", onBack = onBack, actions = {
+    NgSourceManagementPage(title = "Mihon / Aniyomi", onBack = onBack, contentSurface = true, actions = {
         IconButton(onClick = { model.repositoryRefresh.refresh(repository) }, enabled = !refreshState.refreshing) {
             Icon(painterResource(R.drawable.ic_bgm_menu_refresh), "刷新仓库", tint = Color(NgTheme.colors.primary))
         }
@@ -244,7 +247,13 @@ internal fun NgExtensionCatalog(
         val extensionMatchesSearch = search.isEmpty() || entry.name.contains(search, true) || entry.packageName.contains(search, true)
         sourcesByPackage[entry.packageName].orEmpty().count { extensionMatchesSearch || sourceMatchesSearch(it) }
     }
-    val secondary = Color(NgTheme.colors.onSurfaceVariant)
+    val colors = NgTheme.colors
+    val secondary = catalogSecondaryColor()
+    val selectedContainer = Color(colors.selectedContainer)
+    val selectedLabel = Color(NgColorMath.readableContentColor(
+        background = selectedContainer.compositeOver(Color(colors.surface)).toArgb(),
+        preferred = colors.onSurface,
+    ))
     Column(Modifier.fillMaxSize()) {
         Spacer(Modifier.height(12.dp))
         NgSearchBar(query = query, onQueryChange = { query = it }, hint = "搜索扩展或来源", variant = NgSearchBarVariant.COMPACT)
@@ -269,8 +278,8 @@ internal fun NgExtensionCatalog(
                         selected = filter == tab,
                         onClick = { filter = tab },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(NgTheme.colors.selectedContainer),
-                            selectedLabelColor = Color(NgTheme.colors.onSurface),
+                            selectedContainerColor = selectedContainer,
+                            selectedLabelColor = selectedLabel,
                             labelColor = secondary,
                         ),
                         label = {
@@ -326,7 +335,10 @@ internal fun NgExtensionCatalog(
                     Spacer(Modifier.height(12.dp))
                     Text(if (entries.isEmpty()) "暂无扩展" else "没有符合条件的扩展", style = MaterialTheme.typography.titleSmall)
                     Text(if (entries.isEmpty()) "添加仓库或刷新仓库后查看" else "试试其他仓库、语言或关键词", color = secondary, style = MaterialTheme.typography.bodySmall)
-                    if (entries.isEmpty()) TextButton(onClick = onManageRepositories) { Text("管理仓库") }
+                    if (entries.isEmpty()) TextButton(
+                        onClick = onManageRepositories,
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    ) { Text("管理仓库") }
                 }
             }
             items(visible, key = { "extension:${it.id}" }) { entry ->
@@ -352,6 +364,13 @@ internal fun NgExtensionCatalog(
 }
 
 @Composable
+private fun catalogSecondaryColor(): Color {
+    val colors = NgTheme.colors
+    // Leave contrast headroom for the gradient or wallpaper beneath the catalog surface.
+    return Color(NgColorMath.readableContentColor(colors.surface, colors.onSurfaceVariant, minimumContrast = 5.5))
+}
+
+@Composable
 private fun CatalogSelector(
     label: String,
     options: List<Pair<String, String>>,
@@ -363,9 +382,14 @@ private fun CatalogSelector(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        TextButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(NgTheme.colors.onSurface), fontSize = 13.sp)
-            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(18.dp), tint = Color(NgTheme.colors.onSurfaceVariant))
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+            contentPadding = PaddingValues(horizontal = 8.dp),
+        ) {
+            Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+            Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(18.dp), tint = catalogSecondaryColor())
         }
         DropdownMenu(
             expanded = expanded,
@@ -413,7 +437,10 @@ internal fun NgExtensionListItem(
     onCheckWebsite: () -> Unit,
 ) {
     val context = LocalContext.current
-    val secondary = Color(NgTheme.colors.onSurfaceVariant)
+    val colors = NgTheme.colors
+    val secondary = catalogSecondaryColor()
+    val errorProgress = download?.progress?.takeIf { it.state == "error" }
+    val errorColor = Color(NgColorMath.readableContentColor(colors.surface, colors.error))
     val running = download?.running == true
     val status = extensionStatus(entry, download)
     val retry = status == NgExtensionStatus.DOWNLOAD_FAILED ||
@@ -445,7 +472,7 @@ internal fun NgExtensionListItem(
                         }
                         NgExtensionStatus.NOT_DOWNLOADED -> if (download?.progress?.state == "cancelled") "已取消" else "未下载"
                     }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (download?.progress?.state == "error") Color(NgTheme.colors.error) else secondary, fontSize = 12.sp,
+                    color = if (errorProgress != null) errorColor else secondary, fontSize = 12.sp,
                 )
             }
             if (running || retry || needsTrust || status == NgExtensionStatus.NOT_DOWNLOADED || status == NgExtensionStatus.UPDATE_AVAILABLE) {
@@ -576,7 +603,7 @@ internal fun NgExtensionListItem(
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(start = 96.dp, bottom = 10.dp), color = Color(NgTheme.colors.primary), trackColor = Color(NgTheme.colors.surfaceContainerHigh))
             }
         }
-        if (download?.progress?.state == "error") Text(download.progress.error ?: "下载失败", Modifier.padding(start = 96.dp, bottom = 8.dp), color = Color(NgTheme.colors.error), style = MaterialTheme.typography.bodySmall)
+        if (errorProgress != null) Text(errorProgress.error ?: "下载失败", Modifier.padding(start = 96.dp, bottom = 8.dp), color = errorColor, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider(Modifier.padding(start = 96.dp), color = Color(NgTheme.colors.outlineVariant))
     }
 }
@@ -584,7 +611,8 @@ internal fun NgExtensionListItem(
 @Composable
 private fun ExtensionIcon(entry: ExtensionSummary) {
     val context = LocalContext.current
-    val tint = NgTheme.colors.onSurfaceVariant
+    val colors = NgTheme.colors
+    val tint = NgColorMath.readableContentColor(colors.surfaceContainer, colors.onSurfaceVariant)
     val placeholder = remember(context, tint) { ContextCompat.getDrawable(context, R.drawable.ic_cfg_source)?.mutate()?.apply { setTint(tint) } }
     AndroidView(
         modifier = Modifier.size(44.dp).clip(RoundedCornerShape(NgTheme.shapes.mediumDp.dp)).background(Color(NgTheme.colors.surfaceContainer)),

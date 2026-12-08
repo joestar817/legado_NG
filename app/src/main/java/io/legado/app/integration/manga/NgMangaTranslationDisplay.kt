@@ -7,8 +7,10 @@ import io.legado.features.api.host.ResourcePriority
 import io.legado.features.api.manga.TranslationFileLease
 import io.legado.features.api.manga.TranslationPageStatus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Stable
@@ -18,6 +20,7 @@ internal class NgMangaTranslationDisplay {
     var status by mutableStateOf<TranslationPageStatus?>(null)
     var failed by mutableStateOf(false)
     var busy by mutableStateOf(false)
+    var translating by mutableStateOf(false)
     var revision by mutableIntStateOf(0)
     fun retry() { revision++ }
     fun displayFailed() { file = null; failed = true }
@@ -42,7 +45,12 @@ internal fun rememberNgMangaTranslation(book: Book?, url: String, chapterId: Str
             // Disposing the page or changing settings still releases it in finally.
             snapshotFlow { currentActive }.first { it }
             state.busy = true
-            lease = NgMangaTranslationBridge.translate(book.copy(), url, chapterId, index, ResourcePriority.VISIBLE, force = state.revision > 0, generation = generation)
+            lease = NgMangaTranslationBridge.translate(
+                book.copy(), url, chapterId, index, ResourcePriority.VISIBLE,
+                force = state.revision > 0,
+                generation = generation,
+                onNeedsTranslation = { withContext(Dispatchers.Main.immediate) { state.translating = true } },
+            )
             state.file = lease.file; state.version = lease.version; state.status = lease.status; state.busy = false
             awaitCancellation()
         } catch (e: CancellationException) { throw e }
@@ -51,6 +59,7 @@ internal fun rememberNgMangaTranslation(book: Book?, url: String, chapterId: Str
             state.file = null
             state.version = null
             state.busy = false
+            state.translating = false
             lease?.close()
         }
     }

@@ -13,6 +13,10 @@ internal object MangaTextEraser {
         val area: Long get() = width.toLong() * height
 
         fun union(other: Box) = Box(min(left, other.left), min(top, other.top), max(right, other.right), max(bottom, other.bottom))
+
+        fun intersection(other: Box): Box? = Box(
+            max(left, other.left), max(top, other.top), min(right, other.right), min(bottom, other.bottom),
+        ).takeIf { it.area > 0L }
     }
 
     data class Group(val index: Int, val bounds: Box)
@@ -43,15 +47,18 @@ internal object MangaTextEraser {
         return groups.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
     }
 
-    fun overlay(pixels: IntArray, width: Int, height: Int, text: Box, background: Int, padding: Int): IntArray {
+    fun overlay(pixels: IntArray, width: Int, height: Int, text: Box, background: Int, padding: Int): IntArray =
+        overlay(pixels, width, height, listOf(text), background, padding)
+
+    fun overlay(pixels: IntArray, width: Int, height: Int, textAreas: List<Box>, background: Int, padding: Int): IntArray {
         require(width > 0 && height > 0 && pixels.size.toLong() == width.toLong() * height)
-        require(text.area > 0L && text.left >= 0 && text.top >= 0 && text.right <= width && text.bottom <= height)
+        require(textAreas.all { it.area > 0L && it.left >= 0 && it.top >= 0 && it.right <= width && it.bottom <= height })
         require(padding >= 0)
         val opaqueBackground = background or 0xff000000.toInt()
         val overlay = IntArray(pixels.size)
         val visited = BitSet(pixels.size)
         val queue = ArrayDeque<Int>()
-        fun extend(seed: Int) {
+        fun extend(seed: Int, text: Box) {
             if (visited[seed] || !isInk(pixels[seed], background)) return
             queue.add(seed)
             visited.set(seed)
@@ -94,8 +101,11 @@ internal object MangaTextEraser {
                 component.forEach { overlay[it] = opaqueBackground }
             }
         }
-        for (y in text.top until text.bottom) {
-            for (x in text.left until text.right) extend(y * width + x)
+        for (text in textAreas) {
+            visited.clear()
+            for (y in text.top until text.bottom) {
+                for (x in text.left until text.right) extend(y * width + x, text)
+            }
         }
         return overlay
     }
@@ -125,13 +135,39 @@ internal object MangaTextEraser {
     }
 
     fun layoutBounds(pixels: IntArray, overlay: IntArray, width: Int, height: Int,
-                     text: Box, background: Int, padding: Int, search: Box = text): Box? {
+                     text: Box, background: Int, padding: Int, preferred: Box = text,
+                     occupied: List<Box> = emptyList(), keepTextPosition: Boolean = true): Box? {
+        val search = if (keepTextPosition && occupied.any { it.intersection(preferred) != null }) text else preferred
+        return layoutCandidates(pixels, overlay, width, height, text, background, padding, search, occupied)
+            .maxByOrNull { it.area }
+            ?.takeIf { !keepTextPosition || it.area >= text.area * 0.15 }
+    }
+
+    fun layoutCandidates(
+        pixels: IntArray,
+        overlay: IntArray,
+        width: Int,
+        height: Int,
+        text: Box,
+        background: Int,
+        padding: Int,
+        search: Box,
+        occupied: List<Box>,
+    ): List<Box> {
         require(width > 0 && height > 0 && pixels.size.toLong() == width.toLong() * height)
         require(overlay.size == pixels.size && padding >= 0)
         require(text.area > 0L && text.left >= 0 && text.top >= 0 && text.right <= width && text.bottom <= height)
         require(search.left >= 0 && search.top >= 0 && search.right <= width && search.bottom <= height)
-        val blocked = BitSet(search.width * search.height)
         val margin = min(padding, 2)
+        val blocked = BitSet(search.width * search.height)
+        occupied.forEach { bounds ->
+            val padded = Box(bounds.left - margin, bounds.top - margin, bounds.right + margin, bounds.bottom + margin)
+            val intersection = padded.intersection(search) ?: return@forEach
+            for (y in intersection.top until intersection.bottom) {
+                val row = (y - search.top) * search.width
+                blocked.set(row + intersection.left - search.left, row + intersection.right - search.left)
+            }
+        }
         for (y in max(0, search.top - margin) until min(height, search.bottom + margin)) {
             for (x in max(0, search.left - margin) until min(width, search.right + margin)) {
                 val index = y * width + x
@@ -145,8 +181,9 @@ internal object MangaTextEraser {
         }
         val heights = IntArray(search.width + 1)
         val stack = IntArray(search.width + 1)
-        var best: Box? = null
-        var bestDistance = Long.MAX_VALUE
+        val tallestByWidth = arrayOfNulls<Box>(search.width + 1)
+        fun distance(box: Box) = abs(box.left.toLong() + box.right - text.left - text.right) +
+            abs(box.top.toLong() + box.bottom - text.top - text.bottom)
         for (y in 0 until search.height) {
             for (x in 0 until search.width) {
                 heights[x] = if (blocked[y * search.width + x]) 0 else heights[x] + 1
@@ -156,20 +193,23 @@ internal object MangaTextEraser {
                 while (count > 0 && heights[stack[count - 1]] > heights[x]) {
                     val rectangleHeight = heights[stack[--count]]
                     val left = if (count == 0) 0 else stack[count - 1] + 1
+                    val rectangleWidth = x - left
+                    if (rectangleWidth < 2 || rectangleHeight < 2) continue
+                    val previous = tallestByWidth[rectangleWidth]
+                    if (previous != null && rectangleHeight < previous.height) continue
                     val candidate = Box(search.left + left, search.top + y + 1 - rectangleHeight,
                         search.left + x, search.top + y + 1)
-                    if (candidate.width < 2 || candidate.height < 2) continue
-                    val distance = abs(candidate.left.toLong() + candidate.right - text.left - text.right) +
-                        abs(candidate.top.toLong() + candidate.bottom - text.top - text.bottom)
-                    if (candidate.area > (best?.area ?: 0L) || candidate.area == best?.area && distance < bestDistance) {
-                        best = candidate
-                        bestDistance = distance
+                    if (previous == null || rectangleHeight > previous.height || distance(candidate) < distance(previous)) {
+                        tallestByWidth[rectangleWidth] = candidate
                     }
                 }
                 stack[count++] = x
             }
         }
-        return best?.takeIf { it.area >= text.area * 0.15 }
+        var tallest = 0
+        return tallestByWidth.asList().asReversed().mapNotNull { candidate ->
+            candidate?.takeIf { it.height > tallest }?.also { tallest = it.height }
+        }.sortedBy(::distance)
     }
 
     /** Finds a nearby enclosed, nearly uniform interior; open page backgrounds are rejected. */

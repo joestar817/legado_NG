@@ -24,15 +24,22 @@ class MangaTranslationEngine(private val host: TranslationPlatform) : AutoClosea
     private fun identity(request: TranslationRequest, settings: TranslationSettings, aiIdentity: String): String =
         hash(request.image.bookId) + ":" + hash(request.toString() + settings.toString() + aiIdentity)
     suspend fun resolve(request: TranslationRequest, settings: TranslationSettings, priority: ResourcePriority, force: Boolean = false,
-        original: suspend () -> FileLease): TranslationFileLease {
+        onNeedsTranslation: (suspend () -> Unit)? = null, original: suspend () -> FileLease): TranslationFileLease {
         var acquired: TranslationFileLease? = null
         try { return withContext(Dispatchers.IO) {
             val capturedHost = object : TranslationPlatform by host { override val ai = host.ai }
-            tasks.resolve(identity(request, settings, capturedHost.ai?.identity.orEmpty()), priority, force) { publish ->
+            val key = identity(request, settings, capturedHost.ai?.identity.orEmpty())
+            tasks.resolve(key, priority, force, onNeedsTranslation) { publish, translate ->
                 withTimeout(PAGE_TIMEOUT_MS.milliseconds) {
-                    pixels.withPermit {
-                        currentCoroutineContext().ensureActive()
-                        original().use { lease -> TranslationPipeline(capturedHost, settings, translator, publish).translate(request, lease.file, force) }
+                    original().use { lease ->
+                        val pipeline = TranslationPipeline(capturedHost, settings, translator, publish)
+                        val page = pipeline.prepare(request, lease.file)
+                        pipeline.cached(page, force) ?: translate {
+                            pixels.withPermit {
+                                currentCoroutineContext().ensureActive()
+                                pipeline.translate(page)
+                            }
+                        }
                     }
                 }
             }.also { acquired = it }

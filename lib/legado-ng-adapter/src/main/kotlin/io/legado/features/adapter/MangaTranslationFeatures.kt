@@ -27,8 +27,9 @@ class MangaTranslationFeatures(host: MangaTranslationHost) : AutoCloseable {
         override val ai get() = host.ai
         override val log get() = host.log
     })
-    suspend fun resolve(request: TranslationRequest, settings: TranslationSettings, priority: ResourcePriority, force: Boolean = false, original: suspend () -> FileLease) =
-        engine.resolve(request, settings, priority, force, original)
+    suspend fun resolve(request: TranslationRequest, settings: TranslationSettings, priority: ResourcePriority, force: Boolean = false,
+        onNeedsTranslation: (suspend () -> Unit)? = null, original: suspend () -> FileLease) =
+        engine.resolve(request, settings, priority, force, onNeedsTranslation, original)
     fun invalidateBook(bookId: String) = engine.invalidateBook(bookId)
     fun clear() = engine.clear()
     override fun close() = engine.close()
