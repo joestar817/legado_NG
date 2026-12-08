@@ -46,6 +46,7 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
     var auto by remember { mutableStateOf(VideoPlay.autoPlay) }
     var full by remember { mutableStateOf(VideoPlay.startFull) }
     var progress by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
+    var framePreview by remember { mutableStateOf(VideoPlay.framePreviewEnabled) }
     var speed by remember { mutableIntStateOf(VideoPlay.longPressSpeed) }
     var picker by rememberSaveable { mutableStateOf(false) }
     var decoderFallback by remember { mutableStateOf(VideoPlay.decoderFallback) }
@@ -114,6 +115,15 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
                     }
                     VideoSettingsDivider()
                     VideoSettingsSwitchRow("底部进度条", "全屏时显示播放进度", progress) { progress = it; VideoPlay.fullBottomProgressBar = it }
+                    VideoSettingsDivider()
+                    VideoSettingsSwitchRow(
+                        "进度条画面预览",
+                        "长按进度条显示画面；开启后可能额外耗用流量，网速较慢时可能影响主画面缓冲",
+                        framePreview,
+                    ) {
+                        framePreview = it
+                        VideoPlay.framePreviewEnabled = it
+                    }
                     VideoSettingsDivider()
                     VideoSettingsValueRow(stringResource(R.string.press_speed), "${speed / 10f}×") { picker = true }
                 }

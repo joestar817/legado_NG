@@ -41,6 +41,8 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import splitties.init.appCtx
@@ -62,6 +64,16 @@ object VideoPlay : CoroutineScope by MainScope(){
     var decoderFallback: Boolean
         get() = videoPrefs.getBoolean("decoderFallback", true)
         set(value) { videoPrefs.edit { putBoolean("decoderFallback", value) } }
+    private val framePreviewSetting by lazy {
+        MutableStateFlow(videoPrefs.getBoolean("framePreviewEnabled", true))
+    }
+    val framePreviewEnabledFlow: StateFlow<Boolean> get() = framePreviewSetting
+    var framePreviewEnabled: Boolean
+        get() = framePreviewSetting.value
+        set(value) {
+            videoPrefs.edit { putBoolean("framePreviewEnabled", value) }
+            framePreviewSetting.value = value
+        }
     /**  是否自动播放  **/
     var autoPlay
         get() = videoPrefs.getBoolean("autoPlay", true)
