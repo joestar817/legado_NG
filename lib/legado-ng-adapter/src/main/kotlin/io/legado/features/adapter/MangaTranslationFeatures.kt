@@ -28,15 +28,17 @@ class MangaTranslationFeatures(host: MangaTranslationHost) : AutoCloseable {
         override val log get() = host.log
     })
     suspend fun resolve(request: TranslationRequest, settings: TranslationSettings, priority: ResourcePriority, force: Boolean = false,
-        onNeedsTranslation: (suspend () -> Unit)? = null, original: suspend () -> FileLease) =
-        engine.resolve(request, settings, priority, force, onNeedsTranslation, original)
+        onNeedsTranslation: (suspend () -> Unit)? = null, retryPartial: Boolean = false,
+        original: suspend () -> FileLease) =
+        engine.resolve(request, settings, priority, force, onNeedsTranslation, retryPartial, original)
     fun invalidateBook(bookId: String) = engine.invalidateBook(bookId)
     fun clear() = engine.clear()
     override fun close() = engine.close()
     class PreloadWindow<K> : AutoCloseable {
         private val delegate = TranslationPreloadWindow<K>()
-        fun update(session: String, candidates: List<K>, count: Int, translate: suspend (K) -> Unit, failed: (K, Throwable) -> Unit) =
-            delegate.update(session, candidates, count, translate, failed)
+        fun update(session: String, candidates: List<K>, count: Int,
+            translate: suspend (K) -> Unit, failed: (K, Throwable) -> Unit, retain: Set<K> = emptySet()) =
+            delegate.update(session, candidates, count, translate, failed, retain)
         fun clear() = delegate.clear()
         override fun close() = delegate.close()
     }

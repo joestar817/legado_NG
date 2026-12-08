@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.manga
 import io.legado.app.help.book.isPdf
 
+import io.legado.app.integration.manga.ChapterPretranslationProgress
 import io.legado.app.integration.manga.NgMangaReaderBridge
 import io.legado.app.integration.manga.NgMangaTranslationBridge
 import io.legado.app.integration.manga.NgMangaTranslationDialog
@@ -16,6 +17,9 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import com.bumptech.glide.Glide
@@ -89,6 +93,8 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
     override val viewModel by viewModels<ReadMangaViewModel>()
     override val bindNgToolbarMenu = false
     private val ui = MangaReaderState()
+    private var chapterPretranslation by mutableStateOf<ChapterPretranslationProgress?>(null)
+    private var chapterPretranslationJob: Job? = null
     private val networkChangedListener by lazy { NetworkChangedListener(this) }
     private var justInitData = false
     private var confirmation: ComponentDialog? = null
@@ -349,7 +355,14 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
             MangaAction.TRANSLATION_SETTINGS -> {
                 setPanel(MangaPanel.NONE)
                 ui.externalModal = true
-                NgMangaTranslationDialog.show(this) {
+                NgMangaTranslationDialog.show(
+                    this,
+                    canPretranslate = ui.currentPage != null,
+                    progress = { chapterPretranslation },
+                    onPretranslate = ::pretranslateCurrentChapter,
+                    onCancelPretranslation = { chapterPretranslationJob?.cancel() },
+                ) {
+                    chapterPretranslationJob?.cancel()
                     ReadManga.book?.let { NgMangaTranslationBridge.invalidateBook(it.bookUrl) }
                     ui.translationEnabled = NgMangaTranslationBridge.configuration.enabled
                     ui.translationRevision++
@@ -360,6 +373,26 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
                 getString(R.string.yes), getString(R.string.no), { AppConfig.readUrlInBrowser = true }, { AppConfig.readUrlInBrowser = false })
         }
     }
+    private fun pretranslateCurrentChapter() {
+        if (chapterPretranslationJob?.isCompleted == false) return
+        val book = ReadManga.book?.copy() ?: return
+        val current = ui.currentPage ?: return
+        val pages = ui.pages.filterIsInstance<MangaPage>().filter { it.chapterIndex == current.chapterIndex }
+        if (pages.isEmpty()) return
+        val start = pages.indexOf(current).coerceAtLeast(0)
+        val ordered = pages.drop(start) + pages.take(start)
+        chapterPretranslation = ChapterPretranslationProgress(current.mChapterName, pages.size)
+        chapterPretranslationJob = lifecycleScope.launch {
+            try {
+                NgMangaTranslationBridge.pretranslateChapter(book, ordered) { status ->
+                    chapterPretranslation = chapterPretranslation?.record(status)
+                }
+            } finally {
+                chapterPretranslation = chapterPretranslation?.let { if (it.running) it.copy(cancelled = true) else it }
+            }
+        }
+    }
+
     private fun updateSourceUi() {
         val source = ReadManga.bookSource
         val chapter = ReadManga.curMangaChapter?.chapter

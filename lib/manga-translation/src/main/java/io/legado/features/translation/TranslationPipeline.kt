@@ -1,5 +1,6 @@
 package io.legado.features.translation
 
+import io.legado.features.api.host.ImageMemoryBudget
 import io.legado.features.api.manga.*
 import android.annotation.SuppressLint
 import android.content.Context
@@ -32,8 +33,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -60,6 +59,7 @@ internal class TranslationPipeline(
     private val host: TranslationPlatform,
     private val settings: TranslationSettings,
     private val publicTranslator: MangaPublicTranslator,
+    private val aiTextStages: MangaTranslationQueue,
     private val publish: suspend (File, File) -> Unit,
 ) {
     private val ALGORITHM_VERSION = "ng-manga-translation-v2"
@@ -68,7 +68,6 @@ internal class TranslationPipeline(
     private val AI_TIMEOUT_MS = 60_000L
     private val ai = host.ai
     private val aiIdentity = ai?.identity.orEmpty()
-    private val aiTextGate = Mutex()
     private val aiUnavailableUntil = ConcurrentHashMap<String, Long>()
     private val imageVersions = object {
         fun getBoolean(key: String, default: Boolean) = host.config.get("manga-translation-cache", key)?.toBooleanStrictOrNull() ?: default
@@ -131,78 +130,116 @@ internal class TranslationPipeline(
         }
     }
 
-    suspend fun translate(page: Page): TranslationPageResult {
+    suspend fun translate(page: Page, key: String, imageStages: MangaTranslationQueue,
+        inputMs: Long, queueMs: Long): TranslationPageResult {
         val (original, directory, cacheKey, identity) = page
         val trace = page.trace
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "译图缓存目录不可用" }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(original.absolutePath, bounds)
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "原图无法解码" }
+        fun pixelCount(sample: Int) = ((bounds.outWidth.toLong() + sample - 1) / sample) *
+            ((bounds.outHeight.toLong() + sample - 1) / sample)
         var sample = 1
-        while (((bounds.outWidth.toLong() + sample - 1) / sample) * ((bounds.outHeight.toLong() + sample - 1) / sample) > settings.maxPixels) {
+        while (pixelCount(sample) > settings.maxPixels) {
             check(sample <= Int.MAX_VALUE / 2) { "原图尺寸过大" }
             sample *= 2
         }
-        val memory = io.legado.features.api.host.ImageMemoryBudget.process.acquire(settings.maxPixels * 12 + 12_000_000L)
-        val bitmap = try { BitmapFactory.decodeFile(original.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample }) ?: error("原图无法解码") }
-            catch (e: Throwable) { memory.close(); throw e }
-        return try {
-            log(trace, "OCR_START engine=${settings.recognitionEngine} language=${settings.sourceLanguage} size=${bitmap.width}x${bitmap.height}")
-            val recognized = try {
-                recognize(host.context, original, bitmap, trace)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                log(trace, "OCR_FAILED", error)
-                throw error
-            }
-            val regions = MangaTextEraser.mergeDuplicates(recognized.map { region ->
-                MangaTextEraser.Box(region.bounds.left, region.bounds.top, region.bounds.right, region.bounds.bottom)
-            }).mapIndexed { index, group ->
-                recognized[group.index].copy(id = "r$index", bounds = Rect(
-                    group.bounds.left, group.bounds.top, group.bounds.right, group.bounds.bottom))
-            }
-            check(regions.size <= 512) { "单页文字区域过多" }
-            val noText = regions.isEmpty()
-            log(trace, "OCR_DEDUP input=${recognized.size} output=${regions.size}")
-            log(trace, "OCR_OK regions=${regions.size} duplicateIds=${recognized.size - recognized.distinctBy { it.id }.size}")
-            regions.forEach { log(trace, "OCR_BLOCK id=${it.id} bounds=${it.bounds} text=${preview(it.text)}") }
-            var complete = true
-            val output = if (regions.isEmpty()) {
-                log(trace, "NO_TEXT original_image")
-                bitmap.copy(Bitmap.Config.ARGB_8888, false)
-            } else {
-                val translations = translateText(regions, trace, identity)
-                log(trace, "COMPOSE_START translated=${translations.size}/${regions.size}")
-                val composition = compose(bitmap, regions, translations, trace)
-                val state = MangaTranslationPageCache.state(regions.mapTo(mutableSetOf()) { it.id },
-                    translations, composition.completedIds)
-                complete = state.complete
-                log(trace, "COMPOSE_DONE missing=${state.missingIds} unrendered=${state.unrenderedIds} retained=${state.retainedIds}")
-                composition.bitmap
-            }
-            try {
-                val target = MangaTranslationPageCache.target(directory, cacheKey, complete)
-                val temporary = File.createTempFile(".$cacheKey-", ".tmp", directory)
-                log(trace, "PUBLISH_START complete=$complete")
-                try { withContext(Dispatchers.IO) {
-                    FileOutputStream(temporary).use { stream ->
-                        check(output.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "译图写入失败" }
-                        stream.fd.sync()
+
+        val ocrQueued = SystemClock.elapsedRealtime()
+        var ocrStarted = ocrQueued
+        val regions = imageStages.withPermit(key, foreground = false) {
+            ocrStarted = SystemClock.elapsedRealtime()
+            withBitmap(original, sample, pixelCount(sample)) { bitmap -> recognizeRegions(original, bitmap, trace) }
+        }
+        val ocrMs = SystemClock.elapsedRealtime() - ocrStarted
+        val noText = regions.isEmpty()
+        val textStarted = SystemClock.elapsedRealtime()
+        val translations = if (noText) emptyMap() else translateText(regions, trace, key)
+        val textMs = SystemClock.elapsedRealtime() - textStarted
+
+        val temporary = File.createTempFile(".$cacheKey-", ".tmp", directory)
+        try {
+            val renderQueued = SystemClock.elapsedRealtime()
+            var renderStarted = renderQueued
+            var encodeMs = 0L
+            val complete = imageStages.withPermit(key, foreground = false) {
+                renderStarted = SystemClock.elapsedRealtime()
+                withBitmap(original, sample, pixelCount(sample)) { bitmap ->
+                    val composition = if (noText) null else compose(bitmap, regions, translations, trace)
+                    try {
+                        val state = composition?.let {
+                            MangaTranslationPageCache.state(regions.mapTo(mutableSetOf()) { it.id }, translations, it.completedIds)
+                        }
+                        if (state != null) {
+                            log(trace, "COMPOSE_DONE missing=${state.missingIds} unrendered=${state.unrenderedIds} retained=${state.retainedIds}")
+                        }
+                        val encodeStarted = SystemClock.elapsedRealtime()
+                        writeBitmap(composition?.bitmap ?: bitmap, temporary)
+                        encodeMs = SystemClock.elapsedRealtime() - encodeStarted
+                        state?.complete ?: true
+                    } finally {
+                        composition?.bitmap?.recycle()
                     }
-                    currentCoroutineContext().ensureActive()
-                    publish(temporary, target)
-                } } finally { temporary.delete() }
-                recordPageState(identity, cacheKey, target)
-                host.config.put("manga-translation-cache", "noText:$cacheKey", noText.toString())
-                log(trace, "PUBLISH_OK bytes=${target.length()} complete=$complete")
-                result(target, noText)
+                }
+            }
+            val renderMs = SystemClock.elapsedRealtime() - renderStarted - encodeMs
+            val target = MangaTranslationPageCache.target(directory, cacheKey, complete)
+            val publishStarted = SystemClock.elapsedRealtime()
+            currentCoroutineContext().ensureActive()
+            publish(temporary, target)
+            recordPageState(identity, cacheKey, target)
+            host.config.put("manga-translation-cache", "noText:$cacheKey", noText.toString())
+            val publishMs = SystemClock.elapsedRealtime() - publishStarted
+            host.log.log("manga-translation", "[$trace] PAGE_TIMING inputMs=$inputMs queueMs=$queueMs " +
+                "ocrWaitMs=${ocrStarted - ocrQueued} ocrMs=$ocrMs textMs=$textMs " +
+                "renderWaitMs=${renderStarted - renderQueued} renderMs=$renderMs encodeMs=$encodeMs " +
+                "publishMs=$publishMs blocks=${regions.size} complete=$complete", null)
+            return result(target, noText)
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private suspend fun <T> withBitmap(original: File, sample: Int, pixels: Long, action: suspend (Bitmap) -> T): T {
+        val memory = ImageMemoryBudget.process.acquire(pixels * 12 + 12_000_000L)
+        try {
+            currentCoroutineContext().ensureActive()
+            val bitmap = BitmapFactory.decodeFile(original.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: error("原图无法解码")
+            try {
+                return action(bitmap)
             } finally {
-                output.recycle()
+                bitmap.recycle()
             }
         } finally {
-            bitmap.recycle()
             memory.close()
         }
+    }
+
+    private fun writeBitmap(bitmap: Bitmap, file: File) {
+        FileOutputStream(file).use { stream ->
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "译图写入失败" }
+            stream.fd.sync()
+        }
+    }
+
+    private suspend fun recognizeRegions(original: File, bitmap: Bitmap, trace: String): List<MangaTextRegion> {
+        val recognized = try {
+            recognize(host.context, original, bitmap, trace)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            log(trace, "OCR_FAILED", error)
+            throw error
+        }
+        val regions = MangaTextEraser.mergeDuplicates(recognized.map { region ->
+            MangaTextEraser.Box(region.bounds.left, region.bounds.top, region.bounds.right, region.bounds.bottom)
+        }).mapIndexed { index, group ->
+            recognized[group.index].copy(id = "r$index", bounds = Rect(
+                group.bounds.left, group.bounds.top, group.bounds.right, group.bounds.bottom))
+        }
+        check(regions.size <= 512) { "单页文字区域过多" }
+        return regions
     }
 
     private suspend fun recognize(context: Context, file: File, bitmap: Bitmap, trace: String): List<MangaTextRegion> {
@@ -303,7 +340,7 @@ internal class TranslationPipeline(
             blocks = regions.associate { it.id to it.text },
             primary = { missing ->
                 if (settings.textEngine != "ai") emptyMap()
-                else translateWithAiFallback(regions.filter { it.id in missing }, trace)
+                else translateWithAiFallback(regions.filter { it.id in missing }, trace, identity)
             },
             fallback = { text ->
                 publicTranslator.translate(
@@ -357,7 +394,7 @@ internal class TranslationPipeline(
         regions.filter { it.id in translations }.forEach { region ->
             try {
                 val file = textCacheFile(region.text)
-                check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true) { "文字缓存目录不可用" }
+                check(file.parentFile?.let { it.isDirectory || it.mkdirs() || it.isDirectory } == true) { "文字缓存目录不可用" }
                 val temporary = File.createTempFile(".text-", ".tmp", file.parentFile)
                 try {
                     temporary.outputStream().use { it.write(translations.getValue(region.id).toByteArray()); it.fd.sync() }
@@ -399,27 +436,28 @@ internal class TranslationPipeline(
         return translated
     }
 
-    private suspend fun translateWithAiFallback(regions: List<MangaTextRegion>, trace: String): Map<String, String> = aiTextGate.withLock {
-        val identity = listOf(aiIdentity, aiIdentity,
-            aiIdentity).joinToString("|")
-        val remaining = (aiUnavailableUntil[identity] ?: 0L) - SystemClock.elapsedRealtime()
-        if (remaining > 0) {
-            log(trace, "AI_SKIP")
-            return@withLock emptyMap()
+    private suspend fun translateWithAiFallback(regions: List<MangaTextRegion>, trace: String, key: String): Map<String, String> =
+        aiTextStages.withPermit(key, foreground = false) {
+            val identity = listOf(aiIdentity, aiIdentity,
+                aiIdentity).joinToString("|")
+            val remaining = (aiUnavailableUntil[identity] ?: 0L) - SystemClock.elapsedRealtime()
+            if (remaining > 0) {
+                log(trace, "AI_SKIP")
+                return@withPermit emptyMap()
+            }
+            try {
+                val translated = withTimeoutOrNull(AI_TIMEOUT_MS.milliseconds) { translateWithAi(regions, trace) }
+                    ?: error("AI 翻译超过 ${AI_TIMEOUT_MS / 1000} 秒，切换保底翻译")
+                check(translated.isNotEmpty()) { "AI 未返回有效译文，切换保底翻译" }
+                aiUnavailableUntil.remove(identity)
+                translated
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                aiUnavailableUntil[identity] = SystemClock.elapsedRealtime() + 60_000L
+                log(trace, "AI_COOLDOWN")
+                throw error
+            }
         }
-        try {
-            val translated = withTimeoutOrNull(AI_TIMEOUT_MS.milliseconds) { translateWithAi(regions, trace) }
-                ?: error("AI 翻译超过 ${AI_TIMEOUT_MS / 1000} 秒，切换保底翻译")
-            check(translated.isNotEmpty()) { "AI 未返回有效译文，切换保底翻译" }
-            aiUnavailableUntil.remove(identity)
-            translated
-        } catch (error: Exception) {
-            if (error is CancellationException) throw error
-            aiUnavailableUntil[identity] = SystemClock.elapsedRealtime() + 60_000L
-            log(trace, "AI_COOLDOWN")
-            throw error
-        }
-    }
 
     private fun compose(
         source: Bitmap,

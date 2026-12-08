@@ -64,11 +64,11 @@ internal object NgMangaLayout {
         if (page is NgMangaSpread) selected?.takeIf { it in page.originals } ?: page.originals.first() else page
 }
 
-@Composable internal fun NgMangaSpreadImage(page: NgMangaSpread, ui: MangaReaderState, height: Dp, modifier: Modifier) {
+@Composable internal fun NgMangaSpreadImage(page: NgMangaSpread, ui: MangaReaderState, height: Dp, modifier: Modifier, visible: Boolean) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(modifier) {
             page.physical.forEach { original ->
-                MangaImage(original, ui, height, Modifier.weight(1f).fillMaxHeight(), paged = true)
+                MangaImage(original, ui, height, Modifier.weight(1f).fillMaxHeight(), visible = visible, paged = true)
             }
         }
     }

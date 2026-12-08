@@ -20,6 +20,25 @@ import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgWindow
 import io.legado.features.api.manga.TranslationConfiguration
+import io.legado.features.api.manga.TranslationPageStatus
+
+internal data class ChapterPretranslationProgress(
+    val chapter: String,
+    val total: Int,
+    val complete: Int = 0,
+    val partial: Int = 0,
+    val failed: Int = 0,
+    val cancelled: Boolean = false,
+) {
+    val processed get() = complete + partial + failed
+    val running get() = !cancelled && processed < total
+
+    fun record(status: TranslationPageStatus?) = when (status) {
+        TranslationPageStatus.COMPLETE, TranslationPageStatus.NO_TEXT -> copy(complete = complete + 1)
+        TranslationPageStatus.PARTIAL -> copy(partial = partial + 1)
+        null -> copy(failed = failed + 1)
+    }
+}
 
 object NgMangaTranslationDialog {
     private val targetLanguageOptions = listOf(
@@ -39,7 +58,14 @@ object NgMangaTranslationDialog {
         "越南语" to "vi",
     ).map { NgFormSelectOption(it.first, it.second) }
 
-    fun show(context: Context, onSaved: () -> Unit): ComponentDialog {
+    internal fun show(
+        context: Context,
+        canPretranslate: Boolean,
+        progress: () -> ChapterPretranslationProgress?,
+        onPretranslate: () -> Unit,
+        onCancelPretranslation: () -> Unit,
+        onSaved: () -> Unit,
+    ): ComponentDialog {
         val dialog = ComponentDialog(context)
         val view = ComposeView(context).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -101,6 +127,20 @@ object NgMangaTranslationDialog {
                                     NgFormField("LibreTranslate 接口", settings.providers.libreEndpoint, { settings = settings.copy(providers = settings.providers.copy(libreEndpoint = it.trim())) })
                                     NgFormField("LibreTranslate 密钥", settings.providers.libreKey, { settings = settings.copy(providers = settings.providers.copy(libreKey = it.trim())) }, visualTransformation = PasswordVisualTransformation())
                                 }
+                            }
+                            progress()?.let { result ->
+                                Text(result.chapter)
+                                val label = when {
+                                    result.cancelled -> "预译已取消"
+                                    result.running -> "正在预译"
+                                    else -> "预译结束"
+                                }
+                                Text("$label ${result.processed}/${result.total} 页 · 完成 ${result.complete} · 部分 ${result.partial} · 失败 ${result.failed}")
+                            }
+                            if (progress()?.running == true) {
+                                NgDialogTextActionButton(text = "取消章节预译", onClick = onCancelPretranslation)
+                            } else if (canPretranslate) {
+                                NgDialogTextActionButton(text = "预译本章", onClick = onPretranslate)
                             }
                             if (error.isNotBlank()) Text(error)
                             NgDialogTextActionButton(text = "清理翻译缓存", onClick = { NgMangaTranslationBridge.clear(); onSaved() })

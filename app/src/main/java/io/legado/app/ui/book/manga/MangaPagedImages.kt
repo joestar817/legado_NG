@@ -328,7 +328,7 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
             val surfaces = if (pending != null && targetPosition != null) listOf(targetPosition, position) else listOf(position)
             surfaces.forEach { index -> key(mangaItemKey(displayPages, index)) {
                 val isCurrent = index == position
-                MangaPagedSurface(ui, displayPages, index, viewportHeight, onRetryTail,
+                MangaPagedSurface(ui, displayPages, index, viewportHeight, onRetryTail, isCurrent,
                     Modifier.fillMaxSize().graphicsLayer {
                         scaleX = if (isCurrent) ui.scale else 1f; scaleY = scaleX
                         translationX = if (isCurrent) pan.x else 0f
@@ -365,10 +365,10 @@ private fun Modifier.recordMangaPage(layer: GraphicsLayer, record: RecordedManga
 
 @Composable
 private fun MangaPagedSurface(ui: MangaReaderState, pages: List<BaseMangaPage>, index: Int, height: androidx.compose.ui.unit.Dp,
-    onRetryTail: () -> Unit, modifier: Modifier) {
+    onRetryTail: () -> Unit, visible: Boolean, modifier: Modifier) {
     val page = pages.getOrNull(index)
-    if (page is MangaPage) MangaImage(page, ui, height, modifier, paged = true)
-    else if (page is NgMangaSpread) NgMangaSpreadImage(page, ui, height, modifier)
+    if (page is MangaPage) MangaImage(page, ui, height, modifier, visible = visible, paged = true)
+    else if (page is NgMangaSpread) NgMangaSpreadImage(page, ui, height, modifier, visible)
     else Box(modifier.background(colorResource(R.color.book_ant_10)), Alignment.Center) {
         if (page is ReaderLoading) Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         else MangaChapterLoading(ui, onRetryTail, NgLoadingLayout.CENTERED)

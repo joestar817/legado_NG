@@ -41,6 +41,7 @@ internal class MangaPublicTranslator(
     private val deeplHosts = setOf("api-free.deepl.com", "api.deepl.com", "api-us.deepl.com", "api-jp.deepl.com")
 
     fun prioritize(identity: String) = requestGate.prioritize(identity)
+    fun forgetPriority(identity: String) = requestGate.forgetPriority(identity)
 
     suspend fun translate(
         text: String,

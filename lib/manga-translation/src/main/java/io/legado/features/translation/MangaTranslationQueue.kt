@@ -1,6 +1,8 @@
 package io.legado.features.translation
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 internal class MangaTranslationQueue(
     private val parallelism: Int,
@@ -37,6 +39,11 @@ internal class MangaTranslationQueue(
         dispatch()
     }
 
+    @Synchronized
+    fun forgetPriority(key: String) {
+        foregroundKeys.remove(key)
+    }
+
     suspend fun <T> withPermit(key: String, foreground: Boolean, action: suspend () -> T): T {
         val entry = synchronized(this) {
             val priority = foregroundKeys[key] ?: if (foreground) ++sequence else 0L
@@ -48,6 +55,7 @@ internal class MangaTranslationQueue(
         }
         try {
             entry.ready.await()
+            currentCoroutineContext().ensureActive()
             return action()
         } finally {
             synchronized(this) {

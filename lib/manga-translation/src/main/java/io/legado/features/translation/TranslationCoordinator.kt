@@ -8,7 +8,10 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Subscription, page queue and publication ownership are independent of the Android OCR backend. */
-internal class TranslationCoordinator : AutoCloseable {
+internal class TranslationCoordinator(
+    private val prioritizeStages: (String) -> Unit = {},
+    private val forgetStagePriority: (String) -> Unit = {},
+) : AutoCloseable {
     private class Entry(val identity: String, val epoch: Long) {
         val result = CompletableDeferred<TranslationPageResult>()
         val needsTranslation = CompletableDeferred<Unit>()
@@ -18,7 +21,7 @@ internal class TranslationCoordinator : AutoCloseable {
     }
     private val monitor = Any()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val gate = MangaTranslationQueue(3)
+    private val gate = MangaTranslationQueue(parallelism = 3, backgroundLimit = 2)
     private val entries = mutableMapOf<String, Entry>()
     private val readers = mutableMapOf<String, Int>()
     private val pendingDeletes = mutableSetOf<File>()
@@ -35,8 +38,11 @@ internal class TranslationCoordinator : AutoCloseable {
         currentCoroutineContext().ensureActive()
         val entry = synchronized(monitor) {
             check(!closed) { "漫画翻译已关闭" }
-            if (force) entries.remove(identity)?.let { it.result.cancel(); it.job?.cancel() }
-            if (priority != ResourcePriority.PREFETCH) gate.prioritize(identity)
+            if (force) entries[identity]?.let(::cancel)
+            if (priority != ResourcePriority.PREFETCH) {
+                prioritizeStages(identity)
+                gate.prioritize(identity)
+            }
             entries.getOrPut(identity) { Entry(identity, epoch) }.also {
                 it.subscribers++
                 if (it.job == null) {
@@ -81,7 +87,7 @@ internal class TranslationCoordinator : AutoCloseable {
     private fun current(entry: Entry) = !closed && entry.epoch == epoch && entries[entry.identity] === entry
     private fun prune(entry: Entry) {
         if (entry.subscribers == 0 && entry.readers == 0) {
-            entries.remove(entry.identity, entry)
+            if (entries.remove(entry.identity, entry)) forgetPriority(entry.identity)
             if (!entry.result.isCompleted) { entry.result.cancel(); entry.job?.cancel() }
         }
         drainDeletes()
@@ -122,18 +128,29 @@ internal class TranslationCoordinator : AutoCloseable {
             if ((readers[file.absolutePath] ?: 0) == 0 && (!file.exists() || file.delete())) iterator.remove()
         }
     }
+    private fun forgetPriority(identity: String) {
+        gate.forgetPriority(identity)
+        forgetStagePriority(identity)
+    }
+
+    private fun cancel(entry: Entry) {
+        if (entries.remove(entry.identity, entry)) forgetPriority(entry.identity)
+        entry.result.cancel()
+        entry.job?.cancel()
+    }
+
     fun invalidate(predicate: (String) -> Boolean) = synchronized(monitor) {
-        entries.values.filter { predicate(it.identity) }.toList().forEach { entries.remove(it.identity, it); it.result.cancel(); it.job?.cancel() }
+        entries.values.filter { predicate(it.identity) }.forEach(::cancel)
     }
     fun clear(directory: File) = synchronized(monitor) {
         epoch++
-        entries.values.forEach { it.result.cancel(); it.job?.cancel() }; entries.clear()
+        entries.values.toList().forEach(::cancel)
         if (directory.isDirectory) directory.walkBottomUp().filter { it.isFile && !it.name.endsWith(".tmp") }.forEach { pendingDeletes += it }
         drainDeletes()
     }
     override fun close(): Unit = synchronized(monitor) {
         closed = true; epoch++
-        entries.values.forEach { it.result.cancel(); it.job?.cancel() }; entries.clear()
+        entries.values.toList().forEach(::cancel)
         scope.cancel(); changed.complete(Unit)
         Unit
     }

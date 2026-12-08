@@ -108,16 +108,20 @@ internal fun MangaImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> Unit,
             catch (_: Exception) { /* Visible renderer reports invalid PDF pages. */ }
         }
     }
-    LaunchedEffect(ui.bookUrl, ui.sourceOrigin, ui.pages, ui.active, ui.translationEnabled, ui.translationRevision) {
+    LaunchedEffect(ui.bookUrl, ui.sourceOrigin, ui.active, ui.translationEnabled, ui.translationRevision) {
         val book = ReadManga.book?.takeIf { it.bookUrl == ui.bookUrl && it.origin == ui.sourceOrigin }?.copy()
         if (book == null || !ui.active || !ui.translationEnabled) { NgMangaTranslationBridge.stopBackground(); return@LaunchedEffect }
-        var previous = ui.currentPage?.let { ui.pages.indexOf(it) } ?: -1
+        var previous: MangaPage? = null
+        var forward = true
         try {
-            snapshotFlow { ui.currentPage }.collect { page ->
-                val position = page?.let { ui.pages.indexOf(it) } ?: -1
-                if (position >= 0) {
-                    NgMangaTranslationBridge.updateBackground(book, ui.pages, position, position >= previous, ui.translationRevision)
-                    previous = position
+            snapshotFlow { ui.currentPage to ui.pages }.collect { (page, pages) ->
+                val position = page?.let { pages.indexOf(it) } ?: -1
+                if (page != null && position >= 0) {
+                    previous?.takeUnless { it == page }?.let {
+                        forward = if (page.chapterIndex == it.chapterIndex) page.index >= it.index else page.chapterIndex > it.chapterIndex
+                    }
+                    NgMangaTranslationBridge.updateBackground(book, pages, position, forward, ui.translationRevision)
+                    previous = page
                 }
             }
         } finally { NgMangaTranslationBridge.stopBackground() }
@@ -443,10 +447,17 @@ private fun MangaContinuousImages(ui: MangaReaderState, onPage: (BaseMangaPage) 
         val content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
             items(displayPages, key = ::mangaPageKey, contentType = { if (it is MangaPage) "image" else "edge" }) { page ->
                 val modifier = if (ui.horizontal) Modifier.width(viewportWidth) else Modifier.fillMaxWidth()
-                if (page is MangaPage) MangaImage(page, ui, viewportHeight,
-                    if (ui.horizontal) modifier.height(viewportHeight / ui.scale.coerceAtMost(1f)) else modifier,
-                    imageRatios = imageRatios)
-                else if (page is NgMangaSpread) NgMangaSpreadImage(page, ui, viewportHeight, modifier.height(viewportHeight))
+                if (page is MangaPage || page is NgMangaSpread) {
+                    val key = mangaPageKey(page)
+                    val visible by remember(list, key) {
+                        derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == key } }
+                    }
+                    if (page is MangaPage) MangaImage(page, ui, viewportHeight,
+                        if (ui.horizontal) modifier.height(viewportHeight / ui.scale.coerceAtMost(1f)) else modifier,
+                        visible = visible, imageRatios = imageRatios)
+                    else if (page is NgMangaSpread) NgMangaSpreadImage(page, ui, viewportHeight,
+                        modifier.height(viewportHeight), visible)
+                }
                 else if (page is ReaderLoading) Box(modifier.height(if (page.isVolume) viewportHeight else 96.dp), Alignment.Center) {
                     Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
@@ -488,13 +499,13 @@ internal fun Modifier.mangaTouchObserver(ui: MangaReaderState): Modifier = point
 @OptIn(ExperimentalGlideComposeApi::class)
 @Composable
 internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: androidx.compose.ui.unit.Dp,
-    modifier: Modifier, paged: Boolean = false, imageRatios: MangaImageRatioCache? = null) {
+    modifier: Modifier, visible: Boolean, paged: Boolean = false, imageRatios: MangaImageRatioCache? = null) {
     val context = LocalContext.current
     val book = remember(ui.bookUrl, ui.sourceOrigin, ui.translationRevision) {
         ReadManga.book?.takeIf { it.bookUrl == ui.bookUrl && it.origin == ui.sourceOrigin }?.copy()
     }
     val translation = rememberNgMangaTranslation(book, page.mImageUrl, page.chapterIndex.toString(), page.index,
-        ui.translationEnabled, ui.active && (paged || ui.currentPage?.chapterIndex == page.chapterIndex), ui.translationRevision)
+        ui.translationEnabled, ui.active && visible, ui.translationRevision)
     var translatedImageLoading by remember(translation.file, translation.version, translation.revision, ui.translationRevision) {
         mutableStateOf(translation.file != null)
     }
