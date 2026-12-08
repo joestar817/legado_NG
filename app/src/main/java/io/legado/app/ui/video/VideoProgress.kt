@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -39,11 +40,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.help.video.VideoPlaybackBridge
 import io.legado.app.help.video.VideoPlaybackState
 import kotlin.math.abs
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScrubbing: (Boolean) -> Unit) {
     val preview by VideoPlaybackBridge.framePreviewState.collectAsState()
     var seeking by remember(state.mediaRevision) { mutableStateOf<Long?>(null) }
+    var previewRequested by remember(state.mediaRevision) { mutableStateOf(false) }
     val latestState by rememberUpdatedState(state)
     val touch by rememberUpdatedState(onTouch)
     val scrubbing by rememberUpdatedState(onScrubbing)
@@ -52,6 +55,7 @@ internal fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScr
     val position = (seeking ?: state.position).coerceIn(0, state.duration.coerceAtLeast(0))
     val progress = if (enabled) position.toFloat() / state.duration else 0f
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val longPressTimeout = LocalViewConfiguration.current.longPressTimeoutMillis
     val accent = videoContentColors().accent
 
     DisposableEffect(state.mediaRevision) {
@@ -101,37 +105,70 @@ internal fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScr
                                 return ((if (rtl) 1f - fraction else fraction) * duration).toLong()
                             }
 
-                            var previewX = down.position.x
-                            val previewSlop = 2.dp.toPx()
-                            val first = target(previewX)
+                            val downPosition = down.position
+                            val touchSlop = viewConfiguration.touchSlop
+                            var previewStarted = false
+                            var released = false
+                            val first = target(downPosition.x)
                             scrubbing(true)
                             touch()
                             seeking = first
-                            val tolerance = (previewSlop / trackWidth * duration).toLong()
                             var finished = false
                             try {
-                                VideoPlaybackBridge.beginFramePreview(revision, first, tolerance)
-                                while (true) {
+                                val heldStill = withTimeoutOrNull(longPressTimeout) {
+                                    while (true) {
+                                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                            ?: return@withTimeoutOrNull false
+                                        if (change.changedToUp()) {
+                                            change.consume()
+                                            VideoPlaybackBridge.finishFrameScrub(
+                                                revision,
+                                                target(change.position.x),
+                                                keepPreview = false,
+                                            )
+                                            finished = true
+                                            released = true
+                                            return@withTimeoutOrNull false
+                                        }
+                                        if (!change.pressed) return@withTimeoutOrNull false
+                                        change.consume()
+                                        val dx = change.position.x - downPosition.x
+                                        val dy = change.position.y - downPosition.y
+                                        if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                                            seeking = target(change.position.x)
+                                            return@withTimeoutOrNull false
+                                        }
+                                    }
+                                    false
+                                } ?: true
+                                if (heldStill && !released) {
+                                    val tolerance = (touchSlop / trackWidth * duration).toLong()
+                                    previewRequested = true
+                                    VideoPlaybackBridge.beginFramePreview(revision, first, tolerance)
+                                    previewStarted = true
+                                }
+                                while (!released) {
                                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                     if (change.isConsumed) break
                                     val next = target(change.position.x)
                                     if (change.changedToUp()) {
                                         change.consume()
-                                        VideoPlaybackBridge.finishFrameScrub(revision, next)
+                                        VideoPlaybackBridge.finishFrameScrub(revision, next, keepPreview = false)
                                         finished = true
+                                        released = true
                                         break
                                     }
                                     if (!change.pressed) break
                                     change.consume()
                                     seeking = next
-                                    if (abs(change.position.x - previewX) >= previewSlop) {
-                                        previewX = change.position.x
+                                    if (previewStarted) {
                                         VideoPlaybackBridge.updateFramePreview(revision, next)
                                     }
                                 }
                             } finally {
                                 if (!finished) VideoPlaybackBridge.cancelFramePreview()
                                 seeking = null
+                                previewRequested = false
                                 scrubbing(false)
                                 touch()
                             }
@@ -145,13 +182,13 @@ internal fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScr
                 val stroke = 4.dp.toPx()
                 val buffered = start + (end - start) * (state.buffered.coerceIn(0, 100) / 100f)
                 val thumb = start + (end - start) * progress
-                drawLine(Color.White.copy(alpha = .35f), Offset(start, y), Offset(end, y), stroke, StrokeCap.Round)
+                drawLine(accent.copy(alpha = .25f), Offset(start, y), Offset(end, y), stroke, StrokeCap.Round)
                 drawLine(accent.copy(alpha = .55f), Offset(start, y), Offset(buffered, y), stroke, StrokeCap.Round)
                 drawLine(accent, Offset(start, y), Offset(thumb, y), stroke, StrokeCap.Round)
                 drawCircle(accent, inset, Offset(thumb, y))
             }
 
-            if (preview.visible) {
+            if (previewRequested && preview.visible) {
                 val previewWidth = 160.dp.coerceAtMost(maxWidth)
                 val previewHeight = previewWidth * (1f / state.aspect.coerceIn(9f / 16f, 16f / 9f))
                 val thumbnail = preview.thumbnail
