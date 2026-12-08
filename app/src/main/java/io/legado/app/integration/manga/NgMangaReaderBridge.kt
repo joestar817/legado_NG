@@ -34,7 +34,7 @@ object NgMangaReaderBridge {
     fun updateImageWindow(book: Book, source: BookSource?, current: Int, total: Int, epoch: Long,
                           newlyAvailableChapter: Int? = null) {
         val snapshot = book.copy()
-        if (hasExhaustedImageQuota(snapshot.intro)) {
+        if (!canPrefetchImages(snapshot)) {
             imageDownloads.clear()
             return
         }
@@ -57,11 +57,11 @@ object NgMangaReaderBridge {
                 AppLog.put(if (title == null) "漫画已缓存章节图片队列失败" else "漫画章节原图预取失败：$title", error)
             })
     }
-    private fun hasExhaustedImageQuota(intro: String?): Boolean {
-        val quota = Regex("图片读取/上限\\s*[:：]\\s*(\\d+)\\s*/\\s*(\\d+)").find(intro.orEmpty()) ?: return false
-        val used = quota.groupValues[1].toLongOrNull() ?: return false
-        val limit = quota.groupValues[2].toLongOrNull() ?: return false
-        return limit > 0 && used >= limit
+    internal fun canPrefetchImages(book: Book): Boolean {
+        val quota = Regex("图片读取/上限\\s*[:：]\\s*(\\d+)\\s*/\\s*(\\d+)").find(book.intro.orEmpty()) ?: return true
+        val used = quota.groupValues[1].toLongOrNull() ?: return true
+        val limit = quota.groupValues[2].toLongOrNull() ?: return true
+        return limit <= 0 || used < limit
     }
     fun stopImages() {
         imageDownloads.clear()

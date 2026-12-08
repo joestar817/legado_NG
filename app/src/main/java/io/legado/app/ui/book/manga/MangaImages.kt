@@ -293,23 +293,32 @@ private fun MangaContinuousImages(ui: MangaReaderState, onPage: (BaseMangaPage) 
         }
         LaunchedEffect(displayPages, ui.active, imageTransformation) {
             if (!ui.active) { preloader.clear(); return@LaunchedEffect }
-            var previous = list.firstVisibleItemIndex
+            var previousIndex = list.firstVisibleItemIndex
             var forward = true
+            var visibleRange = IntRange.EMPTY
+            fun preloadVisibleNeighbors() {
+                if (visibleRange.isEmpty()) return
+                val edge = if (forward) visibleRange.last else visibleRange.first
+                preloader.update(displayPages, prefetchItems, edge, MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT,
+                    forward, transformation = imageTransformation, visibleRange = visibleRange)
+            }
             launch {
                 NgOriginalImageResources.imagesReady.collect { image ->
-                    if (image.bookId == ui.bookUrl) preloader.update(
-                        displayPages, prefetchItems, list.firstVisibleItemIndex,
-                        MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT, forward, transformation = imageTransformation,
-                    )
+                    if (image.bookId == ui.bookUrl) preloadVisibleNeighbors()
                 }
             }
-            snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().collect { position ->
-                forward = position >= previous
-                preloader.update(
-                    displayPages, prefetchItems, position, MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT, forward,
-                    transformation = imageTransformation,
-                )
-                previous = position
+            snapshotFlow {
+                val items = list.layoutInfo.visibleItemsInfo
+                list.firstVisibleItemIndex to ((items.firstOrNull()?.index ?: 0)..
+                    (items.lastOrNull()?.index ?: -1).coerceAtMost(displayPages.lastIndex))
+            }.collect { (index, range) ->
+                val nextForward = if (index != previousIndex) index > previousIndex else forward
+                if (range != visibleRange || nextForward != forward) {
+                    visibleRange = range
+                    forward = nextForward
+                    preloadVisibleNeighbors()
+                }
+                previousIndex = index
             }
         }
 
@@ -704,7 +713,7 @@ internal class MangaImagePreloader(
     private val scope: CoroutineScope? = null,
     private val sourceOrigin: String? = null,
 ) {
-    private val metadataTargets = linkedMapOf<String, Target<File?>>()
+    private val fileTargets = linkedMapOf<String, Target<File?>>()
     private val decodedTargets = linkedMapOf<String, Target<Drawable>>()
     private var decodedTransformationKey: String? = null
     fun update(
@@ -714,38 +723,43 @@ internal class MangaImagePreloader(
         count: Int,
         forward: Boolean,
         transformation: Transformation<Bitmap>? = null,
+        visibleRange: IntRange = position..position,
     ) {
-        val plan = NgMangaReaderBridge.prefetchItems(prefetchItems, position, forward, if (ReadManga.book?.isPdf == true) 0 else count)
-        // 只读取相邻已缓存文件的尺寸，不额外下载反方向图片。
-        if (imageRatios != null) {
-            val imageBook = ReadManga.book?.takeIf { sourceOrigin == null || it.origin == sourceOrigin }
-            val nearby = if (imageBook == null) emptySet() else plan.metadata.map { it.resource }
-                .filter { imageRatios.get(it) == 0f }
-                .filter { NgOriginalImageResources.hasCachedImage(imageBook, it) }
-                .toSet()
-            val metadataIterator = metadataTargets.iterator()
-            while (metadataIterator.hasNext()) {
-                val entry = metadataIterator.next()
-                if (entry.key !in nearby) { Glide.with(context).clear(entry.value); metadataIterator.remove() }
-            }
-            for (url in nearby) if (url !in metadataTargets) {
-                metadataTargets[url] = request(url).set(NgOriginalImageResources.cacheOnlyOption, true).preload()
+        val imageBook = ReadManga.book?.takeIf { sourceOrigin == null || it.origin == sourceOrigin }
+        val allowNetwork = imageBook != null && NgMangaReaderBridge.canPrefetchImages(imageBook)
+        val plan = NgMangaReaderBridge.prefetchItems(prefetchItems, position, forward, if (imageBook?.isPdf == true) 0 else count)
+        val upcoming = plan.network.map { it.resource }
+        val visible = visibleRange.flatMap { index ->
+            pages.getOrNull(index)?.let(NgMangaLayout::realPages).orEmpty().map { it.mImageUrl }
+        }
+        val metadata = if (imageRatios == null) emptyList() else plan.metadata.map { it.resource }
+            .filter { imageRatios.get(it) == 0f }
+        val cached = if (imageBook == null) emptySet() else (upcoming + metadata).distinct()
+            .filterTo(mutableSetOf()) { NgOriginalImageResources.hasCachedImage(imageBook, it) }
+        val downloads = if (allowNetwork) upcoming.filterNot { it in cached } else emptyList()
+        val files = (downloads + metadata.filter { it in cached }).toSet()
+        val retainedFileUrls = files + visible
+        val fileIterator = fileTargets.iterator()
+        while (fileIterator.hasNext()) {
+            val entry = fileIterator.next()
+            if (entry.key !in retainedFileUrls || (!allowNetwork && entry.key !in cached)) {
+                Glide.with(context).clear(entry.value)
+                fileIterator.remove()
             }
         }
-        // Network downloads are owned by the sequential chapter queue.
-        // The reader only decodes files that are already cached for immediate display.
+        for (url in files) if (url !in fileTargets) {
+            fileTargets[url] = request(url).apply {
+                if (url in cached) set(NgOriginalImageResources.cacheOnlyOption, true)
+            }.preload()
+        }
         val transformKey = transformation?.key()
         if (decodedTransformationKey != transformKey) {
             decodedTargets.values.forEach { Glide.with(context).clear(it) }
             decodedTargets.clear()
             decodedTransformationKey = transformKey
         }
-        val imageBook = ReadManga.book?.takeIf { sourceOrigin == null || it.origin == sourceOrigin }
-        val decodeUrls = if (imageBook == null || imageBook.isPdf) emptySet()
-            else plan.network.take(DECODE_AHEAD_COUNT).map { it.resource }
-                .filter { NgOriginalImageResources.hasCachedImage(imageBook, it) }.toSet()
-        val retainedDecodeUrls = decodeUrls + pages.getOrNull(position)
-            ?.let(NgMangaLayout::realPages).orEmpty().map { it.mImageUrl }
+        val decodeUrls = upcoming.filter { it in cached }
+        val retainedDecodeUrls = (decodeUrls + visible).toSet()
         val decodedIterator = decodedTargets.iterator()
         while (decodedIterator.hasNext()) {
             val entry = decodedIterator.next()
@@ -759,8 +773,9 @@ internal class MangaImagePreloader(
                 decodedTargets[url] = BookCover.loadManga(
                     context, url, sourceOrigin = sourceOrigin ?: ReadManga.book?.origin,
                     transformation = transformation,
-                ).set(NgOriginalImageResources.cacheOnlyOption, true)
-                    .priority(com.bumptech.glide.Priority.LOW).preload()
+                ).apply {
+                    if (!allowNetwork) set(NgOriginalImageResources.cacheOnlyOption, true)
+                }.priority(com.bumptech.glide.Priority.LOW).preload()
             }
         }
     }
@@ -788,8 +803,8 @@ internal class MangaImagePreloader(
         })
     }
     fun clear() {
-        (metadataTargets.values + decodedTargets.values).forEach { Glide.with(context).clear(it) }
-        metadataTargets.clear(); decodedTargets.clear()
+        (fileTargets.values + decodedTargets.values).forEach { Glide.with(context).clear(it) }
+        fileTargets.clear(); decodedTargets.clear()
         decodedTransformationKey = null
     }
 
@@ -797,6 +812,5 @@ internal class MangaImagePreloader(
 
     companion object {
         const val IMAGE_LOOKAHEAD_COUNT = 3
-        const val DECODE_AHEAD_COUNT = 3
     }
 }

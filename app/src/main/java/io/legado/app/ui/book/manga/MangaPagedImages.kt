@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.integration.image.NgOriginalImageResources
 import io.legado.app.integration.manga.NgMangaLayout
 import io.legado.app.integration.manga.NgMangaSpread
 import io.legado.app.integration.manga.NgMangaSpreadImage
@@ -137,12 +138,20 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
         LaunchedEffect(ui.active, displayPages, imageTransformation) {
             if (!ui.active) { preloader.clear(); return@LaunchedEffect }
             var previous = position
+            var forward = true
+            fun preloadNeighbors(index: Int) {
+                preloader.update(displayPages, prefetchItems, index, MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT,
+                    forward, transformation = imageTransformation)
+            }
+            launch {
+                NgOriginalImageResources.imagesReady.collect { image ->
+                    if (image.bookId == ui.bookUrl) preloadNeighbors(position)
+                }
+            }
             snapshotFlow { position }.collect { index ->
-                preloader.update(
-                    displayPages, prefetchItems, index, MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT, index >= previous,
-                    transformation = imageTransformation,
-                )
+                if (index != previous) forward = index > previous
                 previous = index
+                preloadNeighbors(index)
             }
         }
         LaunchedEffect(ui.scaleEnabled, currentKey) {
