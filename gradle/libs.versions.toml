@@ -41,6 +41,7 @@ desugar = "2.1.5"
 swiperefreshlayout = "1.2.0"
 collection = "1.5.0"
 
+textRecognitionChinese = "16.0.1"
 zxingLite = "3.3.0"
 
 #不要更新版本
@@ -102,6 +103,7 @@ androidx-media3-datasource-rtmp = { module = "androidx.media3:media3-datasource-
 androidx-media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
 androidx-media3-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rtsp", version.ref = "media3" }
 androidx-media3-exoplayer-smoothstreaming = { module = "androidx.media3:media3-exoplayer-smoothstreaming", version.ref = "media3" }
+androidx-media3-effect = {module = "androidx.media3:media3-effect", version.ref = "media3"}
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.9.1" }
@@ -230,6 +232,7 @@ material-color-utilities = { module = "com.materialkolor:material-color-utilitie
 htmlunit-core-js = { module = "org.htmlunit:htmlunit-core-js", version.ref = "htmlunitCoreJs" }
 
 renderscript-intrinsics-replacement-toolkit = { module = "com.github.TomasValenta:renderscript-intrinsics-replacement-toolkit", version = "8eaa829ddd" }
+text-recognition-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "textRecognitionChinese" }
 zxing-lite = { module = "com.github.jenly1314:zxing-lite", version.ref = "zxingLite" }
 
 [bundles]
