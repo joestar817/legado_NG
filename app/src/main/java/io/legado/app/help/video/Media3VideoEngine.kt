@@ -9,6 +9,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.*
+import androidx.media3.exoplayer.hls.HlsManifest
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.exoplayer.ExoPlayerHelper
@@ -16,6 +17,9 @@ import io.legado.app.integration.video.NgVideoBridge
 import io.legado.app.integration.video.NgVideoDataSource
 import io.legado.app.integration.video.NgVideoLoadControl
 import io.legado.app.model.VideoPlay
+import io.legado.features.adskip.HlsAdBreaks
+import io.legado.features.adskip.HlsAdDetector
+import io.legado.features.adskip.HlsAdSegment
 import io.legado.features.api.video.PlaybackRequest
 import io.legado.features.preload.StandbyBufferBudget
 import splitties.init.appCtx
@@ -24,6 +28,7 @@ import java.util.concurrent.TimeUnit
 
 interface VideoPlaybackListener {
     fun onPrepared()
+    fun onTimelineChanged() = Unit
     fun onAutoCompletion()
     fun onCompletion()
     fun onBufferingUpdate(percent: Int)
@@ -41,6 +46,11 @@ interface VideoPlaybackListener {
 @SuppressLint("UnsafeOptInUsageError")
 internal class Media3VideoEngine {
     private var player: ExoPlayer? = null
+    private val timelineWindow = Timeline.Window()
+    private var previewItem: MediaItem? = null
+    private var previewData: DataSource.Factory? = null
+    private var previewEntity: AdPreviewEntityTag? = null
+    private var previewSupported = false
     private var failed = false
     private var preparationNotified = false
     private var standbyBudget: StandbyBufferBudget? = null
@@ -57,8 +67,45 @@ internal class Media3VideoEngine {
     val bufferedPosition get() = player?.bufferedPosition?.coerceAtLeast(0) ?: 0L
     val isPlaying get() = player?.isPlaying == true
     val ready get() = player?.playbackState == Player.STATE_READY
+    val canSeek get() = player?.isCurrentMediaItemSeekable == true
     val isLive get() = player?.isCurrentMediaItemLive == true
     val reusable get() = player != null && !failed && !isLive
+    fun adPreviewMedia(): VideoAdPreviewMedia? {
+        val current = player ?: return null
+        if (!previewSupported || !canSeek || isLive || current.currentTimeline.isEmpty) return null
+        val data = previewData ?: return null
+        val item = previewItem ?: return null
+        val window = current.currentTimeline.getWindow(current.currentMediaItemIndex, timelineWindow)
+        if (window.positionInFirstPeriodUs != 0L || window.firstPeriodIndex != window.lastPeriodIndex) return null
+        val manifest = window.manifest
+        if (manifest is HlsManifest) {
+            val playlist = manifest.mediaPlaylist
+            val multivariant = manifest.multivariantPlaylist
+            if (playlist.protectionSchemes != null || !playlist.hasEndTag || playlist.durationUs != window.durationUs ||
+                multivariant.variants.size != 1 || multivariant.audios.isNotEmpty() || multivariant.videos.isNotEmpty()) return null
+            return VideoAdPreviewMedia(item, data, playlist)
+        }
+        val uri = item.localConfiguration?.uri ?: return null
+        if (uri.lastPathSegment?.substringAfterLast('.')?.equals("mp4", ignoreCase = true) != true) return null
+        if (uri.scheme == "file" || uri.scheme == "content") return VideoAdPreviewMedia(item, data)
+        val entity = previewEntity?.value ?: return null
+        return VideoAdPreviewMedia(item, data, entityTag = entity)
+    }
+
+    fun detectHlsAds(): HlsAdBreaks {
+        val current = player ?: return HlsAdBreaks()
+        val timeline = current.currentTimeline
+        if (timeline.isEmpty) return HlsAdBreaks()
+        val manifest = timeline.getWindow(current.currentMediaItemIndex, timelineWindow).manifest as? HlsManifest
+            ?: return HlsAdBreaks()
+        val playlist = manifest.mediaPlaylist
+        if (!playlist.hasEndTag || current.isCurrentMediaItemLive) return HlsAdBreaks()
+        return HlsAdDetector.detect(playlist.tags, playlist.segments.map { segment ->
+            HlsAdSegment(segment.relativeStartTimeUs / 1_000,
+                (segment.relativeStartTimeUs + segment.durationUs) / 1_000, segment.url)
+        }, playlist.startTimeUs.takeIf { playlist.hasProgramDateTime }?.div(1_000))
+    }
+
     val currentVideoWidth get() = player?.videoSize?.let { (it.width * it.pixelWidthHeightRatio).toInt() } ?: 0
     val currentVideoHeight get() = player?.videoSize?.height ?: 0
     val videoSarNum get() = 1
@@ -67,13 +114,23 @@ internal class Media3VideoEngine {
     @Suppress("UNUSED_PARAMETER")
     fun prepare(url: String, headers: Map<String, String>?, loop: Boolean, speed: Float, cache: Boolean, cachePath: File?,
                 startPositionMs: Long, playWhenReady: Boolean, request: PlaybackRequest? = NgVideoBridge.currentRequest(),
-                warmup: Boolean = false) {
+                warmup: Boolean = false, discardLiveWarmup: Boolean = false) {
         releaseMediaPlayer()
         failed = false
         val policy = VideoBufferPolicy.fromId(VideoPlay.bufferPolicy)
         val client = okHttpClient.newBuilder().connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
         val http = OkHttpDataSource.Factory(client).setDefaultRequestProperties(headers.orEmpty())
+        val item = NgVideoBridge.mediaItem(url)
+        previewSupported = request?.audio.isNullOrEmpty()
+        if (previewSupported) {
+            previewItem = item
+            previewData = DefaultDataSource.Factory(appCtx, http)
+            val uri = checkNotNull(item.localConfiguration).uri
+            if (uri.lastPathSegment?.substringAfterLast('.')?.equals("mp4", ignoreCase = true) == true) {
+                previewEntity = AdPreviewEntityTag(uri).also(http::setTransferListener)
+            }
+        }
         val cached = ExoPlayerHelper.createCacheDataSourceFactory(http)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val upstream = if (cache) DataSource.Factory { NgVideoDataSource(cached.createDataSource(), http.createDataSource()) } else http
@@ -104,6 +161,14 @@ internal class Media3VideoEngine {
                     listener?.onPrepared()
                 } else if (playbackState == Player.STATE_ENDED) listener?.onAutoCompletion()
             }
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (player !== created) return
+                if (discardLiveWarmup && standbyBudget?.standby == true && created.isCurrentMediaItemLive) {
+                    releaseMediaPlayer()
+                    return
+                }
+                listener?.onTimelineChanged()
+            }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (player === created) listener?.onVideoSizeChanged(videoSize.unappliedRotationDegrees)
             }
@@ -132,7 +197,7 @@ internal class Media3VideoEngine {
         if (!warmup) NgVideoBridge.enhance(created)
         NgVideoBridge.selectAudio(created, request)
         setDisplay(output, outputWidth, outputHeight)
-        created.setMediaSource(NgVideoBridge.source(appCtx, sources.createMediaSource(NgVideoBridge.mediaItem(url)), request), startPositionMs.coerceAtLeast(0))
+        created.setMediaSource(NgVideoBridge.source(appCtx, sources.createMediaSource(item), request), startPositionMs.coerceAtLeast(0))
         created.playWhenReady = playWhenReady
         if (warmup) created.volume = 0f
         created.prepare()
@@ -175,10 +240,27 @@ internal class Media3VideoEngine {
     }
     fun start() { player?.play() }
     fun pause() { player?.pause() }
-    fun seekTo(position: Long) { player?.seekTo(position) }
+    fun seekTo(position: Long, exact: Boolean = false) {
+        val current = player ?: return
+        if (!exact) {
+            current.seekTo(position)
+            return
+        }
+        val previous = current.seekParameters
+        current.setSeekParameters(SeekParameters.EXACT)
+        try {
+            current.seekTo(position)
+        } finally {
+            current.setSeekParameters(previous)
+        }
+    }
     @Suppress("UNUSED_PARAMETER")
     fun setSpeed(speed: Float, soundTouch: Boolean) { player?.setPlaybackSpeed(speed) }
     fun releaseMediaPlayer() {
+        previewSupported = false
+        previewItem = null
+        previewData = null
+        previewEntity = null
         val previous = player
         player = null
         preparationNotified = false

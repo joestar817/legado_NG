@@ -32,12 +32,17 @@ import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.externalCache
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
+import io.legado.features.preload.videoEpisode
+import io.legado.features.preload.videoVolume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import splitties.init.appCtx
 import java.io.File
 
@@ -89,6 +94,7 @@ object VideoPlay : CoroutineScope by MainScope(){
     var isPortraitVideo = false
 
     private var isLoading = false
+    private var detailOffer: Long? = null
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     var videoUrl: String? = null //播放链接
     var singleUrl = false
@@ -120,12 +126,16 @@ object VideoPlay : CoroutineScope by MainScope(){
     /**
      * 开始播放
      */
-    fun startPlay(target: VideoPlaybackTarget) {
-        val source = source ?: return
+    fun startPlay(target: VideoPlaybackTarget, detailToken: Long? = null) {
+        val source = source ?: run {
+            detailToken?.let(NgVideoPreload::discardDetailOffer)
+            return
+        }
         danmakuStr = null
         danmakuFile = null
         stopLoading()
-        if (NgVideoPreload.tryStart(target)) return
+        if (detailToken == null && NgVideoPreload.tryStart(target)) return
+        detailOffer = detailToken
         val player = NgVideoBridge.begin(target)
         player.seekOnStart = 0
         player.loading()
@@ -219,32 +229,22 @@ object VideoPlay : CoroutineScope by MainScope(){
             appCtx.toastOnUi("未找到书籍")
             return
         }
-        chapter = if (episodes.isNullOrEmpty()) {
-            //没有卷目录，那么卷就是播放的章节（适合电影类，没有剧集，全是线路卷章节，如果全是章节没有卷的写法，播放完后会继续下一个线路重复播放）
-            val durVolume = durVolume
-            when {
-                durVolume == null -> null
-                durVolume.url.startsWith(durVolume.title) -> null //卷章节没获取到链接（链接以标题开头）则返回null
-                else -> durVolume
-            }
-        } else {
-            // 优先获取当前索引的剧集，如果不存在则尝试获取第一个剧集
-            episodes?.getOrNull(chapterInVolumeIndex) ?: run {
-                chapterInVolumeIndex = 0
-                episodes?.getOrNull(chapterInVolumeIndex)
-            }
-        }
-        val chapter = chapter
-        if (chapter == null) {
+        val selection = videoEpisode(episodes.orEmpty(), durVolume, chapterInVolumeIndex, NgVideoPreload::playableVolume)
+        chapter = selection?.chapter
+        if (selection == null) {
             player.loadError("未找到章节")
             appCtx.toastOnUi("未找到章节")
             return
         }
+        chapterInVolumeIndex = selection.index
+        if (target === VideoPlaybackBridge) target.onEpisodeResolving()
         Coroutine.async(loadScope, IO) {
-            NgVideoBridge.prepareEpisode(player, chapter, source as BookSource, book, videoTempFile)
+            NgVideoBridge.prepareEpisode(player, selection.chapter, source as BookSource, book, videoTempFile, detailToken)
         }.onError {
-            player.loadError("获取资源链接出错")
-            AppLog.put("获取资源链接出错\n$it", it, true)
+            if (isActive && (it !is CancellationException || it is TimeoutCancellationException)) {
+                player.loadError("获取资源链接出错")
+                AppLog.put("获取资源链接出错\n$it", it, true)
+            }
         }
         isLoading = false
     }
@@ -284,9 +284,13 @@ object VideoPlay : CoroutineScope by MainScope(){
     fun onResume() = VideoPlaybackBridge.onVideoResume()
     fun onResume(seek: Boolean) = VideoPlaybackBridge.onVideoResume(seek)
 
-    fun stopLoading() {
+    fun stopLoading(byUser: Boolean = false) {
         isLoading = false
         loadScope.coroutineContext.cancelChildren()
+        detailOffer?.let { token ->
+            if (byUser) NgVideoPreload.stopDetailOffer(token) else NgVideoPreload.discardDetailOffer(token)
+        }
+        detailOffer = null
     }
 
     fun initSource(sourceKey: String?, sourceType: Int?, bookUrl: String?, record:String?): Boolean {
@@ -353,15 +357,10 @@ object VideoPlay : CoroutineScope by MainScope(){
             episodes = toc
             return
         }
-        val toc = toc ?: return
-        durVolume = volumes.getOrNull(durVolumeIndex)
-        if (durVolume == null) {
-            durVolumeIndex = 0
-            durVolume = volumes.getOrNull(durVolumeIndex)
-        }
-        val startInt = durVolume?.index ?: 0
-        val endInt = volumes.getOrNull(durVolumeIndex + 1)?.index ?: toc.size
-        episodes = toc.subList(startInt + 1, endInt)
+        val volume = videoVolume(toc ?: return, volumes, durVolumeIndex, BookChapter::index)
+        durVolumeIndex = volume.index
+        durVolume = volume.marker
+        episodes = volume.episodes
     }
 
     fun upDurIndex(offset: Int, player: VideoPlaybackTarget): Boolean {

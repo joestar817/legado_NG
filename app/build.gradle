@@ -252,7 +252,9 @@ dependencies {
     //media
     implementation(libs.media.media)
     // For media playback using ExoPlayer
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
     implementation(libs.media3.exoplayer)
+    implementation "androidx.media3:media3-effect:${libs.versions.media3.get()}"
     implementation(libs.soundtouch.jni.android)
     implementation(libs.soundtouch.jni.core)
     //implementation(libs.media3.exoplayer.hls)

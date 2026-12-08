@@ -83,6 +83,7 @@ import android.provider.Settings
 import androidx.compose.runtime.*
 import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.integration.video.NgVideoPreload
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
@@ -157,17 +158,9 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         val continuing = (!intent.getBooleanExtra("isNew", true) || savedInstanceState != null) && VideoPlay.source != null
-        if (!continuing) {
-            VideoPlay.singleUrl = intent.hasExtra("videoUrl")
-            VideoPlay.videoUrl = intent.getStringExtra("videoUrl")
-            VideoPlay.videoTitle = intent.getStringExtra("videoTitle")
-            VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            if (!VideoPlay.initSource(intent.getStringExtra("sourceKey"), intent.getIntExtra("sourceType", 0),
-                    intent.getStringExtra("bookUrl"), intent.getStringExtra("record"))) {
-                super.finish(); return
-            }
-            VideoPlay.startPlay(VideoPlaybackBridge)
-            if (!VideoPlay.singleUrl) VideoPlay.saveRead(VideoPlay.durChapterPos)
+        if (!continuing && !startFromIntent(intent)) {
+            super.finish()
+            return
         }
         // 首次组合前确定模式；全屏方向由用户选择决定，不等待解码器尺寸。
         val savedPresentation = savedInstanceState?.getString("videoPresentation")?.let {
@@ -184,10 +177,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
         if (savedPresentation != null) {
             orientation = savedInstanceState?.getInt("videoWindowOrientation", orientation) ?: orientation
         }
-        VideoPlay.book?.takeIf { book ->
-            val intro = book.getDisplayIntro().orEmpty()
-            intro.startsWith("<useweb>") || intro.startsWith("<usehtml>") || intro.startsWith("<md>")
-        }?.let(::showBookIntro)
+        bindBookIntro()
         viewModel.upStarMenuData.observe(this) { revision++ }
         binding.composeView.setContent {
             NgAppTheme(updateSystemBars = false) {
@@ -228,6 +218,47 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.hasExtra(NgVideoPreload.DETAIL_TOKEN)) return
+        setIntent(intent)
+        if (!startFromIntent(intent)) {
+            super.finish()
+            return
+        }
+        if (pooledWebView != null) {
+            introContainer.removeAllViews()
+            destroyWeb()
+            initIntroView = true
+        }
+        bindBookIntro()
+        revision++
+    }
+
+    private fun bindBookIntro() {
+        VideoPlay.book?.takeIf { book ->
+            val intro = book.getDisplayIntro().orEmpty()
+            intro.startsWith("<useweb>") || intro.startsWith("<usehtml>") || intro.startsWith("<md>")
+        }?.let(::showBookIntro)
+    }
+
+    private fun startFromIntent(intent: Intent): Boolean {
+        val detailToken = intent.getLongExtra(NgVideoPreload.DETAIL_TOKEN, 0L).takeIf { it > 0 }
+        intent.removeExtra(NgVideoPreload.DETAIL_TOKEN)
+        VideoPlay.singleUrl = intent.hasExtra("videoUrl")
+        VideoPlay.videoUrl = intent.getStringExtra("videoUrl")
+        VideoPlay.videoTitle = intent.getStringExtra("videoTitle")
+        VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
+        if (!VideoPlay.initSource(intent.getStringExtra("sourceKey"), intent.getIntExtra("sourceType", 0),
+                intent.getStringExtra("bookUrl"), intent.getStringExtra("record"))) {
+            detailToken?.let(NgVideoPreload::discardDetailOffer)
+            return false
+        }
+        VideoPlay.startPlay(VideoPlaybackBridge, detailToken)
+        if (!VideoPlay.singleUrl) VideoPlay.saveRead(VideoPlay.durChapterPos)
+        return true
     }
 
     private fun selectEpisode(volumeIndex: Int, episodeIndex: Int) {
@@ -443,6 +474,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
     override fun finish() {
         if (pendingFloat) return
         if (handedOff || VideoPlay.book == null) return super.finish()
+        VideoPlaybackBridge.cancelEpisodeResolution()
         if (VideoPlay.inBookshelf) { callBackBookEnd(); return super.finish() }
         if (!AppConfig.showAddToShelfAlert) {
             callBackBookEnd(); viewModel.removeFromBookshelf { super.finish() }
@@ -458,7 +490,10 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
     override fun onDestroy() {
         destroyWeb()
         if (initGetter) glideImageGetter.clear()
-        if (!handedOff && !isChangingConfigurations) VideoPlaybackBridge.release(this)
+        if (!handedOff && !isChangingConfigurations) {
+            VideoPlaybackBridge.cancelEpisodeResolution()
+            VideoPlaybackBridge.release(this)
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }

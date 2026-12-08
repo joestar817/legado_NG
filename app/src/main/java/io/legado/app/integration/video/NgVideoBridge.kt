@@ -85,7 +85,7 @@ object NgVideoBridge {
                 AppLog.put("视频规则已提供播放网页，继续后台解析：${error.localizedMessage}")
                 ""
             }
-        return content.takeIf { it.isNotBlank() }?.let { WebVideoFeatures.filterContent(it) { message -> AppLog.put(message) } }
+        return content.takeIf { it.isNotBlank() }
             ?: VideoRuleFeatures.captured()?.url.orEmpty()
     }
 
@@ -121,19 +121,48 @@ object NgVideoBridge {
     }
 
     internal suspend fun prepareEpisode(target: VideoPlaybackTarget, chapter: BookChapter,
-        source: io.legado.app.data.entities.BookSource, book: io.legado.app.data.entities.Book, directory: File) {
+        source: io.legado.app.data.entities.BookSource, book: io.legado.app.data.entities.Book, directory: File,
+        detailToken: Long? = null) {
         val guarded = target as? Guarded ?: return
         if (!features.current(guarded.revision)) throw CancellationException("视频解析会话已失效")
-        val resolved = NgVideoEpisodeResolver.resolve(source, book, chapter, features.selected(), directory, save = true)
+        val selection = features.selected()
+        if (detailToken != null) {
+            val reused = withContext(Dispatchers.Main) {
+                NgVideoPreload.consumeDetail(detailToken, source, book, chapter, selection) { resolved, prepared ->
+                    synchronized(this@NgVideoBridge) {
+                        publish(guarded, resolved)
+                        guarded.mapHeadData = resolved.request.headers
+                        if (prepared != null && guarded.target === VideoPlaybackBridge) {
+                            try {
+                                VideoPlaybackBridge.adoptPrepared(prepared, resolved.request.url, resolved.title)
+                                AppLog.put("视频预加载：已接管详情页播放器")
+                                return@consumeDetail true
+                            } catch (error: Exception) {
+                                AppLog.put("视频预加载：接管播放器失败，使用已解析地址", error)
+                            }
+                        }
+                        startResolved(guarded, resolved)
+                        AppLog.put("视频预加载：已复用详情页解析结果")
+                        false
+                    }
+                }
+            }
+            if (reused) return
+        }
+        val resolved = NgVideoEpisodeResolver.resolve(source, book, chapter, selection, directory, save = true)
         withContext(Dispatchers.Main) {
             synchronized(this@NgVideoBridge) {
                 publish(guarded, resolved)
-                target.mapHeadData = resolved.request.headers
-                target.setUp(resolved.request.url, true, File(appCtx.externalCache, "exoplayer"), resolved.title)
+                guarded.mapHeadData = resolved.request.headers
+                startResolved(guarded, resolved)
                 AppLog.put("视频播放：已解析媒体地址，交由应用播放器播放")
-                if (VideoPlay.autoPlay) target.startPlayLogic()
             }
         }
+    }
+
+    private fun startResolved(target: Guarded, resolved: NgResolvedEpisode) {
+        target.setUp(resolved.request.url, true, File(appCtx.externalCache, "exoplayer"), resolved.title)
+        if (VideoPlay.autoPlay) target.startPlayLogic()
     }
 
     private fun publish(guarded: Guarded, resolved: NgResolvedEpisode) {

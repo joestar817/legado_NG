@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -49,8 +50,21 @@ fun VideoFloatingContent(owner: Any, onClose: () -> Unit, onOpen: () -> Unit,
             if (!state.preparing && !state.buffering && state.error == null) VideoIcon(if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp,
                 if (state.playing) "暂停" else if (state.ended) "重播" else "播放", { VideoPlaybackBridge.toggle() }, Modifier.align(Alignment.Center))
         }
-        if (state.showLoading) CircularProgressIndicator(
-            Modifier.align(Alignment.Center).size(28.dp), color = Color.White, strokeWidth = 2.dp)
+        if (state.canUndoAdSkip || state.canSkipSuspectedAd) Text(
+            if (state.canUndoAdSkip) "已跳过广告 · 撤销" else "跳过疑似广告", Modifier.align(Alignment.TopCenter)
+            .padding(top = 40.dp).background(Color.Black.copy(alpha = .72f), RoundedCornerShape(8.dp))
+            .clickable {
+                if (state.canUndoAdSkip) VideoPlaybackBridge.undoAdSkip()
+                else VideoPlaybackBridge.skipSuspectedAd()
+            }
+            .padding(horizontal = 10.dp, vertical = 6.dp), color = Color.White)
+        if (state.showLoading) Column(Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 2.dp)
+            if (state.resolvingEpisode) {
+                TextButton(onClick = VideoPlaybackBridge::cancelEpisodeResolution) { Text("停止解析", color = Color.White) }
+            }
+        }
         if (state.error != null) Column(Modifier.align(Alignment.Center)
             .background(Color.Black.copy(alpha = .8f)).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {

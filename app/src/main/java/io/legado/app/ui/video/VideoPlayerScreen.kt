@@ -241,9 +241,15 @@ fun VideoPlayerScreen(
                                 .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal))
                                 .height(2.dp), color = primary)
                     }
-                    if (state.showLoading) CircularProgressIndicator(
-                        Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets).size(32.dp),
-                        color = Color.White, strokeWidth = 2.dp)
+                    if (state.showLoading) Column(
+                        Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(32.dp), color = Color.White, strokeWidth = 2.dp)
+                        if (state.resolvingEpisode) {
+                            VideoTextAction("停止解析", action = VideoPlaybackBridge::cancelEpisodeResolution)
+                        }
+                    }
                     state.error?.let { error ->
                         Column(Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets)
                             .widthIn(max = 360.dp).padding(horizontal = 20.dp)
@@ -255,6 +261,16 @@ fun VideoPlayerScreen(
                             VideoTextAction("重试") { VideoPlaybackBridge.retry() }
                         }
                     }
+                    if ((state.canUndoAdSkip || state.canSkipSuspectedAd) && hint == null) Text(
+                        if (state.canUndoAdSkip) "已跳过广告 · 撤销" else "跳过疑似广告", Modifier.align(Alignment.TopCenter)
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(top = 64.dp)
+                        .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            if (state.canUndoAdSkip) VideoPlaybackBridge.undoAdSkip()
+                            else VideoPlaybackBridge.skipSuspectedAd()
+                        }
+                        .padding(12.dp, 6.dp), color = Color.White, fontSize = 14.sp)
                     hint?.let { Text(it, Modifier.align(Alignment.TopCenter)
                         .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                         .padding(top = 64.dp)

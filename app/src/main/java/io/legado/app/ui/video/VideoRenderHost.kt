@@ -38,7 +38,21 @@ fun VideoRenderHost(owner: Any, state: VideoPlaybackState, danmakuVisible: Boole
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     private var output: Surface? = null
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                        output = Surface(texture).also { VideoPlaybackBridge.attach(owner, it, width, height) }
+                        var lastSample = texture.timestamp
+                        output = Surface(texture).also { surface ->
+                            VideoPlaybackBridge.attach(owner, surface, width, height) {
+                                val latestFrame = texture.timestamp
+                                if (!isAvailable || !isShown || latestFrame == lastSample) return@attach null
+                                lastSample = latestFrame
+                                val viewWidth = this@apply.width
+                                val viewHeight = this@apply.height
+                                val longestEdge = maxOf(viewWidth, viewHeight)
+                                if (longestEdge <= 0) return@attach null
+                                val scale = (720f / longestEdge).coerceAtMost(1f)
+                                getBitmap((viewWidth * scale).toInt().coerceAtLeast(1),
+                                    (viewHeight * scale).toInt().coerceAtLeast(1))
+                            }
+                        }
                     }
                     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
                         output?.let { VideoPlaybackBridge.resize(owner, it, width, height) }

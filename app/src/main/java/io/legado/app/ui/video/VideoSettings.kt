@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,8 @@ import io.legado.app.R
 import io.legado.app.model.VideoPlay
 import io.legado.app.integration.video.NgVideoFeatureSettings
 import io.legado.app.integration.video.NgVideoPreload
+import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.utils.toastOnUi
 import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
@@ -47,6 +50,9 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
     var picker by rememberSaveable { mutableStateOf(false) }
     var decoderFallback by remember { mutableStateOf(VideoPlay.decoderFallback) }
     var preopen by remember { mutableStateOf(NgVideoPreload.enabled) }
+    var detailPreload by remember { mutableStateOf(NgVideoPreload.detailEnabled) }
+    val playback by VideoPlaybackBridge.state.collectAsState()
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
     if (picker) {
         Dialog(onDismissRequest = { picker = false }) {
@@ -63,8 +69,41 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
                         preopen = it; NgVideoPreload.enabled = it
                     }
                     VideoSettingsDivider()
+                    VideoSettingsSwitchRow("详情页预加载", "提前解析第一集或上次观看的剧集", detailPreload) {
+                        detailPreload = it; NgVideoPreload.detailEnabled = it
+                    }
+                    VideoSettingsDivider()
                     VideoSettingsSwitchRow("解码器回退", "解码失败时尝试其他解码器，下次加载生效", decoderFallback) {
                         decoderFallback = it; VideoPlay.decoderFallback = it
+                    }
+                }
+                VideoSettingsSection("广告跳过") {
+                    VideoSettingsSwitchRow("自动识别并跳过广告", "识别播放源的广告标记和视频画面里的广告倒计时", playback.detectAds,
+                        onCheckedChange = VideoPlaybackBridge::setAdDetection)
+                    VideoSettingsDivider()
+                    VideoSettingsSwitchRow("预扫内嵌广告", "缓冲充足时向前扫描，匹配已标记广告的声音", playback.previewAds,
+                        enabled = playback.detectAds, onCheckedChange = VideoPlaybackBridge::setAdPreview)
+                    VideoSettingsDivider()
+                    VideoSettingsValueRow("已学习的广告", "清除", "只保存声音特征，下次按当前片源重新定位") {
+                        VideoPlaybackBridge.clearLearnedAds()
+                        context.toastOnUi("已清除广告声音特征")
+                    }
+                    VideoSettingsDivider()
+                    VideoSettingsValueRow(
+                        if (playback.adMarkStart == null) "标记广告开始" else "标记广告结束",
+                        "使用当前进度", "拖到广告边界后标记，仅本次播放有效") {
+                        context.toastOnUi(VideoPlaybackBridge.markAdBoundary())
+                        onDismiss()
+                    }
+                    if (playback.adMarkStart != null) {
+                        VideoSettingsDivider()
+                        VideoSettingsValueRow("取消本次标记", "取消") { VideoPlaybackBridge.cancelAdMark() }
+                    }
+                    if (playback.manualAdCount > 0) {
+                        VideoSettingsDivider()
+                        VideoSettingsValueRow("手动标记的广告", "清除 ${playback.manualAdCount} 段") {
+                            VideoPlaybackBridge.removeManualAds()
+                        }
                     }
                 }
                 VideoSettingsSection("播放与手势") {
