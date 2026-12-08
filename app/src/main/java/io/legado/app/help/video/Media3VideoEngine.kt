@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit
 interface VideoPlaybackListener {
     fun onPrepared()
     fun onTimelineChanged() = Unit
+    fun onRenderedFirstFrame() = Unit
     fun onAutoCompletion()
     fun onCompletion()
     fun onBufferingUpdate(percent: Int)
@@ -49,6 +50,8 @@ internal class Media3VideoEngine {
     private val timelineWindow = Timeline.Window()
     private var previewItem: MediaItem? = null
     private var previewData: DataSource.Factory? = null
+    private var previewSources: DefaultMediaSourceFactory? = null
+    private var scrubMediaItem: MediaItem? = null
     private var previewEntity: AdPreviewEntityTag? = null
     private var previewSupported = false
     private var failed = false
@@ -137,6 +140,8 @@ internal class Media3VideoEngine {
         val sources = DefaultMediaSourceFactory(appCtx)
             .setDataSourceFactory(DefaultDataSource.Factory(appCtx, upstream))
             .setLiveTargetOffsetMs(5000)
+        previewSources = sources
+        scrubMediaItem = item
         val baseLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(policy.minMs, policy.maxMs, policy.startMs, policy.resumeMs)
             .setPrioritizeTimeOverSizeThresholds(true).build()
@@ -173,7 +178,9 @@ internal class Media3VideoEngine {
                 if (player === created) listener?.onVideoSizeChanged(videoSize.unappliedRotationDegrees)
             }
             override fun onRenderedFirstFrame() {
-                if (player === created) listener?.onVideoSizeChanged(created.videoSize.unappliedRotationDegrees)
+                if (player !== created) return
+                listener?.onVideoSizeChanged(created.videoSize.unappliedRotationDegrees)
+                listener?.onRenderedFirstFrame()
             }
             override fun onPlayerError(error: PlaybackException) {
                 if (player !== created) return
@@ -201,6 +208,35 @@ internal class Media3VideoEngine {
         created.playWhenReady = playWhenReady
         if (warmup) created.volume = 0f
         created.prepare()
+    }
+
+    /** Creates a muted, independently seekable player for timeline frame previews. */
+    fun createFramePreviewPlayer(position: Long): ExoPlayer? {
+        val item = scrubMediaItem ?: return null
+        val sources = previewSources ?: return null
+        val preview = ExoPlayer.Builder(appCtx, DefaultRenderersFactory(appCtx)
+            .setEnableDecoderFallback(VideoPlay.decoderFallback))
+            .setMediaSourceFactory(sources)
+            .setSeekParameters(SeekParameters.EXACT)
+            .setLoadControl(DefaultLoadControl.Builder()
+                .setBufferDurationsMs(1_000, 5_000, 250, 500)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .build())
+            .build()
+        return try {
+            preview.trackSelectionParameters = preview.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .setMaxVideoSize(640, 360)
+                .build()
+            preview.volume = 0f
+            preview.setScrubbingModeEnabled(true)
+            preview.setMediaSource(sources.createMediaSource(item), position)
+            preview
+        } catch (error: Exception) {
+            preview.release()
+            throw error
+        }
     }
 
     fun activate(value: VideoPlaybackListener, speed: Float, playWhenReady: Boolean) {
@@ -260,6 +296,8 @@ internal class Media3VideoEngine {
         previewSupported = false
         previewItem = null
         previewData = null
+        previewSources = null
+        scrubMediaItem = null
         previewEntity = null
         val previous = player
         player = null

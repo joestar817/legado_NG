@@ -380,21 +380,6 @@ private fun VideoDockAction(
     }
 }
 
-@Composable
-private fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScrubbing: (Boolean) -> Unit) {
-    DisposableEffect(Unit) { onDispose { onScrubbing(false) } }
-    var seeking by remember { mutableStateOf<Float?>(null) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(videoTime((seeking?.toLong() ?: state.position)), color = Color.White, fontSize = 11.sp)
-        NgSlider(seeking ?: state.position.toFloat(), { seeking = it; onScrubbing(true); onTouch() },
-            0f..state.duration.coerceAtLeast(1).toFloat(), Modifier.weight(1f).padding(horizontal = 10.dp),
-            variant = NgSliderVariant.COMPACT, enabled = state.duration > 0, onValueChangeFinished = {
-                seeking?.let { VideoPlaybackBridge.seekTo(it.toLong()) }; seeking = null; onScrubbing(false)
-            })
-        Text(videoTime(state.duration), color = Color.White, fontSize = 11.sp)
-    }
-}
-
 internal fun videoTime(ms: Long): String {
     val seconds = (ms / 1000).coerceAtLeast(0)
     return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60)

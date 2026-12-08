@@ -112,6 +112,8 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private var outputWidth = 0
     private var outputHeight = 0
     private var ticker: Job? = null
+    private val framePreview = VideoFramePreview(scope)
+    internal val framePreviewState = framePreview.state
     private var dimensionFallback: Job? = null
     private var hasPlaybackPosition = false
     private var dimensionsForEnhancementRestart: Triple<Int, Int, Int>? = null
@@ -160,6 +162,47 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         mutableOwner.value = owner
     }
 
+    internal fun attachFramePreview(revision: Int, surface: Surface) {
+        framePreview.attach(revision, surface, manager::createFramePreviewPlayer)
+    }
+
+    internal fun captureFramePreview(surface: Surface, capture: () -> Bitmap?) {
+        framePreview.onTextureUpdated(surface, capture)
+    }
+
+    internal fun detachFramePreview(surface: Surface) {
+        framePreview.detach(surface)
+    }
+
+    internal fun beginFramePreview(revision: Int, position: Long, tolerance: Long) {
+        val current = state.value
+        if (current.mediaRevision != revision || !current.prepared || current.resolvingEpisode ||
+            current.error != null || current.duration <= 0 || manager.isLive || !manager.canSeek
+        ) return
+        framePreview.begin(revision, position.coerceIn(0, current.duration - 1), tolerance)
+    }
+
+    internal fun updateFramePreview(revision: Int, position: Long) {
+        val current = state.value
+        if (current.mediaRevision != revision || current.duration <= 0) return
+        framePreview.move(revision, position.coerceIn(0, current.duration - 1))
+    }
+
+    internal fun finishFrameScrub(revision: Int, position: Long, keepPreview: Boolean = true) {
+        val current = state.value
+        if (current.mediaRevision != revision || !current.prepared || current.resolvingEpisode ||
+            current.error != null || current.duration <= 0 || !manager.canSeek
+        ) {
+            cancelFramePreview()
+            return
+        }
+        val target = position.coerceIn(0, current.duration)
+        if (keepPreview) framePreview.finish(target) else cancelFramePreview()
+        seekTo(target, exact = !manager.isLive)
+    }
+
+    internal fun cancelFramePreview() = framePreview.cancel()
+
     fun resize(owner: Any, surface: Surface, width: Int, height: Int) {
         if (lease.owner !== owner || lease.output !== surface) return
         outputWidth = width
@@ -192,6 +235,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     fun onEpisodeResolving() {
+        cancelFramePreview()
         mutableState.update { it.copy(resolvingEpisode = true) }
     }
 
@@ -202,6 +246,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     override fun loadError(message: String) {
+        cancelFramePreview()
         ticker?.cancel()
         networkRetry?.cancel()
         dimensionsForEnhancementRestart = null
@@ -401,7 +446,10 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         manager.start()
         mutableState.update { it.copy(playing = true) }
     }
-    fun seekTo(position: Long) = seekTo(position, exact = false)
+    fun seekTo(position: Long) {
+        cancelFramePreview()
+        seekTo(position, exact = false)
+    }
 
     private fun seekTo(position: Long, exact: Boolean) {
         previewJob?.cancel()
@@ -415,6 +463,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     private fun resetAdTimeline() {
+        framePreview.clear()
         clearAdPreview()
         contentSkipUndone = false
         clearAdSkipNotice()
@@ -760,6 +809,10 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
             10001 -> mutableState.update { it.copy(rotation = extra) }
         }
     }
+    override fun onRenderedFirstFrame() {
+        framePreview.mainFrameRendered()
+    }
+
     override fun onVideoSizeChanged(rotationDegrees: Int) {
         val sarNum = manager.videoSarNum.coerceAtLeast(1)
         val sarDen = manager.videoSarDen.coerceAtLeast(1)
@@ -793,6 +846,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     fun release(owner: Any) {
         if (!lease.release(owner)) return
         captureAdFrame = null
+        framePreview.clear()
         // Until the decoder is prepared, UI position can still be a loading placeholder.
         // Keep the book/RSS/cache bookmark, including when source resolution failed.
         if (hasPlaybackPosition) VideoPlay.saveRead(state.value.position.toInt())
