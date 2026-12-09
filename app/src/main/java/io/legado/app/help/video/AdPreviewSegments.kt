@@ -130,6 +130,24 @@ internal class AdPreviewSegments {
         }
     }
 
+    internal data class FrameSegment(val position: Long, val offset: Long, val init: ByteArray?, val media: ByteArray)
+
+    fun frameSegment(playlist: HlsMediaPlaylist, interval: Long, needsFrame: (Long) -> Boolean): FrameSegment? {
+        val session = current?.takeIf { it.playlist === playlist } ?: return null
+        val entries = synchronized(session) { session.entries.toMap() }
+        if (entries.isEmpty()) return null
+        for (segment in playlist.segments) {
+            val media = entries[session.key(segment)] ?: continue
+            val initialization = segment.initializationSegment
+            val init = if (initialization == null) null else entries[session.key(initialization)] ?: continue
+            val startMs = segment.relativeStartTimeUs / 1_000
+            val endMs = (segment.relativeStartTimeUs + segment.durationUs) / 1_000
+            val position = ((startMs + interval - 1) / interval) * interval
+            if (position + interval <= endMs && needsFrame(position)) return FrameSegment(position, position - startMs, init, media)
+        }
+        return null
+    }
+
     fun factory(playlist: HlsMediaPlaylist, fallback: DataSource.Factory?): DataSource.Factory = DataSource.Factory {
         object : DataSource {
             private var active: DataSource? = null

@@ -15,6 +15,7 @@ import io.legado.app.model.VideoPlay
 import io.legado.app.integration.video.NgVideoBridge
 import io.legado.app.integration.video.NgVideoPreload
 import io.legado.features.adapter.VideoFeatures
+import io.legado.features.adapter.WebVideoFeatures
 import io.legado.features.adskip.AdSegment
 import io.legado.features.adskip.AdSkipTimeline
 import io.legado.features.adskip.ContentAdDetector
@@ -166,6 +167,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private var suspectedAd: AdSegment? = null
     private var frameAds = emptyList<AdSegment>()
     private val frameAdScanner = VideoFrameAdScanner()
+    private var captureThumbnail: (() -> Bitmap?)? = null
     private var captureAdFrame: ((Int) -> Bitmap?)? = null
     private var adFrameVisible: (() -> Boolean)? = null
     private var adSkipUndo: Long? = null
@@ -173,9 +175,10 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
 
     internal fun attach(
         owner: Any, surface: Surface, width: Int, height: Int,
-        isFrameVisible: () -> Boolean, captureFrame: (Int) -> Bitmap?,
+        isFrameVisible: () -> Boolean, capturePreview: () -> Bitmap?, captureFrame: (Int) -> Bitmap?,
     ) {
         lease.attach(owner, surface)
+        captureThumbnail = capturePreview
         captureAdFrame = captureFrame
         adFrameVisible = isFrameVisible
         frameAdScanner.reset()
@@ -189,26 +192,14 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         mutableOwner.value = owner
     }
 
-    internal fun attachFramePreview(revision: Int, surface: Surface) {
-        framePreview.attach(revision, surface, manager::createFramePreviewPlayer)
-    }
-
-    internal fun captureFramePreview(surface: Surface, capture: () -> Bitmap?) {
-        framePreview.onTextureUpdated(surface, capture)
-    }
-
-    internal fun detachFramePreview(surface: Surface) {
-        framePreview.detach(surface)
-    }
-
-    internal fun beginFramePreview(revision: Int, position: Long, tolerance: Long) {
+    internal fun beginFramePreview(revision: Int, position: Long) {
         val current = state.value
         if (current.mediaRevision != revision || !current.prepared || current.resolvingEpisode ||
             current.error != null || current.duration <= 0 || manager.isLive || !manager.canSeek
         ) return
         interruptBackgroundVideo()
         frameAdScanner.reset()
-        framePreview.begin(revision, position.coerceIn(0, current.duration - 1), tolerance)
+        framePreview.begin(revision, position.coerceIn(0, current.duration - 1))
     }
 
     internal fun updateFramePreview(revision: Int, position: Long) {
@@ -217,20 +208,20 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         framePreview.move(revision, position.coerceIn(0, current.duration - 1))
     }
 
-    internal fun finishFrameScrub(revision: Int, position: Long, keepPreview: Boolean = true) {
+    internal fun finishFrameScrub(revision: Int, position: Long) {
         val current = state.value
         if (current.mediaRevision != revision || !current.prepared || current.resolvingEpisode ||
             current.error != null || current.duration <= 0 || !manager.canSeek
         ) {
-            cancelFramePreview()
+            cancelFramePreview(revision)
             return
         }
         val target = position.coerceIn(0, current.duration)
-        if (keepPreview) framePreview.finish(target) else cancelFramePreview()
+        cancelFramePreview(revision)
         seekTo(target, exact = !manager.isLive)
     }
 
-    internal fun cancelFramePreview() = framePreview.cancel()
+    internal fun cancelFramePreview(revision: Int? = null) = framePreview.cancel(revision)
 
     fun resize(owner: Any, surface: Surface, width: Int, height: Int) {
         if (lease.owner !== owner || lease.output !== surface) return
@@ -242,6 +233,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     fun detach(owner: Any, surface: Surface) {
         if (lease.detach(owner, surface)) {
             interruptBackgroundVideo()
+            captureThumbnail = null
             captureAdFrame = null
             adFrameVisible = null
             frameAdScanner.reset()
@@ -375,6 +367,9 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         // callback must not bind the output or trigger another startup seek.
         seekOnStart = 0
         hasPlaybackPosition = true
+        if (VideoPlay.framePreviewEnabled && manager.canSeek && !manager.isLive && manager.duration > 0) {
+            openFramePreview(manager.duration)
+        }
         onVideoSizeChanged(state.value.rotation)
         mutableState.update { it.copy(preparing = false, prepared = true, playing = playWhenReady, ended = false,
             duration = manager.duration.coerceAtLeast(0), error = null) }
@@ -410,6 +405,15 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         startTicker()
     }
 
+    private fun openFramePreview(duration: Long) {
+        if (framePreview.hasMedia) return
+        val address = url ?: return
+        framePreview.open(address, mapHeadData.orEmpty(), duration,
+            diskCached = cache && !WebVideoFeatures.streamResource(address),
+            thumbnails = NgVideoBridge.currentRequest()?.takeIf { it.url == address }?.thumbnails,
+            loadThumbnails = NgVideoBridge.thumbnailLoader(address, duration))
+    }
+
     private fun startTicker() {
         ticker?.cancel()
         ticker = scope.launch {
@@ -430,6 +434,21 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
                 mutableState.update { if (it.ended || !it.prepared) it else it.copy(position = manager.currentPosition.coerceAtLeast(0),
                     duration = manager.duration.coerceAtLeast(0), buffered = manager.bufferedPercentage) }
                 val current = state.value
+                val capture = captureThumbnail
+                if (VideoPlay.framePreviewEnabled && firstFrameRendered && current.duration > 0 &&
+                    current.prepared && !current.buffering && !current.resolvingEpisode &&
+                    current.error == null && manager.canSeek && !manager.isLive &&
+                    adFrameVisible?.invoke() == true
+                ) {
+                    openFramePreview(current.duration)
+                    if (capture != null && manager.isPlaying) {
+                        framePreview.sample(current.position.coerceAtMost(current.duration - 1), capture)
+                    }
+                    framePreview.fill(current.duration, manager.timelineSegments())
+                    if (!playWhenReady && !manager.warming && !NgVideoPreload.hasBackgroundWork &&
+                        previewJob?.isActive != true && adLearningJob?.isActive != true
+                    ) framePreview.prefetchSource() else framePreview.stopPrefetch()
+                } else framePreview.stopPrefetch()
                 if (!current.ended && recovery.stalled(SystemClock.elapsedRealtime(), current.position,
                         manager.bufferedPosition, current.preparing || current.buffering,
                         manager.isPlaying, playWhenReady)) {
@@ -467,6 +486,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
     override fun onVideoResume() = onVideoResume(false)
     override fun onVideoResume(seek: Boolean) {
+        framePreview.stopPrefetch()
         stablePlaybackSince = null
         playWhenReady = true
         if (state.value.error != null) recovery.reset()
@@ -495,6 +515,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     private fun seekTo(position: Long, exact: Boolean) {
+        framePreview.stopPrefetch()
         interruptBackgroundVideo(cancelLearning = adLearningScanning)
         frameAdScanner.reset()
         playbackPictures = emptyList()
@@ -1086,9 +1107,14 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
             position = seekOnStart, error = message) }
         AppLog.put("视频播放：$message")
     }
+    override fun onLoadingChanged(isLoading: Boolean) {
+        if (isLoading) framePreview.stopPrefetch()
+    }
+
     override fun onInfo(what: Int, extra: Int) {
         when (what) {
             701 -> {
+                framePreview.stopPrefetch()
                 adPerformance?.buffering(true)
                 mutableState.update { it.copy(buffering = true) }
                 if (adLearningScanning && adLearningJob?.isActive == true) AppLog.put("视频缓冲，已停止广告声音学习", toast = true)
@@ -1105,7 +1131,6 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     override fun onRenderedFirstFrame() {
         firstFrameRendered = true
         adPerformance?.firstFrame()
-        framePreview.mainFrameRendered()
     }
 
     override fun onVideoSizeChanged(rotationDegrees: Int) {
@@ -1140,6 +1165,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     @Suppress("DEPRECATION")
     fun release(owner: Any) {
         if (!lease.release(owner)) return
+        captureThumbnail = null
         captureAdFrame = null
         adFrameVisible = null
         framePreview.clear()

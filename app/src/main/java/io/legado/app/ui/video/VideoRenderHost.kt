@@ -39,20 +39,33 @@ fun VideoRenderHost(owner: Any, state: VideoPlaybackState, danmakuVisible: Boole
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     private var output: Surface? = null
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                        var lastSample = texture.timestamp
+                        var lastAdSample = texture.timestamp
+                        var lastPreviewSample = texture.timestamp
+                        fun capture(maxEdge: Int): android.graphics.Bitmap? {
+                            val viewWidth = this@apply.width
+                            val viewHeight = this@apply.height
+                            val longestEdge = maxOf(viewWidth, viewHeight)
+                            if (longestEdge <= 0) return null
+                            val scale = (maxEdge.toFloat() / longestEdge).coerceAtMost(1f)
+                            return getBitmap((viewWidth * scale).toInt().coerceAtLeast(1),
+                                (viewHeight * scale).toInt().coerceAtLeast(1))
+                        }
                         output = Surface(texture).also { surface ->
                             VideoPlaybackBridge.attach(owner, surface, width, height,
-                                isFrameVisible = { isAvailable && isShown && windowVisibility == View.VISIBLE }) { maxEdge ->
-                                val latestFrame = texture.timestamp
-                                if (latestFrame == lastSample) return@attach null
-                                lastSample = latestFrame
-                                val viewWidth = this@apply.width
-                                val viewHeight = this@apply.height
-                                val longestEdge = maxOf(viewWidth, viewHeight)
-                                if (longestEdge <= 0) return@attach null
-                                val scale = (maxEdge.toFloat() / longestEdge).coerceAtMost(1f)
-                                getBitmap((viewWidth * scale).toInt().coerceAtLeast(1),
-                                    (viewHeight * scale).toInt().coerceAtLeast(1))
+                                isFrameVisible = { isAvailable && isShown && windowVisibility == View.VISIBLE },
+                                capturePreview = {
+                                    val timestamp = texture.timestamp
+                                    if (timestamp == lastPreviewSample) null else {
+                                        lastPreviewSample = timestamp
+                                        capture(240)
+                                    }
+                                },
+                            ) { maxEdge ->
+                                val timestamp = texture.timestamp
+                                if (timestamp == lastAdSample) null else {
+                                    lastAdSample = timestamp
+                                    capture(maxEdge)
+                                }
                             }
                         }
                     }

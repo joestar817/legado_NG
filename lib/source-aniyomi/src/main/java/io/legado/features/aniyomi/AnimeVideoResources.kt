@@ -8,7 +8,8 @@ import io.legado.features.api.source.VideoResource
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal object AnimeVideoResources {
-    suspend fun resolve(source: AnimeSource, input: Video, lineId: String, lineTitle: String): VideoResource {
+    suspend fun resolve(source: AnimeSource, input: Video, lineId: String, lineTitle: String,
+        onResolved: (Video) -> Unit): VideoResource {
         var video = input
         if (source is AnimeHttpSource) {
             if (video.videoUrl == "null") {
@@ -25,6 +26,7 @@ internal object AnimeVideoResources {
             "该线路需要尚未支持的 MPV/FFmpeg 参数：$lineTitle"
         }
         check(video.videoUrl.toHttpUrlOrNull() != null) { "扩展未解析出有效媒体地址：${video.videoTitle}" }
+        onResolved(video)
         return VideoResource(video.videoUrl, video.videoTitle, video.headers?.toMap().orEmpty(),
             video.subtitleTracks.map { MediaTrack(it.url, it.lang) },
             video.audioTracks.map { MediaTrack(it.url, it.lang) }, video.preferred, lineId, lineTitle)

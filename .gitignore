@@ -104,3 +104,4 @@ __pycache__/
 !/app/src/test/
 !/app/src/test/**/
 !/app/src/test/java/io/legado/app/help/video/AdPreviewReuseTest.kt
+!/app/src/test/java/io/legado/app/help/video/VideoTimelinePreviewTest.kt

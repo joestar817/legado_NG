@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 interface VideoPlaybackListener {
     fun onPrepared()
     fun onTimelineChanged() = Unit
+    fun onLoadingChanged(isLoading: Boolean) = Unit
     fun onRenderedFirstFrame() = Unit
     fun onAutoCompletion()
     fun onCompletion()
@@ -54,9 +55,6 @@ internal class Media3VideoEngine {
     private val timelineWindow = Timeline.Window()
     private var previewItem: MediaItem? = null
     private var previewData: DataSource.Factory? = null
-    private var scrubData: DataSource.Factory? = null
-    private var scrubSources: DefaultMediaSourceFactory? = null
-    private var scrubMediaItem: MediaItem? = null
     private var previewEntity: AdPreviewEntityTag? = null
     private var adAudio: PlaybackAdAudio? = null
     private var adSegments: AdPreviewSegments? = null
@@ -81,7 +79,9 @@ internal class Media3VideoEngine {
         val playlist = if (enabled) hlsAdPlaylist() else null
         adAudio?.enable(enabled, reset = playlist !== samplingPlaylist)
         samplingPlaylist = playlist
-        adSegments?.configure(if (enabled) adPreviewMedia()?.hlsSnapshot else null)
+        val captureTimeline = VideoPlay.framePreviewEnabled && standbyBudget?.standby == false
+        val preview = if (enabled || captureTimeline) adPreviewMedia() else null
+        adSegments?.configure(preview?.hlsSnapshot?.takeIf { preview.hasSegmentCache })
     }
 
     private var previewSupported = false
@@ -128,6 +128,13 @@ internal class Media3VideoEngine {
         if (uri.scheme == "file" || uri.scheme == "content") return VideoAdPreviewMedia(item, data)
         val entity = previewEntity?.value ?: return null
         return VideoAdPreviewMedia(item, data, entityTag = entity)
+    }
+
+    fun timelineSegments(): Pair<AdPreviewSegments, HlsMediaPlaylist>? {
+        val segments = adSegments ?: return null
+        val media = adPreviewMedia() ?: return null
+        val playlist = media.hlsSnapshot?.takeIf { media.hasSegmentCache } ?: return null
+        return segments to playlist
     }
 
     private fun singlePeriodWindow(current: ExoPlayer): Timeline.Window? {
@@ -182,8 +189,6 @@ internal class Media3VideoEngine {
         val playbackSources = DefaultMediaSourceFactory(appCtx)
             .setDataSourceFactory(playbackData)
             .setLiveTargetOffsetMs(5000)
-        scrubData = DefaultDataSource.Factory(appCtx, upstream)
-        scrubMediaItem = item
         val baseLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(policy.minMs, policy.maxMs, policy.startMs, policy.resumeMs)
             .setPrioritizeTimeOverSizeThresholds(true).build()
@@ -212,6 +217,9 @@ internal class Media3VideoEngine {
                     preparationNotified = true
                     listener?.onPrepared()
                 } else if (playbackState == Player.STATE_ENDED) listener?.onAutoCompletion()
+            }
+            override fun onIsLoadingChanged(isLoading: Boolean) {
+                if (player === created) listener?.onLoadingChanged(isLoading)
             }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 if (player !== created) return
@@ -260,42 +268,12 @@ internal class Media3VideoEngine {
         created.prepare()
     }
 
-    /** Creates a muted, independently seekable player for timeline frame previews. */
-    fun createFramePreviewPlayer(position: Long): ExoPlayer? {
-        val item = scrubMediaItem ?: return null
-        val data = scrubData ?: return null
-        val sources = scrubSources ?: DefaultMediaSourceFactory(appCtx).setDataSourceFactory(data)
-            .setLiveTargetOffsetMs(5000).also { scrubSources = it }
-        val preview = ExoPlayer.Builder(appCtx, DefaultRenderersFactory(appCtx)
-            .setEnableDecoderFallback(VideoPlay.decoderFallback))
-            .setMediaSourceFactory(sources)
-            .setSeekParameters(SeekParameters.EXACT)
-            .setLoadControl(DefaultLoadControl.Builder()
-                .setBufferDurationsMs(1_000, 5_000, 250, 500)
-                .setPrioritizeTimeOverSizeThresholds(true)
-                .build())
-            .build()
-        return try {
-            preview.trackSelectionParameters = preview.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                .setMaxVideoSize(640, 360)
-                .build()
-            preview.volume = 0f
-            preview.setScrubbingModeEnabled(true)
-            preview.setMediaSource(sources.createMediaSource(item), position)
-            preview
-        } catch (error: Exception) {
-            preview.release()
-            throw error
-        }
-    }
-
     fun activate(value: VideoPlaybackListener, speed: Float, playWhenReady: Boolean) {
         val current = checkNotNull(player)
         check(!failed)
         listener = value
         standbyBudget?.activate()
+        refreshAdSampling()
         NgVideoBridge.enhance(current)
         updateVideoOutputResolution(current)
         current.volume = 1f
@@ -354,9 +332,6 @@ internal class Media3VideoEngine {
         previewSupported = false
         previewItem = null
         previewData = null
-        scrubData = null
-        scrubSources = null
-        scrubMediaItem = null
         previewEntity = null
         val previous = player
         player = null

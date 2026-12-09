@@ -79,7 +79,7 @@ internal object NgVideoEpisodeResolver {
             val selectedResource = variants.firstOrNull { it.url == request?.url && it.lineId == request?.lineId }
             NgResolvedEpisode(
                 (request ?: PlaybackRequest(identity, "default", 0, resolved.url, emptyMap(), emptyList(), emptyList(), 0))
-                    .copy(url = resolved.url, headers = resolved.headers),
+                    .copy(url = resolved.url, headers = resolved.headers, thumbnails = request?.thumbnails ?: resolved.thumbnails),
                 variants, session.selected(), listOfNotNull(selectedResource?.expiresAt, resolved.expiresAt).minOrNull(),
                 chapter.title, input, chapter.getDanmaku(),
             )

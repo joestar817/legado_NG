@@ -97,7 +97,13 @@ object NgVideoBridge {
         withContext(Dispatchers.Main) {
             synchronized(this@NgVideoBridge) {
                 if (!features.current(guarded.revision)) throw kotlinx.coroutines.CancellationException("视频解析会话已失效")
-                guarded.request = guarded.request?.copy(url = resolved.url, headers = resolved.headers)
+                val request = guarded.request
+                guarded.request = request?.copy(url = resolved.url, headers = resolved.headers,
+                    thumbnails = request.thumbnails ?: resolved.thumbnails)
+                    ?: resolved.thumbnails?.let {
+                        PlaybackRequest(guarded.episode, "default", 0, resolved.url, resolved.headers,
+                            emptyList(), emptyList(), target.seekOnStart, it)
+                    }
                 target.mapHeadData = resolved.headers
                 target.setUp(resolved.url, true, File(appCtx.externalCache, "exoplayer"), title)
                 AppLog.put("视频播放：已解析媒体地址，交由应用播放器播放")
@@ -117,7 +123,9 @@ object NgVideoBridge {
         val capturedUrl = captured?.url?.let { NetworkUtils.getAbsoluteURL(documentBase, it) }
         val pageUrl = capturedUrl?.takeIf(String::isNotBlank) ?: rawInput
         val inlineDocument = captured?.html?.takeIf { pageUrl == capturedUrl } ?: inlineHtml
-        return NgLegadoVideoResolver.resolve(analyze, pageUrl, documentBase, inlineDocument, headers)
+        val resolved = NgLegadoVideoResolver.resolve(analyze, pageUrl, documentBase, inlineDocument, headers)
+        val thumbnails = WebVideoFeatures.pluginSource(rawInput)?.thumbnails
+        return if (resolved.thumbnails == null && thumbnails != null) resolved.copy(thumbnails = thumbnails) else resolved
     }
 
     internal suspend fun prepareEpisode(target: VideoPlaybackTarget, chapter: BookChapter,
@@ -207,6 +215,17 @@ object NgVideoBridge {
         VideoPlay.durChapterPos = features.selected().position.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         VideoPlay.startPlay(VideoPlaybackBridge)
     }
+    internal fun thumbnailLoader(address: String, duration: Long): (suspend () -> List<io.legado.features.api.source.VideoThumbnail>?)? {
+        val request = media?.takeIf { it.url == address && it.thumbnails.isNullOrEmpty() } ?: return null
+        val source = VideoPlay.source as? io.legado.app.data.entities.BookSource ?: return null
+        val key = io.legado.app.integration.source.NgExtensionSourceBridge.key(source)
+            ?.takeIf { it.provider == "aniyomi" } ?: return null
+        val originalAddress = variants.value.filter { it.lineId == request.lineId }.getOrNull(request.quality)?.url ?: address
+        return {
+            io.legado.features.adapter.SourceFeatures.provider(key).videoThumbnails(key, originalAddress, request.lineId, duration)
+        }
+    }
+
     fun currentRequest() = media
     fun selectAudio(player: ExoPlayer, request: PlaybackRequest?) = Media3Features.selectAudio(player, request)
     fun source(context: Context, base: MediaSource, request: PlaybackRequest?) = Media3Features.source(context, base, request, okHttpClient)

@@ -1,6 +1,7 @@
 package io.legado.features.tvbox.sniff
 
 import io.legado.features.api.source.VideoResource
+import io.legado.features.api.source.VideoThumbnail
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.ByteString.Companion.decodeBase64
@@ -173,8 +174,17 @@ class LegadoVideoResolver(
             val selected = resolutions[index].asJsonObject
             fun headers(value: com.google.gson.JsonElement?): Map<String, String> =
                 value?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.associate { it.key to it.value.asString }.orEmpty()
+            val thumbnails = (selected.get("thumbnails") ?: source.get("thumbnails"))
+                ?.takeIf { it.isJsonArray }?.asJsonArray?.asSequence()?.take(1_000)?.mapNotNull { entry ->
+                    runCatching {
+                        val tile = entry.asJsonObject
+                        VideoThumbnail(tile.get("url").asString, tile.get("startMs").asLong, tile.get("endMs").asLong,
+                            tile.get("x")?.asInt ?: 0, tile.get("y")?.asInt ?: 0,
+                            tile.get("width")?.asInt ?: 0, tile.get("height")?.asInt ?: 0)
+                    }.getOrNull()
+                }?.toList()
             VideoResource(selected.get("url")?.asString.orEmpty(), selected.get("name")?.asString.orEmpty(),
-                headers(source.get("headers")) + headers(selected.get("headers")), preferred = true)
+                headers(source.get("headers")) + headers(selected.get("headers")), preferred = true, thumbnails = thumbnails)
         }.getOrNull()
     }
 }

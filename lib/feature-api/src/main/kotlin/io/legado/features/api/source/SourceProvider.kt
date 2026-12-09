@@ -28,8 +28,11 @@ interface ImageStream : AutoCloseable {
     override fun close()
 }
 data class MediaTrack(val url: String, val language: String)
+data class VideoThumbnail(val url: String, val startMs: Long, val endMs: Long,
+    val x: Int = 0, val y: Int = 0, val width: Int = 0, val height: Int = 0)
 data class VideoResource(val url: String, val title: String, val headers: Map<String, String> = emptyMap(), val subtitles: List<MediaTrack> = emptyList(), val audio: List<MediaTrack> = emptyList(), val preferred: Boolean = false,
-    val lineId: String = "default", val lineTitle: String = "默认线路", val expiresAt: Long? = null)
+    val lineId: String = "default", val lineTitle: String = "默认线路", val expiresAt: Long? = null,
+    val thumbnails: List<VideoThumbnail>? = null)
 sealed interface ContentResult {
     data class Images(val images: List<ImageReference>) : ContentResult
     data class Videos(val videos: List<VideoResource>) : ContentResult
@@ -46,5 +49,6 @@ interface SourceProvider {
     suspend fun discover(source: SourceKey, section: CatalogSection, page: Int, filters: FilterSession): CatalogPage
     suspend fun details(source: SourceKey, item: CatalogItem): CatalogItem
     suspend fun chapters(source: SourceKey, item: CatalogItem): List<ChapterDescriptor>
+    suspend fun videoThumbnails(source: SourceKey, url: String, lineId: String, duration: Long): List<VideoThumbnail>? = null
     suspend fun content(source: SourceKey, item: CatalogItem, chapter: ChapterDescriptor): ContentResult
 }

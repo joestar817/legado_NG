@@ -40,7 +40,7 @@ class VideoSession {
         selection = selection.copy(lineId = line.id, qualityTitle = media.title)
         return PlaybackRequest(result.episodeId, line.id, quality, media.url, media.headers.toMap(),
             selection.subtitle?.let { media.subtitles.getOrNull(it)?.let(::listOf) }.orEmpty(),
-            selection.audio?.let { media.audio.getOrNull(it)?.let(::listOf) }.orEmpty(), selection.position)
+            selection.audio?.let { media.audio.getOrNull(it)?.let(::listOf) }.orEmpty(), selection.position, media.thumbnails)
     }
     @Synchronized fun selected() = selection
     /** One refresh per resolve. A stale session never starts another source request. */
