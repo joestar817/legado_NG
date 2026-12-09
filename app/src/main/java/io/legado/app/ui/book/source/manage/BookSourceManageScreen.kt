@@ -6,7 +6,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +55,7 @@ import io.legado.app.R
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.BookSourceType
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.model.CheckSourceTaskState
 import io.legado.app.model.CheckSourceTaskStatus
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
@@ -79,6 +79,8 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private const val ADD_JS_ITEM_ID = 0x56000001
+private const val EXTENSIONS_ITEM_ID = 0x56000002
+private const val TVBOX_ITEM_ID = 0x56000003
 private const val FILTER_STATUS_PARENT_ITEM_ID = 0x56000100
 private const val FILTER_ALL_ITEM_ID = 0x56000101
 private const val FILTER_GROUP_PARENT_ITEM_ID = 0x56000200
@@ -92,6 +94,8 @@ internal sealed interface BookSourceManageAction {
     data object Back : BookSourceManageAction
     data object AddDeclarative : BookSourceManageAction
     data object AddJavaScript : BookSourceManageAction
+    data object ManageExtensions : BookSourceManageAction
+    data object ManageTvBox : BookSourceManageAction
     data object ImportLocal : BookSourceManageAction
     data object ImportOnline : BookSourceManageAction
     data object ImportQr : BookSourceManageAction
@@ -146,6 +150,9 @@ internal fun BookSourceManageScreen(
     checkTaskState: CheckSourceTaskState,
     onAction: (BookSourceManageAction) -> Unit,
 ) {
+    val totalSourceCount = remember(sources) {
+        sources.asSequence().map(BookSourcePart::bookSourceUrl).distinct().count()
+    }
     val enabledFilter = stringResource(R.string.enabled)
     val disabledFilter = stringResource(R.string.disabled)
     val loginFilter = stringResource(R.string.need_login)
@@ -208,7 +215,7 @@ internal fun BookSourceManageScreen(
         }
         BookSourceManageBottomDock(
             selectedCount = selectedUrls.size,
-            totalCount = sources.distinctBy(BookSourcePart::bookSourceUrl).size,
+            totalCount = totalSourceCount,
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
             onAction = onAction,
         )
@@ -439,6 +446,18 @@ private fun BookSourceManageTopBar(
                 R.drawable.ic_code,
             ),
             NgExpandableActionMenuItem(
+                EXTENSIONS_ITEM_ID,
+                0,
+                R.drawable.ic_ai_skill_puzzle,
+                title = "Mihon / Aniyomi 扩展",
+            ),
+            NgExpandableActionMenuItem(
+                TVBOX_ITEM_ID,
+                0,
+                R.drawable.ic_bookshelf_dock_video,
+                title = "TVBox 配置",
+            ),
+            NgExpandableActionMenuItem(
                 R.id.menu_import_local,
                 R.string.import_local,
                 R.drawable.ic_folder_open,
@@ -452,12 +471,12 @@ private fun BookSourceManageTopBar(
             NgExpandableActionMenuItem(
                 R.id.menu_import_qr,
                 R.string.import_by_qr_code,
-                R.drawable.ic_scan,
+                R.drawable.ic_qr_code,
             ),
             NgExpandableActionMenuItem(
                 R.id.menu_group_manage,
                 R.string.group_manage,
-                R.drawable.ic_settings,
+                R.drawable.ic_bookshelf_manage_filter_group,
                 dividerBefore = true,
             ),
             NgExpandableActionMenuItem(
@@ -558,6 +577,8 @@ private fun BookSourceManageTopBar(
                     when (item.itemId) {
                         R.id.menu_add_book_source -> onAction(BookSourceManageAction.AddDeclarative)
                         ADD_JS_ITEM_ID -> onAction(BookSourceManageAction.AddJavaScript)
+                        EXTENSIONS_ITEM_ID -> onAction(BookSourceManageAction.ManageExtensions)
+                        TVBOX_ITEM_ID -> onAction(BookSourceManageAction.ManageTvBox)
                         R.id.menu_import_local -> onAction(BookSourceManageAction.ImportLocal)
                         R.id.menu_import_onLine -> onAction(BookSourceManageAction.ImportOnline)
                         R.id.menu_import_qr -> onAction(BookSourceManageAction.ImportQr)
@@ -693,7 +714,7 @@ private fun BookSourceManagePanel(
     val panelStyle = NgGlassDefaults.bookDetailStyle(
         containerColor = colorResource(R.color.ng_surface_card)
     )
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 8.dp)
@@ -751,7 +772,7 @@ private fun BookSourceFlatList(
     canReorder: Boolean,
     onAction: (BookSourceManageAction) -> Unit,
 ) {
-    val sourceVersions = sources.map { System.identityHashCode(it) }
+    val sourceVersions = remember(sources) { sources.map { System.identityHashCode(it) } }
     var orderedSources by remember(sourceVersions) { mutableStateOf(sources) }
     val listState = rememberLazyListState()
     var isReordering by remember { mutableStateOf(false) }
@@ -794,29 +815,38 @@ private fun BookSourceFlatList(
         itemsIndexed(
             items = orderedSources,
             key = { _, source -> source.bookSourceUrl },
+            contentType = { _, _ -> "source" },
         ) { index, source ->
-            ReorderableItem(
-                state = reorderState,
-                key = source.bookSourceUrl,
-            ) { _ ->
-                val sortDescription = stringResource(R.string.sort)
-                BookSourceManageRow(
-                    source = source,
-                    selected = source.bookSourceUrl in selectedUrls,
-                    showDivider = index < orderedSources.lastIndex,
-                    manualSort = canReorder,
-                    onAction = onAction,
-                    modifier = Modifier,
-                    bodyDragModifier = if (canReorder) {
-                        Modifier
+            if (canReorder) {
+                ReorderableItem(
+                    state = reorderState,
+                    key = source.bookSourceUrl,
+                ) { _ ->
+                    val sortDescription = stringResource(R.string.sort)
+                    BookSourceManageRow(
+                        source = source,
+                        selected = source.bookSourceUrl in selectedUrls,
+                        showDivider = index < orderedSources.lastIndex,
+                        manualSort = true,
+                        onAction = onAction,
+                        modifier = Modifier,
+                        bodyDragModifier = Modifier
                             .longPressDraggableHandle(
                                 onDragStarted = { isReordering = true },
                                 onDragStopped = { currentOnDragStopped() },
                             )
-                            .semantics { contentDescription = sortDescription }
-                    } else {
-                        null
-                    },
+                            .semantics { contentDescription = sortDescription },
+                    )
+                }
+            } else {
+                BookSourceManageRow(
+                    source = source,
+                    selected = source.bookSourceUrl in selectedUrls,
+                    showDivider = index < orderedSources.lastIndex,
+                    manualSort = false,
+                    onAction = onAction,
+                    modifier = Modifier,
+                    bodyDragModifier = null,
                 )
             }
         }
@@ -839,8 +869,8 @@ private fun BookSourceGroupedList(
     onAction: (BookSourceManageAction) -> Unit,
 ) {
     val noGroup = stringResource(R.string.no_group)
-    val sectionVersion = sources.map {
-        Triple(it.bookSourceUrl, it.bookSourceName, it.bookSourceGroup)
+    val sectionVersion = remember(sources) {
+        sources.map { Triple(it.bookSourceUrl, it.bookSourceName, it.bookSourceGroup) }
     }
     val sections = remember(sectionVersion, noGroup) {
         sources
@@ -873,7 +903,7 @@ private fun BookSourceGroupedList(
         modifier = Modifier.fillMaxSize(),
     ) {
         sections.forEach { section ->
-            item(key = "section:${section.key}") {
+            item(key = "section:${section.key}", contentType = "section_header") {
                 BookSourceSectionHeader(
                     section = section,
                     expanded = section.key in expandedSections,
@@ -886,6 +916,7 @@ private fun BookSourceGroupedList(
                 items(
                     items = section.sources,
                     key = { source -> "${section.key}:${source.bookSourceUrl}" },
+                    contentType = { "source" },
                 ) { source ->
                     BookSourceManageRow(
                         source = source,
@@ -924,6 +955,7 @@ private fun BookSourceSectionHeader(
             cornerRadius = 10.dp,
             shape = cardShape,
             style = cardStyle,
+            visualSystemOverride = NgVisualSystem.TRANSPARENT_GLASS,
         ) {
             Row(
                 modifier = Modifier
@@ -1026,6 +1058,7 @@ private fun BookSourceManageRow(
     bodyDragModifier: Modifier?,
 ) {
     val menuState = remember(source.bookSourceUrl) { NgPopupToggleState() }
+    var menuCreated by remember(source.bookSourceUrl) { mutableStateOf(false) }
     val titleColor = Color(NgTheme.colors.onSurface).copy(
         alpha = if (source.enabled) 1f else 0.52f,
     )
@@ -1134,7 +1167,10 @@ private fun BookSourceManageRow(
                                 Color.Transparent
                             }
                         )
-                        .clickable { menuState.onAnchorClick() },
+                        .clickable {
+                            menuCreated = true
+                            menuState.onAnchorClick()
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1148,25 +1184,30 @@ private fun BookSourceManageRow(
                         modifier = Modifier.size(20.dp),
                     )
                 }
-                NgExpandableActionMenu(
-                    expanded = menuState.expanded,
-                    onDismissRequest = menuState::onDismissRequest,
-                    items = sourceMenuItems(source, manualSort),
-                    onItemClick = {
-                        menuState.close()
-                        onAction(
-                            when (it.itemId) {
-                                R.id.menu_edit -> BookSourceManageAction.Edit(source)
-                                R.id.menu_top -> BookSourceManageAction.Top(source)
-                                R.id.menu_bottom -> BookSourceManageAction.Bottom(source)
-                                R.id.menu_login -> BookSourceManageAction.Login(source)
-                                R.id.menu_search -> BookSourceManageAction.Search(source)
-                                R.id.menu_debug_source -> BookSourceManageAction.Debug(source)
-                                else -> BookSourceManageAction.Delete(source)
-                            }
-                        )
-                    },
-                )
+                if (menuCreated) {
+                    val menuItems = remember(source.hasSearchUrl, source.hasLoginUrl, manualSort) {
+                        sourceMenuItems(source, manualSort)
+                    }
+                    NgExpandableActionMenu(
+                        expanded = menuState.expanded,
+                        onDismissRequest = menuState::onDismissRequest,
+                        items = menuItems,
+                        onItemClick = {
+                            menuState.close()
+                            onAction(
+                                when (it.itemId) {
+                                    R.id.menu_edit -> BookSourceManageAction.Edit(source)
+                                    R.id.menu_top -> BookSourceManageAction.Top(source)
+                                    R.id.menu_bottom -> BookSourceManageAction.Bottom(source)
+                                    R.id.menu_login -> BookSourceManageAction.Login(source)
+                                    R.id.menu_search -> BookSourceManageAction.Search(source)
+                                    R.id.menu_debug_source -> BookSourceManageAction.Debug(source)
+                                    else -> BookSourceManageAction.Delete(source)
+                                }
+                            )
+                        },
+                    )
+                }
             }
             Spacer(Modifier.width(4.dp))
         }
@@ -1180,7 +1221,6 @@ private fun BookSourceManageRow(
     }
 }
 
-@Composable
 private fun sourceMenuItems(
     source: BookSourcePart,
     manualSort: Boolean,

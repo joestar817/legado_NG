@@ -1,18 +1,12 @@
 package io.legado.app.model
 
-import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
 import android.net.Uri
-import android.view.View
-import android.view.ViewGroup
-import android.view.Window
 import androidx.core.content.edit
-import com.shuyu.gsyvideoplayer.listener.GSYMediaPlayerListener
-import com.shuyu.gsyvideoplayer.utils.CommonUtil
-import com.shuyu.gsyvideoplayer.video.StandardGSYVideoPlayer
 import io.legado.app.R
+import io.legado.app.integration.video.NgVideoBridge
+import io.legado.app.integration.video.NgVideoPreload
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.SourceType
@@ -26,30 +20,31 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssStar
 import io.legado.app.exception.ContentEmptyException
 import io.legado.app.help.CacheManager
-import io.legado.app.help.book.getDanmaku
 import io.legado.app.help.book.update
 import io.legado.app.help.coroutine.Coroutine
-import io.legado.app.help.gsyVideo.ExoVideoManager
-import io.legado.app.help.gsyVideo.ExoVideoManager.Companion.FULLSCREEN_ID
-import io.legado.app.help.gsyVideo.FloatingPlayer
-import io.legado.app.help.gsyVideo.VideoPlaybackTarget
-import io.legado.app.help.gsyVideo.VideoPlayer
+import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.help.video.VideoPlaybackTarget
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.rss.Rss
-import io.legado.app.model.webBook.WebBook
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.externalCache
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.toastOnUi
+import io.legado.features.preload.videoEpisode
+import io.legado.features.preload.videoVolume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
-import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import splitties.init.appCtx
 import java.io.File
 
@@ -63,6 +58,22 @@ object VideoPlay : CoroutineScope by MainScope(){
     const val VIDEO_PREF_NAME = "video_config"
 
     private val videoPrefs: SharedPreferences by lazy { appCtx.getSharedPreferences(VIDEO_PREF_NAME, MODE_PRIVATE) }
+    var bufferPolicy: Int
+        get() = videoPrefs.getInt("bufferPolicy", 0)
+        set(value) { videoPrefs.edit { putInt("bufferPolicy", value.coerceIn(0, 2)) } }
+    var decoderFallback: Boolean
+        get() = videoPrefs.getBoolean("decoderFallback", true)
+        set(value) { videoPrefs.edit { putBoolean("decoderFallback", value) } }
+    private val framePreviewSetting by lazy {
+        MutableStateFlow(videoPrefs.getBoolean("framePreviewEnabled", true))
+    }
+    val framePreviewEnabledFlow: StateFlow<Boolean> get() = framePreviewSetting
+    var framePreviewEnabled: Boolean
+        get() = framePreviewSetting.value
+        set(value) {
+            videoPrefs.edit { putBoolean("framePreviewEnabled", value) }
+            framePreviewSetting.value = value
+        }
     /**  是否自动播放  **/
     var autoPlay
         get() = videoPrefs.getBoolean("autoPlay", true)
@@ -94,8 +105,8 @@ object VideoPlay : CoroutineScope by MainScope(){
     /**  竖屏视频  **/
     var isPortraitVideo = false
 
-    val videoManager by lazy { ExoVideoManager() }
     private var isLoading = false
+    private var detailOffer: Long? = null
     private val loadScope = CoroutineScope(SupervisorJob() + IO)
     var videoUrl: String? = null //播放链接
     var singleUrl = false
@@ -127,49 +138,35 @@ object VideoPlay : CoroutineScope by MainScope(){
     /**
      * 开始播放
      */
-    // Retained only for the unreachable pre-migration controls until visual acceptance.
-    private fun legacyTarget(view: StandardGSYVideoPlayer) = object : VideoPlaybackTarget {
-        private val player = view.getCurrentPlayer()
-        override var seekOnStart: Long
-            get() = player.seekOnStart
-            set(value) { player.seekOnStart = value }
-        override var mapHeadData: Map<String, String>?
-            get() = player.mapHeadData
-            set(value) { player.mapHeadData = value }
-        override fun setUp(url: String?, cache: Boolean, cachePath: File?, title: String?) =
-            player.setUp(url, cache, cachePath, title)
-        override fun startPlayLogic() = player.startPlayLogic()
-    }
-
-    fun startPlay(player: StandardGSYVideoPlayer) = startPlay(legacyTarget(player))
-
-    fun startPlay(player: VideoPlaybackTarget) {
-        if (source == null) return
+    fun startPlay(target: VideoPlaybackTarget, detailToken: Long? = null) {
+        val source = source ?: run {
+            detailToken?.let(NgVideoPreload::discardDetailOffer)
+            return
+        }
         danmakuStr = null
         danmakuFile = null
         stopLoading()
+        if (detailToken == null && NgVideoPreload.tryStart(target)) return
+        detailOffer = detailToken
+        val player = NgVideoBridge.begin(target)
         player.seekOnStart = 0
         player.loading()
         if (singleUrl) {
             val mUrl = videoUrl ?: return
             Coroutine.async(loadScope, IO) {
-                CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
-                    player.seekOnStart = it
-                }
-                inBookshelf = true
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl,
-                    source = source,
-                    ruleData = book,
-                    chapter = null
-                )
-                withContext(Main) {
-                    player.mapHeadData = analyzeUrl.headerMap
-                    val url = analyzeUrl.url
-                    player.setUp(url, false, File(appCtx.externalCache, "exoplayer"), videoTitle)
-                    if (autoPlay) {
-                        player.startPlayLogic()
+                NgVideoBridge.analyzingRules {
+                    CacheManager.getLong(VIDEO_POS_NAME + mUrl)?.let {
+                        player.seekOnStart = it
                     }
+                    inBookshelf = true
+                    val analyzeUrl = AnalyzeUrl(
+                        NgVideoBridge.initialInput(mUrl),
+                        source = source,
+                        ruleData = book,
+                        chapter = null,
+                        coroutineContext = currentCoroutineContext()
+                    )
+                    NgVideoBridge.prepare(player, analyzeUrl, videoTitle, rawInput = mUrl)
                 }
             }.onError {
                 player.loadError("加载视频链接失败")
@@ -188,61 +185,53 @@ object VideoPlay : CoroutineScope by MainScope(){
             val ruleContent = s.ruleContent
             if (ruleContent.isNullOrBlank()) {
                 Coroutine.async(loadScope, IO) {
-                    val mUrl = rssArticle.link
-                    videoUrl = mUrl
-                    val analyzeUrl = AnalyzeUrl(
-                        mUrl,
-                        source = source,
-                        ruleData = rssArticle
-                    )
-                    withContext(Main) {
-                        player.mapHeadData = analyzeUrl.headerMap
-                        player.setUp(
-                            analyzeUrl.url,
-                            false,
-                            File(appCtx.externalCache, "exoplayer"),
-                            rssArticle.title
+                    NgVideoBridge.analyzingRules {
+                        val mUrl = rssArticle.link
+                        videoUrl = mUrl
+                        val analyzeUrl = AnalyzeUrl(
+                            NgVideoBridge.initialInput(mUrl),
+                            source = source,
+                            ruleData = rssArticle,
+                            coroutineContext = currentCoroutineContext()
                         )
-                        if (autoPlay) {
-                            player.startPlayLogic()
-                        }
+                        NgVideoBridge.prepare(player, analyzeUrl, rssArticle.title, rssArticle.link, rawInput = mUrl)
                     }
                 }.onError {
                     player.loadError("加载订阅源视频链接失败")
                     AppLog.put("加载订阅源视频链接失败", it, true)
                 }
             } else {
-                Rss.getContent(loadScope, rssArticle, ruleContent, s)
-                    .onSuccess(IO) { content ->
-                        val content = content.trim()
+                Coroutine.async(loadScope, IO) {
+                    NgVideoBridge.analyzingRules {
+                        val content = NgVideoBridge.ruleContent {
+                            Rss.getContentAwait(rssArticle, ruleContent, s)
+                        }.trim()
                         val mUrl = if (content.isEmpty()) {
                             throw ContentEmptyException("正文为空")
-                        } else if (content.startsWith("<")) { //当作mpd文本
+                        } else if (NgVideoBridge.isDash(content)) {
                             val name = MD5Utils.md5Encode(content) + ".mpd"
                             val file = FileUtils.createFileIfNotExist(videoTempFile,name)
                             file.writeText(content)
                             Uri.fromFile(file).toString()
+                        } else if (content.startsWith("<")) {
+                            content // HTML 交给视频解析器，不能当作 MPD 文件。
                         } else {
                             NetworkUtils.getAbsoluteURL(rssArticle.link, content)
                         }
                         videoUrl = mUrl
                         val analyzeUrl = AnalyzeUrl(
-                            mUrl,
+                            if (mUrl.startsWith("<")) rssArticle.link else NgVideoBridge.initialInput(mUrl),
                             source = source,
-                            ruleData = rssArticle
+                            ruleData = rssArticle,
+                            coroutineContext = currentCoroutineContext()
                         )
-                        val playUrl = analyzeUrl.url
-                        withContext(Main) {
-                            player.mapHeadData = analyzeUrl.headerMap
-                            player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), rssArticle.title)
-                            if (autoPlay) {
-                                player.startPlayLogic()
-                            }
-                        }
-                    }.onError {
-                        player.loadError("加载订阅源为链接的正文失败")
-                        AppLog.put("加载订阅源为链接的正文失败", it, true)
+                        NgVideoBridge.prepare(player, analyzeUrl, rssArticle.title, rssArticle.link,
+                            mUrl.takeIf { it.startsWith("<") }, mUrl.takeUnless { it.startsWith("<") } ?: analyzeUrl.url)
                     }
+                }.onError {
+                    player.loadError("加载订阅源为链接的正文失败")
+                    AppLog.put("加载订阅源为链接的正文失败", it, true)
+                }
             }
             return
         }
@@ -252,93 +241,29 @@ object VideoPlay : CoroutineScope by MainScope(){
             appCtx.toastOnUi("未找到书籍")
             return
         }
-        chapter = if (episodes.isNullOrEmpty()) {
-            //没有卷目录，那么卷就是播放的章节（适合电影类，没有剧集，全是线路卷章节，如果全是章节没有卷的写法，播放完后会继续下一个线路重复播放）
-            val durVolume = durVolume
-            when {
-                durVolume == null -> null
-                durVolume.url.startsWith(durVolume.title) -> null //卷章节没获取到链接（链接以标题开头）则返回null
-                else -> durVolume
-            }
-        } else {
-            // 优先获取当前索引的剧集，如果不存在则尝试获取第一个剧集
-            episodes?.getOrNull(chapterInVolumeIndex) ?: run {
-                chapterInVolumeIndex = 0
-                episodes?.getOrNull(chapterInVolumeIndex)
-            }
-        }
-        val chapter = chapter
-        if (chapter == null) {
+        val selection = videoEpisode(episodes.orEmpty(), durVolume, chapterInVolumeIndex, NgVideoPreload::playableVolume)
+        chapter = selection?.chapter
+        if (selection == null) {
             player.loadError("未找到章节")
             appCtx.toastOnUi("未找到章节")
             return
         }
-        WebBook.getContent(loadScope, source as BookSource, book, chapter)
-            .onSuccess(IO) { content ->
-                val content = content.trim()
-                val mUrl = if (content.isEmpty()) {
-                    throw ContentEmptyException("正文为空")
-                } else if (content.startsWith("<")) { //当作mpd文本
-                    val name = MD5Utils.md5Encode(content) + ".mpd"
-                    val file = FileUtils.createFileIfNotExist(videoTempFile,name)
-                    file.writeText(content)
-                    Uri.fromFile(file).toString()
-                } else {
-                    content
-                }
-                videoUrl = mUrl
-                val analyzeUrl = AnalyzeUrl(
-                    mUrl,
-                    source = source,
-                    ruleData = book,
-                    chapter = chapter
-                )
-                when (val danmaku = chapter.getDanmaku()) {
-                    is String -> danmakuStr = danmaku
-                    is File -> danmakuFile = danmaku
-                }
-                val playUrl = analyzeUrl.url
-                withContext(Main) {
-                    player.mapHeadData = analyzeUrl.headerMap
-                    player.setUp(playUrl, false, File(appCtx.externalCache, "exoplayer"), chapter.title)
-                    if (autoPlay) {
-                        player.startPlayLogic()
-                    }
-                }
-            }.onError {
+        chapterInVolumeIndex = selection.index
+        if (target === VideoPlaybackBridge) target.onEpisodeResolving()
+        Coroutine.async(loadScope, IO) {
+            NgVideoBridge.prepareEpisode(player, selection.chapter, source as BookSource, book, videoTempFile, detailToken)
+        }.onError {
+            if (isActive && (it !is CancellationException || it is TimeoutCancellationException)) {
                 player.loadError("获取资源链接出错")
                 AppLog.put("获取资源链接出错\n$it", it, true)
             }
+        }
         isLoading = false
     }
 
-    /**
-     * 退出全屏，主要用于返回键
-     *
-     * @return 返回是否全屏
-     */
-    fun backFromWindowFull(context: Context?): Boolean {
-        var backFrom = false
-        val vp =
-            (CommonUtil.scanForActivity(context)).findViewById<View?>(Window.ID_ANDROID_CONTENT) as ViewGroup
-        val oldF = vp.findViewById<View?>(FULLSCREEN_ID)
-        if (oldF != null) {
-            backFrom = true
-            CommonUtil.hideNavKey(context)
-            if (videoManager.lastListener() != null) {
-                videoManager.lastListener().onBackFullscreen()
-            }
-        }
-        return backFrom
-    }
-    /**
-     * 页面销毁了记得调用是否所有的video
-     */
     fun releaseAllVideos() {
-        if (videoManager.listener() != null) {
-            videoManager.listener().onCompletion()
-        }
-        videoManager.releaseMediaPlayer()
+        NgVideoBridge.invalidate()
+        VideoPlaybackBridge.releasePlayer()
         if (!isLoading) {
             //还原所有状态
             videoUrl = null
@@ -361,73 +286,28 @@ object VideoPlay : CoroutineScope by MainScope(){
             danmakuFile = null
             lockCurScreen = false
             isPortraitVideo = false
-            release()
             if (needClearTemp) {
                 needClearTemp = false
                 FileUtils.delete(videoTempFile)
             }
         }
     }
-    /**
-     * 暂停播放
-     */
-    fun onPause() {
-        if (videoManager.listener() != null) {
-            videoManager.listener().onVideoPause()
-        }
-    }
+    fun onPause() = VideoPlaybackBridge.onVideoPause()
+    fun onResume() = VideoPlaybackBridge.onVideoResume()
+    fun onResume(seek: Boolean) = VideoPlaybackBridge.onVideoResume(seek)
 
-    /**
-     * 恢复播放
-     */
-    fun onResume() {
-        if (videoManager.listener() != null) {
-            videoManager.listener().onVideoResume()
-        }
-    }
-
-
-    /**
-     * 恢复暂停状态
-     * @param seek 是否产生seek动作,直播设置为false
-     */
-    fun onResume(seek: Boolean) {
-        if (videoManager.listener() != null) {
-            videoManager.listener().onVideoResume(seek)
-        }
-    }
-
-    //播放器移植 - 辅助函数
-    @SuppressLint("StaticFieldLeak")
-    private var sSwitchVideo: StandardGSYVideoPlayer? = null
-    private var sMediaPlayerListener: GSYMediaPlayerListener? = null
-    fun savePlayState(switchVideo: StandardGSYVideoPlayer) {
-        when (switchVideo) {
-            is VideoPlayer -> sSwitchVideo = switchVideo.saveState()
-            is FloatingPlayer -> sSwitchVideo = switchVideo.saveState()
-        }
-        sMediaPlayerListener = switchVideo
-    }
-    fun clonePlayState(switchVideo: StandardGSYVideoPlayer) {
-        when (switchVideo) {
-            is VideoPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
-            is FloatingPlayer -> sSwitchVideo?.let { switchVideo.cloneState(it) }
-        }
-    }
-
-    fun release() {
-        sMediaPlayerListener?.onAutoCompletion()
-        sMediaPlayerListener = null
-        sSwitchVideo = null
-    }
-
-    fun stopLoading() {
+    fun stopLoading(byUser: Boolean = false) {
         isLoading = false
         loadScope.coroutineContext.cancelChildren()
+        detailOffer?.let { token ->
+            if (byUser) NgVideoPreload.stopDetailOffer(token) else NgVideoPreload.discardDetailOffer(token)
+        }
+        detailOffer = null
     }
 
     fun initSource(sourceKey: String?, sourceType: Int?, bookUrl: String?, record:String?): Boolean {
         stopLoading()
+        NgVideoPreload.clear()
         // A new source is a new selection; an Activity/Service handoff does not call initSource.
         toc = null
         chapter = null
@@ -489,18 +369,11 @@ object VideoPlay : CoroutineScope by MainScope(){
             episodes = toc
             return
         }
-        val toc = toc ?: return
-        durVolume = volumes.getOrNull(durVolumeIndex)
-        if (durVolume == null) {
-            durVolumeIndex = 0
-            durVolume = volumes.getOrNull(durVolumeIndex)
-        }
-        val startInt = durVolume?.index ?: 0
-        val endInt = volumes.getOrNull(durVolumeIndex + 1)?.index ?: toc.size
-        episodes = toc.subList(startInt + 1, endInt)
+        val volume = videoVolume(toc ?: return, volumes, durVolumeIndex, BookChapter::index)
+        durVolumeIndex = volume.index
+        durVolume = volume.marker
+        episodes = volume.episodes
     }
-
-    fun upDurIndex(offset: Int, player: StandardGSYVideoPlayer): Boolean = upDurIndex(offset, legacyTarget(player))
 
     fun upDurIndex(offset: Int, player: VideoPlaybackTarget): Boolean {
         val episodes = episodes ?: return false
@@ -524,7 +397,7 @@ object VideoPlay : CoroutineScope by MainScope(){
         val book = book
         val rssStar = rssStar
         val rssRecord = rssRecord
-        val durPos = durPos ?: videoManager.currentPosition.toInt()
+        val durPos = durPos ?: VideoPlaybackBridge.state.value.position.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
         durChapterPos = durPos
         if (book == null && rssStar == null && rssRecord == null) {
             videoUrl?.let { videoUrl ->

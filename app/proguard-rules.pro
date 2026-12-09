@@ -8,6 +8,10 @@
 # 开源版本保留代码/资源压缩与优化，但不改写类、方法和字段名，减少 Debug/Release 行为差异
 -dontobfuscate
 
+# Returned to source scripts through the feature host bridge.
+-keep class io.legado.features.yiciyuan.YiciyuanSourceConverter$FetchResponse { public *; }
+-keep class io.legado.features.yiciyuan.YiciyuanSourceConverter$FetchBody { public *; }
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:
@@ -148,24 +152,31 @@ cn.hutool.core.util.**{*;}
 -keep class org.eclipse.tm4e.** { *; }
 -keep class org.joni.** { *; }
 
-# GSYVideoPlayer
--keep class com.shuyu.gsyvideoplayer.** { *; }
--dontwarn com.shuyu.gsyvideoplayer.**
-#-keep class com.shuyu.gsyvideoplayer.video.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.video.**
-#-keep class com.shuyu.gsyvideoplayer.video.base.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.video.base.**
-#-keep class com.shuyu.gsyvideoplayer.utils.** { *; }
-#-dontwarn com.shuyu.gsyvideoplayer.utils.**
-#-keep class com.shuyu.gsyvideoplayer.player.** {*;}
-#-dontwarn com.shuyu.gsyvideoplayer.player.**
-#-keep class tv.danmaku.ijk.** { *; }
-#-dontwarn tv.danmaku.ijk.**
 #-keep class androidx.media3.** {*;}
 #-keep interface androidx.media3.**
 -keep class com.tianscar.soundtouch.** { *; }
 #-keep class com.shuyu.alipay.** {*;}
 #-keep interface com.shuyu.alipay.**
+# Keep JavascriptInterface annotated methods in WebViews
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# 视频优化功能 (Video Optimization)
+-keep class io.legado.app.help.video.** { *; }
+-keep class io.legado.app.integration.video.** { *; }
+-keep class io.legado.app.ui.video.VideoPlayerActivity { public *; }
+-keep class io.legado.features.video.** { *; }
+-keep class io.legado.features.media3.** { *; }
+-keep class io.legado.features.api.video.** { *; }
+-keep class io.legado.features.adapter.VideoFeatures { *; }
+-keep class io.legado.features.adapter.VideoRuleFeatures { *; }
+-keep class io.legado.features.adapter.WebVideoFeatures { *; }
+-keep class io.legado.features.adapter.Media3Features { *; }
+-keepclassmembers class io.legado.app.model.VideoPlay {
+    public static *;
+}
+
 -keep public class * extends android.view.View{
     *** get*();
     void set*(***);
@@ -186,3 +197,8 @@ cn.hutool.core.util.**{*;}
 
 # EdDSA 的 JDK X509Key 兼容分支在 Android 不可用；应用使用 EdDSAPublicKey 校验签名。
 -dontwarn sun.security.x509.X509Key
+
+# EdDSA / sun.security
+-dontwarn sun.security.**
+-dontwarn net.i2p.crypto.eddsa.**
+-keep class net.i2p.crypto.eddsa.** { *; }

@@ -17,6 +17,7 @@ import io.legado.app.constant.AppPattern
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.model.CheckSource
+import io.legado.app.integration.source.NgSourceManagementActivity
 import io.legado.app.model.CheckSourceTaskStatus
 import io.legado.app.model.CheckSourceTaskStore
 import io.legado.app.ui.association.ImportBookSourceDialog
@@ -264,6 +265,8 @@ class BookSourceActivity :
             BookSourceManageAction.Back -> finish()
             BookSourceManageAction.AddDeclarative -> startActivity<BookSourceEditActivity>()
             BookSourceManageAction.AddJavaScript -> startActivity<JsSourceEditActivity>()
+            BookSourceManageAction.ManageExtensions -> NgSourceManagementActivity.open(this)
+            BookSourceManageAction.ManageTvBox -> NgSourceManagementActivity.open(this, "tvbox")
             BookSourceManageAction.ImportLocal -> {
                 importDoc.launch(arrayOf("text/*", "application/json", "application/javascript"))
             }

@@ -61,13 +61,17 @@ android {
         }
     }
     defaultConfig {
-        applicationId "io.legado.app.ng"
-        minSdk 21
+        applicationId "io.legado.app.ng.plus"
+        minSdk 23
         targetSdk 36
         versionCode 10000 + gitCommits
         versionName version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         project.ext.set("archivesBaseName", name + "_" + version)
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
 
         buildConfigField "String", "Cronet_Version", "\"$CronetVersion\""
         buildConfigField "String", "Cronet_Main_Version", "\"$CronetMainVersion\""
@@ -182,6 +186,8 @@ android {
 }
 
 dependencies {
+    implementation project(':lib:feature-api')
+    implementation project(':lib:legado-ng-adapter')
     //compileOnly "com.android.tools.build:gradle:$agp_version"
     //noinspection GradleDependency,GradlePackageUpdate
     //coreLibraryDesugaring('com.android.tools:desugar_jdk_libs_nio:2.0.4')
@@ -246,7 +252,9 @@ dependencies {
     //media
     implementation(libs.media.media)
     // For media playback using ExoPlayer
+    implementation libs.text.recognition.chinese
     implementation(libs.media3.exoplayer)
+    implementation(libs.androidx.media3.effect)
     implementation(libs.soundtouch.jni.android)
     implementation(libs.soundtouch.jni.core)
     //implementation(libs.media3.exoplayer.hls)
@@ -256,9 +264,12 @@ dependencies {
     // For exposing and controlling media sessions
     //implementation "androidx.media3:media3-session:$media3_version"
 
-    //videoPlayer
-    implementation(libs.gsyVideoPlayer.java)
-    implementation(libs.gsyVideoPlayer.exo2)
+    // Video protocols are available even when optional picture effects are disabled.
+    implementation(libs.media3.exoplayer.hls)
+    implementation libs.androidx.media3.exoplayer.dash
+    implementation libs.androidx.media3.exoplayer.rtsp
+    implementation libs.androidx.media3.exoplayer.smoothstreaming
+    implementation libs.androidx.media3.datasource.rtmp
     //弹幕
     implementation (libs.danmakuFlameMaster)
 
@@ -291,19 +302,18 @@ dependencies {
 
     //网络
     implementation(libs.okhttp)
+    implementation(libs.okhttp.brotli)
+    implementation(libs.okhttp.zstd)
     implementation(fileTree(dir: 'cronetlib', include: ['*.jar', '*.aar']))
     implementation(libs.protobuf.javalite)
 
     //Glide
     implementation(libs.glide.glide)
-    implementation(libs.glide.okhttp)
     implementation(libs.glide.compose)
     ksp(libs.glide.ksp)
 
     //Svg
     implementation(libs.androidsvg)
-    //Glide svg plugin
-    implementation(libs.glide.svg)
 
     //webServer
     implementation(libs.nanohttpd.nanohttpd)

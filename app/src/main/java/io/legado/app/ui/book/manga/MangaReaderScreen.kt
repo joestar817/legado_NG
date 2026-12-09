@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -93,22 +92,20 @@ internal fun MangaReaderScreen(
             }
             if (!state.loading && !state.footer.hideFooter) {
                 MangaInfoBar(state, Modifier.align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                     .semantics { contentDescription = "漫画页脚" }, footerStatus)
             }
         }
         if (state.loading) {
             Box(Modifier.fillMaxSize().background(Color(NgTheme.colors.background)), Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (state.error == null) {
-                        if (!AppConfig.isEInkMode) CircularProgressIndicator(Modifier.size(36.dp), strokeWidth = 3.dp)
-                        Text("加载中", Modifier.padding(top = 10.dp), color = Color(NgTheme.colors.onSurface))
-                    } else {
-                        Text(state.error.orEmpty(), color = Color(NgTheme.colors.onSurface), textAlign = TextAlign.Center)
-                        if (state.retryAllowed) Text("重新加载", Modifier.padding(16.dp)
-                            .clickable { onAction(MangaAction.RETRY) }, color = Color(NgTheme.colors.primary), fontSize = 18.sp)
-                    }
-                }
+                NgLoadingContent(
+                    title = if (state.error == null) "正在展开故事" else "章节暂时没能加载",
+                    subtitle = state.error ?: "正在获取章节内容",
+                    status = if (state.error == null) NgLoadingStatus.LOADING else NgLoadingStatus.ERROR,
+                    active = state.active,
+                    onRetry = if (state.error != null && state.retryAllowed) ({ onAction(MangaAction.RETRY) }) else null,
+                )
             }
         }
         NgMangaPanelTheme {
@@ -353,7 +350,11 @@ private fun MangaModule(state: MangaReaderState, onSetting: (MangaSetting, Int) 
                     MangaDivider()
                     MangaSwitch("章节提示", state.chapterHints) { onSetting(MangaSetting.HINTS, it) }
                     MangaDivider()
-                    MangaNumber("预加载图片", state.preload, "张", 0, 9999) { onSetting(MangaSetting.PRELOAD, it) }
+                    MangaSwitch("横向双页", state.doublePage) { onSetting(MangaSetting.DOUBLE_PAGE, it) }
+                    if (io.legado.app.integration.manga.NgMangaPdfBridge.available) MangaNumber("PDF 预览预取（0 关闭）", state.pdfAhead, "页", 0, 16) { onSetting(MangaSetting.PDF_AHEAD, it) }
+                    MangaNumber("后续章节正文预取", state.chapterAhead, "章", 0, 100) { onSetting(MangaSetting.CHAPTER_AHEAD, it) }
+                    MangaNumber("前序章节正文预取", state.chapterBehind, "章", 0, 100) { onSetting(MangaSetting.CHAPTER_BEHIND, it) }
+                    MangaLink("漫画翻译") { onAction(MangaAction.TRANSLATION_SETTINGS) }
                     MangaLink("原网页") { onAction(MangaAction.OPEN_WEB) }
                     MangaLink("网页打开方式") { onAction(MangaAction.WEB_MODE) }
                 }

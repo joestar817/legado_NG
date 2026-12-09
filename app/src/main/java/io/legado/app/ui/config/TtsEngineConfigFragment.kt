@@ -13,6 +13,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentDialog
+import androidx.annotation.RequiresApi
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.isVisible
@@ -48,18 +49,20 @@ import io.legado.app.help.tts.packages.MicrosoftTtsBundleSummary
 import io.legado.app.help.tts.packages.MicrosoftOfflineSupport
 import io.legado.app.help.tts.generateTtsRandomNumber
 import io.legado.app.help.tts.styleOptions
+import io.legado.app.integration.tts.NgMultiTtsImportAdapter
+import io.legado.app.integration.tts.NgMultiTtsImportDialog
 import io.legado.app.ui.design.components.compose.NgListState
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.ui.widget.code.CodeView
 import io.legado.app.ui.widget.code.addJsPattern
 import io.legado.app.ui.widget.dialog.applyNgWindow
+import io.legado.app.utils.DebugLog
 import io.legado.app.utils.SelectFileContract
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.hideSoftInput
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.putPrefString
-import io.legado.app.utils.readText
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -71,6 +74,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
+
+private const val MULTITTS_IMPORT_LOG_TAG = "MultiTtsImport"
 
 class TtsEngineConfigFragment : BaseFragment(0),
     ConfigBackHandler {
@@ -115,6 +120,8 @@ class TtsEngineConfigFragment : BaseFragment(0),
     private var engineConfigSaveJob: Job? = null
     private var engineConfigSaveRevision = 0L
     private var engineRefreshJob: Job? = null
+    private var voiceCheckRevision = 0L
+    private var voiceCheckJob: Job? = null
     private var voiceRefreshJob: Job? = null
     private var voiceRefreshRevision = 0L
     private var engineRefreshing by mutableStateOf(false)
@@ -246,6 +253,10 @@ class TtsEngineConfigFragment : BaseFragment(0),
                                 onToggleLanguage = ::toggleVoiceLanguageFilter,
                                 onToggleGender = ::toggleVoiceGenderFilter,
                                 onToggleAll = ::toggleAllVoicesEnabled,
+                                onCheckVoices = ::checkVoices,
+                                onCancelCheck = ::cancelVoiceCheck,
+                                onDismissCheckResult = ::dismissVoiceCheckResult,
+                                onDeleteFailedVoices = ::deleteFailedVoices,
                                 onSystemSpeedChange = { value ->
                                     voiceControlsState = voiceControlsState.copy(speed = value)
                                 },
@@ -349,6 +360,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
     }
 
     private fun cancelVoiceRefresh() {
+        cancelVoiceCheck()
         voiceRefreshRevision++
         voiceRefreshJob?.cancel()
         voiceRefreshJob = null
@@ -535,7 +547,9 @@ class TtsEngineConfigFragment : BaseFragment(0),
                 if (action.engineId == OFFLINE_BUNDLE_ID &&
                     (engine?.type == TtsEngineType.OFFLINE || engine == null && offlineBundleSummary != null)
                 ) {
-                    confirmRemoveOfflineBundle()
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        confirmRemoveOfflineBundle()
+                    }
                 } else TtsEngineStore.engine(action.engineId)?.let { engine ->
                     confirmDeleteEngine(
                         engine = engine,
@@ -554,7 +568,14 @@ class TtsEngineConfigFragment : BaseFragment(0),
             TtsEngineListAction.CreateEngine -> addTtsEngine()
             TtsEngineListAction.ImportLocal -> {
                 importTtsEngineFileLauncher.launch(
-                    arrayOf("*/*")
+                    arrayOf(
+                        "text/*",
+                        "application/json",
+                        "application/javascript",
+                        "application/zip",
+                        "application/x-zip-compressed",
+                        "application/octet-stream"
+                    )
                 )
             }
 
@@ -715,27 +736,65 @@ class TtsEngineConfigFragment : BaseFragment(0),
                 runCatching {
                     val resolver = context.contentResolver
                     val name = if (uri.scheme == "content") {
-                        runCatching {
-                            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                                if (cursor.moveToFirst()) cursor.getString(0) else null
-                            }
-                        }.getOrNull()
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }
                     } else uri.lastPathSegment
-                    val isZip = requireNotNull(resolver.openInputStream(uri)) { "无法读取所选文件" }.use {
-                        val a = it.read()
-                        val b = it.read()
-                        val c = it.read()
-                        val d = it.read()
+                    val isZip = resolver.openInputStream(uri)?.use {
+                        val a = it.read(); val b = it.read(); val c = it.read(); val d = it.read()
                         a == 'P'.code && b == 'K'.code &&
                             ((c == 3 && d == 4) || (c == 5 && d == 6) || (c == 7 && d == 8))
-                    }
+                    } ?: false
                     if (isZip || name?.endsWith(".zip", ignoreCase = true) == true) null
-                    else uri.readText(context)
+                    else NgMultiTtsImportAdapter.readUri(uri, context, coroutineContext)
+                }.onFailure {
+                    if (it is CancellationException) throw it
                 }
             }
-            result.onSuccess { text ->
-                if (text == null) importOfflineBundle(uri) else importTtsEngineText(text)
-            }.onFailure { error -> context.toastOnUi(error.localizedMessage ?: "导入失败") }
+            result.onSuccess { file ->
+                if (file == null) {
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        importOfflineBundle(uri)
+                    } else {
+                        context.toastOnUi("微软离线语音需要 Android 8.0 或更高版本")
+                    }
+                    return@onSuccess
+                }
+                when (file) {
+                    is NgMultiTtsImportAdapter.FileImport.Text -> importTtsEngineText(
+                        file.content,
+                        logImportFailures = true,
+                    )
+                    is NgMultiTtsImportAdapter.FileImport.Backup -> {
+                        modalDialog?.dismiss()
+                        modalDialog = NgMultiTtsImportDialog.show(requireContext(), file.preview) { merge ->
+                            lifecycleScope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        NgMultiTtsImportAdapter.importPayload(file.preview, merge)
+                                    }.onFailure {
+                                        if (it is CancellationException) throw it
+                                    }
+                                }
+                                result.onSuccess { payload ->
+                                    importTtsEngineText(
+                                        payload.content,
+                                        payload.conflictAction,
+                                        logImportFailures = true,
+                                    )
+                                }.onFailure {
+                                    DebugLog.e(MULTITTS_IMPORT_LOG_TAG, "Local backup conversion failed", it)
+                                    requireContext().toastOnUi(it.localizedMessage ?: "导入失败")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+                .onFailure {
+                    DebugLog.e(MULTITTS_IMPORT_LOG_TAG, "Local file read or parse failed", it)
+                    requireContext().toastOnUi(it.localizedMessage ?: "导入失败")
+                }
         }
     }
 
@@ -759,6 +818,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun refreshOfflineBundleState(): Pair<MicrosoftTtsBundleSummary?, String?> {
         val summary = MicrosoftTtsBundleManager.installed() ?: return null to "离线语音包尚未安装"
         val catalog = runCatching { MicrosoftTtsBundleManager.catalog() }.getOrElse {
@@ -775,11 +835,8 @@ class TtsEngineConfigFragment : BaseFragment(0),
         return summary to null
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun importOfflineBundle(uri: Uri) {
-        if (Build.VERSION.SDK_INT < 26) {
-            context?.toastOnUi("微软离线语音需要 Android 8.0 或更高版本")
-            return
-        }
         if (offlineImportJob?.isActive == true) {
             context?.toastOnUi("离线语音包正在检查，请稍后重试")
             return
@@ -801,6 +858,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun showOfflineImportPreview(candidate: MicrosoftTtsBundleManager.Candidate) {
         val summary = candidate.summary
         val message = buildString {
@@ -844,6 +902,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         dialog.applyNgWindow()
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun commitOfflineBundle(candidate: MicrosoftTtsBundleManager.Candidate) {
         lifecycleScope.launch(start = CoroutineStart.UNDISPATCHED) {
             val result = withContext(Dispatchers.IO + NonCancellable) {
@@ -885,8 +944,8 @@ class TtsEngineConfigFragment : BaseFragment(0),
         dialog.applyNgWindow()
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun confirmRemoveOfflineBundle() {
-        if (Build.VERSION.SDK_INT < 26) return
         modalDialog?.dismiss()
         val dialog = ComponentDialog(requireContext())
         dialog.setContentView(ComposeView(requireContext()).apply {
@@ -998,19 +1057,21 @@ class TtsEngineConfigFragment : BaseFragment(0),
 
     private fun importTtsEngineText(
         content: String,
-        conflictAction: TtsEngineImportConflictAction = TtsEngineImportConflictAction.ASK
+        conflictAction: TtsEngineImportConflictAction = TtsEngineImportConflictAction.ASK,
+        logImportFailures: Boolean = false,
     ) {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                TtsEngineStore.importEngineText(content, conflictAction)
+                TtsEngineStore.importEngineText(content, conflictAction).onSuccess(NgMultiTtsImportAdapter::projectCatalog)
             }
-            handleTtsEngineImportResult(result, content)
+            handleTtsEngineImportResult(result, content, logImportFailures)
         }
     }
 
     private fun handleTtsEngineImportResult(
         result: Result<List<TtsEngineSetting>>,
-        content: String
+        content: String,
+        logImportFailures: Boolean = false,
     ) {
         result.onSuccess { engines ->
             autoFetchedVoiceEngineIds.removeAll(engines.map { it.id }.toSet())
@@ -1021,6 +1082,9 @@ class TtsEngineConfigFragment : BaseFragment(0),
             if (conflict != null) {
                 showTtsEngineImportConflictDialog(content, conflict)
             } else {
+                if (logImportFailures) {
+                    DebugLog.e(MULTITTS_IMPORT_LOG_TAG, "Local engine import or catalog projection failed", it)
+                }
                 requireContext().toastOnUi(it.localizedMessage ?: "导入失败")
             }
         }
@@ -1789,6 +1853,85 @@ class TtsEngineConfigFragment : BaseFragment(0),
         refreshEngines()
     }
 
+    private fun dismissVoiceCheckResult() {
+        voiceControlsState = voiceControlsState.copy(checkResult = null, failedVoiceIds = emptySet())
+    }
+
+    private fun cancelVoiceCheck() {
+        voiceCheckRevision++
+        voiceCheckJob?.cancel()
+        voiceCheckJob = null
+        voiceControlsState = voiceControlsState.copy(checking = false, checkProgress = null)
+        dismissVoiceCheckResult()
+    }
+
+    private fun checkVoices() {
+        if (voiceCheckJob?.isActive == true || voiceRefreshJob?.isActive == true) return
+        saveFormChangesIfNeeded()
+        val engine = currentDisplayedEngine()?.takeIf { it.type == TtsEngineType.SCRIPT } ?: return
+        if (!engine.enabled) {
+            requireContext().toastOnUi(R.string.tts_preview_engine_disabled)
+            return
+        }
+        val voices = allVoices.toList()
+        if (voices.isEmpty()) return
+        voicePreviewController?.release()
+        dismissVoiceCheckResult()
+        voiceControlsState = voiceControlsState.copy(checking = true, checkProgress = "0/${voices.size}")
+        val cacheDir = requireContext().cacheDir
+        val revision = ++voiceCheckRevision
+        voiceCheckJob = viewLifecycleOwner.lifecycleScope.launch {
+            val failures = linkedMapOf<String, String>()
+            try {
+                voices.forEachIndexed { index, voice ->
+                    voiceControlsState = voiceControlsState.copy(
+                        checkProgress = "${index + 1}/${voices.size} ${voice.name}",
+                    )
+                    val error = probeTtsVoice(cacheDir, engine, voice)
+                    if (revision != voiceCheckRevision) return@launch
+                    if (error != null) failures[voice.id] = "${voice.name}：$error"
+                }
+                voiceControlsState = voiceControlsState.copy(
+                    checkResult = "已检测 ${voices.size} 个音色，成功 ${voices.size - failures.size} 个，失败 ${failures.size} 个。" +
+                        if (failures.isEmpty()) "" else "\n网络或服务临时异常也可能导致失败，可保留后重新检测。是否删除以下音色？\n\n" + failures.values.joinToString("\n"),
+                    failedVoiceIds = failures.keys.toSet(),
+                )
+            } finally {
+                if (revision == voiceCheckRevision) {
+                    voiceControlsState = voiceControlsState.copy(checking = false, checkProgress = null)
+                }
+            }
+        }
+    }
+
+    private fun deleteFailedVoices() {
+        val engineId = currentEngineId ?: return
+        val ids = voiceControlsState.failedVoiceIds
+        if (ids.isEmpty()) return
+        dismissVoiceCheckResult()
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val updated = withContext(Dispatchers.IO) {
+                    TtsEngineStore.deleteVoices(engineId, ids)
+                } ?: return@launch
+                autoFetchedVoiceEngineIds.add(engineId)
+                engineSettingsSnapshot = engineSettingsSnapshot.map { if (it.id == engineId) updated else it }
+                if (currentEngineId == engineId) {
+                    detailEngineSnapshot = updated
+                    draftEngine = null
+                    setVoiceItems(updated.effectiveVoices())
+                    updateVoiceMessage(updated)
+                }
+                refreshEngines()
+                context?.toastOnUi("已删除 ${ids.size} 个音色")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                context?.toastOnUi("删除失败：${error.localizedMessage}")
+            }
+        }
+    }
+
     private fun maybeAutoFetchVoices() {
         val engine = currentDisplayedEngine() ?: return
         if (
@@ -1802,6 +1945,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
     }
 
     private fun fetchVoices() {
+        if (voiceCheckJob?.isActive == true) return
         if (voiceRefreshJob?.isActive == true) return
         val source = currentDisplayedEngine() ?: return
         val engineDraft = engineFromForm(source).takeIf { it.isScriptEngine } ?: return
@@ -1867,6 +2011,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
     }
 
     private fun previewCurrentVoice(voice: TtsVoice? = null) {
+        if (voiceCheckJob?.isActive == true) return
         val currentEngine = currentDisplayedEngine() ?: return
         if (currentEngine.type == TtsEngineType.SYSTEM) {
             voicePreviewController?.preview(

@@ -1,4 +1,7 @@
 pluginManagement {
+    plugins {
+        id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
+    }
     repositories {
         google {
             content {
@@ -10,13 +13,11 @@ pluginManagement {
         //原仓库
         gradlePluginPortal()
         mavenCentral()
-        //镜像仓库,无法连接源仓库自行启用镜像仓库,不要提交修改
-        //maven { url "https://maven-central-asia.storage-download.googleapis.com/maven2/" }
-        //maven { url 'https://maven.aliyun.com/repository/google' }
-        //maven { url 'https://maven.aliyun.com/repository/public' }
-        //maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-        //maven { url 'https://repo.huaweicloud.com/repository/maven/' }
     }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention'
 }
 
 dependencyResolutionManagement {
@@ -57,6 +58,7 @@ include ':app'
 include ':modules:book'
 include ':modules:rhino'
 include ':modules:quickjs-sandbox'
+apply from: 'lib/settings.gradle'
 include ':modules:pet-api'
 
 include ':modules:effect-theme-api'

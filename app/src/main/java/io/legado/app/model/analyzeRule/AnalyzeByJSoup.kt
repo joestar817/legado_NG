@@ -1,6 +1,7 @@
 package io.legado.app.model.analyzeRule
 
 import androidx.annotation.Keep
+import io.legado.features.adapter.FeatureAssembly.normalizeHtmlExtractionFallbacks
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -84,7 +85,7 @@ class AnalyzeByJSoup(doc: Any) {
 
         } else {
 
-            val ruleAnalyzes = RuleAnalyzer(sourceRule.elementsRule)
+            val ruleAnalyzes = RuleAnalyzer(normalizeHtmlExtractionFallbacks(sourceRule.elementsRule))
             val ruleStrS = ruleAnalyzes.splitRule("&&", "||", "%%")
 
             val results = ArrayList<List<String>>()

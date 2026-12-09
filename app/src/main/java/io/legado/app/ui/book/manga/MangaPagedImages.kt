@@ -9,13 +9,11 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,10 +40,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.integration.image.NgOriginalImageResources
+import io.legado.app.integration.manga.NgMangaLayout
+import io.legado.app.integration.manga.NgMangaSpread
+import io.legado.app.integration.manga.NgMangaSpreadImage
 import io.legado.app.ui.book.manga.config.MangaReadingStyle
 import io.legado.app.ui.book.manga.entities.BaseMangaPage
+import io.legado.app.ui.book.manga.entities.EpaperTransformation
+import io.legado.app.ui.book.manga.entities.GrayscaleTransformation
 import io.legado.app.ui.book.manga.entities.MangaPage
 import io.legado.app.ui.book.manga.entities.ReaderLoading
+import io.legado.app.ui.design.components.compose.NgLoadingLayout
 import io.legado.app.ui.book.read.page.PageCoverRenderer
 import io.legado.app.ui.book.read.page.PageCurlRenderer
 import io.legado.app.ui.book.read.page.entities.PageDirection
@@ -67,12 +72,17 @@ private data class MangaPageFrames(val current: Bitmap, val adjacent: Bitmap)
 @Composable
 internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> Unit,
     onMenu: () -> Unit, onRetryTail: () -> Unit) {
+    val displayPages by rememberUpdatedState(remember(ui.pages, ui.horizontal, ui.doublePage, ui.rtl) {
+        NgMangaLayout.display(ui.pages, ui.horizontal && ui.doublePage, ui.rtl)
+    })
+    val prefetchItems = remember(displayPages) { NgMangaLayout.prefetchItems(displayPages) }
+    val displayJump = NgMangaLayout.slot(displayPages, ui.jumpPage, ui.jumpIndex)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val latestPage by rememberUpdatedState(onPage)
     val latestMenu by rememberUpdatedState(onMenu)
-    var position by remember { mutableIntStateOf(ui.jumpIndex.coerceIn(0, ui.pages.size)) }
-    var anchor by remember { mutableStateOf(mangaItemKey(ui.pages, position)) }
+    var position by remember { mutableIntStateOf(displayJump.coerceIn(0, displayPages.size)) }
+    var anchor by remember { mutableStateOf(mangaItemKey(displayPages, position)) }
     var appliedJump by remember { mutableIntStateOf(-1) }
     var turn by remember { mutableStateOf<MangaPageTurn?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -85,7 +95,16 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
     val targetLayer = rememberGraphicsLayer()
     val currentRecord = remember { RecordedMangaPage() }
     val targetRecord = remember { RecordedMangaPage() }
-    val preloader = remember(context, ui.bookUrl, ui.sourceOrigin) { MangaImagePreloader(context) }
+    val imageTransformation = remember(ui.colorMode, ui.threshold) {
+        when (ui.colorMode) {
+            MangaColorMode.INK -> EpaperTransformation(ui.threshold)
+            MangaColorMode.GRAY -> GrayscaleTransformation()
+            else -> null
+        }
+    }
+    val preloader = remember(context, ui.bookUrl, ui.sourceOrigin) {
+        MangaImagePreloader(context, sourceOrigin = ui.sourceOrigin)
+    }
     DisposableEffect(preloader) { onDispose { preloader.clear() } }
     val background = colorResource(R.color.book_ant_10)
 
@@ -99,29 +118,40 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
         }
         val effect = ui.reading.effect
         val needsFrames = effect == MangaReadingStyle.COVER || effect == MangaReadingStyle.CURL
-        val currentKey = mangaItemKey(ui.pages, position)
-        val targetPosition = turn?.let { mangaAnchorIndex(ui.pages, it.to, position) }
+        val currentKey = mangaItemKey(displayPages, position)
+        val targetPosition = turn?.let { mangaAnchorIndex(displayPages, it.to, position) }
 
-        LaunchedEffect(ui.pages, ui.jumpRevision, ui.active, ui.loading, effect, width, height) {
+        LaunchedEffect(displayPages, ui.jumpRevision, ui.active, ui.loading, effect, width, height) {
             zoomJob?.cancel()
             turn = null; frames = null; progress = 0f; settling = false
-            position = if (appliedJump != ui.jumpRevision) ui.jumpIndex.coerceIn(0, ui.pages.size)
-                else mangaAnchorIndex(ui.pages, anchor, position)
-            anchor = mangaItemKey(ui.pages, position)
+            position = if (appliedJump != ui.jumpRevision) displayJump.coerceIn(0, displayPages.size)
+                else mangaAnchorIndex(displayPages, anchor, position)
+            anchor = mangaItemKey(displayPages, position)
             appliedJump = ui.jumpRevision
         }
-        LaunchedEffect(currentKey, ui.pages, ui.loading, appliedJump) {
+        LaunchedEffect(currentKey, displayPages, ui.loading, appliedJump) {
             if (!ui.loading && appliedJump == ui.jumpRevision) {
-                val page = ui.pages.getOrNull(position) ?: mangaTailPage(ui.pages)
-                page?.let(latestPage)
+                val page = displayPages.getOrNull(position) ?: mangaTailPage(displayPages)
+                page?.let { latestPage(NgMangaLayout.progress(it, ui.currentPage)) }
             }
         }
-        LaunchedEffect(ui.active, ui.pages, ui.preload) {
+        LaunchedEffect(ui.active, displayPages, imageTransformation) {
             if (!ui.active) { preloader.clear(); return@LaunchedEffect }
             var previous = position
+            var forward = true
+            fun preloadNeighbors(index: Int) {
+                preloader.update(displayPages, prefetchItems, index, MangaImagePreloader.IMAGE_LOOKAHEAD_COUNT,
+                    forward, transformation = imageTransformation)
+            }
+            launch {
+                NgOriginalImageResources.imagesReady.collect { image ->
+                    if (image.bookId == ui.bookUrl) preloadNeighbors(position)
+                }
+            }
             snapshotFlow { position }.collect { index ->
-                preloader.update(ui.pages, index, ui.preload, index >= previous)
+                if (index != previous) forward = index > previous
                 previous = index
+                preloadNeighbors(index)
             }
         }
         LaunchedEffect(ui.scaleEnabled, currentKey) {
@@ -153,7 +183,7 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
         fun begin(direction: Int, focus: Offset = Offset(width / 2, height / 2)): MangaPageTurn? {
             if (turn != null || settling || ui.loading || !ui.active || appliedJump != ui.jumpRevision) return null
             // pointerInput and the auto loop outlive recompositions: do not capture currentKey.
-            val pending = mangaBeginTurn(ui.pages, position, direction, ui.jumpRevision) ?: return null
+            val pending = mangaBeginTurn(displayPages, position, direction, ui.jumpRevision) ?: return null
             curlTop = (if (ui.horizontal) focus.y else focus.x) < (if (ui.horizontal) height else width) / 2
             turn = pending; progress = 0f; frames = null
             return pending
@@ -172,8 +202,8 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
                         progress = value
                     }
                 }
-                if (complete && mangaCanCommit(pending, anchor, ui.pages, ui.jumpRevision)) {
-                    position = mangaAnchorIndex(ui.pages, pending.to, position)
+                if (complete && mangaCanCommit(pending, anchor, displayPages, ui.jumpRevision)) {
+                    position = mangaAnchorIndex(displayPages, pending.to, position)
                     anchor = pending.to
                     ui.scale = 1f; pan = Offset.Zero
                 }
@@ -305,9 +335,9 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
             val sign = pending?.let { mangaTurnSign(ui.horizontal, ui.rtl, it.direction) } ?: -1
             // Keep the target's keyed composition when it becomes current: no second Glide load/flash.
             val surfaces = if (pending != null && targetPosition != null) listOf(targetPosition, position) else listOf(position)
-            surfaces.forEach { index -> key(mangaItemKey(ui.pages, index)) {
+            surfaces.forEach { index -> key(mangaItemKey(displayPages, index)) {
                 val isCurrent = index == position
-                MangaPagedSurface(ui, index, viewportHeight, onRetryTail,
+                MangaPagedSurface(ui, displayPages, index, viewportHeight, onRetryTail, isCurrent,
                     Modifier.fillMaxSize().graphicsLayer {
                         scaleX = if (isCurrent) ui.scale else 1f; scaleY = scaleX
                         translationX = if (isCurrent) pan.x else 0f
@@ -318,7 +348,7 @@ internal fun MangaPagedImages(ui: MangaReaderState, onPage: (BaseMangaPage) -> U
                             else translationY += sign * height * distance
                         }
                     }.recordMangaPage(if (isCurrent) currentLayer else targetLayer,
-                        if (isCurrent) currentRecord else targetRecord, mangaItemKey(ui.pages, index),
+                        if (isCurrent) currentRecord else targetRecord, mangaItemKey(displayPages, index),
                         pending, needsFrames && pending != null))
             } }
             if (pending != null && frames != null) Canvas(Modifier.fillMaxSize()) {
@@ -343,16 +373,14 @@ private fun Modifier.recordMangaPage(layer: GraphicsLayer, record: RecordedManga
     }
 
 @Composable
-private fun MangaPagedSurface(ui: MangaReaderState, index: Int, height: androidx.compose.ui.unit.Dp,
-    onRetryTail: () -> Unit, modifier: Modifier) {
-    val page = ui.pages.getOrNull(index)
-    if (page is MangaPage) MangaImage(page, ui, height, modifier, paged = true)
+private fun MangaPagedSurface(ui: MangaReaderState, pages: List<BaseMangaPage>, index: Int, height: androidx.compose.ui.unit.Dp,
+    onRetryTail: () -> Unit, visible: Boolean, modifier: Modifier) {
+    val page = pages.getOrNull(index)
+    if (page is MangaPage) MangaImage(page, ui, height, modifier, visible = visible, paged = true)
+    else if (page is NgMangaSpread) NgMangaSpreadImage(page, ui, height, modifier, visible)
     else Box(modifier.background(colorResource(R.color.book_ant_10)), Alignment.Center) {
         if (page is ReaderLoading) Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        else Row(Modifier.clickable(enabled = ui.tailRetry, onClick = onRetryTail), verticalAlignment = Alignment.CenterVertically) {
-            if (ui.tailLoading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-            Text(ui.tailMessage, Modifier.padding(8.dp), color = Color.White, fontSize = 14.sp)
-        }
+        else MangaChapterLoading(ui, onRetryTail, NgLoadingLayout.CENTERED)
     }
 }
 

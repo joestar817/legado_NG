@@ -1,0 +1,25 @@
+plugins {
+    alias libs.plugins.android.library
+    alias libs.plugins.kotlin.android
+}
+android {
+    namespace 'io.legado.features.tvbox'
+    compileSdk compile_sdk_version
+    defaultConfig { minSdk 21; consumerProguardFiles 'consumer-rules.pro' }
+    kotlin { jvmToolchain(17) }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { aidl = true }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies {
+    api project(':lib:feature-api')
+    implementation libs.okhttp
+    implementation libs.gson
+    implementation libs.commons.text
+    implementation libs.htmlunit.core.js
+    implementation libs.quickjs.kt
+    implementation libs.kotlinx.coroutines.core
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
+    testImplementation libs.junit
+    testImplementation 'org.json:json:20240303'
+}

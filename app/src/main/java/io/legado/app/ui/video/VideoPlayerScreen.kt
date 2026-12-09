@@ -38,9 +38,10 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
-import io.legado.app.help.gsyVideo.VideoPlaybackBridge
-import io.legado.app.help.gsyVideo.VideoPlaybackState
+import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.help.video.VideoPlaybackState
 import io.legado.app.model.VideoPlay
+import io.legado.app.integration.video.NgVideoCaptions
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.theme.NgTheme
@@ -49,6 +50,7 @@ import kotlin.math.abs
 
 enum class VideoPresentation { WINDOW, IMMERSIVE, FULLSCREEN }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoPlayerScreen(
     owner: Any, mode: VideoPresentation, revision: Int, intro: View,
@@ -91,34 +93,51 @@ fun VideoPlayerScreen(
             delay(2500); controls = false
         }
     }
+    // 横屏边缘控件靠近屏幕边缘，锁定按钮和竖屏控件仍避让安全区。
+    val controlInsets = if (windowed) WindowInsets(0, 0, 0, 0)
+        else WindowInsets.safeContent.union(WindowInsets.systemBarsIgnoringVisibility)
     val contentModifier = Modifier.fillMaxSize()
-        .then(if (windowed) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
         .background(if (windowed) surface else Color.Black)
+        .then(if (windowed) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)
     BoxWithConstraints(contentModifier) {
-        val playerHeight = if (windowed) (maxWidth / state.aspect).coerceAtMost(maxHeight / 2) else maxHeight
+        val landscape = !windowed && maxWidth > maxHeight
+        val edgeControlInsets = if (landscape) WindowInsets(0, 0, 0, 0) else controlInsets
+        // 控件容器不依赖异步视频尺寸；真实比例只影响内部画面，初始化和切集时不挤动下方内容。
+        val playerHeight = if (windowed) (maxWidth * 9 / 16).coerceAtMost(maxHeight / 2) else maxHeight
         val fitWidth = minOf(maxWidth, playerHeight * state.aspect)
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(playerHeight).background(Color.Black)) {
                 VideoRenderHost(owner, state, danmaku,
                     Modifier.align(Alignment.Center).width(fitWidth).height(fitWidth / state.aspect))
-                // 全屏画布使用完整窗口，控件和手势单独避让安全区。
-                Box(Modifier.matchParentSize().then(
-                    if (windowed) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                )) {
-                    VideoGestureLayer(state, mode, locked, enabled = panel.isEmpty() && !more,
-                        onTap = { controls = !controls; interaction++ }, onHint = { hint = it })
+                NgVideoCaptions(Modifier.align(Alignment.Center).width(fitWidth).height(fitWidth / state.aspect)
+                    .windowInsetsPadding(controlInsets))
+                Box(Modifier.matchParentSize()) {
+                    Box(Modifier.matchParentSize()) {
+                        VideoGestureLayer(state, mode, locked, enabled = panel.isEmpty() && !more,
+                            onTap = { controls = !controls; interaction++ }, onHint = { hint = it })
+                    }
                     if (controls) {
-                        Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
-                        Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 4.dp),
+                        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = .55f), Color.Transparent)))
+                            .windowInsetsPadding(edgeControlInsets.only(WindowInsetsSides.Top))
+                            .height(if (landscape) 72.dp else 110.dp))
+                        Row(Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                            .windowInsetsPadding(edgeControlInsets.only(WindowInsetsSides.Top))
+                            .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             if (!locked) VideoIcon(R.drawable.ic_arrow_back, "返回", onBack)
-                            if (mode == VideoPresentation.FULLSCREEN && !locked) Text(state.title.ifBlank { title.orEmpty() },
-                                Modifier.weight(1f), color = Color.White, fontSize = 16.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            else Spacer(Modifier.weight(1f))
-                            if (mode == VideoPresentation.IMMERSIVE && !locked) VideoIcon(R.drawable.ic_fullscreen, "窗口",
-                                { onMode(VideoPresentation.WINDOW) })
+                            if (mode == VideoPresentation.FULLSCREEN && !locked) Column(Modifier.weight(1f)) {
+                                Text(title.orEmpty().ifBlank { state.title }, color = Color.White, fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(state.title.ifBlank { "正在播放" }, color = Color.White.copy(alpha = .72f),
+                                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            } else Spacer(Modifier.weight(1f))
+                            if (mode == VideoPresentation.FULLSCREEN && !locked) Text(
+                                "${if (state.prepared) "已就绪" else "正在连接"} · ${if (state.speed == 1f) "原速" else "${state.speed}×"}",
+                                color = Color.White.copy(alpha = .72f), fontSize = 11.sp,
+                                modifier = Modifier.padding(end = 8.dp), maxLines = 1)
+                            if (mode == VideoPresentation.IMMERSIVE && !locked) VideoIcon(R.drawable.ic_fullscreen, "全屏",
+                                { onMode(VideoPresentation.FULLSCREEN) })
                             if (!locked) Box {
                                 VideoIcon(R.drawable.ic_more_vert, "更多", { more = true })
                                 NgExpandableActionMenu(more, { more = false }, videoMoreItems(), { item ->
@@ -130,17 +149,18 @@ fun VideoPlayerScreen(
                         }
                         if (!windowed || locked) TextButton(onClick = {
                             locked = !locked; VideoPlay.lockCurScreen = locked; interaction++
-                        }, modifier = Modifier.align(Alignment.CenterStart)) {
+                        }, modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(controlInsets)) {
                             Text(if (locked) "解锁" else "锁定", color = Color.White, fontSize = 12.sp)
                         }
                         if (!locked) {
                             if (!windowed && !state.preparing && !state.buffering && state.error == null) VideoIcon(
                                 if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp,
                                 if (state.playing) "暂停" else if (state.ended) "重播" else "播放", { VideoPlaybackBridge.toggle(); interaction++ },
-                                Modifier.align(Alignment.Center).size(64.dp))
+                                Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets).size(64.dp))
                             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f))))
-                                .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f))))
+                                .windowInsetsPadding(edgeControlInsets.only(WindowInsetsSides.Bottom))
+                                .padding(horizontal = if (landscape) 22.dp else 16.dp, vertical = 10.dp)) {
                                 if (mode == VideoPresentation.IMMERSIVE) {
                                     Text(title.orEmpty(), color = Color.White, fontSize = 16.sp, lineHeight = 22.sp,
                                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -167,29 +187,72 @@ fun VideoPlayerScreen(
                                     if (episodes.size > 1) Text("上滑下一集", Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp),
                                         color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
                                 }
-                                if (mode == VideoPresentation.FULLSCREEN) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween) {
-                                    if (hasCatalog) VideoTextAction("选集") { openEpisodes() }
-                                    if (episodes.size > 1) VideoIcon(R.drawable.ic_skip_next, "下一集", { VideoPlaybackBridge.next(1) })
-                                    VideoTextAction(if (state.speed == 1f) "倍速" else "${state.speed}×", enabled = state.prepared) { panel = "speed" }
-                                    if (VideoPlay.danmakuFile != null || !VideoPlay.danmakuStr.isNullOrBlank()) {
-                                        VideoTextAction(if (danmaku) "关弹幕" else "开弹幕") { danmaku = !danmaku; VideoPlay.danmakuShow = danmaku }
+                                if (mode == VideoPresentation.FULLSCREEN) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(title.orEmpty().ifBlank { state.title }, color = Color.White,
+                                                fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${VideoPlay.source?.getTag().orEmpty().ifBlank { "视频源" }} · ${if (state.prepared) "已连接" else "连接中"}",
+                                                color = Color.White.copy(alpha = .62f), fontSize = 11.sp,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            if (hasCatalog) VideoDockAction(R.drawable.ic_chapter_list, "选集") { openEpisodes() }
+                                            VideoDockAction(R.drawable.ic_fast_rewind, "后退 10 秒") {
+                                                VideoPlaybackBridge.seekTo((state.position - 10_000L).coerceAtLeast(0L))
+                                            }
+                                            if (episodes.size > 1) VideoDockAction(R.drawable.ic_skip_previous, "上一集") {
+                                                VideoPlaybackBridge.next(-1)
+                                            }
+                                            VideoDockAction(R.drawable.ic_read_aloud_speed,
+                                                if (state.speed == 1f) "倍速" else "${state.speed}×", selected = state.speed != 1f,
+                                                enabled = state.prepared) { panel = "speed" }
+                                            if (VideoPlay.danmakuFile != null || !VideoPlay.danmakuStr.isNullOrBlank()) {
+                                                VideoDockAction(R.drawable.ic_video_danmaku,
+                                                    if (danmaku) "弹幕开" else "弹幕关", selected = danmaku) {
+                                                    danmaku = !danmaku; VideoPlay.danmakuShow = danmaku
+                                                }
+                                            }
+                                            if (episodes.size > 1) VideoDockAction(R.drawable.ic_skip_next, "下一集") {
+                                                VideoPlaybackBridge.next(1)
+                                            }
+                                            VideoDockAction(R.drawable.ic_fast_forward, "前进 10 秒") {
+                                                val target = state.position + 10_000L
+                                                VideoPlaybackBridge.seekTo(if (state.duration > 0) target.coerceAtMost(state.duration) else target)
+                                            }
+                                            VideoDockAction(R.drawable.ic_float_window, "小窗") {
+                                                onAction(R.id.menu_float_window)
+                                            }
+                                            VideoDockAction(R.drawable.ic_settings, "设置") { panel = "settings" }
+                                            VideoDockAction(R.drawable.ic_fullscreen, "退出全屏") {
+                                                onMode(VideoPresentation.WINDOW)
+                                            }
+                                        }
                                     }
-                                    if (!windowed) VideoIcon(R.drawable.ic_float_window, "小窗", { onAction(R.id.menu_float_window) })
-                                    VideoIcon(R.drawable.ic_fullscreen, if (windowed) "全屏" else "窗口", {
-                                        onMode(if (windowed) VideoPresentation.FULLSCREEN else VideoPresentation.WINDOW)
-                                    })
                                 }
                             }
                         }
                     } else if (!windowed && VideoPlay.fullBottomProgressBar) {
                         LinearProgressIndicator(progress = { if (state.duration > 0) state.position.toFloat() / state.duration else 0f },
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp), color = primary)
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal))
+                                .height(2.dp), color = primary)
                     }
-                    if (state.preparing || state.buffering) CircularProgressIndicator(
-                        Modifier.align(Alignment.Center).size(32.dp), color = Color.White, strokeWidth = 2.dp)
+                    if (state.showLoading) Column(
+                        Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(32.dp), color = Color.White, strokeWidth = 2.dp)
+                        if (state.resolvingEpisode) {
+                            VideoTextAction("停止解析", action = VideoPlaybackBridge::cancelEpisodeResolution)
+                        }
+                    }
                     state.error?.let { error ->
-                        Column(Modifier.align(Alignment.Center).widthIn(max = 360.dp).padding(horizontal = 20.dp)
+                        Column(Modifier.align(Alignment.Center).windowInsetsPadding(controlInsets)
+                            .widthIn(max = 360.dp).padding(horizontal = 20.dp)
                             .background(Color.Black.copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("暂时无法播放", color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
@@ -198,7 +261,19 @@ fun VideoPlayerScreen(
                             VideoTextAction("重试") { VideoPlaybackBridge.retry() }
                         }
                     }
-                    hint?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 64.dp)
+                    if ((state.canUndoAdSkip || state.canSkipSuspectedAd) && hint == null) Text(
+                        if (state.canUndoAdSkip) "已跳过广告 · 撤销" else "跳过疑似广告", Modifier.align(Alignment.TopCenter)
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(top = 64.dp)
+                        .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(8.dp))
+                        .clickable {
+                            if (state.canUndoAdSkip) VideoPlaybackBridge.undoAdSkip()
+                            else VideoPlaybackBridge.skipSuspectedAd()
+                        }
+                        .padding(12.dp, 6.dp), color = Color.White, fontSize = 14.sp)
+                    hint?.let { Text(it, Modifier.align(Alignment.TopCenter)
+                        .windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(top = 64.dp)
                         .background(Color.Black.copy(alpha = .6f), RoundedCornerShape(8.dp)).padding(12.dp, 6.dp),
                         color = Color.White, fontSize = 14.sp) }
                 }
@@ -278,17 +353,30 @@ private fun VideoTextAction(text: String, color: Color = Color.White, enabled: B
 }
 
 @Composable
-private fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScrubbing: (Boolean) -> Unit) {
-    DisposableEffect(Unit) { onDispose { onScrubbing(false) } }
-    var seeking by remember { mutableStateOf<Float?>(null) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(videoTime((seeking?.toLong() ?: state.position)), color = Color.White, fontSize = 11.sp)
-        NgSlider(seeking ?: state.position.toFloat(), { seeking = it; onScrubbing(true); onTouch() },
-            0f..state.duration.coerceAtLeast(1).toFloat(), Modifier.weight(1f).padding(horizontal = 10.dp),
-            variant = NgSliderVariant.COMPACT, enabled = state.duration > 0, onValueChangeFinished = {
-                seeking?.let { VideoPlaybackBridge.seekTo(it.toLong()) }; seeking = null; onScrubbing(false)
-            })
-        Text(videoTime(state.duration), color = Color.White, fontSize = 11.sp)
+private fun VideoDockAction(
+    icon: Int,
+    label: String,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val tint = when {
+        !enabled -> Color.White.copy(alpha = .38f)
+        selected -> videoContentColors().accent
+        else -> Color.White
+    }
+    Column(
+        Modifier.widthIn(min = 46.dp).heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Color.White.copy(alpha = .10f) else Color.Transparent)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 5.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(icon), label, Modifier.size(18.dp), tint = tint)
+        Text(label, color = tint, fontSize = 10.sp, lineHeight = 12.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

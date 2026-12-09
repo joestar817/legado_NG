@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -120,18 +119,21 @@ internal fun ExploreShowScreen(
         } else {
             kindSections.sections
         }
-    val sectionRows = visibleSections.map { section ->
-        section to calculateExploreDetailKindRows(section.items)
+    val sectionRows = remember(visibleSections) {
+        visibleSections.map { section ->
+            section to calculateExploreDetailKindRows(section.items)
+        }
     }
-    val controlRows = calculateExploreDetailKindRows(kindSections.controls)
+    val controlRows = remember(kindSections.controls) {
+        calculateExploreDetailKindRows(kindSections.controls)
+    }
     val gridState = rememberLazyGridState()
     val coverBitmapCache = remember { SearchCoverBitmapCache() }
     val scope = rememberCoroutineScope()
     val currentPage by remember(gridState, state.bookPages, state.firstLoadedPage) {
         derivedStateOf {
             val visibleBooks = gridState.layoutInfo.visibleItemsInfo.mapNotNull { item ->
-                // Items visible only in the leading content padding can belong to the
-                // previous page even after scrollToItem has reached the next page.
+                // Ignore the previous page when it is visible only in the leading padding.
                 if (item.index < gridState.firstVisibleItemIndex) return@mapNotNull null
                 val key = item.key as? String
                 val page = key?.removePrefix("list_")?.removePrefix("grid_")
@@ -146,10 +148,10 @@ internal fun ExploreShowScreen(
         }
     }
     val lastBookPage = remember(state.bookPages) { state.bookPages.values.maxOrNull() ?: 0 }
-    val navigationAvailable = state.selectedKind != null && !state.isContentLoading &&
-            !state.isKindsLoading && !state.isRefreshing
+    val navigationEnabled = state.selectedKind != null && !state.isContentLoading &&
+            !state.isKindsLoading && !state.isRefreshing && !gridState.isScrollInProgress
     val navigate: (Int) -> Unit = { page ->
-        if (navigationAvailable && !gridState.isScrollInProgress && page > 0) {
+        if (navigationEnabled && page > 0) {
             val bookIndex = state.books.indexOfFirst { state.bookPages[it.bookUrl] == page }
             if (bookIndex >= 0) {
                 scope.launch {
@@ -241,8 +243,7 @@ internal fun ExploreShowScreen(
                             page = currentPage,
                             layoutMode = layoutMode,
                             onSelectPage = { onSelectPage(currentPage) },
-                            navigationAvailable = navigationAvailable,
-                            gridState = gridState,
+                            navigationEnabled = navigationEnabled,
                             canGoPrevious = currentPage > 1,
                             canGoNext = currentPage < Int.MAX_VALUE &&
                                 (state.hasMore || currentPage < lastBookPage),
@@ -283,6 +284,7 @@ internal fun ExploreShowScreen(
                                         book = book,
                                         inBookshelf = state.isBookInShelf(book),
                                         originCount = 0,
+                                        coverBitmapCache = coverBitmapCache,
                                         onClick = { onOpenBook(book) },
                                         onLongClick = { onOpenBook(book) },
                                         outerHorizontalPadding = 0.dp,
@@ -290,8 +292,7 @@ internal fun ExploreShowScreen(
                                         cardCornerRadius = 0.dp,
                                         cardContentPadding = 8.dp,
                                         cardBackgroundColorRes = android.R.color.transparent,
-                                        cardBorderWidth = 0.dp,
-                                        coverBitmapCache = coverBitmapCache,
+                                        cardBorderWidth = 0.dp
                                     )
                                     if (book.bookUrl != state.books.lastOrNull()?.bookUrl) {
                                         HorizontalDivider(
@@ -309,8 +310,8 @@ internal fun ExploreShowScreen(
                             ) { book ->
                                 ExploreBookGridCard(
                                     book = book,
-                                    inBookshelf = state.isBookInShelf(book),
                                     coverBitmapCache = coverBitmapCache,
+                                    inBookshelf = state.isBookInShelf(book),
                                     onClick = { onOpenBook(book) }
                                 )
                             }
@@ -825,15 +826,13 @@ private fun ExploreContentToolbar(
     page: Int,
     layoutMode: ExploreShowLayoutMode,
     onSelectPage: () -> Unit,
-    navigationAvailable: Boolean,
-    gridState: LazyGridState,
+    navigationEnabled: Boolean,
     canGoPrevious: Boolean,
     canGoNext: Boolean,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onLayoutModeChange: (ExploreShowLayoutMode) -> Unit
 ) {
-    val navigationEnabled = navigationAvailable && !gridState.isScrollInProgress
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -947,8 +946,8 @@ private fun ExploreLayoutButton(
 @Composable
 private fun ExploreBookGridCard(
     book: SearchBook,
-    inBookshelf: Boolean,
     coverBitmapCache: SearchCoverBitmapCache,
+    inBookshelf: Boolean,
     onClick: () -> Unit
 ) {
     Column(
@@ -964,8 +963,8 @@ private fun ExploreBookGridCard(
                     .fillMaxWidth()
                     .aspectRatio(0.74f),
                 coverWidth = 108.dp,
-                coverHeight = 146.dp,
                 bitmapCache = coverBitmapCache,
+                coverHeight = 146.dp
             )
             if (inBookshelf) {
                 Box(

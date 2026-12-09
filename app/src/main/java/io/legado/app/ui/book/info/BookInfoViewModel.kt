@@ -136,6 +136,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
     private val bookshelf: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val waitDialogData = MutableLiveData<Boolean>()
     val actionLive = MutableLiveData<String>()
+    val refreshFinished = MutableLiveData<Unit>()
 
     init {
         execute {
@@ -576,6 +577,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }.onError {
             if (!bookRequests.isCurrent(request)) return@onError
             context.toastOnUi("LoadTocError:${it.localizedMessage}")
+            finishFailedBookLoad()
         }
     }
 
@@ -696,6 +698,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         bookInfo.value?.let {
             mutableBookInfo.value = it.copy(chapters = it.chapters.orEmpty())
         }
+        refreshFinished.postValue(Unit)
     }
 
 
@@ -713,6 +716,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }.onError {
             if (!bookRequests.isCurrent(request)) return@onError
             context.toastOnUi("LoadWebFileError\n${it.localizedMessage}")
+            finishFailedBookLoad()
         }.onSuccess {
             if (!bookRequests.isCurrent(request)) return@onSuccess
             webFiles.clear()

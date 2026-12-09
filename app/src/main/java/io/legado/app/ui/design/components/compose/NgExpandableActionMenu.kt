@@ -199,7 +199,8 @@ fun NgExpandableActionMenu(
 ) {
     val pane = LocalNgPaneBounds.current
     val density = LocalDensity.current
-    val requestedWidth = width ?: widthVariant.width ?: rememberNgExpandableActionMenuContentWidth(items)
+    val requestedWidth = width ?: widthVariant.width
+        ?: rememberNgExpandableActionMenuContentWidth(items)
     val resolvedWidth = if (pane == null) requestedWidth else requestedWidth.coerceAtMost(
         (with(density) { pane.width.toDp() } - 16.dp).coerceAtLeast(1.dp)
     )

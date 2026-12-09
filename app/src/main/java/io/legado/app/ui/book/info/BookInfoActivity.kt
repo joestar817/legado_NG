@@ -106,6 +106,7 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.bookshelf.BookshelfBookGroupSheet
+import io.legado.app.integration.video.NgVideoPreload
 import io.legado.app.ui.video.VideoPlayerActivity
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.ui.widget.dialog.WaitDialog
@@ -218,6 +219,7 @@ class BookInfoActivity :
         }
     }
     private var chapterChanged = false
+    private val videoDetailOwner = Any()
     private val cloudBookResult = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         viewModel.initData(intent)
     }
@@ -322,7 +324,11 @@ class BookInfoActivity :
                 showBook(snapshot.book)
             }
             snapshot.chapters?.let { upLoading(false, it) }
+            if (lifecycle.currentState == Lifecycle.State.RESUMED) preloadVideoDetail(snapshot.book)
             upCacheProgress(snapshot)
+        }
+        viewModel.refreshFinished.observe(this) {
+            upLoading(false, viewModel.currentChapterList())
         }
         viewModel.otherWorksData.observe(this) { showOtherWorks(it) }
         viewModel.otherWorksLoadingData.observe(this) {
@@ -337,6 +343,7 @@ class BookInfoActivity :
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        NgVideoPreload.leaveDetail(videoDetailOwner)
         setIntent(intent)
         uiState = uiState.copy(scrollResetToken = uiState.scrollResetToken + 1)
         viewModel.initData(intent)
@@ -526,8 +533,8 @@ class BookInfoActivity :
     }
 
     private fun toggleSplitLongChapter() {
-        upLoading(true)
         viewModel.getBook()?.let { current ->
+            upLoading(true)
             val enabled = !current.getSplitLongChapter()
             current.setSplitLongChapter(enabled)
             updateBookSnapshot(current)
@@ -605,8 +612,8 @@ class BookInfoActivity :
     }
 
     private fun refreshToc() {
-        upLoading(true)
         viewModel.getBook()?.let {
+            upLoading(true)
             viewModel.loadChapter(it, true, isFromBookInfo = true)
         }
     }
@@ -1213,15 +1220,20 @@ class BookInfoActivity :
     }
 
     private fun upLoading(isLoading: Boolean, chapterList: List<BookChapter>? = null) {
+        if (!isLoading) {
+            uiState = uiState.copy(isRefreshing = false)
+        }
         when {
             isLoading -> {
                 uiState = uiState.copy(
+                    isRefreshing = true,
                     tocText = getString(R.string.toc_s, getString(R.string.loading)),
                 )
             }
 
             chapterList.isNullOrEmpty() -> {
                 uiState = uiState.copy(
+                    isRefreshing = false,
                     tocText = getString(
                         R.string.toc_s,
                         getString(R.string.error_load_toc),
@@ -1233,6 +1245,7 @@ class BookInfoActivity :
             else -> {
                 book?.let {
                     uiState = uiState.copy(
+                        isRefreshing = false,
                         book = it.copy(),
                         tocText = getString(R.string.toc_s, it.durChapterTitle),
                         latestText = getString(R.string.lasted_show, it.latestChapterTitle),
@@ -1703,11 +1716,14 @@ class BookInfoActivity :
                     .putExtra("inBookshelf", viewModel.inBookshelf)
                     .also(AudioPlayActivity::applyAutoStart)
             )
-            book.isVideo -> readBookResult.launch(
-                Intent(this, VideoPlayerActivity::class.java)
+            book.isVideo -> {
+                val token = NgVideoPreload.offerDetail(videoDetailOwner, viewModel.bookSource, book,
+                    viewModel.currentChapterList(book).orEmpty())
+                readBookResult.launch(Intent(this, VideoPlayerActivity::class.java)
                     .putExtra("bookUrl", book.bookUrl)
                     .putExtra("inBookshelf", viewModel.inBookshelf)
-            )
+                    .putExtra(NgVideoPreload.DETAIL_TOKEN, token ?: 0L))
+            }
 
             else -> readBookResult.launch(
                 Intent(
@@ -1753,6 +1769,25 @@ class BookInfoActivity :
         } else {
             waitDialog.dismiss()
         }
+    }
+
+    private fun preloadVideoDetail(book: Book?) {
+        if (book?.isVideo == true) {
+            NgVideoPreload.preloadDetail(videoDetailOwner, viewModel.bookSource, book,
+                viewModel.currentChapterList(book).orEmpty())
+        } else {
+            NgVideoPreload.leaveDetail(videoDetailOwner)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        preloadVideoDetail(book)
+    }
+
+    override fun onPause() {
+        NgVideoPreload.leaveDetail(videoDetailOwner)
+        super.onPause()
     }
 
      override fun onStart() {

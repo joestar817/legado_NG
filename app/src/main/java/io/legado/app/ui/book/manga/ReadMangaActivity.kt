@@ -1,4 +1,10 @@
 package io.legado.app.ui.book.manga
+import io.legado.app.help.book.isPdf
+
+import io.legado.app.integration.manga.ChapterPretranslationProgress
+import io.legado.app.integration.manga.NgMangaReaderBridge
+import io.legado.app.integration.manga.NgMangaTranslationBridge
+import io.legado.app.integration.manga.NgMangaTranslationDialog
 
 import android.content.Intent
 import android.os.Bundle
@@ -11,6 +17,9 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import com.bumptech.glide.Glide
@@ -84,6 +93,8 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
     override val viewModel by viewModels<ReadMangaViewModel>()
     override val bindNgToolbarMenu = false
     private val ui = MangaReaderState()
+    private var chapterPretranslation by mutableStateOf<ChapterPretranslationProgress?>(null)
+    private var chapterPretranslationJob: Job? = null
     private val networkChangedListener by lazy { NetworkChangedListener(this) }
     private var justInitData = false
     private var confirmation: ComponentDialog? = null
@@ -176,12 +187,17 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
     override fun upContent() {
         contentJob?.cancel()
         contentJob = lifecycleScope.launch {
-            val data = withContext(IO) { ReadManga.mangaContents }
+            // This only assembles the in-memory window. Do not suspend between its
+            // capture and publishing the matching chapter/progress to Compose.
+            val data = ReadManga.mangaContents
             // ReadManga constructs only MangaPage / ReaderLoading entries; retain its list identity.
             @Suppress("UNCHECKED_CAST")
             val pages = data.items as List<BaseMangaPage>
             val book = ReadManga.book
-            val reposition = ui.loading || ui.bookUrl != book?.bookUrl.orEmpty()
+            val landingOutsideWindow = ui.preserveScrollOnUpdate && ui.chapterIndex != ReadManga.durChapterIndex &&
+                ui.pages.none { it.chapterIndex == ReadManga.durChapterIndex }
+            val reposition = (!ui.preserveScrollOnUpdate && ui.loading) || landingOutsideWindow ||
+                ui.bookUrl != book?.bookUrl.orEmpty()
             MangaScrollDiagnostics.event("CONTENT") {
                 "reposition=$reposition current=${ReadManga.durChapterIndex}:${ReadManga.durChapterPos} " +
                     "pos=${data.pos} oldCount=${ui.pages.size} count=${pages.size} " +
@@ -205,10 +221,11 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
             if (reposition && data.curFinish) {
                 ui.jumpTo(data.pos)
                 ui.currentPage = data.items.getOrNull(data.pos) as? MangaPage
-                ui.loading = false
-                ui.error = null
             }
             if (data.curFinish) {
+                ui.loading = false
+                ui.error = null
+                ui.preserveScrollOnUpdate = false
                 ui.tailLoading = ReadManga.hasNextChapter && !data.nextFinish
                 ui.tailRetry = false
                 ui.tailMessage = when {
@@ -221,29 +238,34 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
         }
     }
     private fun onPageVisible(page: BaseMangaPage) {
-        if (ui.loading) return
+        if (ui.loading || !ui.acceptProgress(page)) return
         MangaScrollDiagnostics.event("ACTIVE") {
             "candidate=${mangaPageKey(page)} current=${ReadManga.durChapterIndex}:${ReadManga.durChapterPos}"
         }
-        when {
-            page.chapterIndex > ReadManga.durChapterIndex -> ReadManga.moveToNextChapter()
-            page.chapterIndex < ReadManga.durChapterIndex -> ReadManga.moveToPrevChapter()
-            page is MangaPage -> {
-                val visibleKey = "${ui.bookUrl}:${mangaPageKey(page)}"
-                ReadManga.durChapterPos = page.index
-                if (lastVisiblePageKey != visibleKey) {
-                    lastVisiblePageKey = visibleKey
-                    ReadManga.curPageChanged()
+        val current = page as? MangaPage ?: return
+        if (current.chapterIndex != ReadManga.durChapterIndex) {
+            if (ui.paged) {
+                if (current.chapterIndex > ReadManga.durChapterIndex) {
+                    ReadManga.moveToNextChapter(preservePosition = true)
+                } else {
+                    ReadManga.moveToPrevChapter(preservePosition = true)
                 }
-                ui.currentPage = page
-                ui.chapterName = page.mChapterName
-                ui.chapterIndex = page.chapterIndex
-                ui.imageIndex = page.index
-                ui.imageCount = page.imageCount
-                ui.chapterCount = page.chapterSize
-                ui.chapterUrl = ReadManga.curMangaChapter?.chapter?.getAbsoluteURL().orEmpty()
             }
+            return
         }
+        val visibleKey = "${ui.bookUrl}:${mangaPageKey(current)}"
+        ReadManga.durChapterPos = current.index
+        if (lastVisiblePageKey != visibleKey) {
+            lastVisiblePageKey = visibleKey
+            ReadManga.curPageChanged()
+        }
+        ui.currentPage = current
+        ui.chapterName = current.mChapterName
+        ui.chapterIndex = current.chapterIndex
+        ui.imageIndex = current.index
+        ui.imageCount = current.imageCount
+        ui.chapterCount = current.chapterSize
+        ui.chapterUrl = ReadManga.curMangaChapter?.chapter?.getAbsoluteURL().orEmpty()
     }
     fun skipToPage(index: Int) {
         val position = ui.pages.binarySearch {
@@ -256,10 +278,24 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
         ui.currentPage = ui.pages[position] as? MangaPage
         ui.jumpTo(position)
     }
-    override fun showLoading() { lifecycleScope.launch { ui.loading = true; ui.error = null } }
+    override fun showLoading(preservePosition: Boolean) {
+        lifecycleScope.launch {
+            ui.preserveScrollOnUpdate = preservePosition
+            if (preservePosition) {
+                ui.loading = false
+                ui.tailLoading = true
+                ui.tailRetry = false
+                ui.tailMessage = "加载中"
+            } else {
+                ui.loading = true
+                ui.error = null
+            }
+        }
+    }
     override fun startLoad() { lifecycleScope.launch { ui.tailLoading = true; ui.tailRetry = false; ui.tailMessage = "加载中" } }
     override fun loadFail(msg: String, retry: Boolean) {
         lifecycleScope.launch {
+            ui.preserveScrollOnUpdate = false
             if (ui.loading) { ui.error = msg; ui.retryAllowed = retry }
             else { ui.tailLoading = false; ui.tailRetry = true; ui.tailMessage = "加载失败，点击重试" }
         }
@@ -316,11 +352,47 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
             MangaAction.RETRY -> { showLoading(); ReadManga.loadOrUpContent() }
             MangaAction.TAIL_RETRY -> { startLoad(); ReadManga.loadOrUpContent() }
             MangaAction.RESET_READING -> confirmResetReading()
+            MangaAction.TRANSLATION_SETTINGS -> {
+                setPanel(MangaPanel.NONE)
+                ui.externalModal = true
+                NgMangaTranslationDialog.show(
+                    this,
+                    canPretranslate = ui.currentPage != null,
+                    progress = { chapterPretranslation },
+                    onPretranslate = ::pretranslateCurrentChapter,
+                    onCancelPretranslation = { chapterPretranslationJob?.cancel() },
+                ) {
+                    chapterPretranslationJob?.cancel()
+                    ReadManga.book?.let { NgMangaTranslationBridge.invalidateBook(it.bookUrl) }
+                    ui.translationEnabled = NgMangaTranslationBridge.configuration.enabled
+                    ui.translationRevision++
+                }.setOnDismissListener { ui.externalModal = false }
+            }
             MangaAction.OPEN_WEB -> openChapterWeb()
             MangaAction.WEB_MODE -> showConfirmation(getString(R.string.open_fun), getString(R.string.use_browser_open),
                 getString(R.string.yes), getString(R.string.no), { AppConfig.readUrlInBrowser = true }, { AppConfig.readUrlInBrowser = false })
         }
     }
+    private fun pretranslateCurrentChapter() {
+        if (chapterPretranslationJob?.isCompleted == false) return
+        val book = ReadManga.book?.copy() ?: return
+        val current = ui.currentPage ?: return
+        val pages = ui.pages.filterIsInstance<MangaPage>().filter { it.chapterIndex == current.chapterIndex }
+        if (pages.isEmpty()) return
+        val start = pages.indexOf(current).coerceAtLeast(0)
+        val ordered = pages.drop(start) + pages.take(start)
+        chapterPretranslation = ChapterPretranslationProgress(current.mChapterName, pages.size)
+        chapterPretranslationJob = lifecycleScope.launch {
+            try {
+                NgMangaTranslationBridge.pretranslateChapter(book, ordered) { status ->
+                    chapterPretranslation = chapterPretranslation?.record(status)
+                }
+            } finally {
+                chapterPretranslation = chapterPretranslation?.let { if (it.running) it.copy(cancelled = true) else it }
+            }
+        }
+    }
+
     private fun updateSourceUi() {
         val source = ReadManga.bookSource
         val chapter = ReadManga.curMangaChapter?.chapter
@@ -398,7 +470,28 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
             }
             MangaSetting.SCALE -> { ui.scaleEnabled = enabled; AppConfig.disableMangaScale = !enabled }
             MangaSetting.CLICK -> { ui.clickTurn = enabled; AppConfig.disableClickScroll = !enabled }
-            MangaSetting.PRELOAD -> { ui.preload = value; AppConfig.mangaPreDownloadNum = value }
+            MangaSetting.PDF_AHEAD -> {
+                ui.pdfAhead = value.coerceIn(0, 16)
+                io.legado.app.integration.manga.NgMangaPdfBridge.saveAhead(ui.pdfAhead)
+                ui.currentPage?.let { page -> ReadManga.book?.takeIf { it.isPdf }?.let { book ->
+                    lifecycleScope.launch { io.legado.app.integration.manga.NgMangaPdfBridge.window(book.copy(), page.mImageUrl) }
+                } }
+            }
+            MangaSetting.DOUBLE_PAGE -> {
+                ui.doublePage = enabled
+                NgMangaReaderBridge.preferences = NgMangaReaderBridge.preferences.copy(doublePage = enabled)
+                skipToPage(ui.imageIndex)
+            }
+            MangaSetting.CHAPTER_AHEAD -> {
+                ui.chapterAhead = value.coerceIn(0, 100)
+                NgMangaReaderBridge.preferences = NgMangaReaderBridge.preferences.copy(chapterAhead = ui.chapterAhead)
+                ReadManga.curPageChanged()
+            }
+            MangaSetting.CHAPTER_BEHIND -> {
+                ui.chapterBehind = value.coerceIn(0, 100)
+                NgMangaReaderBridge.preferences = NgMangaReaderBridge.preferences.copy(chapterBehind = ui.chapterBehind)
+                ReadManga.curPageChanged()
+            }
             MangaSetting.CATALOG_STYLE -> {
                 ui.catalogStyle = ReadCatalogStyle.entries[value]
                 putPrefString(PreferKey.readCatalogStyle, ui.catalogStyle.value)

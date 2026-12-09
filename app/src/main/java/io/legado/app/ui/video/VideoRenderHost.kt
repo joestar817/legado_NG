@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
-import io.legado.app.help.gsyVideo.VideoPlaybackBridge
-import io.legado.app.help.gsyVideo.VideoPlaybackState
-import io.legado.app.help.gsyVideo.BiliDanmukuParser
-import io.legado.app.help.gsyVideo.DanmakuAdapter
+import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.help.video.VideoPlaybackState
+import io.legado.app.help.video.BiliDanmukuParser
+import io.legado.app.help.video.DanmakuAdapter
 import io.legado.app.model.VideoPlay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,9 +38,25 @@ fun VideoRenderHost(owner: Any, state: VideoPlaybackState, danmakuVisible: Boole
                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     private var output: Surface? = null
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                        output = Surface(texture).also { VideoPlaybackBridge.attach(owner, it) }
+                        var lastSample = texture.timestamp
+                        output = Surface(texture).also { surface ->
+                            VideoPlaybackBridge.attach(owner, surface, width, height) {
+                                val latestFrame = texture.timestamp
+                                if (!isAvailable || !isShown || latestFrame == lastSample) return@attach null
+                                lastSample = latestFrame
+                                val viewWidth = this@apply.width
+                                val viewHeight = this@apply.height
+                                val longestEdge = maxOf(viewWidth, viewHeight)
+                                if (longestEdge <= 0) return@attach null
+                                val scale = (720f / longestEdge).coerceAtMost(1f)
+                                getBitmap((viewWidth * scale).toInt().coerceAtLeast(1),
+                                    (viewHeight * scale).toInt().coerceAtLeast(1))
+                            }
+                        }
                     }
-                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
+                        output?.let { VideoPlaybackBridge.resize(owner, it, width, height) }
+                    }
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
                         output?.let { VideoPlaybackBridge.detach(owner, it); it.release() }

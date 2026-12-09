@@ -20,6 +20,7 @@ import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.storage.ImportOldData
+import io.legado.app.integration.source.NgSourceImportAdapter
 import io.legado.app.model.SharedJsScope
 import io.legado.app.ui.source.edit.SourceEditorSession
 import io.legado.app.ui.source.edit.hasSameEditorConfiguration
@@ -186,6 +187,8 @@ class BookSourceEditViewModel(application: Application) : BaseViewModel(applicat
 
     internal suspend fun importSource(text: String): BookSourceEditImport {
         val content = text.trim().removePrefix("\uFEFF")
+        val decompressed = NgSourceImportAdapter.decompress(content)
+        if (decompressed != content) return importSource(decompressed)
         if (content.isAbsUrl()) {
             val body = okHttpClient.newCallStrResponse { url(content) }.body
                 ?: throw NoStackTraceException("格式不对")
@@ -197,7 +200,12 @@ class BookSourceEditViewModel(application: Application) : BaseViewModel(applicat
         val json = entry?.takeIf { it.isJsonObject }?.asJsonObject
             ?: throw NoStackTraceException("格式不对")
         val mainJs = json.get("mainJs")?.takeIf { it.isJsonPrimitive }?.asString
-        val source = if (mainJs.isNullOrBlank() && (json.has("ruleSearchUrl") || json.has("ruleFindUrl"))) {
+        val converted = if (mainJs.isNullOrBlank()) {
+            NgSourceImportAdapter.convertOrNull(content)?.first()
+        } else {
+            null
+        }
+        val source = converted ?: if (mainJs.isNullOrBlank() && (json.has("ruleSearchUrl") || json.has("ruleFindUrl"))) {
             ImportOldData.fromOldBookSource(jsonPath.parse(json.toString()))
         } else {
             GSON.fromJson(json, BookSource::class.java)

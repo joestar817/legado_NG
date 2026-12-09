@@ -41,6 +41,7 @@ desugar = "2.1.5"
 swiperefreshlayout = "1.2.0"
 collection = "1.5.0"
 
+textRecognitionChinese = "16.0.1"
 zxingLite = "3.3.0"
 
 #不要更新版本
@@ -63,10 +64,9 @@ commonsText = "1.13.1"
 htmlunitCoreJs = "5.3.0-legado.4-android21.1"
 
 #noinspection GradleDependency,NewerVersionAvailable
-media3 = "1.8.0"
+media3 = "1.11.1"
 soundtouchJni = "1.1.1"
 #noinspection GradleDependency
-gsyvideoplayer = "11.3.0"
 
 #noinspection GradleDependency
 webkit = "1.14.0"
@@ -99,6 +99,11 @@ androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
 androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+androidx-media3-datasource-rtmp = { module = "androidx.media3:media3-datasource-rtmp", version.ref = "media3" }
+androidx-media3-exoplayer-dash = { module = "androidx.media3:media3-exoplayer-dash", version.ref = "media3" }
+androidx-media3-exoplayer-rtsp = { module = "androidx.media3:media3-exoplayer-rtsp", version.ref = "media3" }
+androidx-media3-exoplayer-smoothstreaming = { module = "androidx.media3:media3-exoplayer-smoothstreaming", version.ref = "media3" }
+androidx-media3-effect = {module = "androidx.media3:media3-effect", version.ref = "media3"}
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version = "1.9.1" }
@@ -143,8 +148,6 @@ media3-session = { module = "androidx.media3:media3-session", version.ref = "med
 soundtouch-jni-android = { module = "com.tianscar.soundtouch:soundtouch-jni-android", version.ref = "soundtouchJni" }
 soundtouch-jni-core = { module = "com.tianscar.soundtouch:soundtouch-jni-core", version.ref = "soundtouchJni" }
 
-gsyVideoPlayer-java = { module = "io.github.carguo:gsyvideoplayer-java", version.ref = "gsyvideoplayer" }
-gsyVideoPlayer-exo2 = { module = "io.github.carguo:gsyvideoplayer-exo2", version.ref = "gsyvideoplayer" }
 danmakuFlameMaster = { module = "com.github.CarGuo.DanmakuFlameMaster:DanmakuFlameMaster", version.ref = "danmaku" }
 
 markwon-core = { module = "io.noties.markwon:core", version.ref = "markwon" }
@@ -161,6 +164,8 @@ preference-preference = { module = "androidx.preference:preference", version.ref
 preference-ktx = { module = "androidx.preference:preference-ktx", version.ref = "preference" }
 
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+okhttp-brotli = { module = "com.squareup.okhttp3:okhttp-brotli", version.ref = "okhttp" }
+okhttp-zstd = { module = "com.squareup.okhttp3:okhttp-zstd", version.ref = "okhttp" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobufJavalite" }
 
 quick-chinese-transfer-core = { module = "com.github.liuyueyi.quick-chinese-transfer:quick-transfer-core", version.ref = "quickChineseTransfer" }
@@ -227,6 +232,7 @@ material-color-utilities = { module = "com.materialkolor:material-color-utilitie
 htmlunit-core-js = { module = "org.htmlunit:htmlunit-core-js", version.ref = "htmlunitCoreJs" }
 
 renderscript-intrinsics-replacement-toolkit = { module = "com.github.TomasValenta:renderscript-intrinsics-replacement-toolkit", version = "8eaa829ddd" }
+text-recognition-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "textRecognitionChinese" }
 zxing-lite = { module = "com.github.jenly1314:zxing-lite", version.ref = "zxingLite" }
 
 [bundles]

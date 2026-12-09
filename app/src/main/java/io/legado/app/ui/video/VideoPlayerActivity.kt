@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -80,7 +82,8 @@ import android.widget.FrameLayout
 import android.provider.Settings
 import androidx.compose.runtime.*
 import io.legado.app.base.ComposeActivityBinding
-import io.legado.app.help.gsyVideo.VideoPlaybackBridge
+import io.legado.app.help.video.VideoPlaybackBridge
+import io.legado.app.integration.video.NgVideoPreload
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
@@ -105,10 +108,12 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
     private var showShelfConfirm by mutableStateOf(false)
     private var pendingFloat = false
     private var handedOff = false
-    private var initialPresentation = false
     private var orientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     private var windowedCutoutMode: Int? = null
     private var immersiveWindowApplied = false
+    private var windowedDecorBackground: Drawable? = null
+    private var windowedContrastEnforcement: Pair<Boolean, Boolean>? = null
+    private var windowedNavigationBarDividerColor: Int? = null
     private var initIntroView = false
     private val introTextView by lazy {
         initIntroView = true
@@ -153,27 +158,26 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         val continuing = (!intent.getBooleanExtra("isNew", true) || savedInstanceState != null) && VideoPlay.source != null
-        if (!continuing) {
-            VideoPlay.singleUrl = intent.hasExtra("videoUrl")
-            VideoPlay.videoUrl = intent.getStringExtra("videoUrl")
-            VideoPlay.videoTitle = intent.getStringExtra("videoTitle")
-            VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
-            if (!VideoPlay.initSource(intent.getStringExtra("sourceKey"), intent.getIntExtra("sourceType", 0),
-                    intent.getStringExtra("bookUrl"), intent.getStringExtra("record"))) {
-                super.finish(); return
-            }
-            VideoPlay.startPlay(VideoPlaybackBridge)
-            if (!VideoPlay.singleUrl) VideoPlay.saveRead(VideoPlay.durChapterPos)
+        if (!continuing && !startFromIntent(intent)) {
+            super.finish()
+            return
         }
-        savedInstanceState?.getString("videoPresentation")?.let {
-            presentation = runCatching { VideoPresentation.valueOf(it) }.getOrDefault(VideoPresentation.WINDOW)
-            initialPresentation = true
-            setupSystemBar()
+        // 首次组合前确定模式；全屏方向由用户选择决定，不等待解码器尺寸。
+        val savedPresentation = savedInstanceState?.getString("videoPresentation")?.let {
+            runCatching { VideoPresentation.valueOf(it) }.getOrNull()
         }
-        VideoPlay.book?.takeIf { book ->
-            val intro = book.getDisplayIntro().orEmpty()
-            intro.startsWith("<useweb>") || intro.startsWith("<usehtml>") || intro.startsWith("<md>")
-        }?.let(::showBookIntro)
+        val playback = VideoPlaybackBridge.state.value
+        val initialMode = savedPresentation ?: when {
+            VideoPlay.startFull && VideoPlay.autoPlay -> VideoPresentation.FULLSCREEN
+            continuing && playback.prepared && playback.width > 0 && playback.height > 0 && playback.aspect < 1f / 1.2f ->
+                VideoPresentation.IMMERSIVE
+            else -> VideoPresentation.WINDOW
+        }
+        if (initialMode != VideoPresentation.WINDOW) changePresentation(initialMode)
+        if (savedPresentation != null) {
+            orientation = savedInstanceState?.getInt("videoWindowOrientation", orientation) ?: orientation
+        }
+        bindBookIntro()
         viewModel.upStarMenuData.observe(this) { revision++ }
         binding.composeView.setContent {
             NgAppTheme(updateSystemBars = false) {
@@ -212,13 +216,49 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
             VideoPlaybackBridge.state.collect { state ->
                 if (state.playing || state.preparing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if (!initialPresentation && state.prepared && state.width > 0 && state.height > 0) {
-                    initialPresentation = true
-                    if (VideoPlay.startFull && VideoPlay.autoPlay) changePresentation(VideoPresentation.FULLSCREEN)
-                    else if (VideoPlay.isPortraitVideo) changePresentation(VideoPresentation.IMMERSIVE)
-                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.hasExtra(NgVideoPreload.DETAIL_TOKEN)) return
+        setIntent(intent)
+        if (!startFromIntent(intent)) {
+            super.finish()
+            return
+        }
+        if (pooledWebView != null) {
+            introContainer.removeAllViews()
+            destroyWeb()
+            initIntroView = true
+        }
+        bindBookIntro()
+        revision++
+    }
+
+    private fun bindBookIntro() {
+        VideoPlay.book?.takeIf { book ->
+            val intro = book.getDisplayIntro().orEmpty()
+            intro.startsWith("<useweb>") || intro.startsWith("<usehtml>") || intro.startsWith("<md>")
+        }?.let(::showBookIntro)
+    }
+
+    private fun startFromIntent(intent: Intent): Boolean {
+        val detailToken = intent.getLongExtra(NgVideoPreload.DETAIL_TOKEN, 0L).takeIf { it > 0 }
+        intent.removeExtra(NgVideoPreload.DETAIL_TOKEN)
+        VideoPlay.singleUrl = intent.hasExtra("videoUrl")
+        VideoPlay.videoUrl = intent.getStringExtra("videoUrl")
+        VideoPlay.videoTitle = intent.getStringExtra("videoTitle")
+        VideoPlay.inBookshelf = intent.getBooleanExtra("inBookshelf", true)
+        if (!VideoPlay.initSource(intent.getStringExtra("sourceKey"), intent.getIntExtra("sourceType", 0),
+                intent.getStringExtra("bookUrl"), intent.getStringExtra("record"))) {
+            detailToken?.let(NgVideoPreload::discardDetailOffer)
+            return false
+        }
+        VideoPlay.startPlay(VideoPlaybackBridge, detailToken)
+        if (!VideoPlay.singleUrl) VideoPlay.saveRead(VideoPlay.durChapterPos)
+        return true
     }
 
     private fun selectEpisode(volumeIndex: Int, episodeIndex: Int) {
@@ -233,7 +273,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
         VideoPlay.startPlay(VideoPlaybackBridge)
     }
     private fun changePresentation(mode: VideoPresentation) {
-        if (presentation == VideoPresentation.WINDOW) {
+        if (presentation == VideoPresentation.WINDOW && mode != VideoPresentation.WINDOW) {
             orientation = when (requestedOrientation) {
                 ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,
                 ActivityInfo.SCREEN_ORIENTATION_USER,
@@ -245,18 +285,29 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
         }
         presentation = mode
         setupSystemBar()
+        // “全屏”明确进入横屏；竖屏沉浸由独立的“竖屏”入口负责。
         requestedOrientation = when (mode) {
             VideoPresentation.WINDOW -> orientation
             VideoPresentation.IMMERSIVE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            VideoPresentation.FULLSCREEN -> if (VideoPlay.isPortraitVideo) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            VideoPresentation.FULLSCREEN -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+    @Suppress("DEPRECATION")
     override fun setupSystemBar() {
         val windowed = presentation == VideoPresentation.WINDOW
         if (windowed && immersiveWindowApplied) {
             // 分屏时 Base 不执行 fullScreen，也要恢复进入沉浸前的窗口适配。
             WindowCompat.setDecorFitsSystemWindows(window, true)
+            window.decorView.background = windowedDecorBackground
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                windowedContrastEnforcement?.let { (status, navigation) ->
+                    window.isStatusBarContrastEnforced = status
+                    window.isNavigationBarContrastEnforced = navigation
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                windowedNavigationBarDividerColor?.let { window.navigationBarDividerColor = it }
+            }
         }
         super.setupSystemBar()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -279,13 +330,39 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
             }
         }
         if (!windowed) {
+            if (!immersiveWindowApplied) {
+                windowedDecorBackground = window.decorView.background
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    windowedContrastEnforcement = window.isStatusBarContrastEnforced to window.isNavigationBarContrastEnforced
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    windowedNavigationBarDividerColor = window.navigationBarDividerColor
+                }
+            }
             WindowCompat.setDecorFitsSystemWindows(window, false)
+            // 替换 Drawable，避免 setBackgroundColor 原地修改已保存的主题背景。
+            window.decorView.background = ColorDrawable(android.graphics.Color.BLACK)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.navigationBarDividerColor = android.graphics.Color.TRANSPARENT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
         }
         immersiveWindowApplied = !windowed
         toggleSystemBar(windowed)
+        window.decorView.requestApplyInsets()
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("videoPresentation", presentation.name)
+        outState.putInt("videoWindowOrientation", orientation)
         super.onSaveInstanceState(outState)
     }
     private fun handleAction(id: Int) {
@@ -397,6 +474,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
     override fun finish() {
         if (pendingFloat) return
         if (handedOff || VideoPlay.book == null) return super.finish()
+        VideoPlaybackBridge.cancelEpisodeResolution()
         if (VideoPlay.inBookshelf) { callBackBookEnd(); return super.finish() }
         if (!AppConfig.showAddToShelfAlert) {
             callBackBookEnd(); viewModel.removeFromBookshelf { super.finish() }
@@ -412,7 +490,10 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
     override fun onDestroy() {
         destroyWeb()
         if (initGetter) glideImageGetter.clear()
-        if (!handedOff && !isChangingConfigurations) VideoPlaybackBridge.release(this)
+        if (!handedOff && !isChangingConfigurations) {
+            VideoPlaybackBridge.cancelEpisodeResolution()
+            VideoPlaybackBridge.release(this)
+        }
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }

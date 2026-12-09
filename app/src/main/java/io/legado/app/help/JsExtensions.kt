@@ -14,6 +14,9 @@ import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.data.entities.BookSource
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.integration.rule.NgYiciyuanBridge
+import io.legado.app.integration.FeatureBootstrap
+import io.legado.features.adapter.VideoRuleFeatures
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.BackstageWebView
 import io.legado.app.help.http.BookSourceCookieStore
@@ -99,6 +102,15 @@ interface JsExtensions : JsEncodeUtils {
 
     fun getSource(): BaseSource?
     fun getTag(): String?
+
+    fun aJax(url: Any): String? = ajax(url)
+    fun fetch(url: Any): Any = fetch(url, null)
+    fun fetch(url: Any, options: Any?): Any = NgYiciyuanBridge.fetch(url, options, getSource(), context)
+    fun match(text: Any?, regex: Any?): Array<String> = FeatureBootstrap.features.match(text, regex)
+    fun match(text: Any?, regex: Any?, index: Int): String? = match(text, regex).getOrNull(index)
+    fun match(text: Any?, regex: Any?, index: Double): String? = match(text, regex, index.toInt())
+    fun get(value: Any?, key: String): String? = FeatureBootstrap.features.get(value, key)
+    fun webView(url: String?, js: String?): String? = webView(null, url, js)
 
     private fun bookSourceFileRoot(): File? {
         val source = getSource() as? BookSource ?: return null
@@ -373,6 +385,7 @@ interface JsExtensions : JsEncodeUtils {
     @JavascriptInterface
     fun openVideoPlayer(url: String, title: String, isFloat: Boolean) {
         rhinoContext.ensureActive()
+        if (VideoRuleFeatures.capture(url)) return
         if (
             blockSourceInteraction(
                 SourceInteractionRequest(
@@ -397,6 +410,7 @@ interface JsExtensions : JsEncodeUtils {
 
     fun startBrowser(url: String, title: String, html: String?) {
         rhinoContext.ensureActive()
+        if (VideoRuleFeatures.capture(url, html)) return
         if (
             blockSourceInteraction(
                 SourceInteractionRequest(
@@ -423,6 +437,7 @@ interface JsExtensions : JsEncodeUtils {
 
     fun startBrowserAwait(url: String, title: String, refetchAfterSuccess: Boolean, html: String?): StrResponse {
         rhinoContext.ensureActive()
+        if (VideoRuleFeatures.capture(url, html)) return StrResponse(url, url)
         blockSourceInteraction(
             request = SourceInteractionRequest(
                 kind = SourceInteractionKind.BROWSER_VERIFICATION,
@@ -1410,6 +1425,8 @@ interface JsExtensions : JsEncodeUtils {
     fun openUrl(url: String, mimeType: String? = null) {
         require(url.length < 64 * 1024) { "openUrl parameter url too long" }
         rhinoContextOrNull?.ensureActive()
+        if ((url.startsWith("http://", true) || url.startsWith("https://", true)) &&
+            VideoRuleFeatures.capture(url)) return
         if (url.startsWith("legado://") || url.startsWith("yuedu://")) {
             appCtx.startActivity<OnLineImportActivity> {
                 data = url.toUri()
