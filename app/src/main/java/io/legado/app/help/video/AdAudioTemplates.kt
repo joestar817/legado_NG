@@ -1,13 +1,14 @@
 package io.legado.app.help.video
 
 import android.content.SharedPreferences
+import io.legado.features.adskip.ContentAdDetector
 
 /** Stores only audio signatures. Playback positions are always taken from the current scan. */
 internal class AdAudioTemplates(private val preferences: SharedPreferences) {
     private val key = "audio_templates_v1"
     private var templates = preferences.getString(key, null).orEmpty().lineSequence().take(16).mapNotNull { line ->
-        val values = line.split(',').mapNotNull(String::toIntOrNull)
-        values.takeIf { it.size in 32..360 && it.all { value -> value in 0..0x0fffffff } }
+        val values = line.split(',').map { it.toIntOrNull() ?: return@mapNotNull null }
+        values.takeIf(ContentAdDetector::isValidTemplate)
     }.toList()
 
     fun read(): List<List<Int>> = templates

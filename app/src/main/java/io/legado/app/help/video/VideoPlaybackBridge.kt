@@ -128,6 +128,9 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private val adPreview = VideoAdPreview()
     private val adTemplates by lazy { AdAudioTemplates(adPreferences) }
     private var previewJob: Job? = null
+    private var openingAudioScanned = false
+    private var previewDuringBuffering = false
+    private var adLearningJob: Job? = null
     private var previewIdentity: Any? = null
     private var previewCoveredUntil = 0L
     private var previewNextAttempt = 0L
@@ -463,8 +466,10 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     private fun resetAdTimeline() {
+        adLearningJob?.cancel()
         framePreview.clear()
         clearAdPreview()
+        openingAudioScanned = false
         contentSkipUndone = false
         clearAdSkipNotice()
         frameAdScanner.reset()
@@ -495,6 +500,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         adPreferences.edit().putBoolean("detect_hls", enabled).apply()
         mutableState.update { it.copy(detectAds = enabled) }
         if (!enabled) {
+            adLearningJob?.cancel()
             clearAdPreview()
             frameAdScanner.reset()
             frameAds = emptyList()
@@ -506,10 +512,14 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     fun setAdPreview(enabled: Boolean) {
         adPreferences.edit().putBoolean("preview_content", enabled).apply()
         mutableState.update { it.copy(previewAds = enabled) }
-        if (!enabled) clearAdPreview()
+        if (!enabled) {
+            adLearningJob?.cancel()
+            clearAdPreview()
+        }
     }
 
     fun clearLearnedAds() {
+        adLearningJob?.cancel()
         adTemplates.clear()
         clearAdPreview()
     }
@@ -529,7 +539,11 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     private fun inspectUpcomingAds() {
-        if (!state.value.previewAds || captureAdFrame == null || !canInspectAdFrame() || previewJob?.isActive == true) return
+        if (!state.value.previewAds || !canInspectAdFrame() ||
+            previewJob?.isActive == true || adLearningJob?.isActive == true) return
+        val templates = adTemplates.read()
+        if (inspectOpeningAudio(templates)) return
+        if (captureAdFrame == null) return
         val position = manager.currentPosition
         val now = SystemClock.elapsedRealtime()
         val duration = manager.duration
@@ -546,9 +560,9 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         val end = minOf(start + 24_000, buffered, duration)
         if (end - start < 8_000 || end <= previewCoveredUntil + 2_000) return
         val window = AdSegment(start, end)
-        val templates = adTemplates.read()
         val session = manager
         previewNextAttempt = now + 5_000
+        previewDuringBuffering = false
         previewJob = scope.launch {
             val picture = if (previewAudioOnly) null else withTimeoutOrNull(15_000) {
                 adPreview.scan(media, window, picture = true)
@@ -583,26 +597,76 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         }
     }
 
-    private fun learnAdAudio(segment: AdSegment) {
-        if (!state.value.detectAds || !state.value.previewAds) return
+    private fun inspectOpeningAudio(templates: List<List<Int>>): Boolean {
+        if (openingAudioScanned || contentSkipUndone || templates.isEmpty()) return false
+        val longest = templates.maxOf { it.size } * ContentAdDetector.AUDIO_STEP_MS
+        val end = minOf(longest + 3_000, ContentAdDetector.MAX_AD_MS, manager.duration)
+        if (manager.currentPosition >= end) {
+            openingAudioScanned = true
+            return false
+        }
+        val media = manager.adPreviewMedia() ?: return false
+        val session = manager
+        openingAudioScanned = true
+        previewIdentity = media.identity
+        previewDuringBuffering = true
+        previewJob = scope.launch {
+            val samples = withTimeoutOrNull(30_000) {
+                adPreview.scan(media, AdSegment(0, end), picture = false)
+            } ?: return@launch
+            val matches = withContext(Dispatchers.Default) { ContentAdDetector.match(templates, samples.audio) }
+            if (manager !== session || manager.adPreviewMedia()?.identity != media.identity) return@launch
+            previewCoveredUntil = end
+            previewAudio = samples.audio
+            previewMatches = mergeAdSegments(previewMatches + matches)
+            rebuildAdTimeline()
+        }
+        return true
+    }
+
+    private fun learnAdAudio(segment: AdSegment): String {
+        adLearningJob?.cancel()
+        val marked = "已标记广告位置，本次播放将跳过"
+        if (!state.value.detectAds || !state.value.previewAds) {
+            return "$marked。开启预扫内嵌广告后可学习声音"
+        }
         val length = segment.endMs - segment.startMs
-        if (length !in 5_000..ContentAdDetector.MAX_AD_MS) return
-        val media = manager.adPreviewMedia() ?: return
+        if (length !in 5_000..ContentAdDetector.MAX_AD_MS) {
+            return "$marked。声音学习支持 5–45 秒的片段"
+        }
+        val media = manager.adPreviewMedia() ?: return "$marked。此片源暂不支持声音学习"
         if (previewIdentity == media.identity) {
             val cached = ContentAdDetector.learn(segment, previewAudio)
             if (cached != null) {
                 adTemplates.add(cached)
-                return
+                return "$marked，已保存广告声音样本"
             }
         }
         previewJob?.cancel()
         val window = AdSegment((segment.startMs - 500).coerceAtLeast(0), minOf(manager.duration, segment.endMs + 500))
         val session = manager
-        previewJob = scope.launch {
-            val samples = withTimeoutOrNull(18_000) { adPreview.scan(media, window, picture = false) } ?: return@launch
-            if (manager !== session || manager.adPreviewMedia()?.identity != media.identity) return@launch
-            ContentAdDetector.learn(segment, samples.audio)?.let(adTemplates::add)
+        adLearningJob = scope.launch {
+            val samples = try {
+                withTimeout(60_000) { adPreview.scan(media, window, picture = false) }
+            } catch (_: TimeoutCancellationException) {
+                AppLog.put("广告声音学习超时，样本未保存", toast = true)
+                return@launch
+            }
+            if (manager !== session || manager.adPreviewMedia()?.identity != media.identity) {
+                AppLog.put("片源已变化，广告声音样本未保存", toast = true)
+                return@launch
+            }
+            val template = samples?.let { ContentAdDetector.learn(segment, it.audio) }
+            when {
+                samples == null -> AppLog.put("未能读取完整的广告音频，样本未保存", toast = true)
+                template == null -> AppLog.put("广告音频缺少足够的声音特征，样本未保存", toast = true)
+                else -> {
+                    adTemplates.add(template)
+                    AppLog.put("已保存广告声音样本，后续播放可自动匹配", toast = true)
+                }
+            }
         }
+        return "$marked。正在学习广告声音"
     }
 
     private fun inspectAdFrame() {
@@ -642,8 +706,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         manualAds = segments
         rebuildAdTimeline()
         mutableState.update { it.copy(adMarkStart = null, manualAdCount = segments.size) }
-        learnAdAudio(AdSegment(start, position))
-        return "已标记广告位置，仅本次播放有效"
+        return learnAdAudio(AdSegment(start, position))
     }
 
     fun cancelAdMark() {
@@ -802,7 +865,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     override fun onInfo(what: Int, extra: Int) {
         when (what) {
             701 -> {
-                previewJob?.cancel()
+                if (!previewDuringBuffering) previewJob?.cancel()
                 mutableState.update { it.copy(buffering = true) }
             }
             702 -> mutableState.update { it.copy(buffering = false) }
