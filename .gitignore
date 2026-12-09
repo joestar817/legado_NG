@@ -99,3 +99,8 @@ __pycache__/
 /lib/legado-ng-adapter/src/test/kotlin/io/legado/features/adapter/ExtensionChallengeSessionTest.kt
 /lib/video-preload/src/test/
 /lib/video-ad-skip/src/test/
+
+# Keep the video ad reuse regression visible without exposing other local tests.
+!/app/src/test/
+!/app/src/test/**/
+!/app/src/test/java/io/legado/app/help/video/AdPreviewReuseTest.kt

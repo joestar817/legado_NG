@@ -1,6 +1,7 @@
 package io.legado.app.help.video
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.view.Surface
 import androidx.media3.common.*
 import androidx.media3.common.util.Size
@@ -9,9 +10,12 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.*
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.hls.HlsManifest
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.legado.app.help.http.okHttpClient
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.exoplayer.ExoPlayerHelper
 import io.legado.app.integration.video.NgVideoBridge
 import io.legado.app.integration.video.NgVideoDataSource
@@ -50,9 +54,36 @@ internal class Media3VideoEngine {
     private val timelineWindow = Timeline.Window()
     private var previewItem: MediaItem? = null
     private var previewData: DataSource.Factory? = null
-    private var previewSources: DefaultMediaSourceFactory? = null
+    private var scrubData: DataSource.Factory? = null
+    private var scrubSources: DefaultMediaSourceFactory? = null
     private var scrubMediaItem: MediaItem? = null
     private var previewEntity: AdPreviewEntityTag? = null
+    private var adAudio: PlaybackAdAudio? = null
+    private var adSegments: AdPreviewSegments? = null
+    private var adSampling = false
+    private var renderedFirstFrame = false
+    private var samplingPlaylist: HlsMediaPlaylist? = null
+    val adSession get() = player
+    private var networkBytes: VideoNetworkBytes? = null
+    val playbackNetworkBytes get() = networkBytes?.total ?: 0L
+
+    fun setAdSampling(enabled: Boolean) {
+        adSampling = enabled
+        refreshAdSampling()
+    }
+
+    fun adAudioSnapshot(afterVersion: Long = -1) = adAudio?.snapshot(afterVersion)
+
+    private fun refreshAdSampling() {
+        val current = player
+        val enabled = adSampling && renderedFirstFrame && current != null && canSeek && !isLive &&
+            singlePeriodWindow(current) != null
+        val playlist = if (enabled) hlsAdPlaylist() else null
+        adAudio?.enable(enabled, reset = playlist !== samplingPlaylist)
+        samplingPlaylist = playlist
+        adSegments?.configure(if (enabled) adPreviewMedia()?.hlsSnapshot else null)
+    }
+
     private var previewSupported = false
     private var failed = false
     private var preparationNotified = false
@@ -73,20 +104,24 @@ internal class Media3VideoEngine {
     val canSeek get() = player?.isCurrentMediaItemSeekable == true
     val isLive get() = player?.isCurrentMediaItemLive == true
     val reusable get() = player != null && !failed && !isLive
+    val warming get() = player?.let { !failed && (it.isLoading || it.playbackState == Player.STATE_BUFFERING) } == true
+    val playbackSpeed get() = player?.playbackParameters?.speed ?: 1f
     fun adPreviewMedia(): VideoAdPreviewMedia? {
         val current = player ?: return null
         if (!previewSupported || !canSeek || isLive || current.currentTimeline.isEmpty) return null
         val data = previewData ?: return null
         val item = previewItem ?: return null
-        val window = current.currentTimeline.getWindow(current.currentMediaItemIndex, timelineWindow)
-        if (window.positionInFirstPeriodUs != 0L || window.firstPeriodIndex != window.lastPeriodIndex) return null
+        val window = singlePeriodWindow(current) ?: return null
         val manifest = window.manifest
         if (manifest is HlsManifest) {
             val playlist = manifest.mediaPlaylist
             val multivariant = manifest.multivariantPlaylist
             if (playlist.protectionSchemes != null || !playlist.hasEndTag || playlist.durationUs != window.durationUs ||
                 multivariant.variants.size > 1 || multivariant.audios.isNotEmpty() || multivariant.videos.isNotEmpty()) return null
-            return VideoAdPreviewMedia(item, data, playlist)
+            val remote = playlist.baseUri.startsWith("https://", ignoreCase = true) ||
+                playlist.baseUri.startsWith("http://", ignoreCase = true)
+            return VideoAdPreviewMedia(item, data, playlist,
+                segments = adSegments.takeIf { remote && multivariant.subtitles.isEmpty() })
         }
         val uri = item.localConfiguration?.uri ?: return null
         if (uri.lastPathSegment?.substringAfterLast('.')?.equals("mp4", ignoreCase = true) != true) return null
@@ -95,18 +130,20 @@ internal class Media3VideoEngine {
         return VideoAdPreviewMedia(item, data, entityTag = entity)
     }
 
-    fun detectHlsAds(): HlsAdBreaks {
-        val current = player ?: return HlsAdBreaks()
+    private fun singlePeriodWindow(current: ExoPlayer): Timeline.Window? {
         val timeline = current.currentTimeline
-        if (timeline.isEmpty) return HlsAdBreaks()
+        if (timeline.isEmpty) return null
+        return timeline.getWindow(current.currentMediaItemIndex, timelineWindow).takeIf {
+            it.positionInFirstPeriodUs == 0L && it.firstPeriodIndex == it.lastPeriodIndex
+        }
+    }
+
+    fun hlsAdPlaylist(): HlsMediaPlaylist? {
+        val current = player ?: return null
+        val timeline = current.currentTimeline
+        if (timeline.isEmpty || current.isCurrentMediaItemLive) return null
         val manifest = timeline.getWindow(current.currentMediaItemIndex, timelineWindow).manifest as? HlsManifest
-            ?: return HlsAdBreaks()
-        val playlist = manifest.mediaPlaylist
-        if (!playlist.hasEndTag || current.isCurrentMediaItemLive) return HlsAdBreaks()
-        return HlsAdDetector.detect(playlist.tags, playlist.segments.map { segment ->
-            HlsAdSegment(segment.relativeStartTimeUs / 1_000,
-                (segment.relativeStartTimeUs + segment.durationUs) / 1_000, segment.url)
-        }, playlist.startTimeUs.takeIf { playlist.hasProgramDateTime }?.div(1_000))
+        return manifest?.mediaPlaylist?.takeIf { it.hasEndTag }
     }
 
     val currentVideoWidth get() = player?.videoSize?.let { (it.width * it.pixelWidthHeightRatio).toInt() } ?: 0
@@ -137,10 +174,15 @@ internal class Media3VideoEngine {
         val cached = ExoPlayerHelper.createCacheDataSourceFactory(http)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val upstream = if (cache) DataSource.Factory { NgVideoDataSource(cached.createDataSource(), http.createDataSource()) } else http
-        val sources = DefaultMediaSourceFactory(appCtx)
-            .setDataSourceFactory(DefaultDataSource.Factory(appCtx, upstream))
+        val segments = AdPreviewSegments().also { adSegments = it }
+        val observed = DataSource.Factory { segments.observe(upstream.createDataSource()) }
+        networkBytes = if (AppConfig.recordLog) VideoNetworkBytes() else null
+        val playbackData = DefaultDataSource.Factory(appCtx, observed)
+        networkBytes?.let(playbackData::setTransferListener)
+        val playbackSources = DefaultMediaSourceFactory(appCtx)
+            .setDataSourceFactory(playbackData)
             .setLiveTargetOffsetMs(5000)
-        previewSources = sources
+        scrubData = DefaultDataSource.Factory(appCtx, upstream)
         scrubMediaItem = item
         val baseLoadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(policy.minMs, policy.maxMs, policy.startMs, policy.resumeMs)
@@ -148,9 +190,14 @@ internal class Media3VideoEngine {
         val budget = StandbyBufferBudget().also { if (!warmup) it.activate() }
         standbyBudget = budget
         val loadControl = NgVideoLoadControl(baseLoadControl, budget)
-        val created = ExoPlayer.Builder(appCtx, DefaultRenderersFactory(appCtx).setEnableDecoderFallback(VideoPlay.decoderFallback))
+        val audio = PlaybackAdAudio().also { adAudio = it }
+        val renderers = object : DefaultRenderersFactory(appCtx) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? =
+                super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)?.let { audio.tap.wrap(it) }
+        }.setEnableDecoderFallback(VideoPlay.decoderFallback)
+        val created = ExoPlayer.Builder(appCtx, renderers)
             .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).setUsage(C.USAGE_MEDIA).build(), false)
-            .setMediaSourceFactory(sources)
+            .setMediaSourceFactory(playbackSources)
             .setLoadControl(loadControl)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -168,6 +215,7 @@ internal class Media3VideoEngine {
             }
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 if (player !== created) return
+                refreshAdSampling()
                 if (discardLiveWarmup && standbyBudget?.standby == true && created.isCurrentMediaItemLive) {
                     releaseMediaPlayer()
                     return
@@ -179,6 +227,8 @@ internal class Media3VideoEngine {
             }
             override fun onRenderedFirstFrame() {
                 if (player !== created) return
+                renderedFirstFrame = true
+                refreshAdSampling()
                 listener?.onVideoSizeChanged(created.videoSize.unappliedRotationDegrees)
                 listener?.onRenderedFirstFrame()
             }
@@ -204,7 +254,7 @@ internal class Media3VideoEngine {
         if (!warmup) NgVideoBridge.enhance(created)
         NgVideoBridge.selectAudio(created, request)
         setDisplay(output, outputWidth, outputHeight)
-        created.setMediaSource(NgVideoBridge.source(appCtx, sources.createMediaSource(item), request), startPositionMs.coerceAtLeast(0))
+        created.setMediaSource(NgVideoBridge.source(appCtx, playbackSources.createMediaSource(item), request), startPositionMs.coerceAtLeast(0))
         created.playWhenReady = playWhenReady
         if (warmup) created.volume = 0f
         created.prepare()
@@ -213,7 +263,9 @@ internal class Media3VideoEngine {
     /** Creates a muted, independently seekable player for timeline frame previews. */
     fun createFramePreviewPlayer(position: Long): ExoPlayer? {
         val item = scrubMediaItem ?: return null
-        val sources = previewSources ?: return null
+        val data = scrubData ?: return null
+        val sources = scrubSources ?: DefaultMediaSourceFactory(appCtx).setDataSourceFactory(data)
+            .setLiveTargetOffsetMs(5000).also { scrubSources = it }
         val preview = ExoPlayer.Builder(appCtx, DefaultRenderersFactory(appCtx)
             .setEnableDecoderFallback(VideoPlay.decoderFallback))
             .setMediaSourceFactory(sources)
@@ -293,10 +345,17 @@ internal class Media3VideoEngine {
     @Suppress("UNUSED_PARAMETER")
     fun setSpeed(speed: Float, soundTouch: Boolean) { player?.setPlaybackSpeed(speed) }
     fun releaseMediaPlayer() {
+        adAudio?.close()
+        adAudio = null
+        adSegments?.configure(null)
+        adSegments = null
+        samplingPlaylist = null
+        renderedFirstFrame = false
         previewSupported = false
         previewItem = null
         previewData = null
-        previewSources = null
+        scrubData = null
+        scrubSources = null
         scrubMediaItem = null
         previewEntity = null
         val previous = player
@@ -305,3 +364,9 @@ internal class Media3VideoEngine {
         previous?.release()
     }
 }
+
+@SuppressLint("UnsafeOptInUsageError")
+internal fun HlsMediaPlaylist.detectAds(): HlsAdBreaks = HlsAdDetector.detect(tags, segments.map { segment ->
+    HlsAdSegment(segment.relativeStartTimeUs / 1_000,
+        (segment.relativeStartTimeUs + segment.durationUs) / 1_000, segment.url)
+}, startTimeUs.takeIf { hasProgramDateTime }?.div(1_000))

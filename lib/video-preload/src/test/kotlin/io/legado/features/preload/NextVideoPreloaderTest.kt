@@ -6,7 +6,7 @@ import org.junit.Test
 
 class NextVideoPreloaderTest {
     private data class Resource(val id: String, val expiry: Long? = null)
-    private class Player { var releases = 0; var usable = true }
+    private class Player { var releases = 0; var usable = true; var warming = false }
     private class Fixture {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var now = 10_000L
@@ -14,7 +14,7 @@ class NextVideoPreloaderTest {
         val loader = NextVideoPreloader<String, Resource, Player>(scope,
             policy = VideoPreloadPolicy(debounceMs = 0), now = { now },
             expiresAt = { it.expiry }, usable = { it.usable },
-            release = { it.releases++ }, onFailure = { failures += it })
+            release = { it.releases++ }, onFailure = { failures += it }, warming = { it.warming })
         fun close() { loader.clear(); scope.cancel() }
     }
 
@@ -199,5 +199,63 @@ class NextVideoPreloaderTest {
         assertTrue(gate.update(true, 1_500))
         assertFalse(gate.update(false, 1_501))
         assertFalse(gate.update(true, 2_000))
+    }
+
+    @Test fun adPreviewRequiresStablePlaybackAndSafeBufferLead() {
+        assertFalse(AdPreviewPolicy.canStart(2_999, 60_000))
+        assertFalse(AdPreviewPolicy.canStart(3_000, 19_999))
+        assertTrue(AdPreviewPolicy.canStart(3_000, 20_000))
+    }
+
+    @Test fun adPreviewCancelsWhenForegroundBuffersOrHeadroomDrops() {
+        assertTrue(AdPreviewPolicy.shouldCancel(isBuffering = true, bufferedAheadMs = 60_000))
+        assertTrue(AdPreviewPolicy.shouldCancel(isBuffering = false, bufferedAheadMs = 9_999))
+        assertFalse(AdPreviewPolicy.shouldCancel(isBuffering = false, bufferedAheadMs = 10_000))
+    }
+
+    @Test fun suspendedWarmupReleasesLoadingPlayerButRetainsIdlePlayerForHandoff() {
+        val f = Fixture()
+        try {
+            val loading = Player().apply { warming = true }
+            f.loader.update("next", true, { Resource("next") }, { loading })
+            assertTrue(f.loader.hasBackgroundWork)
+            f.loader.suspendBackground()
+            assertFalse(f.loader.hasBackgroundWork)
+            assertEquals(1, loading.releases)
+
+            val idle = Player()
+            f.loader.update("next", true, { Resource("next") }, { idle })
+            assertFalse(f.loader.hasBackgroundWork)
+            f.loader.suspendBackground()
+            assertSame(idle, f.loader.take("next")?.player)
+            assertEquals(0, idle.releases)
+        } finally { f.close() }
+    }
+
+    @Test fun cancellingResolutionDoesNotFreeBackgroundSlotBeforeCleanup() = runBlocking {
+        val f = Fixture()
+        val finishCleanup = CompletableDeferred<Unit>()
+        try {
+            var resolveCalls = 0
+            f.loader.update("next", true, {
+                try { awaitCancellation() }
+                finally { withContext(NonCancellable) { finishCleanup.await() } }
+            }, { error("must not create a cancelled player") })
+            f.loader.suspendBackground()
+            assertTrue(f.loader.hasBackgroundWork)
+            f.loader.update("next", true, { resolveCalls++; Resource("next") }, { Player() })
+            assertEquals(0, resolveCalls)
+            finishCleanup.complete(Unit)
+            f.loader.awaitPendingStop()
+            assertFalse(f.loader.hasBackgroundWork)
+            f.loader.update("next", true, { resolveCalls++; Resource("next") }, { Player() })
+            assertEquals(1, resolveCalls)
+        } finally { finishCleanup.complete(Unit); f.close() }
+    }
+
+    @Test fun previewBufferHeadroomUsesActualPlaybackTime() {
+        assertEquals(20_000L, AdPreviewPolicy.bufferAheadMs(10_000, 50_000, 2f))
+        assertEquals(10_000L, AdPreviewPolicy.bufferAheadMs(10_000, 15_000, 0.5f))
+        assertEquals(0L, AdPreviewPolicy.bufferAheadMs(10_000, 0, 1f))
     }
 }

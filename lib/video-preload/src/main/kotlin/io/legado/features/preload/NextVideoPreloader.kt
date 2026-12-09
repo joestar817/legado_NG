@@ -32,6 +32,7 @@ class NextVideoPreloader<K : Any, R : Any, P : Any>(
     private val usable: (P) -> Boolean = { true },
     private val release: (P) -> Unit,
     private val onFailure: (Exception) -> Unit = {},
+    private val warming: (P) -> Boolean = { false },
 ) {
     private var key: K? = null
     private var generation = 0L
@@ -40,6 +41,18 @@ class NextVideoPreloader<K : Any, R : Any, P : Any>(
     private var slot: PreloadedVideo<R, P>? = null
     private var validUntil = 0L
     private var retryAt = 0L
+
+    val hasBackgroundWork: Boolean
+        get() = task?.isCompleted == false || slot?.player?.let(warming) == true
+
+    fun suspendBackground() {
+        cancelPending()
+        if (slot?.player?.let(warming) == true) discard()
+    }
+
+    suspend fun awaitPendingStop() {
+        task?.join()
+    }
 
     fun update(candidate: K?, eligible: Boolean, resolve: suspend () -> R, prepare: (R) -> P) {
         if (candidate != key) {
@@ -56,7 +69,7 @@ class NextVideoPreloader<K : Any, R : Any, P : Any>(
             cancelPending()
             return
         }
-        if (slot != null || task?.isActive == true || now() < retryAt) return
+        if (slot != null || task?.isCompleted == false || now() < retryAt) return
         val ticket = generation
         task = scope.launch(start = CoroutineStart.LAZY) {
             var player: P? = null
@@ -108,11 +121,10 @@ class NextVideoPreloader<K : Any, R : Any, P : Any>(
     }
 
     private fun cancelPending() {
-        if (task?.isActive == true) {
+        if (slot == null && task?.isActive == true) {
             generation++
             task?.cancel()
         }
-        task = null
     }
 
     private fun discard() {

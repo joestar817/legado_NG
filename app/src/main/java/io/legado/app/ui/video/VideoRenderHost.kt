@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -40,15 +41,16 @@ fun VideoRenderHost(owner: Any, state: VideoPlaybackState, danmakuVisible: Boole
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                         var lastSample = texture.timestamp
                         output = Surface(texture).also { surface ->
-                            VideoPlaybackBridge.attach(owner, surface, width, height) {
+                            VideoPlaybackBridge.attach(owner, surface, width, height,
+                                isFrameVisible = { isAvailable && isShown && windowVisibility == View.VISIBLE }) { maxEdge ->
                                 val latestFrame = texture.timestamp
-                                if (!isAvailable || !isShown || latestFrame == lastSample) return@attach null
+                                if (latestFrame == lastSample) return@attach null
                                 lastSample = latestFrame
                                 val viewWidth = this@apply.width
                                 val viewHeight = this@apply.height
                                 val longestEdge = maxOf(viewWidth, viewHeight)
                                 if (longestEdge <= 0) return@attach null
-                                val scale = (720f / longestEdge).coerceAtMost(1f)
+                                val scale = (maxEdge.toFloat() / longestEdge).coerceAtMost(1f)
                                 getBitmap((viewWidth * scale).toInt().coerceAtLeast(1),
                                     (viewHeight * scale).toInt().coerceAtLeast(1))
                             }

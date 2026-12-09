@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParserFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.ParsingLoadable
+import io.legado.features.adskip.AdSegment
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
@@ -25,19 +26,35 @@ internal class VideoAdPreviewMedia(
     private val data: DataSource.Factory,
     private val playlist: HlsMediaPlaylist? = null,
     private val entityTag: String? = null,
+    private val segments: AdPreviewSegments? = null,
 ) {
     // Compare by identity. A different playlist snapshot can have a different advertisement timeline.
     val identity: Any = playlist ?: entityTag ?: item
 
-    fun createSource(): MediaSource {
-        val remainingBytes = AtomicLong(12L * 1024 * 1024)
-        val boundedData = DataSource.Factory { BoundedAdPreviewDataSource(data.createDataSource(), remainingBytes, entityTag) }
+    val hlsSnapshot get() = playlist
+    val hasSegmentCache get() = playlist != null && segments != null
+
+    fun cachedWindow(range: AdSegment, minimumMs: Long, allowLaterStart: Boolean = false): AdSegment? =
+        playlist?.let { segments?.cachedWindow(it, range, minimumMs, allowLaterStart) }
+
+    fun createSource(cacheOnly: Boolean, networkBytes: VideoNetworkBytes?, maxReadBytes: Long): MediaSource {
+        val remainingBytes = AtomicLong(maxReadBytes)
+        val network = DataSource.Factory {
+            data.createDataSource().also { source -> networkBytes?.let(source::addTransferListener) }
+        }
+        val upstream = if (playlist != null && segments != null) segments.factory(playlist, network.takeUnless { cacheOnly }) else network
+        val boundedData = DataSource.Factory { BoundedAdPreviewDataSource(upstream.createDataSource(), remainingBytes, entityTag) }
         val snapshot = playlist ?: return DefaultMediaSourceFactory(boundedData).createMediaSource(item)
         // Reuse precisely the playlist used for playback. Refetching the master could return different ads.
         val parser = ParsingLoadable.Parser<HlsPlaylist> { _, _ -> snapshot }
         val mediaItem = item.buildUpon().setUri(snapshot.baseUri).build()
         return HlsMediaSource.Factory { type ->
-            if (type == C.DATA_TYPE_MANIFEST) ByteArrayDataSource(byteArrayOf(0)) else boundedData.createDataSource()
+            when (type) {
+                C.DATA_TYPE_MANIFEST -> ByteArrayDataSource(byteArrayOf(0))
+                C.DATA_TYPE_MEDIA -> boundedData.createDataSource()
+                else -> if (cacheOnly) boundedData.createDataSource()
+                    else BoundedAdPreviewDataSource(network.createDataSource(), remainingBytes, entityTag = null)
+            }
         }.setPlaylistParserFactory(object : HlsPlaylistParserFactory {
             override fun createPlaylistParser() = parser
             override fun createPlaylistParser(
@@ -49,7 +66,7 @@ internal class VideoAdPreviewMedia(
 }
 
 @SuppressLint("UnsafeOptInUsageError")
-private class BoundedAdPreviewDataSource(
+internal class BoundedAdPreviewDataSource(
     private val upstream: DataSource,
     private val remaining: AtomicLong,
     private val entityTag: String?,
@@ -66,9 +83,22 @@ private class BoundedAdPreviewDataSource(
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0
-        val allowed = minOf(remaining.get(), length.toLong()).toInt()
-        if (allowed <= 0) throw IOException("Ad preview byte limit reached")
-        return upstream.read(buffer, offset, allowed).also { if (it > 0) remaining.addAndGet(-it.toLong()) }
+        val allowed = reserve(length)
+        var consumed = 0
+        try {
+            return upstream.read(buffer, offset, allowed).also { consumed = it.coerceAtLeast(0) }
+        } finally {
+            remaining.addAndGet((allowed - consumed).toLong())
+        }
+    }
+
+    private fun reserve(length: Int): Int {
+        while (true) {
+            val budget = remaining.get()
+            if (budget <= 0) throw IOException("Ad preview byte limit reached")
+            val allowed = minOf(budget, length.toLong()).toInt()
+            if (remaining.compareAndSet(budget, budget - allowed)) return allowed
+        }
     }
 }
 
