@@ -129,6 +129,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private val adTemplates by lazy { AdAudioTemplates(adPreferences) }
     private var previewJob: Job? = null
     private var openingAudioScanned = false
+    private var openingAudioRetryAt = 0L
     private var previewDuringBuffering = false
     private var adLearningJob: Job? = null
     private var previewIdentity: Any? = null
@@ -470,6 +471,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         framePreview.clear()
         clearAdPreview()
         openingAudioScanned = false
+        openingAudioRetryAt = 0L
         contentSkipUndone = false
         clearAdSkipNotice()
         frameAdScanner.reset()
@@ -602,7 +604,8 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         val current = state.value
         if (openingAudioScanned || contentSkipUndone || !playWhenReady || url.isNullOrBlank() ||
             !current.detectAds || !current.previewAds || current.adMarkStart != null ||
-            previewJob?.isActive == true || adLearningJob?.isActive == true) return false
+            previewJob?.isActive == true || adLearningJob?.isActive == true ||
+            SystemClock.elapsedRealtime() < openingAudioRetryAt) return false
         val templates = adTemplates.read()
         if (templates.isEmpty()) return false
         val media = manager.adPreviewMedia() ?: return false
@@ -620,7 +623,12 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
             val window = AdSegment(0, end)
             val samples = withTimeoutOrNull(30_000) {
                 adPreview.scanOpeningAudio(media, window, templates)
-            } ?: return@launch
+            }
+            if (samples == null) {
+                openingAudioScanned = false
+                openingAudioRetryAt = SystemClock.elapsedRealtime() + 45_000
+                return@launch
+            }
             if (manager !== session || manager.adPreviewMedia()?.identity != media.identity) return@launch
             previewCoveredUntil = samples.audio.keys.last()
             previewAudio = samples.audio

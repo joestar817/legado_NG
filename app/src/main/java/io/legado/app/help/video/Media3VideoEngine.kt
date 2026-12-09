@@ -85,7 +85,7 @@ internal class Media3VideoEngine {
             val playlist = manifest.mediaPlaylist
             val multivariant = manifest.multivariantPlaylist
             if (playlist.protectionSchemes != null || !playlist.hasEndTag || playlist.durationUs != window.durationUs ||
-                multivariant.variants.size != 1 || multivariant.audios.isNotEmpty() || multivariant.videos.isNotEmpty()) return null
+                multivariant.variants.size > 1 || multivariant.audios.isNotEmpty() || multivariant.videos.isNotEmpty()) return null
             return VideoAdPreviewMedia(item, data, playlist)
         }
         val uri = item.localConfiguration?.uri ?: return null
