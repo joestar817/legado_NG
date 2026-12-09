@@ -9,6 +9,7 @@ import androidx.media3.common.GlTextureInfo
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.GlRect
 import androidx.media3.common.util.Size
@@ -19,6 +20,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.video.PlaceholderSurface
@@ -41,22 +43,37 @@ internal class VideoAdPreview {
 
     suspend fun scan(
         media: VideoAdPreviewMedia, range: AdSegment, picture: Boolean,
+    ): Result? = scan(media, range, picture, openingTemplates = emptyList())
+
+    suspend fun scanOpeningAudio(
+        media: VideoAdPreviewMedia, range: AdSegment, templates: List<List<Int>>,
+    ): Result? = scan(media, range, picture = false, openingTemplates = templates)
+
+    private suspend fun scan(
+        media: VideoAdPreviewMedia, range: AdSegment, picture: Boolean, openingTemplates: List<List<Int>>,
     ): Result? = suspendCancellableCoroutine { continuation ->
-        val scan = Scan(media, range, picture) { result ->
+        val scan = Scan(media, range, picture, openingTemplates) { result ->
             if (continuation.isActive) continuation.resume(result)
         }
         continuation.invokeOnCancellation { worker.post { scan.stop() } }
         worker.post { if (continuation.isActive) scan.start() }
     }
 
-    data class Result(val audio: Map<Long, Int>, val pictures: List<ContentAdDetector.Picture>)
+    data class Result(
+        val audio: Map<Long, Int>,
+        val pictures: List<ContentAdDetector.Picture>,
+        val matches: List<AdSegment> = emptyList(),
+    )
 
     private inner class Scan(
         private val media: VideoAdPreviewMedia,
         private val range: AdSegment,
         private val picture: Boolean,
+        private val openingTemplates: List<List<Int>>,
         private val complete: (Result?) -> Unit,
     ) : Player.Listener {
+        private val openingScan = openingTemplates.isNotEmpty()
+        private var lastCheckedSample = -1L
         private var player: ExoPlayer? = null
         private var surface: PlaceholderSurface? = null
         private var finished = false
@@ -65,13 +82,25 @@ internal class VideoAdPreview {
         private val checkCompletion = object : Runnable {
             override fun run() {
                 val current = player ?: return
-                // Video effects can keep the renderer active after the clipped input is exhausted.
-                if (current.currentPosition >= range.endMs - range.startMs + 750 &&
+                if (openingScan) {
+                    val samples = audio.snapshot()
+                    val latest = samples.keys.lastOrNull() ?: -1L
+                    if (latest > lastCheckedSample) {
+                        lastCheckedSample = latest
+                        val matches = ContentAdDetector.match(openingTemplates, samples)
+                        if (matches.isNotEmpty()) {
+                            stop()
+                            complete(Result(samples, emptyList(), matches))
+                            return
+                        }
+                    }
+                } else if (current.currentPosition >= range.endMs - range.startMs + 750 &&
                     audio.hasCoverage(range) && frames.hasFrames()) {
+                    // Video effects can keep the renderer active after the clipped input is exhausted.
                     finish(true)
-                } else {
-                    worker.postDelayed(this, 200)
+                    return
                 }
+                worker.postDelayed(this, if (openingScan) 100 else 200)
             }
         }
 
@@ -82,10 +111,12 @@ internal class VideoAdPreview {
                         return audio.wrap(checkNotNull(super.buildAudioSink(context, false, false)))
                     }
                 }
+                val loadControl = DefaultLoadControl.Builder().setTargetBufferBytes(3 * 1024 * 1024)
+                if (openingScan) loadControl.setBufferDurationsMs(2_000, 12_000, 0, 0)
+                else loadControl.setBufferDurationsMs(2_000, 5_000, 150, 500)
                 val created = ExoPlayer.Builder(appCtx, renderers)
                     .setLooper(worker.looper)
-                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2_000, 5_000, 150, 500)
-                        .setTargetBufferBytes(3 * 1024 * 1024).build())
+                    .setLoadControl(loadControl.build())
                     .build()
                 player = created
                 created.addListener(this)
@@ -109,13 +140,18 @@ internal class VideoAdPreview {
                     }
                 }
                 created.volume = 0f
-                created.setPlaybackSpeed(if (picture) 3f else 6f)
+                if (openingScan) {
+                    val speed = DefaultAudioSink.MAX_PLAYBACK_SPEED
+                    created.playbackParameters = PlaybackParameters(speed, speed)
+                } else {
+                    created.setPlaybackSpeed(if (picture) 3f else 6f)
+                }
                 val source = ClippingMediaSource.Builder(media.createSource())
                     .setStartPositionMs(range.startMs).setEndPositionMs(range.endMs).build()
                 created.setMediaSource(source)
                 created.prepare()
                 created.playWhenReady = true
-                if (picture) worker.postDelayed(checkCompletion, 200)
+                if (openingScan || picture) worker.post(checkCompletion)
             } catch (_: RuntimeException) {
                 finish(false)
             }
@@ -142,7 +178,7 @@ internal class VideoAdPreview {
                 complete(null)
                 return
             }
-            complete(Result(signatures, pictures))
+            complete(Result(signatures, pictures, ContentAdDetector.match(openingTemplates, signatures)))
         }
 
         fun stop() {

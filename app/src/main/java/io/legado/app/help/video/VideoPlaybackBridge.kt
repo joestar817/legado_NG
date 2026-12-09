@@ -490,10 +490,12 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     override fun onTimelineChanged() {
         if (previewIdentity != null && previewIdentity != manager.adPreviewMedia()?.identity) clearAdPreview()
         val result = if (detectionEnabled && !url.isNullOrBlank()) manager.detectHlsAds() else HlsAdBreaks()
-        if (result == detectedAds) return
-        detectedAds = result
-        rebuildAdTimeline()
-        setSuspectedAd(null)
+        if (result != detectedAds) {
+            detectedAds = result
+            rebuildAdTimeline()
+            setSuspectedAd(null)
+        }
+        inspectOpeningAudio()
     }
 
     fun setAdDetection(enabled: Boolean) {
@@ -541,9 +543,8 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private fun inspectUpcomingAds() {
         if (!state.value.previewAds || !canInspectAdFrame() ||
             previewJob?.isActive == true || adLearningJob?.isActive == true) return
+        if (inspectOpeningAudio() || captureAdFrame == null) return
         val templates = adTemplates.read()
-        if (inspectOpeningAudio(templates)) return
-        if (captureAdFrame == null) return
         val position = manager.currentPosition
         val now = SystemClock.elapsedRealtime()
         val duration = manager.duration
@@ -597,29 +598,35 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         }
     }
 
-    private fun inspectOpeningAudio(templates: List<List<Int>>): Boolean {
-        if (openingAudioScanned || contentSkipUndone || templates.isEmpty()) return false
+    private fun inspectOpeningAudio(): Boolean {
+        val current = state.value
+        if (openingAudioScanned || contentSkipUndone || !playWhenReady || url.isNullOrBlank() ||
+            !current.detectAds || !current.previewAds || current.adMarkStart != null ||
+            previewJob?.isActive == true || adLearningJob?.isActive == true) return false
+        val templates = adTemplates.read()
+        if (templates.isEmpty()) return false
+        val media = manager.adPreviewMedia() ?: return false
         val longest = templates.maxOf { it.size } * ContentAdDetector.AUDIO_STEP_MS
         val end = minOf(longest + 3_000, ContentAdDetector.MAX_AD_MS, manager.duration)
         if (manager.currentPosition >= end) {
             openingAudioScanned = true
             return false
         }
-        val media = manager.adPreviewMedia() ?: return false
         val session = manager
         openingAudioScanned = true
         previewIdentity = media.identity
         previewDuringBuffering = true
         previewJob = scope.launch {
+            val window = AdSegment(0, end)
             val samples = withTimeoutOrNull(30_000) {
-                adPreview.scan(media, AdSegment(0, end), picture = false)
+                adPreview.scanOpeningAudio(media, window, templates)
             } ?: return@launch
-            val matches = withContext(Dispatchers.Default) { ContentAdDetector.match(templates, samples.audio) }
             if (manager !== session || manager.adPreviewMedia()?.identity != media.identity) return@launch
-            previewCoveredUntil = end
+            previewCoveredUntil = samples.audio.keys.last()
             previewAudio = samples.audio
-            previewMatches = mergeAdSegments(previewMatches + matches)
+            previewMatches = mergeAdSegments(previewMatches + samples.matches)
             rebuildAdTimeline()
+            if (samples.matches.isNotEmpty()) maybeSkipAd()
         }
         return true
     }
