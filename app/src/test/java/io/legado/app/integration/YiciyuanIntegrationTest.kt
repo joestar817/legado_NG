@@ -50,6 +50,43 @@ class YiciyuanIntegrationTest {
         assertNull(NgSourceImportAdapter.convertOrNull(GSON.toJson(restored)))
     }
 
+    @Test fun apkCompatibleEncryptedRulesImportFromCompressedSource() = runBlocking {
+        // Fixed vectors generated from the 2.4.2 APK's rule and address encoding.
+        val encrypted = """{
+          "bookSourceUrl":"https://comic.example", "bookSourceName":"encrypted fixture",
+          "ruleSearchUrl":":_S010_Wit5RiPOhAMAb1mG0XHJ7Ki7+RvR3WYye/6DALY2uqsFi4lsvRrSSmy6ZC04NlhG",
+          "ruleFindUrl":":_S010_Noo6C5yff/sBoCsxTIHoVw==",
+          "ruleSearchList":":_S010_1hV5S4YqRzWhMsDnwBfL0A==",
+          "ruleChapterList":":_H006_jtCq1nh++JN8HM7c+3n4PQ==",
+          "ruleContent":":_T006_wvIlmHRUDoYFfUcUP9tOWw==",
+          "ruleSearchCoverDecoder":":_S010_/eElQUBYAcpr50VVpYQ+Ng=="
+        }"""
+        val out = ByteArrayOutputStream()
+        DeflaterOutputStream(out).use { it.write("[$encrypted]".toByteArray()) }
+        val sources = arrayListOf<BookSource>()
+        val compressed = Base64.getEncoder().encodeToString(out.toByteArray())
+        assertEquals(0, readBookSourceImport(compressed.reader(), false, { sources.add(it) }, {}))
+        val source = sources.single()
+        assertTrue(NgYiciyuanBridge.isAdapterSource(source))
+        assertEquals("/search?q={{key}}&p={{page}}", source.searchUrl)
+        assertEquals("/hot\n/latest", source.exploreUrl)
+        assertEquals("article", source.ruleSearch!!.bookList)
+        assertEquals("@json:$.chapters[*]", source.ruleToc!!.chapterList)
+        assertEquals("$.title||$.name||$.chapter_name", source.ruleToc!!.chapterName)
+        assertEquals("@json:$.images[*]", source.ruleContent!!.content)
+        assertEquals("@js:result", source.coverDecodeJs)
+    }
+
+    @Test fun corruptEncryptedRuleReportsTheFieldAndSource() {
+        val broken = input.replace("$.images[*]", ":_H006_")
+        val failure = assertThrows(io.legado.app.exception.NoStackTraceException::class.java) {
+            NgSourceImportAdapter.convertOrNull(broken)
+        }
+        val message = failure.message.orEmpty()
+        assertTrue(message, message.contains("ruleBookContent (H006)"))
+        assertTrue(message, message.contains("fixture"))
+    }
+
     @Test fun importedRulesResolveSearchTocAndOriginalImageUsingNgEngine() {
         val source = NgSourceImportAdapter.convertOrNull(input)!!.single()
         val engine = AnalyzeRule(source = source)

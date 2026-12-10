@@ -9,6 +9,7 @@ import io.legado.features.api.source.ConvertedSourceDefinition
 import io.legado.features.api.rule.RuleFetchPort
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.util.regex.Matcher
 import java.util.regex.Pattern
 import java.util.zip.Inflater
@@ -38,6 +39,8 @@ object YiciyuanSourceConverter {
 
     const val ADAPTER_ID = "yiciyuan"
 
+    private val encryptedVersionPattern = Regex("[A-Za-z0-9]{1,16}")
+    private val encryptedRulePattern = Regex("""^:_([0-9A-Za-z]+)_(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val jsPattern = Pattern.compile("\\{\\{.+?\\}\\}", Pattern.CASE_INSENSITIVE)
     private val legadoFormatFields = setOf(
         "searchUrl",
@@ -45,8 +48,7 @@ object YiciyuanSourceConverter {
         "ruleSearch",
         "ruleExplore",
         "ruleBookInfo",
-        "ruleToc",
-        "ruleContent"
+        "ruleToc"
     )
     private val yiciyuanUrlRuleFields = setOf(
         "ruleSearchUrl",
@@ -61,7 +63,8 @@ object YiciyuanSourceConverter {
         "ruleChapterList",
         "ruleChapterName",
         "ruleChapterUrl",
-        "ruleBookContent"
+        "ruleBookContent",
+        "ruleContent"
     )
     private val yiciyuanSpecificFields = setOf(
         "sourceRemark",
@@ -500,7 +503,7 @@ object YiciyuanSourceConverter {
     }
 
     private fun Map<*, *>.hasLegadoFormatField(): Boolean =
-        keys.filterIsInstance<String>().any(legadoFormatFields::contains)
+        keys.filterIsInstance<String>().any(legadoFormatFields::contains) || get("ruleContent") is Map<*, *>
 
     private fun Map<*, *>.hasMeaningfulField(field: String): Boolean =
         get(field)?.toString()?.isNotBlank() == true
@@ -537,17 +540,33 @@ object YiciyuanSourceConverter {
             val bookSourceUrl = doc.readOptionalString("bookSourceUrl")?.takeIf { it.isNotBlank() }
                 ?: error("异次元书源地址为空")
             this["bookSourceUrl"] = bookSourceUrl
-            this["bookSourceName"] = doc.readOptionalString("bookSourceName").orEmpty()
+            val sourceName = doc.readOptionalString("bookSourceName").orEmpty()
+            this["bookSourceName"] = sourceName
+
+            fun readRule(vararg fields: String): String? {
+                for (field in fields) {
+                    val rule = doc.readNonBlankString(field) ?: continue
+                    val decoded = decryptHRule(rule, bookSourceUrl = bookSourceUrl)
+                    requireNotNull(decoded) {
+                        val version = rule.substringAfter(":_").substringBefore('_')
+                        val label = sourceName.ifBlank { bookSourceUrl }
+                        val versionLabel = version.takeIf { encryptedVersionPattern.matches(it) }
+                            ?.let { " ($it)" }.orEmpty()
+                        "《$label》的 $field$versionLabel 无法解密或版本不受支持"
+                    }
+                    return decoded
+                }
+                return null
+            }
+
             this["bookSourceGroup"] = doc.readOptionalString("bookSourceGroup")
             this["loginUrl"] = doc.readOptionalString("loginUrl")
             this["loginUi"] = doc.readOptionalString("loginUi")
             this["loginCheckJs"] = doc.readOptionalString("loginCheckJs")
-            this["coverDecodeJs"] = doc.readNonBlankString("ruleSearchCoverDecoder")
-                ?: doc.readNonBlankString("ruleCoverDecoder")
-                ?: doc.readNonBlankString("coverDecodeJs")
+            this["coverDecodeJs"] = readRule("ruleSearchCoverDecoder", "ruleCoverDecoder", "coverDecodeJs")
             this["bookSourceComment"] = doc.readOptionalString("sourceRemark")
                 ?: doc.readOptionalString("bookSourceComment").orEmpty()
-            this["bookUrlPattern"] = doc.readOptionalString("ruleBookUrlPattern")
+            this["bookUrlPattern"] = readRule("ruleBookUrlPattern")
             this["customOrder"] = doc.readInt("serialNumber") ?: 0
 
             val ua = doc.readOptionalString("httpUserAgent")
@@ -555,8 +574,8 @@ object YiciyuanSourceConverter {
                 this["header"] = GSON.toJson(mapOf("User-Agent" to ua))
             }
 
-            this["searchUrl"] = toNewUrl(doc.readOptionalString("ruleSearchUrl"))
-            this["exploreUrl"] = toNewUrls(doc.readOptionalString("ruleFindUrl"))
+            this["searchUrl"] = toNewUrl(readRule("ruleSearchUrl"))
+            this["exploreUrl"] = toNewUrls(readRule("ruleFindUrl"))
             if ((this["exploreUrl"] as? String).isNullOrBlank()) {
                 this["enabledExplore"] = false
             }
@@ -571,14 +590,14 @@ object YiciyuanSourceConverter {
             this["bookSourceType"] = bookSourceType
             this["enabled"] = doc.readBool("enable") ?: true
 
-            val searchList = toNewRule(doc.readNonBlankString("ruleSearchList"), "class.mh-list@tag.li||.comic-list li||.search-result-list li", bookSourceUrl)
-            val searchName = toNewRule(doc.readNonBlankString("ruleSearchName"), "class.title@tag.a@text||.title a@text||h2 a@text", bookSourceUrl)
-            val searchAuthor = toNewRule(doc.readNonBlankString("ruleSearchAuthor"), bookSourceUrl = bookSourceUrl)
-            val searchIntro = toNewRule(doc.readNonBlankString("ruleSearchIntroduce"), bookSourceUrl = bookSourceUrl)
-            val searchKind = toNewRule(doc.readNonBlankString("ruleSearchKind"), bookSourceUrl = bookSourceUrl)
-            val searchNoteUrl = toNewRule(doc.readNonBlankString("ruleSearchNoteUrl"), "a@href", bookSourceUrl)
-            val searchCoverUrl = toNewRule(doc.readNonBlankString("ruleSearchCoverUrl"), "img@src", bookSourceUrl)
-            val searchLastChapter = toNewRule(doc.readNonBlankString("ruleSearchLastChapter"), bookSourceUrl = bookSourceUrl)
+            val searchList = toNewRule(readRule("ruleSearchList"), "class.mh-list@tag.li||.comic-list li||.search-result-list li")
+            val searchName = toNewRule(readRule("ruleSearchName"), "class.title@tag.a@text||.title a@text||h2 a@text")
+            val searchAuthor = toNewRule(readRule("ruleSearchAuthor"))
+            val searchIntro = toNewRule(readRule("ruleSearchIntroduce"))
+            val searchKind = toNewRule(readRule("ruleSearchKind"))
+            val searchNoteUrl = toNewRule(readRule("ruleSearchNoteUrl"), "a@href")
+            val searchCoverUrl = toNewRule(readRule("ruleSearchCoverUrl"), "img@src")
+            val searchLastChapter = toNewRule(readRule("ruleSearchLastChapter"))
 
             this["ruleSearch"] = linkedMapOf(
                 "bookList" to searchList,
@@ -591,38 +610,30 @@ object YiciyuanSourceConverter {
                 "lastChapter" to searchLastChapter
             )
             this["ruleExplore"] = linkedMapOf(
-                "bookList" to (toNewRule(doc.readNonBlankString("ruleFindList"), bookSourceUrl = bookSourceUrl) ?: searchList),
-                "name" to (toNewRule(doc.readNonBlankString("ruleFindName"), bookSourceUrl = bookSourceUrl) ?: searchName),
-                "author" to (toNewRule(doc.readNonBlankString("ruleFindAuthor"), bookSourceUrl = bookSourceUrl) ?: searchAuthor),
-                "intro" to (toNewRule(doc.readNonBlankString("ruleFindIntroduce"), bookSourceUrl = bookSourceUrl) ?: searchIntro),
-                "kind" to (toNewRule(doc.readNonBlankString("ruleFindKind"), bookSourceUrl = bookSourceUrl) ?: searchKind),
-                "bookUrl" to (toNewRule(doc.readNonBlankString("ruleFindNoteUrl"), bookSourceUrl = bookSourceUrl) ?: searchNoteUrl),
-                "coverUrl" to (toNewRule(doc.readNonBlankString("ruleFindCoverUrl"), bookSourceUrl = bookSourceUrl) ?: searchCoverUrl),
-                "lastChapter" to (toNewRule(doc.readNonBlankString("ruleFindLastChapter"), bookSourceUrl = bookSourceUrl) ?: searchLastChapter)
+                "bookList" to (toNewRule(readRule("ruleFindList")) ?: searchList),
+                "name" to (toNewRule(readRule("ruleFindName")) ?: searchName),
+                "author" to (toNewRule(readRule("ruleFindAuthor")) ?: searchAuthor),
+                "intro" to (toNewRule(readRule("ruleFindIntroduce")) ?: searchIntro),
+                "kind" to (toNewRule(readRule("ruleFindKind")) ?: searchKind),
+                "bookUrl" to (toNewRule(readRule("ruleFindNoteUrl")) ?: searchNoteUrl),
+                "coverUrl" to (toNewRule(readRule("ruleFindCoverUrl")) ?: searchCoverUrl),
+                "lastChapter" to (toNewRule(readRule("ruleFindLastChapter")) ?: searchLastChapter)
             )
             this["ruleBookInfo"] = linkedMapOf(
-                "init" to toNewRule(doc.readNonBlankString("ruleBookInfoInit"), bookSourceUrl = bookSourceUrl),
-                "name" to (toNewRule(doc.readNonBlankString("ruleBookName"), bookSourceUrl = bookSourceUrl) ?: searchName),
-                "author" to (toNewRule(doc.readNonBlankString("ruleBookAuthor"), bookSourceUrl = bookSourceUrl) ?: searchAuthor),
-                "intro" to (toNewRule(doc.readNonBlankString("ruleIntroduce"), bookSourceUrl = bookSourceUrl) ?: searchIntro),
-                "kind" to (toNewRule(doc.readNonBlankString("ruleBookKind"), bookSourceUrl = bookSourceUrl) ?: searchKind),
-                "coverUrl" to (toNewRule(doc.readNonBlankString("ruleCoverUrl"), bookSourceUrl = bookSourceUrl) ?: searchCoverUrl),
-                "lastChapter" to toNewRule(doc.readNonBlankString("ruleBookLastChapter"), bookSourceUrl = bookSourceUrl),
-                "tocUrl" to toNewRule(doc.readNonBlankString("ruleChapterUrl"), bookSourceUrl = bookSourceUrl)
+                "init" to toNewRule(readRule("ruleBookInfoInit")),
+                "name" to (toNewRule(readRule("ruleBookName")) ?: searchName),
+                "author" to (toNewRule(readRule("ruleBookAuthor")) ?: searchAuthor),
+                "intro" to (toNewRule(readRule("ruleIntroduce")) ?: searchIntro),
+                "kind" to (toNewRule(readRule("ruleBookKind")) ?: searchKind),
+                "coverUrl" to (toNewRule(readRule("ruleCoverUrl")) ?: searchCoverUrl),
+                "lastChapter" to toNewRule(readRule("ruleBookLastChapter")),
+                "tocUrl" to toNewRule(readRule("ruleChapterUrl"))
             )
-            val rawChapterList = doc.readNonBlankString("ruleChapterList")
-                ?: doc.readNonBlankString("ruleTocList")
-                ?: doc.readNonBlankString("ruleChapter")
-                ?: doc.readNonBlankString("ruleChapterListWeb")
+            val rawChapterList = readRule("ruleChapterList", "ruleTocList", "ruleChapter", "ruleChapterListWeb")
 
-            val rawChapterName = doc.readNonBlankString("ruleChapterName")
-                ?: doc.readNonBlankString("ruleChapterTitle")
-                ?: doc.readNonBlankString("ruleTitle")
+            val rawChapterName = readRule("ruleChapterName", "ruleChapterTitle", "ruleTitle")
 
-            val rawContentUrl = doc.readNonBlankString("ruleContentUrl")
-                ?: doc.readNonBlankString("ruleChapterUrl")
-                ?: doc.readNonBlankString("ruleChapterLink")
-                ?: doc.readNonBlankString("ruleTocUrl")
+            val rawContentUrl = readRule("ruleContentUrl", "ruleChapterUrl", "ruleChapterLink", "ruleTocUrl")
 
             val isJsOrJsonChapterList = (rawChapterList ?: "").let {
                 it.startsWith("@js:", true) || it.startsWith("<js>", true) || it.startsWith("$.") || it.startsWith("$[")
@@ -647,30 +658,22 @@ object YiciyuanSourceConverter {
             this["ruleToc"] = linkedMapOf(
                 "chapterList" to toNewRule(
                     rawChapterList,
-                    fallback = defaultChapterListFallback,
-                    bookSourceUrl = bookSourceUrl
+                    fallback = defaultChapterListFallback
                 ),
                 "chapterName" to toNewRule(
                     rawChapterName,
-                    fallback = if (isJsOrJsonChapterList) "$.title||$.name||$.chapter_name" else null,
-                    bookSourceUrl = bookSourceUrl
+                    fallback = if (isJsOrJsonChapterList) "$.title||$.name||$.chapter_name" else null
                 ),
                 "chapterUrl" to toNewRule(
                     rawContentUrl,
                     fallback = defaultTocUrlFallback,
-                    bookSourceUrl = bookSourceUrl,
                     convertVarGet = true
                 ),
                 "nextTocUrl" to toNewRule(
-                    doc.readNonBlankString("ruleChapterUrlNext")
-                        ?: doc.readNonBlankString("ruleNextTocUrl")
-                        ?: doc.readNonBlankString("ruleTocUrlNext"),
-                    bookSourceUrl = bookSourceUrl
+                    readRule("ruleChapterUrlNext", "ruleNextTocUrl", "ruleTocUrlNext")
                 )
             )
-            val rawChapterContent = doc.readNonBlankString("ruleBookContent")
-                ?: doc.readNonBlankString("ruleContent")
-                ?: doc.readNonBlankString("ruleBookContentUrl")
+            val rawChapterContent = readRule("ruleBookContent", "ruleContent", "ruleBookContentUrl")
             val defaultContentFallback = if (isJsOrJsonChapterList) {
                 "$.data.current_chapter.chapter_img_list[*]||$.data.current_chapter.chapter_img_list||$.data.image_list[*]||$.data.image_list||$.data.chapter_img_list[*]||$.data.images[*]||$.data.list[*]||$.data.urls[*]||img#cp_image@src||#cp_img img@src||.reader-img-con img@src||.comic-page img@src||img@src"
             } else {
@@ -680,21 +683,17 @@ object YiciyuanSourceConverter {
             val (contentRule, contentHeaders) = splitContentHeaders(rawChapterContent)
             var content = toNewRule(
                 contentRule,
-                fallback = defaultContentFallback,
-                bookSourceUrl = bookSourceUrl
+                fallback = defaultContentFallback
             ).orEmpty()
             content = fixContentRule(content)
             content = appendContentHeaders(content, contentHeaders)
 
-            val rawWebJs = doc.readNonBlankString("ruleBookContentWeb")
-                ?: doc.readNonBlankString("ruleBookContentWebJs")
-                ?: doc.readNonBlankString("webJs")
+            val rawWebJs = readRule("ruleBookContentWeb", "ruleBookContentWebJs", "webJs")
                 ?: if (bookSourceType == 2 || rawChapterContent?.startsWith(":") == true || rawChapterContent?.startsWith("$") == true) "document.documentElement.outerHTML" else null
 
-            val rawNextContent = doc.readNonBlankString("ruleContentUrlNext")
-                ?: doc.readNonBlankString("ruleBookContentUrlNext")
+            val rawNextContent = readRule("ruleContentUrlNext", "ruleBookContentUrlNext")
 
-            val rawContentDecoder = doc.readNonBlankString("ruleBookContentDecoder")
+            val rawContentDecoder = readRule("ruleBookContentDecoder")
 
             val validSourceRegex = if (rawContentDecoder?.startsWith("@js:", true) == true ||
                 rawContentDecoder?.startsWith("<js>", true) == true ||
@@ -703,20 +702,18 @@ object YiciyuanSourceConverter {
             ) {
                 null
             } else {
-                toNewRule(rawContentDecoder, bookSourceUrl = bookSourceUrl)
+                toNewRule(rawContentDecoder)
             }
 
             this["ruleContent"] = linkedMapOf(
                 "content" to content,
                 "replaceRegex" to toNewRule(
-                    doc.readOptionalString("ruleBookContentReplace")
-                        ?: doc.readOptionalString("ruleContentReplace"),
-                    bookSourceUrl = bookSourceUrl
+                    readRule("ruleBookContentReplace", "ruleContentReplace")
                 ),
-                "nextContentUrl" to toNewRule(rawNextContent, bookSourceUrl = bookSourceUrl),
-                "webJs" to toNewRule(rawWebJs, bookSourceUrl = bookSourceUrl),
+                "nextContentUrl" to toNewRule(rawNextContent),
+                "webJs" to toNewRule(rawWebJs),
                 "sourceRegex" to validSourceRegex,
-                "imageDecode" to toNewRule(rawContentDecoder, bookSourceUrl = bookSourceUrl)
+                "imageDecode" to toNewRule(rawContentDecoder)
             )
             this["bookSourceComment"] = COMMENT_MARKER + "\n" + (this["bookSourceComment"] ?: "")
         }.let { ConvertedSourceDefinition(GSON.toJson(it), CompatibilityStamp(ADAPTER_ID, FORMAT_VERSION)) }
@@ -1249,68 +1246,31 @@ object YiciyuanSourceConverter {
     fun decryptHRule(rule: String?, fallback: String? = null, bookSourceUrl: String? = null): String? {
         if (rule.isNullOrBlank()) return fallback
         val trimmed = rule.trim()
-        if (!trimmed.contains("_")) {
-            return rule
-        }
+        if (!trimmed.startsWith(":_")) return rule
+        val match = encryptedRulePattern.matchEntire(trimmed) ?: return fallback
+        val (version, payload) = match.destructured
+        val verKey = version.uppercase()
+        val cipherText = payload.filterNot(Char::isWhitespace)
 
-        val match = Pattern.compile("^\\s*:_([0-9a-zA-Z]+)_(.+)$", Pattern.DOTALL).matcher(trimmed)
-        if (!match.find()) {
-            return rule
-        }
-        val verKey = match.group(1).orEmpty().uppercase()
-        val cipherText = match.group(2).orEmpty().replace("\r", "").replace("\n", "").trim()
-
-        // 1. 完全对齐异次元 APK 源码 Cfor.m26512for 原生公式动态解密
-        if (verKey.startsWith("R")) {
-            val rsaDecrypted = runCatching {
-                ycyRsaDecrypt(cipherText, verKey)
-            }.onFailure {
-                // Diagnostic belongs to the explicit import result; no global logger.
-            }.getOrNull()
-
-            if (!rsaDecrypted.isNullOrBlank() && isValidRuleString(rsaDecrypted)) {
-                return rsaDecrypted
-            }
-            return fallback
-        }
-
-        val salt = ycyKeysMap[verKey]
-        if (!salt.isNullOrBlank()) {
-            val passKey = when {
-                verKey.startsWith("H") -> {
-                    val urlBytes = hexDecodeUrl(bookSourceUrl.orEmpty())
-                    val cgotoStr = ycyCgotoEncrypt(urlBytes)
-                    DigestUtil.md5Hex(cgotoStr + salt)
+        val decoded = runCatching {
+            when {
+                verKey.startsWith("R") -> ycyRsaDecrypt(cipherText, verKey)
+                else -> ycyKeysMap[verKey]?.let { salt ->
+                    val passKey = when {
+                        verKey.startsWith("H") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt)
+                        verKey.startsWith("T") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt + "648")
+                        else -> salt
+                    }
+                    ycyAesDecrypt(cipherText, passKey)
                 }
-                verKey.startsWith("T") -> {
-                    val urlBytes = hexDecodeUrl(bookSourceUrl.orEmpty())
-                    val cgotoStr = ycyCgotoEncrypt(urlBytes)
-                    DigestUtil.md5Hex(cgotoStr + salt + "648")
-                }
-                else -> salt
             }
-            val apkDecrypted = runCatching {
-                ycyAesDecrypt(cipherText, passKey)
-            }.getOrNull()
+        }.getOrNull()
+        if (decoded != null && isUsableDecodedRule(decoded)) return decoded
+        if (verKey.startsWith("R")) return fallback
 
-            if (!apkDecrypted.isNullOrBlank() && isValidRuleString(apkDecrypted)) {
-                return apkDecrypted
-            }
-        }
-
-        // 2. 备用动态 AES 密钥库匹配（支持根据 9 位密文指纹动态派生）
-        runCatching {
-            val bytes = base64Decode(cipherText)
-            val decrypted = tryDecryptHBytes(bytes, verKey, cipherText)
-            if (!decrypted.isNullOrBlank()) {
-                return decrypted
-            }
-        }.onFailure {
-            // Diagnostic belongs to the explicit import result; no global logger.
-        }
-
-        // 3. 智能降级回退（动态使用来自 JSON 源自身的 fallback 字段，零硬编码）
-        return fallback
+        return runCatching {
+            tryDecryptHBytes(base64Decode(cipherText), verKey, cipherText)
+        }.getOrNull() ?: fallback
     }
 
     fun ycyCgotoEncrypt(bArr: ByteArray): String {
@@ -1355,7 +1315,8 @@ object YiciyuanSourceConverter {
                         b = (((idx and 7) shl 2) or (-62)).toByte()
                         sourceByte = b2
                     }
-                    val i = if ((sourceByte.toInt() and 64) > 0) 1 else 0
+                    // The APK sets the escape flag when bit 6 is clear.
+                    val i = if ((sourceByte.toInt() and 64) == 0) 1 else 0
                     val bVal = ((sourceByte.toInt() and 63) or (-128)).toByte()
                     byteArrayOutputStream.write((b.toInt() or i))
                     byteArrayOutputStream.write(bVal.toInt())
@@ -1392,7 +1353,7 @@ object YiciyuanSourceConverter {
         val plainText = encryptedBytes.asIterable()
             .chunked(blockSize)
             .joinToString(separator = "") { block ->
-                String(cipher.doFinal(block.toByteArray()), Charsets.UTF_8)
+                decodeRuleUtf8(cipher.doFinal(block.toByteArray()))
             }
         return if (keyInfo.urlDecode) {
             URLDecoder.decode(plainText, "UTF-8")
@@ -1436,7 +1397,7 @@ object YiciyuanSourceConverter {
 
         val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
         cipher.init(Cipher.DECRYPT_MODE, secretKeySpec, ivParameterSpec)
-        return String(cipher.doFinal(decode), Charsets.UTF_8).trim()
+        return decodeRuleUtf8(cipher.doFinal(decode)).trim()
     }
 
     private fun tryDecryptHBytes(bytes: ByteArray, ver: String, cipherText: String = ""): String? {
@@ -1498,13 +1459,15 @@ object YiciyuanSourceConverter {
         return null
     }
 
+    private fun decodeRuleUtf8(bytes: ByteArray): String =
+        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+
+    private fun isUsableDecodedRule(rule: String): Boolean =
+        rule.isNotBlank() && !rule.trimStart().startsWith(":_") &&
+            rule.none { it == '\uFFFD' || (it < ' ' && it !in "\n\r\t") }
+
     private fun isValidRuleString(str: String): Boolean {
-        if (str.isBlank()) return false
-        for (ch in str) {
-            if (ch < ' ' && ch != '\n' && ch != '\r' && ch != '\t') {
-                return false
-            }
-        }
+        if (!isUsableDecodedRule(str)) return false
         return str.contains("@") || str.contains(".") || str.contains("#") ||
                 str.contains("/") || str.contains("text") || str.contains("href") ||
                 str.contains("src") || str.contains("class") || str.contains("id") ||
@@ -1514,19 +1477,9 @@ object YiciyuanSourceConverter {
     private fun toNewRule(
         oldRule: String?,
         fallback: String? = null,
-        bookSourceUrl: String? = null,
         convertVarGet: Boolean = false
     ): String? {
-        if (oldRule.isNullOrBlank()) return fallback
-        val encrypted = oldRule.trim().startsWith(":_")
-        var newRule = decryptHRule(oldRule, if (encrypted) null else fallback, bookSourceUrl)?.trim()
-        require(!encrypted || !newRule.isNullOrBlank()) { "异次元加密规则无法解密或版本不受支持" }
-        if (newRule.isNullOrBlank() || newRule.startsWith(":_")) {
-            newRule = fallback
-        }
-        val resolvedRule = newRule ?: return null
-        if (resolvedRule.isBlank()) return null
-        var rule = resolvedRule
+        var rule = oldRule?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
         val (ruleWithoutHeaders, ruleHeaders) = splitContentHeaders(rule)
         rule = normalizeLegacyRulePrefix(ruleWithoutHeaders?.trim().orEmpty())
         if (rule.isBlank()) return null
