@@ -34,7 +34,7 @@ class BookSourceImportReaderTest {
     }
 
     @Test
-    fun encryptedRuleFailuresDoNotDiscardOtherSourcesInCompressedCollections() = runBlocking {
+    fun encryptedRulesArePreservedWithoutDiscardingSourcesInCompressedCollections() = runBlocking {
         val json = """[{"bookSourceUrl":"before"},$brokenEncryptedSource,{"bookSourceUrl":"after"}]"""
         val output = java.io.ByteArrayOutputStream()
         java.util.zip.DeflaterOutputStream(output).use { it.write(json.toByteArray()) }
@@ -45,17 +45,16 @@ class BookSourceImportReaderTest {
             rejected.add(it.message.orEmpty())
         })
         assertEquals(0, skipped)
-        assertEquals(listOf("before", "after"), urls)
-        assertTrue(rejected.single().contains("ruleChapterList (H006)"))
+        assertEquals(listOf("before", "https://broken.example", "after"), urls)
+        assertTrue(rejected.isEmpty())
     }
 
     @Test
-    fun allRejectedOrStandaloneEncryptedSourceStillReportsRuleFailure() = runBlocking {
+    fun supportedEncryptedRuleIsPreservedForStandaloneSource() = runBlocking {
         for (input in listOf(brokenEncryptedSource, "[$brokenEncryptedSource]")) {
-            val failure = runCatching {
-                readBookSourceImport(input.reader(), false, { error("No source expected") }, {})
-            }.exceptionOrNull()
-            assertTrue(failure?.message.orEmpty().contains("ruleChapterList (H006)"))
+            var importedUrl: String? = null
+            readBookSourceImport(input.reader(), false, { importedUrl = it.bookSourceUrl }, {})
+            assertEquals("https://broken.example", importedUrl)
         }
     }
 

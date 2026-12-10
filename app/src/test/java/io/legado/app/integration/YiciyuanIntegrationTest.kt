@@ -85,6 +85,26 @@ class YiciyuanIntegrationTest {
         assertEquals("-id.chapterList2@tag.ul@tag.li", sources.single().ruleToc!!.chapterList)
     }
 
+    @Test fun supportedEncryptedRuleWithUnknownOriginAddressIsKeptOnImport() = runBlocking {
+        val rule = ":_H006_vZ6vjNIAK+4Hl5/BjRm+pAl1yxw4fQfTFCd2nCkRC6E="
+        val encrypted = input.replace("$.chapters[*]", rule)
+        val sources = arrayListOf<BookSource>()
+        readBookSourceImport("[$encrypted]".reader(), false, { sources.add(it) }, {})
+        assertEquals(1, sources.size)
+        assertEquals(rule, sources.single().ruleToc!!.chapterList)
+        val source = sources.single()
+        val failure = assertThrows(IllegalStateException::class.java) {
+            NgYiciyuanBridge.policy(source).prepareRule(rule, source.bookSourceUrl)
+        }
+        assertEquals("异次元加密规则无法解密", failure.message)
+    }
+
+    @Test fun mislabeledRsaVersionIsRecoveredFromTheCiphertext() {
+        val encrypted = input.replace("$.chapters[*]", ":_R003_988F673AC86A9C0B0C1C30CE5479856126A057670F900BFE7755BC729CD42A40E696D250C719215E9C0FD203925E14D6FDDAEE95DE16FDC4040552B7DF4D767186F71543913E776DA2FA8037F9AA8A0E6AB32DDC75A7F9AB5BDD0DE54F15654D62AE07D70041694608E12B1953C4D2077503697A9AE307155663187DAB7EB9BB")
+        val source = NgSourceImportAdapter.convertOrNull(encrypted)!!.single()
+        assertEquals("-class.cy_plist@tag.li", source.ruleToc!!.chapterList)
+    }
+
     @Test fun corruptEncryptedRuleReportsTheFieldAndSource() {
         val broken = input.replace("$.images[*]", ":_H006_")
         val failure = assertThrows(io.legado.app.exception.NoStackTraceException::class.java) {

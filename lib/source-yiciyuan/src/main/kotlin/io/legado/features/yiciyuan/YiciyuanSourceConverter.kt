@@ -546,13 +546,14 @@ object YiciyuanSourceConverter {
             fun readRule(vararg fields: String): String? {
                 for (field in fields) {
                     val rule = doc.readNonBlankString(field) ?: continue
-                    return decryptHRule(rule, bookSourceUrl = bookSourceUrl) ?: run {
-                        val version = rule.substringAfter(":_").substringBefore('_')
-                        val label = sourceName.ifBlank { bookSourceUrl }
-                        val versionLabel = version.takeIf { encryptedVersionPattern.matches(it) }
-                            ?.let { " ($it)" }.orEmpty()
-                        throw YiciyuanEncryptedRuleException("《$label》的 $field$versionLabel 无法解密或版本不受支持")
-                    }
+                    decryptHRule(rule, bookSourceUrl = bookSourceUrl)?.let { return it }
+                    if (isSupportedEncryptedRule(rule)) return rule
+
+                    val version = rule.substringAfter(":_").substringBefore('_')
+                    val label = sourceName.ifBlank { bookSourceUrl }
+                    val versionLabel = version.takeIf { encryptedVersionPattern.matches(it) }
+                        ?.let { " ($it)" }.orEmpty()
+                    throw YiciyuanEncryptedRuleException("《$label》的 $field$versionLabel 无法解密或版本不受支持")
                 }
                 return null
             }
@@ -1237,6 +1238,12 @@ object YiciyuanSourceConverter {
         )
     )
 
+    private fun isSupportedEncryptedRule(rule: String): Boolean {
+        val match = encryptedRulePattern.matchEntire(rule.trim()) ?: return false
+        val version = match.groupValues[1].uppercase()
+        return version in ycyKeysMap || version in ycyRsaPrivateKeysMap
+    }
+
     /**
      * 解密异次元以 :_ 开头的混淆/加密规则（如 :_H006_sOeCKr...）
      * 先对齐 APK 原生 S/H/T/R 分支，再走兼容兜底，最后回退到源里已有的明文规则。
@@ -1250,21 +1257,29 @@ object YiciyuanSourceConverter {
         val verKey = version.uppercase()
         val cipherText = payload.filterNot(Char::isWhitespace)
 
+        if (verKey.startsWith("R")) {
+            if (verKey !in ycyRsaPrivateKeysMap) return fallback
+            runCatching { ycyRsaDecrypt(cipherText, verKey) }.getOrNull()
+                ?.takeIf(::isUsableDecodedRule)?.let { return it }
+            return ycyRsaPrivateKeysMap.keys.asSequence()
+                .filter { it != verKey }
+                .firstNotNullOfOrNull { candidateVersion ->
+                    runCatching { ycyRsaDecrypt(cipherText, candidateVersion) }.getOrNull()
+                        ?.takeIf(::isValidRuleString)
+                } ?: fallback
+        }
+
         val decoded = runCatching {
-            when {
-                verKey.startsWith("R") -> ycyRsaDecrypt(cipherText, verKey)
-                else -> ycyKeysMap[verKey]?.let { salt ->
-                    val passKey = when {
-                        verKey.startsWith("H") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt)
-                        verKey.startsWith("T") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt + "648")
-                        else -> salt
-                    }
-                    ycyAesDecrypt(cipherText, passKey)
+            ycyKeysMap[verKey]?.let { salt ->
+                val passKey = when {
+                    verKey.startsWith("H") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt)
+                    verKey.startsWith("T") -> DigestUtil.md5Hex(ycyCgotoEncrypt(hexDecodeUrl(bookSourceUrl.orEmpty())) + salt + "648")
+                    else -> salt
                 }
+                ycyAesDecrypt(cipherText, passKey)
             }
         }.getOrNull()
         if (decoded != null && isUsableDecodedRule(decoded)) return decoded
-        if (verKey.startsWith("R")) return fallback
 
         return runCatching {
             tryDecryptHBytes(base64Decode(cipherText), verKey, cipherText)
