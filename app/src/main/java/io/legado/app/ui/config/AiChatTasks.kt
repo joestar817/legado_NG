@@ -10,6 +10,7 @@ import io.legado.app.help.ai.AiChatInteractionPolicyContract
 import io.legado.app.help.ai.AiChatInteractionPolicyRegistry
 import io.legado.app.help.ai.AiWebActivityAction
 import io.legado.app.help.ai.CODEX_IMAGE_TOOL
+import io.legado.app.help.ai.OPENAI_IMAGE_TOOL
 import io.legado.app.help.ai.isCodexImage
 import io.legado.pet.api.PetActivities
 import io.noties.markwon.Markwon
@@ -65,10 +66,6 @@ internal fun List<AiChatTask>.petWorkActivity(): String? =
     firstNotNullOfOrNull { task -> task.workActivity.takeIf { task.state.isRunning } }
         ?: PetActivities.WORK.takeIf { any { it.state.isRunning } }
 
-internal fun List<AiChatTask>.characterCardTasks(workKey: String) = filter {
-    it.workKey == workKey && !it.state.isTerminal
-}
-
 internal fun AiBookSourceLookup.chatTaskOutcome(): AiChatTaskState? = when (status) {
     AiBookSourceStatus.COMPLETE -> AiChatTaskState.COMPLETED
     AiBookSourceStatus.INCOMPLETE -> if (hits.isEmpty()) AiChatTaskState.FAILED else AiChatTaskState.COMPLETED
@@ -83,7 +80,7 @@ internal fun AiWebActivityAction.chatTaskState(): AiChatTaskState = when (this) 
 }
 
 internal fun toolChatTaskState(toolName: String): AiChatTaskState = when (toolName) {
-    CODEX_IMAGE_TOOL -> AiChatTaskState.GENERATING_IMAGE
+    CODEX_IMAGE_TOOL, OPENAI_IMAGE_TOOL -> AiChatTaskState.GENERATING_IMAGE
     "search_web" -> AiChatTaskState.WEB_SEARCH
     "read_web_url" -> AiChatTaskState.WEB_READ
     "bookshelf_chapter_list", "bookshelf_text_search" -> AiChatTaskState.CHAPTERS

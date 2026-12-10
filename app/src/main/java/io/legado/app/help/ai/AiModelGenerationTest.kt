@@ -11,18 +11,20 @@ internal enum class AiModelGenerationTestProtocol {
     GEMINI_GENERATE_CONTENT,
 }
 
-internal fun AiProviderSetting.modelGenerationTestProtocol(): AiModelGenerationTestProtocol =
-    when (type) {
+internal fun AiProviderSetting.modelGenerationTestProtocol(): AiModelGenerationTestProtocol {
+    if (isWorkBuddyAccountProvider()) return AiModelGenerationTestProtocol.CHAT_COMPLETIONS
+    return when (type) {
         AiProviderType.CLAUDE -> AiModelGenerationTestProtocol.CLAUDE_MESSAGES
         AiProviderType.GOOGLE -> AiModelGenerationTestProtocol.GEMINI_GENERATE_CONTENT
         AiProviderType.OPENAI ->
             if (useResponsesApi ?: (legacyResponsesPath() != null)) AiModelGenerationTestProtocol.RESPONSES
             else AiModelGenerationTestProtocol.CHAT_COMPLETIONS
     }
+}
 
 internal fun AiProviderSetting.modelGenerationTestProtocols(): List<AiModelGenerationTestProtocol> {
     val current = modelGenerationTestProtocol()
-    if (type != AiProviderType.OPENAI || isOpenAiAccountProvider()) return listOf(current)
+    if (type != AiProviderType.OPENAI || usesAccountLogin()) return listOf(current)
     return if (current == AiModelGenerationTestProtocol.RESPONSES ||
         generationApiPath(AiModelGenerationTestProtocol.RESPONSES) != null
     ) {
@@ -35,6 +37,9 @@ internal fun AiProviderSetting.modelGenerationTestProtocols(): List<AiModelGener
 private val generationPresets by lazy { AiDefaultProviders.all().associateBy { it.id } }
 
 internal fun AiProviderSetting.generationApiPath(protocol: AiModelGenerationTestProtocol): String? {
+    if (isWorkBuddyAccountProvider()) {
+        return "$WORK_BUDDY_API$WORK_BUDDY_CHAT_PATH".takeIf { protocol == AiModelGenerationTestProtocol.CHAT_COMPLETIONS }
+    }
     if (isOpenAiAccountProvider()) return when (protocol) {
         AiModelGenerationTestProtocol.RESPONSES -> if (isCodexSubscription()) "$CODEX_API/responses" else "$CHATGPT_API/responses"
         else -> null
@@ -78,26 +83,11 @@ internal sealed interface AiModelGenerationTestResult {
     data class Success(val reply: String) : AiModelGenerationTestResult
 
     data class Failure(
-        val reason: AiModelGenerationTestFailure,
+        val failure: AiGenerationFailure,
         val reply: String = "",
-        val httpStatus: Int? = null,
-    ) : AiModelGenerationTestResult
-}
-
-internal enum class AiModelGenerationTestFailure {
-    MISSING_API_KEY,
-    INVALID_ENDPOINT,
-    UNSUPPORTED_PROTOCOL,
-    STREAMING_REQUIRED,
-    HTTP,
-    NETWORK,
-    TIMEOUT,
-    INTERRUPTED,
-    TRUNCATED,
-    REFUSED,
-    TOOL_CALL,
-    EMPTY_REPLY,
-    INVALID_RESPONSE,
+    ) : AiModelGenerationTestResult {
+        constructor(reason: AiGenerationFailureReason, reply: String = "") : this(AiGenerationFailure(reason), reply)
+    }
 }
 
 internal fun JsonObject.hasChatGenerationRefusal(): Boolean =
@@ -133,13 +123,13 @@ internal fun evaluateModelGenerationTestReply(
 ): AiModelGenerationTestResult {
     val reply = content.trim()
     val failure = when {
-        refused || finishReason in setOf("content_filter", "refusal") -> AiModelGenerationTestFailure.REFUSED
-        finishReason == "length" -> AiModelGenerationTestFailure.TRUNCATED
+        refused || finishReason in setOf("content_filter", "refusal") -> AiGenerationFailureReason.REFUSED
+        finishReason == "length" -> AiGenerationFailureReason.TRUNCATED
         toolCallReceived || finishReason in setOf("tool_calls", "function_call") ->
-            AiModelGenerationTestFailure.TOOL_CALL
+            AiGenerationFailureReason.TOOL_CALL
         !streamEnded || (finishReason != null && finishReason != "stop") ->
-            AiModelGenerationTestFailure.INTERRUPTED
-        reply.isBlank() -> AiModelGenerationTestFailure.EMPTY_REPLY
+            AiGenerationFailureReason.INTERRUPTED
+        reply.isBlank() -> AiGenerationFailureReason.EMPTY_REPLY
         else -> null
     }
     return if (failure == null) AiModelGenerationTestResult.Success(reply)

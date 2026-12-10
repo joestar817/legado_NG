@@ -77,7 +77,7 @@ internal class EpubLayoutSurface(
     private var poll: Runnable? = null
     // The outer move Promise owns readiness on both surfaces. A notification only starts
     // the existing state/marks/visual checks; foreground moves still keep their two rAFs.
-    private val captureReadyNotifications = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+    private val webMessageNotifications = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
     private var notifiedMove: String? = null
     private val pendingInteractions = LinkedHashSet<(JSONObject?) -> Unit>()
     private val pendingTapResults = LinkedHashSet<(JSONObject?) -> Unit>()
@@ -85,6 +85,7 @@ internal class EpubLayoutSurface(
     private var startup: EpubStartupTiming? = null
     private var deadline = 0L
     private var scrollDelta = 0f
+    private var queuedAutoFrame = false
     private var scrollTask: Runnable? = null
     private var scrollRevision = 0L
     private var scrollFinished: ((JSONObject) -> Unit)? = null
@@ -119,7 +120,7 @@ internal class EpubLayoutSurface(
     private var preparedPreloadRevision = 0L
     private val preparedNavigationKeys = setOf("token", "page", "location", "last", "fragment", "textOffset", "spreadPage",
         "preservePosition", "retainWindowPosition", "galleryIndexes", "aloud", "width", "height", "deviceWidth", "deviceHeight",
-        "viewportFull", "contentUrl", "documents")
+        "viewportFull", "contentUrl", "documents", "selectionProjection")
     private var readyWidth = 0
     private var readyHeight = 0
     private var passiveTapAvailable = true
@@ -184,7 +185,7 @@ internal class EpubLayoutSurface(
             textZoom = 100
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
-        if (captureReadyNotifications) WebViewCompat.addWebMessageListener(webView, "__ngEpubCaptureReady", setOf(gateway.origin)) {
+        if (webMessageNotifications) WebViewCompat.addWebMessageListener(webView, "__ngEpubCaptureReady", setOf(gateway.origin)) {
                 _, message, sourceOrigin, isMainFrame, _ ->
             val token = runCatching { message.data }.getOrNull()
             if (isMainFrame && sourceOrigin.toString() == gateway.origin && token != null && token.length in 1..20 &&
@@ -192,6 +193,16 @@ internal class EpubLayoutSurface(
                 notifiedMove = null
                 startup?.mark("move-ready-notified")
                 awaitLayout(token, fast = true)
+            }
+        }
+        if (webMessageNotifications) WebViewCompat.addWebMessageListener(webView, "__ngEpubScrollReady", setOf(gateway.origin)) {
+                _, message, sourceOrigin, isMainFrame, _ ->
+            if (isMainFrame && sourceOrigin.toString() == gateway.origin && !closed && scrollTask != null) {
+                val result = runCatching { JSONObject(message.data ?: "") }.getOrNull()
+                val report = result?.optJSONObject("report")
+                if (report != null && result.optLong("request", -1) == scrollRevision) {
+                    publishScrolledState(revision, report)
+                }
             }
         }
         webView.webChromeClient = object : WebChromeClient() {
@@ -380,6 +391,8 @@ internal class EpubLayoutSurface(
         gateway.setStyleFonts(values.flatMap { it.styleFonts.entries }.associate { it.key to it.value })
         gateway.setNineSlices(values.flatMap { it.nineSlices.entries }.associate { it.key to it.value })
         gateway.setBackgrounds(values.flatMap { it.backgrounds.entries }.associate { it.key to it.value })
+        gateway.setSceneImages(values.flatMap { it.sceneImages.entries }.associate { it.key to it.value.image })
+        registerSceneDrafts(values)
         if (container) {
             // Container windows reconcile stable document identities in JS. A new neighbour
             // must not navigate the parent WebView and discard the visible chapter.
@@ -437,6 +450,8 @@ internal class EpubLayoutSurface(
         gateway.setStyleFonts(values.flatMap { it.styleFonts.entries }.associate { it.key to it.value })
         gateway.setNineSlices(values.flatMap { it.nineSlices.entries }.associate { it.key to it.value })
         gateway.setBackgrounds(values.flatMap { it.backgrounds.entries }.associate { it.key to it.value })
+        gateway.setSceneImages(values.flatMap { it.sceneImages.entries }.associate { it.key to it.value.image })
+        registerSceneDrafts(values)
         gateway.setDocumentContents(values.map { Triple(it.payload.getString("key"), it.location.path, it.html to it.payloadJson) })
         values.firstOrNull { it.payload.getString("key") == contentKey }?.let {
             gateway.setContent(it.location.path, it.html, it.payloadJson)
@@ -542,7 +557,7 @@ internal class EpubLayoutSurface(
     }
 
     fun move(page: Int, location: JSONObject? = null, reason: String = "page", preserveSelection: Boolean = false,
-             selectionProjection: JSONObject? = null) {
+             selectionProjection: JSONObject? = null, fragment: String? = null) {
         if (closed || state == null) return
         val beforePage = state?.optInt("pageIndex", -1)
         startup = EpubStartupTiming(if (onViewportRequired != null) "visible-move" else "preparation-move")
@@ -552,12 +567,13 @@ internal class EpubLayoutSurface(
         if (captureOnly && WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK))
             value.put("nativeCaptureFence", true)
         location?.let { value.put("location", it) }
+        fragment?.let { value.put("fragment", it) }
         if (io.legado.app.BuildConfig.DEBUG && onViewportRequired != null) {
             value.put("debugAloudTrace", true).put("debugTraceReason", reason)
             android.util.Log.d("EpubAloudTrace", "surface-move token=$token reason=$reason beforePage=$beforePage " +
                 "page=$page offset=${location?.optInt("textOffset", -1)} document=${location?.optInt("index", -1)}")
         }
-        if (captureReadyNotifications) {
+        if (webMessageNotifications) {
             notifiedMove = token
             val script = """
                 (function(){var notify=function(){window.__ngEpubCaptureReady.postMessage('$token');};
@@ -627,6 +643,8 @@ internal class EpubLayoutSurface(
             gateway.setStyleFonts(staged.flatMap { it.styleFonts.entries }.associate { it.key to it.value })
             gateway.setNineSlices(staged.flatMap { it.nineSlices.entries }.associate { it.key to it.value })
             gateway.setBackgrounds(staged.flatMap { it.backgrounds.entries }.associate { it.key to it.value })
+            gateway.setSceneImages(staged.flatMap { it.sceneImages.entries }.associate { it.key to it.value.image })
+            registerSceneDrafts(staged)
             gateway.setDocumentContents(staged.map { Triple(it.payload.getString("key"), it.location.path, it.html to it.payloadJson) })
             target.put("documents", createDocumentOptions(staged))
         }
@@ -692,7 +710,9 @@ internal class EpubLayoutSurface(
         if (!value.isNull("fragment")) return rejectPreparedMove("fragment", value)
         if (value.has("textOffset")) return rejectPreparedMove("text-offset", value)
         options.put("aloud", value.optJSONObject("aloud") ?: JSONObject.NULL)
-        move(value.optInt("page"), value.optJSONObject("location"))
+        val projection = value.optJSONObject("selectionProjection")
+        move(value.optInt("page"), value.optJSONObject("location"), preserveSelection = projection != null,
+            selectionProjection = projection)
         return true
     }
 
@@ -802,7 +822,7 @@ internal class EpubLayoutSurface(
         val emptyAloud = action == "aloud" && value.isNull("range") &&
             (value.optJSONArray("ranges")?.length() ?: 0) == 0 &&
             options.optJSONObject("aloud")?.let { it.isNull("range") && (it.optJSONArray("ranges")?.length() ?: 0) == 0 } != false
-        if (!emptyAloud && action !in listOf("containsPosition", "pageBounds")) passiveTapDocumentKey = null
+        if (!emptyAloud && action !in listOf("containsPosition", "pageBounds", "sceneDraftPage")) passiveTapDocumentKey = null
         val clear = action == "clear" || action == "clearRange"
         if (clear) options.remove("selectionProjection")
         if (closed || !loaded || !clear && state?.optString("token") != token) { callback(null); return }
@@ -834,6 +854,7 @@ internal class EpubLayoutSurface(
             // queried; the controller still rejects book/layout epoch changes.
             val capturedTap = action == "tap" && result != null && result.optString("token") == token &&
                 !result.optBoolean("handled") && !result.optBoolean("dismissed") && result.optString("highlight").isEmpty() &&
+                result.optString("sceneDraft").isEmpty() &&
                 (result.isNull("href") || result.optString("href").isEmpty())
             if (io.legado.app.BuildConfig.DEBUG && capturedTap && revision.toString() != token)
                 android.util.Log.d("EpubStartup", "tap-result-retained token=$token current=$revision")
@@ -842,6 +863,20 @@ internal class EpubLayoutSurface(
     }
 
     fun resolve(url: String): EpubResourceLink? = gateway.resolve(url)
+
+    private var sceneDrafts = emptyList<io.legado.app.help.book.ReaderSceneDraft>()
+
+    private fun registerSceneDrafts(values: List<EpubPreparedContent.Document>) {
+        sceneDrafts = values.flatMap { it.sceneDrafts }.distinctBy { it.id }
+        gateway.setSceneDrafts(sceneDrafts)
+    }
+
+    fun refreshSceneDrafts() {
+        if (sceneDrafts.isEmpty() || closed || !loaded || state == null) return
+        passiveTapDocumentKey = null
+        val values = JSONArray().apply { sceneDrafts.forEach { put(it.webState()) } }
+        webView.evaluateJavascript("$api && $api.setSceneDrafts($values)", null)
+    }
 
     fun setHighlights(values: JSONArray) {
         if (values.length() != 0 || (options.optJSONArray("highlights")?.length() ?: 0) != 0) passiveTapDocumentKey = null
@@ -867,6 +902,7 @@ internal class EpubLayoutSurface(
     fun cancelScroll() {
         // Keep the in-flight batch's confirmed location, but discard queued momentum.
         scrollDelta = 0f
+        queuedAutoFrame = false
         scrollFinished = null
     }
 
@@ -882,27 +918,38 @@ internal class EpubLayoutSurface(
         readyState?.let(callback)
     }
 
-    fun scroll(delta: Float) {
+    fun scroll(delta: Float, selectionProjection: JSONObject? = null, autoFrame: Boolean = false) {
         if (closed || state?.optBoolean("scrolled") != true) return
+        val framePaced = autoFrame && container && webMessageNotifications
+        queuedAutoFrame = framePaced && (scrollDelta == 0f || queuedAutoFrame)
         scrollDelta += delta
         if (scrollTask != null) return
+        dispatchScroll(selectionProjection, immediate = selectionProjection != null || queuedAutoFrame)
+    }
+
+    private fun dispatchScroll(selectionProjection: JSONObject?, immediate: Boolean) {
         val token = revision
         val task = Runnable {
             if (closed || token != revision) return@Runnable
             watchdog.arm { fail("EPUB 排版超时") }
             val amount = scrollDelta
+            val fromAutoFrame = queuedAutoFrame
             scrollDelta = 0f
+            queuedAutoFrame = false
             val request = ++scrollRevision
             if (container) {
                 val value = JSONObject().put("token", token.toString()).put("request", request).put("delta", amount)
+                    .put("notify", webMessageNotifications)
+                if (fromAutoFrame) value.put("autoFrame", true)
+                selectionProjection?.let { value.put("selectionProjection", it) }
                 webView.evaluateJavascript("$api.requestScroll($value)", null)
             } else {
                 webView.evaluateJavascript("$api.scrollBy($amount);$api.captureLocation()", null)
             }
-            readScrolledState(token, request, SystemClock.uptimeMillis() + 25_000)
+            if (!container || !webMessageNotifications) readScrolledState(token, request, SystemClock.uptimeMillis() + 25_000)
         }
         scrollTask = task
-        webView.postOnAnimation(task)
+        if (immediate) task.run() else webView.postOnAnimation(task)
     }
 
     private fun readScrolledState(token: Long, request: Long, until: Long) {
@@ -911,31 +958,31 @@ internal class EpubLayoutSurface(
         webView.evaluateJavascript(query) { raw ->
             if (closed || token != revision || request != scrollRevision) return@evaluateJavascript
             val report = runCatching { JSONObject(raw) }.getOrNull()
-            when {
-                report?.optString("token") == token.toString() && report.optString("status") == "error" -> {
-                    scrollTask = null
-                    scrollDelta = 0f
-                    fail(report.optString("error"))
-                }
-                report?.optString("token") == token.toString() && report.optString("status") == "ready" && !report.optBoolean("busy") -> {
-                    scrollTask = null
-                    val count = report.optInt("pageCount")
-                    val index = report.optInt("pageIndex", -1)
-                    if (count !in 1..100_000 || index !in 0 until count) fail("EPUB 返回了无效的分页结果")
-                    else publishState(report)
-                    // Keep only one geometry query in flight. Incoming drag/auto-scroll
-                    // deltas accumulate until its position has reached the native owner.
-                    if (!closed && token == revision && scrollDelta != 0f) scroll(0f)
-                    else if (!closed && token == revision && scrollTask == null) completeScroll()
-                }
-                SystemClock.uptimeMillis() >= until -> {
-                    scrollTask = null
-                    scrollDelta = 0f
-                    fail("EPUB 排版超时")
-                }
-                else -> webView.postOnAnimation { readScrolledState(token, request, until) }
-            }
+            if (report != null && publishScrolledState(token, report)) return@evaluateJavascript
+            if (SystemClock.uptimeMillis() >= until) fail("EPUB 排版超时")
+            else webView.postOnAnimation { readScrolledState(token, request, until) }
         }
+    }
+
+    private fun publishScrolledState(token: Long, report: JSONObject): Boolean {
+        if (report.optString("token") != token.toString()) return false
+        if (report.optString("status") == "error") {
+            fail(report.optString("error"))
+            return true
+        }
+        if (report.optString("status") != "ready" || report.optBoolean("busy")) return false
+        scrollTask = null
+        val count = report.optInt("pageCount")
+        val index = report.optInt("pageIndex", -1)
+        if (count !in 1..100_000 || index !in 0 until count) fail("EPUB 返回了无效的分页结果")
+        else publishState(report, scrollUpdate = true)
+        // The renderer already paces continuous scrolling to its animation frame.
+        // Send accumulated input as soon as that batch returns instead of waiting for another frame.
+        if (!closed && token == revision && scrollTask == null) {
+            if (scrollDelta == 0f) completeScroll()
+            else dispatchScroll(null, immediate = container && webMessageNotifications)
+        }
+        return true
     }
 
     /** The accepted source revision is sufficient for a static, idle page turn. */
@@ -1001,7 +1048,7 @@ internal class EpubLayoutSurface(
         onError(message)
     }
 
-    private fun publishState(report: JSONObject) {
+    private fun publishState(report: JSONObject, scrollUpdate: Boolean = false) {
         options.remove("selectionProjection")
         watchdog.cancel()
         startup?.mark("publish")
@@ -1022,7 +1069,7 @@ internal class EpubLayoutSurface(
         readyDocumentsKey = documentsKey
         readyReaderFontUrl = gateway.readerFontUrl()
         readyTitleFontUrl = gateway.titleFontUrl()
-        readyLayoutOptions = preparedLayoutOptions(options)
+        if (!scrollUpdate) readyLayoutOptions = preparedLayoutOptions(options)
         readyWidth = width
         readyHeight = height
         passiveTapDocumentKey = if (report.optBoolean("canvas") && report.optString("mode") == "HORIZONTAL" &&
@@ -1031,6 +1078,7 @@ internal class EpubLayoutSurface(
             (report.optJSONArray("media")?.length() ?: 0) == 0 && (report.optJSONArray("galleryIndexes")?.length() ?: 0) == 0)
             report.optJSONObject("document")?.optString("identity")?.takeIf { it.isNotEmpty() } else null
         state = report
+        if (!scrollUpdate) refreshSceneDrafts()
         onReady(report)
         // The visual-state callback has completed and native clipping/chrome is now in sync.
         webView.alpha = 1f
@@ -1049,6 +1097,7 @@ internal class EpubLayoutSurface(
         scrollTask?.let(webView::removeCallbacks)
         scrollTask = null
         scrollDelta = 0f
+        queuedAutoFrame = false
         scrollRevision++
         scrollFinished = null
     }

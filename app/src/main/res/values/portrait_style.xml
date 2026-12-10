@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_portrait_style_manage">Style management</string>
+    <string name="ai_portrait_style_enabled_count">Enabled styles: %1$d</string>
+    <string name="ai_portrait_style_storage_error">Could not load or save styles</string>
+    <string name="ai_portrait_style_search">Search styles</string>
+    <string name="ai_portrait_style_empty">No styles yet</string>
+    <string name="ai_portrait_style_no_results">No matching styles</string>
+    <string name="ai_portrait_style_add">Add style</string>
+    <string name="ai_portrait_style_edit">Edit style</string>
+    <string name="ai_portrait_style_prompt">Style prompt</string>
+    <string name="ai_portrait_style_delete_message">Delete “%1$s”?</string>
+    <string name="ai_portrait_style_delete_selection_message">Delete the selected styles?</string>
+    <string name="ai_scene_style_manage">Scene style management</string>
+    <string name="ai_scene_style_copy">Duplicate style</string>
+    <string name="ai_scene_style_copy_name">%1$s copy</string>
+    <string name="ai_scene_style_label">Style label</string>
+    <string name="ai_scene_style_description">Style description</string>
+</resources>

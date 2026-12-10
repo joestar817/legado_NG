@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -57,10 +58,11 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.config.ReadThemeMode
 import io.legado.app.help.config.ReadFloatingTool
-import io.legado.app.ui.book.read.config.popupVisibleBoundsInWindow
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
+import io.legado.app.ui.design.components.compose.popupVisibleBoundsInWindow
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -108,6 +110,7 @@ internal fun ReadFloatingToolRail(
     onReplace: () -> Unit,
     onThemeModeSelected: (ReadThemeMode) -> Unit,
     onAiPurify: () -> Unit,
+    onAiCharacterCards: () -> Unit,
     onAiSettings: () -> Unit,
     onReadAloud: () -> Unit,
     onAutoPage: () -> Unit,
@@ -142,6 +145,7 @@ internal fun ReadFloatingToolRail(
                 )
                 ReadFloatingToolExpansion.AI -> AiPanel(
                     onAiPurify = onAiPurify,
+                    onAiCharacterCards = onAiCharacterCards,
                     onAiSettings = onAiSettings,
                 )
                 ReadFloatingToolExpansion.PAGE_ANIM -> ChoicePanel(
@@ -184,6 +188,8 @@ private fun ToolRail(
         modifier = Modifier.width(44.dp),
         shape = RoundedCornerShape(12.dp),
         style = readFloatingGlassStyle(),
+        role = NgMaterialRole.NAVIGATION,
+        liquidCornerRadius = 12.dp,
         contentPadding = PaddingValues(vertical = FloatingToolRailVerticalPadding)
     ) {
       Column(Modifier.heightIn(max = LocalConfiguration.current.screenHeightDp.dp * FloatingToolMaxScreenFraction)
@@ -628,23 +634,52 @@ private fun BrightnessPanel(
 @Composable
 private fun AiPanel(
     onAiPurify: () -> Unit,
+    onAiCharacterCards: () -> Unit,
     onAiSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val purify = stringResource(R.string.ai_purify_chapter)
+    val characterCards = stringResource(R.string.ai_character_card_generate_action)
+    val settings = stringResource(R.string.read_ai_feature_settings)
+    val labelStyle = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+    )
+    val measurer = rememberTextMeasurer()
+    val width = with(LocalDensity.current) {
+        val labelWidth = maxOf(
+            measurer.measure(purify, labelStyle, maxLines = 1).size.width,
+            measurer.measure(characterCards, labelStyle, maxLines = 1).size.width,
+            measurer.measure(settings, labelStyle, maxLines = 1).size.width,
+        )
+        (labelWidth.toDp() + 52.dp).coerceAtLeast(140.dp)
+    }
     NgGlassSurface(
-        modifier = modifier.width(144.dp),
+        modifier = modifier.width(width),
         shape = RoundedCornerShape(12.dp),
         style = readFloatingGlassStyle(),
         contentPadding = PaddingValues(vertical = 4.dp)
     ) {
         AiActionRow(
             iconRes = R.drawable.ic_ai_purify,
-            labelRes = R.string.ai_purify_chapter,
+            label = purify,
+            width = width,
             onClick = onAiPurify
         )
         AiActionRow(
-            iconRes = R.drawable.ic_settings,
-            labelRes = R.string.ai_purify_settings,
+            iconRes = R.drawable.ic_read_menu_characters,
+            label = characterCards,
+            width = width,
+            onClick = onAiCharacterCards
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            color = Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.16f),
+        )
+        AiActionRow(
+            iconRes = R.drawable.ic_read_aloud_mode_settings,
+            label = settings,
+            width = width,
             onClick = onAiSettings
         )
     }
@@ -653,12 +688,13 @@ private fun AiPanel(
 @Composable
 private fun AiActionRow(
     @DrawableRes iconRes: Int,
-    @StringRes labelRes: Int,
+    label: String,
+    width: Dp,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .width(144.dp)
+            .width(width)
             .height(44.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
@@ -672,11 +708,11 @@ private fun AiActionRow(
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = stringResource(labelRes),
+            text = label,
             color = Color(NgTheme.colors.onSurface),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Normal
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

@@ -56,6 +56,7 @@ data class TextPage(
     var paddingTop = ChapterProvider.paddingTop
     var isCompleted = false
     var hasReadAloudSpan = false
+    private var hasLiveScene = false
 
     @JvmField
     var textChapter = emptyTextChapter
@@ -69,7 +70,7 @@ data class TextPage(
         get() {
             val paragraphs = arrayListOf<TextParagraph>()
             val lines = textLines.filter { it.paragraphNum > 0 }
-            val offset = lines.first().paragraphNum - 1
+            val offset = (lines.firstOrNull()?.paragraphNum ?: return paragraphs) - 1
             lines.forEach { line ->
                 if (paragraphs.lastIndex < line.paragraphNum - offset - 1) {
                     paragraphs.add(TextParagraph(0))
@@ -81,6 +82,7 @@ data class TextPage(
 
     fun addLine(line: TextLine) {
         line.textPage = this
+        hasLiveScene = hasLiveScene || line.hasLiveScene
         textLines.add(line)
     }
 
@@ -297,7 +299,7 @@ data class TextPage(
     }
 
     fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
-        if (AppConfig.optimizeRender && !view.hasTextHighlightNoteSpacers(this)) {
+        if (AppConfig.optimizeRender && !hasLiveScene && !view.hasTextHighlightNoteSpacers(this)) {
             render(view)
             canvas.withTranslation(0f, relativeOffset) {
                 canvasRecorder.draw(this)
@@ -319,7 +321,7 @@ data class TextPage(
     }
 
     fun render(view: ContentTextView): Boolean {
-        if (!isCompleted) return false
+        if (!isCompleted || hasLiveScene) return false
         if (view.hasTextHighlightNoteSpacers(this)) return false
         return canvasRecorder.recordIfNeeded(view.width, renderHeight + 10.dpToPx()) { //高度留余，避免图片过高时被截断 下划线最远10dp
             drawPage(view, this)

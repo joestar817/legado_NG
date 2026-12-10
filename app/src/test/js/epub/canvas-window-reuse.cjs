@@ -8,7 +8,7 @@ const chapter = { identity: 'one', path: 'one.xhtml', url: 'https://epub.test/on
 async function check(overrides, retain, expectedLoads, index = 1) {
     let loads = 0, layouts = 0;
     const c = { revision: 0, selectionMove: null, configurationKey: null, options: {}, documents: [chapter], current: 0, backdrop: null,
-        host: { style: {} }, rect: { width: 400, height: 800 }, highlights: [], selectionTransparent: false,
+        host: { style: {} }, rect: { width: 400, height: 800 }, highlights: [], selectionTransparent: false, sceneDraftValues: [],
         iframe: { style: {} }, check() {}, resize() {}, releaseRetainedFrame() {}, repaint: async () => {}, selectionProjection: () => null,
         api: { configure: async () => { layouts++; }, state: () => ({ status: 'ready' }), setHighlights() {}, setSelectionTransparent() {} },
         async load(index) { loads++; c.current = index; } };

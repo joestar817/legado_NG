@@ -1,9 +1,14 @@
 package io.legado.app.ui.book.read
 
 import android.content.Context
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.core.view.allViews
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
@@ -23,11 +28,13 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "en-rUS-w411dp-h891dp-xxhdpi", application = InterfaceFontTestApplication::class)
 class ReadBottomToolbarTest {
+    private val aiHidden = setOf(ReadBottomTool.AI)
+
     @Test
-    fun defaultsKeepTheOriginalRowsAndMoreRemainsReachable() {
+    fun defaultsShowOnlyTheFirstRowAndKeepMoreReachable() {
         assertEquals(
-            ReadBottomTool.entries.chunked(4),
-            ReadBottomToolbarSettings.visibleRows(emptySet()),
+            listOf(listOf(ReadBottomTool.CATALOG, ReadBottomTool.READ_ALOUD, ReadBottomTool.INTERFACE, ReadBottomTool.MORE)),
+            ReadBottomToolbarSettings.visibleRows(),
         )
         assertEquals(
             listOf(listOf(ReadBottomTool.MORE)),
@@ -36,7 +43,7 @@ class ReadBottomToolbarTest {
     }
 
     @Test
-    fun hiddenShortcutsExcludeScrollAndMore() {
+    fun hiddenShortcutsIncludeCharactersAndScrollButExcludeMore() {
         assertEquals(
             listOf(
                 ReadBottomTool.CATALOG,
@@ -45,9 +52,27 @@ class ReadBottomToolbarTest {
                 ReadBottomTool.PAGE_TURNING,
                 ReadBottomTool.CONTENT,
                 ReadBottomTool.FLOATING,
+                ReadBottomTool.CHARACTERS,
+                ReadBottomTool.SCROLL,
+                ReadBottomTool.AI,
             ),
             ReadBottomToolbarSettings.shortcuts(ReadBottomTool.entries.toSet()),
         )
+    }
+
+    @Test
+    fun scrollAndCharactersReplaceEachOtherInTheToolbar() {
+        val scrollShown = ReadBottomToolbarSettings.updateVisibility(
+            aiHidden, ReadBottomTool.SCROLL, visible = true,
+        )
+        assertEquals(listOf(ReadBottomTool.CHARACTERS, ReadBottomTool.AI), ReadBottomToolbarSettings.shortcuts(scrollShown))
+        assertEquals(ReadBottomTool.SCROLL, ReadBottomToolbarSettings.visibleRows(scrollShown).last().last())
+
+        val charactersShown = ReadBottomToolbarSettings.updateVisibility(
+            scrollShown, ReadBottomTool.CHARACTERS, visible = true,
+        )
+        assertEquals(listOf(ReadBottomTool.SCROLL, ReadBottomTool.AI), ReadBottomToolbarSettings.shortcuts(charactersShown))
+        assertEquals(ReadBottomTool.CHARACTERS, ReadBottomToolbarSettings.visibleRows(charactersShown).last().last())
     }
 
     @Test
@@ -55,16 +80,24 @@ class ReadBottomToolbarTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val preferences = context.defaultSharedPreferences
         val key = PreferKey.readBottomToolbarHidden
+        val optInKey = "readBottomToolbarAiEnabled"
         val original = preferences.getString(key, null)
+        val optedIn = preferences.getBoolean(optInKey, false)
         try {
-            preferences.edit().remove(key).commit()
-            assertEquals(emptySet<ReadBottomTool>(), ReadBottomToolbarSettings.hiddenTools(context))
+            preferences.edit().remove(key).remove(optInKey).commit()
+            assertEquals(
+                setOf(
+                    ReadBottomTool.PAGE_TURNING, ReadBottomTool.CONTENT, ReadBottomTool.FLOATING,
+                    ReadBottomTool.CHARACTERS, ReadBottomTool.SCROLL, ReadBottomTool.AI,
+                ),
+                ReadBottomToolbarSettings.hiddenTools(context),
+            )
             val hidden = setOf(ReadBottomTool.INTERFACE, ReadBottomTool.SCROLL)
             ReadBottomToolbarSettings.saveHiddenTools(context, hidden + ReadBottomTool.MORE)
             assertEquals("interface,scroll", preferences.getString(key, null))
             assertEquals(hidden, ReadBottomToolbarSettings.hiddenTools(context))
         } finally {
-            preferences.edit().putString(key, original).commit()
+            preferences.edit().putString(key, original).putBoolean(optInKey, optedIn).commit()
         }
     }
 
@@ -83,11 +116,11 @@ class ReadBottomToolbarTest {
             val savedOrder = ReadBottomToolbarSettings.order(context)
             assertEquals(customOrder, savedOrder)
 
-            val hidden = setOf(ReadBottomTool.MORE, ReadBottomTool.CATALOG, ReadBottomTool.SCROLL)
+            val hidden = setOf(ReadBottomTool.MORE, ReadBottomTool.CATALOG, ReadBottomTool.SCROLL, ReadBottomTool.AI)
             assertEquals(
                 listOf(
                     listOf(ReadBottomTool.FLOATING, ReadBottomTool.MORE, ReadBottomTool.READ_ALOUD, ReadBottomTool.INTERFACE),
-                    listOf(ReadBottomTool.PAGE_TURNING, ReadBottomTool.CONTENT),
+                    listOf(ReadBottomTool.PAGE_TURNING, ReadBottomTool.CONTENT, ReadBottomTool.CHARACTERS),
                 ),
                 ReadBottomToolbarSettings.visibleRows(hidden, savedOrder),
             )
@@ -107,6 +140,8 @@ class ReadBottomToolbarTest {
             ReadBottomTool.INTERFACE,
             ReadBottomTool.SCROLL,
             ReadBottomTool.FLOATING,
+            ReadBottomTool.CHARACTERS,
+            ReadBottomTool.AI,
         )
 
         binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(hidden))
@@ -120,9 +155,17 @@ class ReadBottomToolbarTest {
         assertEquals(View.GONE, binding.llBottomActionsSecondary.visibility)
         assertNull(binding.llAutoPage.parent)
 
-        binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(emptySet()))
+        binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(aiHidden))
         assertEquals(View.VISIBLE, binding.llBottomActionsSecondary.visibility)
+        assertSame(binding.llReadCharacters, binding.llBottomActionsSecondary.findViewById<View>(R.id.ll_read_characters))
+        assertNull(binding.llAutoPage.parent)
+
+        val scrollShown = ReadBottomToolbarSettings.updateVisibility(
+            aiHidden, ReadBottomTool.SCROLL, visible = true,
+        )
+        binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(scrollShown))
         assertSame(binding.llAutoPage, binding.llBottomActionsSecondary.findViewById<View>(R.id.ll_auto_page))
+        assertNull(binding.llReadCharacters.parent)
     }
 
     @Test
@@ -135,10 +178,10 @@ class ReadBottomToolbarTest {
         val secondRow = binding.llBottomActionsSecondary
         val width = View.MeasureSpec.makeMeasureSpec(1003, View.MeasureSpec.EXACTLY)
         val height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        val optionalTools = listOf(ReadBottomTool.PAGE_TURNING, ReadBottomTool.SCROLL, ReadBottomTool.CONTENT)
+        val optionalTools = listOf(ReadBottomTool.PAGE_TURNING, ReadBottomTool.CHARACTERS, ReadBottomTool.CONTENT)
 
         for (secondRowSize in 1..4) {
-            val hidden = optionalTools.take(4 - secondRowSize).toSet()
+            val hidden = optionalTools.take(4 - secondRowSize).toSet() + ReadBottomTool.SCROLL + ReadBottomTool.AI
             binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(hidden))
 
             listOf(firstRow, secondRow).forEach { row ->
@@ -153,5 +196,62 @@ class ReadBottomToolbarTest {
                 assertEquals(primary.right, secondary.right)
             }
         }
+    }
+
+    @Test
+    fun appliesReaderForegroundToEveryToolIncludingAiWhileHidden() {
+        val context = ContextThemeWrapper(
+            ApplicationProvider.getApplicationContext<Context>(), R.style.AppTheme_Light,
+        )
+        val binding = ViewReadMenuBinding.inflate(LayoutInflater.from(context))
+        val originalViews = sequenceOf(binding.llBottomActionsPrimary, binding.llBottomActionsSecondary)
+            .flatMap { it.allViews }
+            .toList()
+        val labels = originalViews.filterIsInstance<TextView>()
+        val icons = originalViews.filterIsInstance<ImageView>()
+        assertEquals(ReadBottomTool.entries.size, labels.size)
+        assertEquals(ReadBottomTool.entries.size, icons.size)
+
+        fun assertForeground(color: Int) {
+            val expectedIconFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+            labels.zip(icons).forEach { (label, icon) ->
+                assertEquals("${label.text} label", color, label.currentTextColor)
+                assertEquals("${label.text} icon", expectedIconFilter, icon.colorFilter)
+            }
+        }
+
+        val dayForeground = 0xFF243448.toInt()
+        val nightForeground = 0xFFF4F9FF.toInt()
+        binding.applyBottomToolForeground(dayForeground)
+        assertForeground(dayForeground)
+
+        binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(aiHidden))
+        assertNull(binding.llReadAi.parent)
+        binding.applyBottomToolForeground(nightForeground)
+        assertForeground(nightForeground)
+
+        val (hidden, order) = ReadBottomToolbarSettings.replace(
+            aiHidden + ReadBottomTool.SCROLL, ReadBottomTool.entries, ReadBottomTool.CHARACTERS, ReadBottomTool.AI,
+        )
+        binding.applyBottomToolRows(ReadBottomToolbarSettings.visibleRows(hidden, order))
+        assertSame(binding.llReadAi, binding.llBottomActionsSecondary.findViewById<View>(R.id.ll_read_ai))
+        assertForeground(nightForeground)
+
+        binding.applyBottomToolForeground(dayForeground)
+        assertForeground(dayForeground)
+    }
+
+    @Test
+    fun enablingAiInAFullToolbarUsesTheChosenSlot() {
+        val hidden = setOf(ReadBottomTool.AI, ReadBottomTool.SCROLL)
+        assertEquals(true, ReadBottomToolbarSettings.needsReplacement(hidden, ReadBottomTool.AI))
+        val (updated, order) = ReadBottomToolbarSettings.replace(
+            hidden, ReadBottomTool.entries, ReadBottomTool.CHARACTERS, ReadBottomTool.AI,
+        )
+        val rows = ReadBottomToolbarSettings.visibleRows(updated, order)
+        assertEquals(2, rows.size)
+        assertEquals(ReadBottomTool.AI, rows.last().last())
+        assertEquals(true, ReadBottomTool.CHARACTERS in updated)
+        assertEquals(true, ReadBottomTool.MORE in rows.flatten())
     }
 }

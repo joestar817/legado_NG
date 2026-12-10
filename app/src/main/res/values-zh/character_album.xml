@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portrait_album">立绘相册</string>
+    <string name="album_add">加入相册</string>
+    <string name="album_adopt_and_create">采用并创建</string>
+    <string name="album_go_generate">去生图</string>
+    <string name="album_title">立绘标题</string>
+    <string name="album_depiction_hint">描述角色的外貌、衣着或姿态</string>
+    <string name="album_title_hint">选填，如高中形象</string>
+    <string name="album_reference">容貌参考</string>
+    <string name="album_reference_none">不参考</string>
+    <string name="album_reference_unreadable">无法读取参考立绘，请换一张或选择不参考。</string>
+    <string name="album_reference_direction">参考图片中的脸型、五官和人物辨识特征。按照本次生图提示词和画风重新绘制，年龄、发型、衣着、表情、姿势和背景以本次要求为准。</string>
+    <string name="album_initial_title">初始形象标题</string>
+    <string name="album_extract">从本章提取</string>
+    <string name="album_extract_reasoning_required">提取需要关闭思考，请在 AI角色卡设置中选择非推理模型或支持关闭思考的模型。</string>
+    <string name="album_extract_context_small">当前角色卡模型的上下文不足以容纳提取说明和已有提示词。</string>
+    <string name="album_extract_ambiguous">本章有多种形象，无法确定当前场景，已保留原提示词。</string>
+    <string name="album_extract_busy">正在提取…</string>
+    <string name="album_extract_failed">未能从本章提取该角色的形象</string>
+    <string name="album_extract_refused">角色卡文字模型拒绝了本章提取，原提示词已保留。</string>
+    <string name="album_extract_truncated">提取结果超过角色卡模型的输出上限，原提示词已保留。</string>
+    <string name="album_count">%1$d 张</string>
+    <string name="album_cover">封面</string>
+    <string name="album_set_cover">设为封面</string>
+    <string name="album_rename">修改标题</string>
+    <string name="album_remove">移除</string>
+    <string name="album_empty">相册里还没有立绘</string>
+    <string name="album_untitled">角色形象</string>
+    <string name="album_manage_image">管理%1$s</string>
+</resources>

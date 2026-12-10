@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync('app/src/main/assets/epub/container.js', 'utf8');
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b)=>{resolve=a;reject=b;}); return {promise,resolve,reject}; };
 function fixture(mode='continuous') {
-    const jobs=[], counts={scroll:0,capture:0};
+    const jobs=[], notifications=[], counts={scroll:0,capture:0};
     let token='1', offset=0, ended=false;
     const report = extra => ({status:'ready',token,scrolled:true,busy:false,pageIndex:0,pageCount:10,
         location:{textOffset:offset},offset,overshoot:3,cover:false,bleedHeader:true,...extra});
@@ -18,23 +18,25 @@ function fixture(mode='continuous') {
         configure: async v => {token=v.token;},
         updateStyles: async v => {token=v.token;},
         move: async v => {token=v.token;},
-        state: () => report(),
+        state: () => report(), currentToken: () => token,
         setHighlights(){},setSelectionTransparent(){},setLinkHandler(){},cancelConfiguration(){},close(){ended=true;},
         scrollBy(delta){offset+=delta;counts.scroll++;},
         settle(){counts.capture++;const job=deferred();jobs.push({...job,delta:0});return job.promise;}
     };
     if(mode==='continuous')flow.scrollAndSettle=start;
     const host={style:{},replaceChildren(){}};
-    const context={window:{__ngEpubCreateContinuous:()=>flow,__ngEpubCreateCanvas:()=>flow},
+    const context={window:{__ngEpubCreateContinuous:()=>flow,__ngEpubCreateCanvas:()=>flow,
+        __ngEpubScrollReady:{postMessage:value=>notifications.push(JSON.parse(value))}},
         document:{getElementById:()=>host},Promise,Number,Set,Map,Object,Array,Error};
     vm.createContext(context);vm.runInContext(source,context);
     const api=context.window.__ngEpubContainer;
     const options=t=>({token:t,containerMode:mode,documents:[{url:'https://epub.test/a'}],width:400,height:700});
-    return {api,jobs,counts,report,options,flow,
+    return {api,jobs,notifications,counts,report,options,flow,
         async ready(){await api.configure(options('1'));},
         complete(i, extra={}){offset+=jobs[i].delta;counts.capture++;jobs[i].resolve(report(extra));},ended:()=>ended};
 }
 const copy=x=>JSON.parse(JSON.stringify(x));
+const timeout=setTimeout(()=>{throw new Error('Scroll handshake test stalled');},2000);
 (async()=>{
     let checks=0;
     // A non-busy live state does not acknowledge a pending geometry result.
@@ -88,7 +90,7 @@ const copy=x=>JSON.parse(JSON.stringify(x));
     // Even a failure before movement must be returned through the polling protocol.
     {
         const f=fixture();await f.ready();
-        f.flow.state=()=>{throw new Error('state read failed');};
+        f.flow.currentToken=()=>{throw new Error('state read failed');};
         await f.api.requestScroll({token:'1',request:1,delta:1});
         const r=f.api.scrollResult('1',1);
         assert.equal(r.status,'error');assert.match(r.error,/state read failed/);
@@ -120,5 +122,16 @@ const copy=x=>JSON.parse(JSON.stringify(x));
         const r=f.api.scrollResult('1',1);assert.equal(r.location.textOffset,19);
         assert.equal(r.hideFooter,true);checks++;
     }
+    // Notify only after the latest batch settles, with the same payload as the polling fallback.
+    {
+        const f=fixture();await f.ready();
+        const older=f.api.requestScroll({token:'1',request:1,delta:10,notify:true});
+        const newer=f.api.requestScroll({token:'1',request:2,delta:12,notify:true});
+        f.complete(0);await older;
+        assert.deepEqual(f.notifications,[]);
+        f.complete(1);await newer;
+        assert.deepEqual(f.notifications,[{request:2,report:copy(f.api.scrollResult('1',2))}]);
+        checks++;
+    }
     console.log('Scroll handshake: '+checks+' pending/identity/navigation/error/backend contracts passed.');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>clearTimeout(timeout));

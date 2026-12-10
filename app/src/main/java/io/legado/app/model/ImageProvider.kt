@@ -193,22 +193,28 @@ object ImageProvider {
         val vFile = BookHelp.getImage(book, src)
         val lease = NgOriginalImageResources.borrow(vFile) ?: return errorBitmap
         return lease.use {
-        val cacheKey = if (lease.version.isEmpty()) vFile.absolutePath else vFile.absolutePath + ":" + lease.version
-        //epub文件提供图片链接是相对链接，同时阅读多个epub文件，缓存命中错误
-        //bitmapLruCache的key同一改成缓存文件的路径
-        val cacheBitmap = getNotRecycled(cacheKey)
+            val cacheKey = if (lease.version.isEmpty()) vFile.absolutePath else vFile.absolutePath + ":" + lease.version
+            decodeImage(vFile, width, height, cacheKey)
+        }
+    }
+
+    internal fun getSceneImage(file: File, key: String, width: Int, height: Int): Bitmap =
+        decodeImage(file, width, height, key)
+
+    private fun decodeImage(vFile: File, width: Int, height: Int?, key: String): Bitmap {
+        if (!vFile.exists()) return errorBitmap
+        val cacheBitmap = getNotRecycled(key)
         if (cacheBitmap != null) return cacheBitmap
-        kotlin.runCatching {
+        return kotlin.runCatching {
             val bitmap = BitmapUtils.decodeBitmap(vFile.absolutePath, width, height)
                 ?: SvgUtils.createBitmap(vFile.absolutePath, width, height)
                 ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
-            put(cacheKey, bitmap)
+            put(key, bitmap)
             bitmap
         }.onFailure {
             //错误图片占位,防止重复获取
-            put(cacheKey, errorBitmap)
+            put(key, errorBitmap)
         }.getOrDefault(errorBitmap)
-        }
     }
 
     fun clear() {

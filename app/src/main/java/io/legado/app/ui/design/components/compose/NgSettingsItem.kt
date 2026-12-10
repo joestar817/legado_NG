@@ -318,15 +318,28 @@ fun NgSettingsIcon(
     contentDescription: String? = null
 ) {
     val themeSnapshot = NgTheme.snapshot
-    val containerColor = if (themeSnapshot.isDark) {
-        Color(themeSnapshot.colors.selectedContainer)
-    } else {
-        colorResource(R.color.ng_settings_icon_bg)
-    }
     val contentColor = if (themeSnapshot.isDark) {
         Color(themeSnapshot.colors.onPrimaryContainer)
     } else {
         Color(themeSnapshot.colors.primary)
+    }
+    NgSettingsIcon(modifier) {
+        Icon(
+            painter = painter,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+            tint = contentColor
+        )
+    }
+}
+
+@Composable
+fun NgSettingsIcon(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val themeSnapshot = NgTheme.snapshot
+    val containerColor = if (themeSnapshot.isDark) {
+        Color(themeSnapshot.colors.selectedContainer)
+    } else {
+        colorResource(R.color.ng_settings_icon_bg)
     }
     Box(
         modifier = modifier
@@ -336,12 +349,7 @@ fun NgSettingsIcon(
             .padding(7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painter,
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(),
-            tint = contentColor
-        )
+        content()
     }
 }
 

@@ -3,7 +3,6 @@ package io.legado.app.ui.book.character
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -18,9 +17,7 @@ import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.tts.BookTtsBindingPolicy
 import io.legado.app.help.tts.BookTtsCastingCoordinator
-import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsEngineType
 import io.legado.app.lib.dialogs.alert
@@ -28,14 +25,13 @@ import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.config.TtsSheetLaunchDebouncer
-import io.legado.app.ui.config.TtsVoiceOption
-import io.legado.app.ui.config.TtsVoiceSelectionSheet
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -47,26 +43,24 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
 
     override val binding by viewBinding(ComposeActivityBinding::inflate)
     override val bindNgToolbarMenu: Boolean = false
+    protected open val isCharacterPool: Boolean = false
     private val cardClickDebouncer = TtsSheetLaunchDebouncer()
     private lateinit var workKey: String
     private var bookName: String = ""
     private var bookAuthor: String = ""
     private var bookUrl: String? = null
-    private var page by mutableStateOf(BookCharacterTtsPage.TEMPORARY)
     private var snapshot = Snapshot()
+    private var voiceCatalogJob: Job? = null
     private var renderedRows: List<Row> = emptyList()
     private var uiRows by mutableStateOf<List<BookCharacterTtsUiRow>>(emptyList())
     private var disabledRoles by mutableStateOf<List<DisabledRoleUiItem>>(emptyList())
-    private var formalCount by mutableIntStateOf(0)
-    private var temporaryCount by mutableIntStateOf(0)
     private var routeWarningVisible by mutableStateOf(false)
     private var disabledRoleDialogVisible by mutableStateOf(false)
+    private var poolPickerVisible by mutableStateOf(false)
+    private var poolChoices by mutableStateOf<List<BookCharacterTtsUiRow>>(emptyList())
     private var scrollTargetKey by mutableStateOf<String?>(null)
-    private var scrollToTopSignal by mutableIntStateOf(0)
     private var pendingCharacterId: Long? = null
     private var reassigning by mutableStateOf(false)
-
-    protected open fun initialPage(): BookCharacterTtsPage = BookCharacterTtsPage.TEMPORARY
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         bookName = intent.getStringExtra(BookCharacterActivity.EXTRA_BOOK_NAME).orEmpty()
@@ -74,12 +68,9 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         bookUrl = intent.getStringExtra(BookCharacterActivity.EXTRA_BOOK_URL)
         workKey = intent.getStringExtra(BookCharacterActivity.EXTRA_WORK_KEY)
             ?: BookCharacterProfile.workKey(bookName, bookAuthor)
-        page = initialPage()
         appDb.bookCharacterDao.getOrCreateProfile(bookName, bookAuthor, bookUrl)
         initContent()
         observeData()
-        linkPromotedRolesOnce()
-        renderRouteWarning()
     }
 
     private fun initContent() {
@@ -89,30 +80,34 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         binding.composeView.setContent {
             NgAppTheme {
                 BookCharacterTtsScreen(
-                    page = page,
+                    isCharacterPool = isCharacterPool,
                     rows = uiRows,
-                    formalCount = formalCount,
-                    temporaryCount = temporaryCount,
                     reassigning = reassigning,
                     disabledRoles = disabledRoles,
                     disabledRoleDialogVisible = disabledRoleDialogVisible,
+                    poolPickerVisible = poolPickerVisible,
+                    poolChoices = poolChoices,
                     routeWarningVisible = routeWarningVisible,
                     scrollTargetKey = scrollTargetKey,
-                    scrollToTopSignal = scrollToTopSignal,
                     onBack = { onBackPressedDispatcher.onBackPressed() },
-                    onPageSelected = ::selectPage,
-                    onAdd = { showCharacterDialog() },
+                    onAdd = {
+                        if (isCharacterPool) showCharacterDialog() else poolPickerVisible = true
+                    },
+                    onDismissPoolPicker = { poolPickerVisible = false },
+                    onPickFromPool = ::addFromPool,
                     onReassign = ::confirmReassign,
                     onShowDisabledRoles = ::showDisabledRoleManager,
+                    onChooseSilhouetteStyle = {
+                        showDialogFragment(BookCharacterEditDialog.forSilhouetteStyle(workKey))
+                    },
                     onDismissDisabledRoles = { disabledRoleDialogVisible = false },
                     onReenableDisabledRoles = ::reenableDisabledRoles,
                     onDeleteDisabledRecords = ::confirmDeleteDisabledRecords,
                     onRowClick = ::onRowClick,
-                    onVoiceClick = ::onVoiceClick,
-                    onPromote = ::onPromote,
+                    onCharacterCard = ::onCharacterCard,
                     onDeleteRequested = ::deleteRows,
                     onMove = ::moveRow,
-                    onMoveFinished = ::persistFormalOrder,
+                    onMoveFinished = ::persistCardOrder,
                     onScrollTargetConsumed = { key ->
                         if (scrollTargetKey == key) scrollTargetKey = null
                     },
@@ -123,22 +118,18 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
 
     override fun onResume() {
         super.onResume()
-        renderRouteWarning()
-    }
-
-    private fun linkPromotedRolesOnce() {
-        lifecycleScope.launch(IO) {
-            BookTtsCastingCoordinator.linkPromotedRoles(
-                workKey,
-                appDb.bookCharacterDao.getCharacters(workKey)
-            )
+        if (!isCharacterPool) {
+            renderRouteWarning()
+            reloadVoiceCatalog()
         }
     }
 
     override fun observeLiveBus() {
         super.observeLiveBus()
-        observeEvent<Boolean>(EventBus.TTS_ROUTE_WARNING) {
-            renderRouteWarning()
+        if (!isCharacterPool) {
+            observeEvent<Boolean>(EventBus.TTS_ROUTE_WARNING) {
+                renderRouteWarning()
+            }
         }
     }
 
@@ -152,10 +143,19 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
 
     private fun observeData() {
         lifecycleScope.launch {
+            val dao = appDb.bookCharacterDao
+            if (isCharacterPool) {
+                dao.flowCharacters(workKey).catch { toastOnUi(it.localizedMessage) }.flowOn(IO)
+                    .collect { characters ->
+                        snapshot = Snapshot(characters = characters)
+                        renderPage()
+                    }
+                return@launch
+            }
             combine(
-                appDb.bookCharacterDao.flowCharacters(workKey),
-                appDb.bookCharacterDao.flowTtsCastRoles(workKey),
-                appDb.bookCharacterDao.flowTtsBindings(workKey)
+                dao.flowCharacters(workKey),
+                dao.flowTtsCastRoles(workKey),
+                dao.flowTtsBindings(workKey)
             ) { characters, castRoles, bindings ->
                 Snapshot(characters, castRoles, bindings)
             }.catch {
@@ -165,61 +165,39 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                 renderPage()
             }
         }
-        lifecycleScope.launch(IO) {
-            val voiceCatalog = VoiceCatalogSnapshot.load()
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                snapshot = snapshot.copy(voiceCatalog = voiceCatalog)
-                renderPage()
-            }
-        }
     }
 
-    private fun selectPage(newPage: BookCharacterTtsPage) {
-        if (page == newPage && renderedRows.isNotEmpty()) return
-        page = newPage
-        renderPage()
-        scrollToTopSignal++
+    private fun reloadVoiceCatalog() {
+        voiceCatalogJob?.cancel()
+        voiceCatalogJob = lifecycleScope.launch {
+            val voiceCatalog = withContext(IO) { BookCharacterVoiceCatalog.load() }
+            snapshot = snapshot.copy(voiceCatalog = voiceCatalog)
+            renderPage()
+        }
     }
 
     private fun renderPage() {
-        val rows = buildRows(snapshot.characters, snapshot.castRoles, snapshot.bindings)
+        val rows = buildRows()
         renderedRows = rows
         uiRows = rows.map { it.toUiRow() }
-        formalCount = snapshot.characters.count { it.enabled }
-        temporaryCount = activeTemporaryRoles().size
-        disabledRoles = buildList {
-            snapshot.characters.filter { !it.enabled }
-                .sortedWith(compareBy<BookCharacter> { it.sortOrder }.thenBy { it.id })
-                .forEach { character ->
-                    add(
-                        DisabledRoleUiItem(
-                            key = "character_${character.id}",
-                            name = character.name,
-                            summary = getString(
-                                R.string.character_disabled_formal_summary,
-                                BookCharacterLabels.roleLabel(
-                                    this@BookCharacterTtsActivity,
-                                    character.roleTag,
-                                ),
-                            ),
-                        ),
-                    )
-                }
-            ignoredTemporaryRoles().forEach { role ->
-                add(
-                    DisabledRoleUiItem(
-                        key = "cast_${role.id}",
-                        name = role.name,
-                        summary = getString(
-                            R.string.character_disabled_temporary_summary,
-                            BookCharacterLabels.genderLabel(this@BookCharacterTtsActivity, role.gender),
-                            role.occurrenceCount,
-                        ),
+        if (!isCharacterPool) {
+            val roleCardIds = snapshot.castRoles.mapNotNullTo(hashSetOf()) { it.linkedCharacterId }
+            poolChoices = snapshot.characters
+                .filter { it.enabled && it.id !in roleCardIds }
+                .map { Row.Character(it).toUiRow() }
+            disabledRoles = blacklistedRoles().map { role ->
+                DisabledRoleUiItem(
+                    key = "cast_${role.id}",
+                    name = role.name,
+                    summary = getString(
+                        R.string.character_disabled_role_summary,
+                        BookCharacterLabels.genderLabel(this, role.gender),
+                        role.occurrenceCount,
                     ),
                 )
             }
+            return
         }
-        if (disabledRoles.isEmpty()) disabledRoleDialogVisible = false
         val characterId = pendingCharacterId ?: return
         val row = rows.firstOrNull {
             it is Row.Character && it.character.id == characterId
@@ -230,48 +208,16 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         }
     }
 
-    private fun buildRows(
-        characters: List<BookCharacter>,
-        castRoles: List<BookTtsCastRole>,
-        bindings: List<BookCharacterTtsBinding>
-    ): List<Row> {
+    private fun buildRows(): List<Row> {
+        if (isCharacterPool) return snapshot.characters.filter { it.enabled }.map { Row.Character(it) }
         val currentEngineId = AppConfig.multiRoleTtsEngineId.orEmpty()
-        val bindingMap = bindings.associateBy { Triple(it.targetType, it.targetId, it.engineId) }
-        val narratorBinding = bindings
+        val bindingMap = snapshot.bindings.associateBy { Triple(it.targetType, it.targetId, it.engineId) }
+        val narratorBinding = snapshot.bindings
             .filter { it.targetType == BookCharacterTtsBinding.TargetType.NARRATOR }
             .maxByOrNull { it.updatedAt }
-        return when (page) {
-            BookCharacterTtsPage.FORMAL -> characters.filter { it.enabled }.map { character ->
-                Row.Character(
-                    character = character,
-                    binding = bindingMap[
-                        Triple(
-                            BookCharacterTtsBinding.TargetType.CHARACTER,
-                            character.id,
-                            currentEngineId
-                        )
-                    ]
-                )
-            }
-
-            BookCharacterTtsPage.TEMPORARY -> castRoles
-                .filter { !it.ignored && it.linkedCharacterId == null && it.isVisibleTemporaryRole() }
-                .sortedWith(temporaryRoleComparator())
-                .map { role ->
-                    Row.CastRole(
-                        role = role,
-                        binding = bindingMap[
-                            Triple(
-                                BookCharacterTtsBinding.TargetType.CAST_ROLE,
-                                role.id,
-                                currentEngineId
-                            )
-                        ]
-                    )
-                }
-
-            BookCharacterTtsPage.DEFAULTS -> listOf(
-                Row.Narrator(narratorBinding),
+        return buildList {
+            add(Row.Narrator(narratorBinding))
+            add(
                 Row.DialogueFallback(
                     gender = BookCharacter.Gender.MALE,
                     binding = bindingMap[
@@ -282,6 +228,8 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                         )
                     ]
                 ),
+            )
+            add(
                 Row.DialogueFallback(
                     gender = BookCharacter.Gender.FEMALE,
                     binding = bindingMap[
@@ -291,12 +239,20 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                             currentEngineId
                         )
                     ]
-                )
+                ),
+            )
+            addAll(
+                snapshot.castRoles.filter(::isRosterRole).sortedWith(rosterComparator()).map { role ->
+                    Row.CastRole(
+                        role,
+                        bindingMap[Triple(BookCharacterTtsBinding.TargetType.CAST_ROLE, role.id, currentEngineId)],
+                    )
+                },
             )
         }
     }
 
-    private fun temporaryRoleComparator(): Comparator<BookTtsCastRole> {
+    private fun rosterComparator(): Comparator<BookTtsCastRole> {
         val currentChapterIndex = ReadBook.book
             ?.takeIf { BookCharacterProfile.workKey(it.name, it.author) == workKey }
             ?.let { ReadBook.durChapterIndex }
@@ -307,45 +263,64 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
             .thenBy { it.id }
     }
 
-    private fun showCharacterDialog(characterId: Long = 0L, castRoleId: Long = 0L) {
-        showDialogFragment(BookCharacterEditDialog(workKey, characterId, castRoleId))
+    private fun showCharacterDialog(castRoleId: Long = 0L) {
+        showDialogFragment(BookCharacterEditDialog(workKey, castRoleId = castRoleId))
     }
 
-    private fun showPromoteDialog(role: BookTtsCastRole) {
-        showCharacterDialog(castRoleId = role.id)
+    private fun addFromPool(key: String) {
+        val character = snapshot.characters.firstOrNull { "character_${it.id}" == key } ?: return
+        poolPickerVisible = false
+        lifecycleScope.launch {
+            val role = withContext(IO) { appDb.bookCharacterDao.addCharacterToCasting(character) }
+            if (role == null) {
+                toastOnUi(R.string.character_tts_pool_add_unavailable)
+            } else if (role.ignored) {
+                toastOnUi(R.string.character_tts_blacklisted)
+            } else {
+                scrollTargetKey = "cast_${role.id}"
+                toastOnUi(R.string.character_tts_pool_added)
+                refreshRunningReadAloud()
+            }
+        }
     }
 
     override fun onCharacterSaved(characterId: Long, castRoleId: Long) {
         setResult(RESULT_OK)
-        pendingCharacterId = characterId
-        if (castRoleId > 0L || page != BookCharacterTtsPage.FORMAL) {
-            selectPage(BookCharacterTtsPage.FORMAL)
+        if (isCharacterPool) {
+            pendingCharacterId = characterId
+            renderPage()
         }
     }
 
     private fun onRowClick(key: String) {
         val row = rowForKey(key) ?: return
         if (row is Row.Character) {
-            showCharacterDialog(characterId = row.character.id)
+            openCharacterCard(row.character.id)
         } else if (cardClickDebouncer.tryAcquire(SystemClock.elapsedRealtime())) {
             showVoiceSheet(row)
         }
     }
 
-    private fun onVoiceClick(key: String) {
-        if (cardClickDebouncer.tryAcquire(SystemClock.elapsedRealtime())) {
-            rowForKey(key)?.let(::showVoiceSheet)
-        }
+    private fun openCharacterCard(characterId: Long) {
+        BookCharacterDetailActivity.open(
+            this, workKey, characterId, intent.automaticCharacterSilhouetteStyle(),
+        )
     }
 
-    private fun onPromote(key: String) {
-        (rowForKey(key) as? Row.CastRole)?.let { showPromoteDialog(it.role) }
+    private fun onCharacterCard(key: String) {
+        val role = (rowForKey(key) as? Row.CastRole)?.role ?: return
+        val cardId = role.linkedCharacterId
+        if (cardId != null && snapshot.characters.any { it.id == cardId }) {
+            openCharacterCard(cardId)
+        } else {
+            showCharacterDialog(castRoleId = role.id)
+        }
     }
 
     private fun rowForKey(key: String): Row? = renderedRows.firstOrNull { it.key() == key }
 
     private fun moveRow(fromIndex: Int, toIndex: Int) {
-        if (page != BookCharacterTtsPage.FORMAL) return
+        if (!isCharacterPool) return
         val from = renderedRows.getOrNull(fromIndex)
         val to = renderedRows.getOrNull(toIndex)
         if (from !is Row.Character || to !is Row.Character) return
@@ -355,8 +330,8 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         uiRows = moved.map { it.toUiRow() }
     }
 
-    private fun persistFormalOrder() {
-        if (page != BookCharacterTtsPage.FORMAL) return
+    private fun persistCardOrder() {
+        if (!isCharacterPool) return
         val now = System.currentTimeMillis()
         val sorted = renderedRows.mapIndexedNotNull { index, row ->
             (row as? Row.Character)?.character?.apply {
@@ -372,124 +347,28 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
     }
 
     private fun showVoiceSheet(row: Row) {
-        val selectedBinding = row.binding()
-        TtsVoiceSelectionSheet(
-            context = this,
-            lifecycleScope = lifecycleScope,
+        showBookCharacterVoiceSheet(
             title = row.title(),
-            searchHint = getString(R.string.default_tts_voice_search),
-            emptyText = getString(R.string.character_tts_no_voice_options),
-            engines = { selectableEngines(row) },
-            isSelected = { option -> isSelected(selectedBinding, option) },
-            onSelect = { option -> saveBinding(row, option) },
-            beforePreview = {
-                if (BaseReadAloudService.isPlay()) ReadAloud.pause(this)
-            },
-            titleAction = when {
-                selectedBinding == null -> null
-                row is Row.Narrator || row is Row.DialogueFallback -> {
-                    getString(R.string.clear) to { clearBinding(row) }
-                }
-                else -> {
-                    getString(R.string.character_tts_use_dialogue_fallback) to {
-                        saveInheritBinding(row)
-                    }
-                }
-            }
-        ).show()
-    }
-
-    private fun selectableEngines(row: Row) = when (row) {
-        is Row.Narrator -> TtsEngineStore.engines().filter { it.enabled }
-        else -> listOfNotNull(
-            TtsEngineStore.engine(AppConfig.multiRoleTtsEngineId)
-                ?.takeIf { it.isSelectable && it.usesGeneratedAudio }
+            target = row.newBinding(),
+            binding = row.binding(),
+            onCatalogRefreshed = ::reloadVoiceCatalog,
         )
     }
 
-    private fun saveBinding(row: Row, option: TtsVoiceOption) {
-        lifecycleScope.launch(IO) {
-            val now = System.currentTimeMillis()
-            val old = row.binding()
-            val oldEngineId = old?.engineId
-            val stored = (old ?: row.newBinding()).apply {
-                engineId = option.engine.id
-                voiceId = option.voice.id.takeUnless { option.systemDefault }
-                bindingMode = BookCharacterTtsBinding.BindingMode.MANUAL
-                if (createdAt <= 0L) createdAt = now
-                updatedAt = now
-            }
-            if (row is Row.Narrator && !oldEngineId.isNullOrBlank() && oldEngineId != option.engine.id) {
-                appDb.bookCharacterDao.deleteTtsBinding(
-                    workKey,
-                    BookCharacterTtsBinding.TargetType.NARRATOR,
-                    0L,
-                    oldEngineId
-                )
-            }
-            appDb.bookCharacterDao.upsertTtsBinding(stored)
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                toastOnUi(getString(R.string.character_tts_binding_saved))
-                refreshRunningReadAloud()
-            }
-        }
-    }
-
-    private fun clearBinding(row: Row) {
-        val target = row.target()
-        val engineId = row.binding()?.engineId ?: AppConfig.multiRoleTtsEngineId.orEmpty()
-        lifecycleScope.launch(IO) {
-            appDb.bookCharacterDao.deleteTtsBinding(workKey, target.first, target.second, engineId)
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                toastOnUi(getString(R.string.character_tts_binding_cleared))
-                refreshRunningReadAloud()
-            }
-        }
-    }
-
-    private fun saveInheritBinding(row: Row) {
-        val engineId = AppConfig.multiRoleTtsEngineId.orEmpty()
-        if (engineId.isBlank()) return
-        lifecycleScope.launch(IO) {
-            val now = System.currentTimeMillis()
-            val stored = (row.binding() ?: row.newBinding()).apply {
-                this.engineId = engineId
-                voiceId = null
-                bindingMode = BookCharacterTtsBinding.BindingMode.INHERIT
-                if (createdAt <= 0L) createdAt = now
-                updatedAt = now
-            }
-            appDb.bookCharacterDao.upsertTtsBinding(stored)
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                toastOnUi(getString(R.string.character_tts_binding_saved))
-                refreshRunningReadAloud()
-            }
-        }
-    }
-
-    private fun refreshRunningReadAloud() {
-        if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
-            ReadAloud.refreshTtsRoute(this)
-        }
-    }
-
-    private fun ignoredTemporaryRoles(): List<BookTtsCastRole> {
+    private fun blacklistedRoles(): List<BookTtsCastRole> {
         return snapshot.castRoles
-            .filter { it.ignored && it.linkedCharacterId == null && it.isVisibleTemporaryRole() }
+            .filter { it.ignored }
             .sortedWith(
                 compareByDescending<BookTtsCastRole> { it.occurrenceCount }
                     .thenBy { it.id }
             )
     }
 
-    private fun activeTemporaryRoles(): List<BookTtsCastRole> {
-        return snapshot.castRoles.filter {
-            !it.ignored && it.linkedCharacterId == null && it.isVisibleTemporaryRole()
-        }
-    }
+    private fun isRosterRole(role: BookTtsCastRole): Boolean =
+        !role.ignored && role.isVisibleTemporaryRole()
 
     private fun confirmReassign() {
-        if (reassigning || activeTemporaryRoles().isEmpty()) return
+        if (reassigning || snapshot.castRoles.none(::isRosterRole)) return
         if (TtsEngineStore.engine(AppConfig.multiRoleTtsEngineId) == null) {
             toastOnUi(R.string.multi_role_tts_engine_unset)
             return
@@ -528,29 +407,19 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
     }
 
     private fun reenableDisabledRoles(keys: Set<String>) {
-        val characters = snapshot.characters.filter { !it.enabled && "character_${it.id}" in keys }
-        val roles = ignoredTemporaryRoles().filter { "cast_${it.id}" in keys }
-        val count = characters.size + roles.size
-        if (count == 0) return
+        val roles = blacklistedRoles().filter { "cast_${it.id}" in keys }
+        if (roles.isEmpty()) return
         disabledRoleDialogVisible = false
         lifecycleScope.launch(IO) {
             appDb.runInTransaction {
                 val now = System.currentTimeMillis()
-                characters.forEach { character ->
-                    character.enabled = true
-                    character.updatedAt = now
-                    appDb.bookCharacterDao.updateCharacter(character)
-                }
                 roles.forEach { role ->
                     appDb.bookCharacterDao.restoreTtsCastRole(role.id, now)
-                }
-                if (characters.isNotEmpty()) {
-                    appDb.bookCharacterDao.updateCharacterCount(workKey, now)
                 }
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 setResult(RESULT_OK)
-                toastOnUi(getString(R.string.character_reenable_done, count))
+                toastOnUi(getString(R.string.character_reenable_done, roles.size))
                 refreshRunningReadAloud()
             }
         }
@@ -570,16 +439,11 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
     }
 
     private fun deleteDisabledRecords(keys: Set<String>) {
-        val characters = snapshot.characters.filter { !it.enabled && "character_${it.id}" in keys }
-        val roles = ignoredTemporaryRoles().filter { "cast_${it.id}" in keys }
-        if (characters.isEmpty() && roles.isEmpty()) return
+        val roles = blacklistedRoles().filter { "cast_${it.id}" in keys }
+        if (roles.isEmpty()) return
         lifecycleScope.launch(IO) {
             var deletedCount = 0
             appDb.runInTransaction {
-                characters.forEach { character ->
-                    appDb.bookCharacterDao.deleteCharacterWithTts(character)
-                    deletedCount++
-                }
                 roles.forEach { role ->
                     if (appDb.bookCharacterDao.permanentlyDeleteIgnoredTtsCastRole(role.id)) {
                         deletedCount++
@@ -594,26 +458,24 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         }
     }
 
+    private fun discardUnusedCharacterImages(character: BookCharacter) {
+        runCatching {
+            character.portraitAlbum().cleanRemoved(applicationContext, CharacterPortraitAlbum())
+            BookCharacterPortraits.discardIfUnreferenced(applicationContext, character.avatarUri)
+        }
+    }
+
     private fun deleteRows(keys: Set<String>, mode: BookCharacterDeleteMode) {
         val rows = renderedRows.filter { it.key() in keys }
             .filter { it is Row.Character || it is Row.CastRole }
         if (rows.isEmpty()) return
         lifecycleScope.launch(IO) {
             appDb.runInTransaction {
-                val now = System.currentTimeMillis()
-                var disabledFormal = false
                 rows.forEach { row ->
                     when (row) {
-                        is Row.Character -> if (mode == BookCharacterDeleteMode.DELETE_ONLY) {
-                            appDb.bookCharacterDao.deleteCharacterWithTts(row.character)
-                        } else {
-                            row.character.enabled = false
-                            row.character.updatedAt = now
-                            appDb.bookCharacterDao.updateCharacter(row.character)
-                            disabledFormal = true
-                        }
+                        is Row.Character -> appDb.bookCharacterDao.deleteCharacterCard(row.character)
 
-                        is Row.CastRole -> if (mode == BookCharacterDeleteMode.DELETE_ONLY) {
+                        is Row.CastRole -> if (mode == BookCharacterDeleteMode.DELETE) {
                             appDb.bookCharacterDao.deleteTtsCastRoleWithTts(row.role)
                         } else {
                             appDb.bookCharacterDao.ignoreTtsCastRole(row.role)
@@ -622,97 +484,40 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
                         else -> Unit
                     }
                 }
-                if (disabledFormal) {
-                    appDb.bookCharacterDao.updateCharacterCount(workKey, now)
-                }
             }
+            rows.filterIsInstance<Row.Character>().forEach { discardUnusedCharacterImages(it.character) }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 setResult(RESULT_OK)
                 toastOnUi(
                     getString(
-                        if (mode == BookCharacterDeleteMode.DELETE_ONLY) {
-                            R.string.character_delete_only_done
-                        } else {
-                            R.string.character_delete_and_disable_done
+                        when {
+                            isCharacterPool -> R.string.character_pool_delete_done
+                            mode == BookCharacterDeleteMode.BLACKLIST -> R.string.character_tts_blacklisted_done
+                            else -> R.string.character_tts_remove_done
                         },
                         rows.size,
                     ),
                 )
-                refreshRunningReadAloud()
+                if (!isCharacterPool) refreshRunningReadAloud()
             }
         }
     }
 
-    private fun Row.voiceSummary(): String {
+    private fun Row.summary(): String? {
+        val catalog = snapshot.voiceCatalog
         val speaker = when (this) {
-            is Row.Narrator -> bindingVoiceName(binding())
+            is Row.Narrator -> catalog.bindingVoiceName(this@BookCharacterTtsActivity, binding())
                 ?: defaultNarratorVoiceName()
                 ?: globalVoiceName()
 
-            is Row.DialogueFallback -> bindingVoiceName(binding())
+            is Row.DialogueFallback -> catalog.bindingVoiceName(this@BookCharacterTtsActivity, binding())
                 ?: defaultDialogueVoiceName(gender)
                 ?: getString(R.string.character_tts_voice_unset)
 
-            is Row.Character -> roleVoiceName(binding(), character.gender)
-            is Row.CastRole -> roleVoiceName(binding(), role.gender)
+            is Row.Character -> return character.displayIntro()
+            is Row.CastRole -> catalog.roleVoiceName(this@BookCharacterTtsActivity, binding(), role.gender)
         }
-        return getString(R.string.character_tts_speaker_summary, speaker)
-    }
-
-    private fun roleVoiceName(binding: BookCharacterTtsBinding?, gender: String): String {
-        if (binding?.bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) {
-            return fallbackVoiceName(gender)
-        }
-        if (!snapshot.voiceCatalog.loaded) {
-            return bindingVoiceName(binding) ?: fallbackVoiceName(gender)
-        }
-        val engine = binding?.let { snapshot.voiceCatalog.engines[it.engineId] }
-            ?.takeIf { it.isSelectable }
-        val usableVoiceIds = engine
-            ?.let { snapshot.voiceCatalog.enabledVoiceIds[it.id] }
-            .orEmpty()
-        return when (BookTtsBindingPolicy.autoState(binding, usableVoiceIds)) {
-            BookTtsBindingPolicy.AutoState.PENDING -> pendingVoiceName(gender)
-            BookTtsBindingPolicy.AutoState.PROVISIONAL -> getString(
-                R.string.character_tts_provisional_voice,
-                bindingVoiceName(binding) ?: pendingVoiceName(gender)
-            )
-
-            BookTtsBindingPolicy.AutoState.STABLE,
-            BookTtsBindingPolicy.AutoState.PROTECTED ->
-                bindingVoiceName(binding) ?: fallbackVoiceName(gender)
-        }
-    }
-
-    private fun bindingVoiceName(binding: BookCharacterTtsBinding?): String? {
-        binding ?: return null
-        if (binding.bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) return null
-        val voiceId = binding.voiceId
-        return if (voiceId.isNullOrBlank()) {
-            getString(R.string.character_tts_system_default_voice)
-        } else {
-            snapshot.voiceCatalog.voiceNames[binding.engineId to voiceId] ?: voiceId
-        }
-    }
-
-    private fun fallbackVoiceName(gender: String): String {
-        return getString(
-            when (gender) {
-                BookCharacter.Gender.MALE -> R.string.character_tts_fallback_male
-                BookCharacter.Gender.FEMALE -> R.string.character_tts_fallback_female
-                else -> R.string.character_tts_fallback_generic
-            }
-        )
-    }
-
-    private fun pendingVoiceName(gender: String): String {
-        return getString(
-            when (gender) {
-                BookCharacter.Gender.MALE -> R.string.character_tts_pending_male
-                BookCharacter.Gender.FEMALE -> R.string.character_tts_pending_female
-                else -> R.string.character_tts_pending_generic
-            }
-        )
+        return if (this is Row.CastRole) getString(R.string.character_tts_speaker_summary, speaker) else speaker
     }
 
     private fun globalVoiceName(): String {
@@ -771,18 +576,6 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         }
     }
 
-    private fun isSelected(
-        binding: BookCharacterTtsBinding?,
-        option: TtsVoiceOption
-    ): Boolean {
-        binding ?: return false
-        return binding.engineId == option.engine.id && if (option.systemDefault) {
-            binding.voiceId.isNullOrBlank()
-        } else {
-            binding.voiceId == option.voice.id
-        }
-    }
-
     private fun Row.title(): String = when (this) {
         is Row.Narrator -> getString(R.string.character_tts_narrator)
         is Row.DialogueFallback -> getString(
@@ -808,7 +601,7 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         val stored = when (this) {
             is Row.Narrator -> binding
             is Row.DialogueFallback -> binding
-            is Row.Character -> binding
+            is Row.Character -> null
             is Row.CastRole -> binding
         }
         return stored?.takeIf {
@@ -824,20 +617,8 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
             BookCharacterTtsBinding.dialogueFemale(workKey)
         }
 
-        is Row.Character -> BookCharacterTtsBinding.character(workKey, character.id)
+        is Row.Character -> error("Role cards have no direct voice binding")
         is Row.CastRole -> BookCharacterTtsBinding.castRole(workKey, role.id)
-    }
-
-    private fun Row.target(): Pair<String, Long> = when (this) {
-        is Row.Narrator -> BookCharacterTtsBinding.TargetType.NARRATOR to 0L
-        is Row.DialogueFallback -> if (gender == BookCharacter.Gender.MALE) {
-            BookCharacterTtsBinding.TargetType.DIALOGUE_MALE to 0L
-        } else {
-            BookCharacterTtsBinding.TargetType.DIALOGUE_FEMALE to 0L
-        }
-
-        is Row.Character -> BookCharacterTtsBinding.TargetType.CHARACTER to character.id
-        is Row.CastRole -> BookCharacterTtsBinding.TargetType.CAST_ROLE to role.id
     }
 
     private fun Row.toUiRow(): BookCharacterTtsUiRow {
@@ -864,20 +645,22 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
             },
             roleLabel = when (this) {
                 is Row.Narrator -> null
-                is Row.DialogueFallback -> getString(R.string.character_tts_dialogue_fallback)
+                is Row.DialogueFallback -> null
                 is Row.Character -> BookCharacterLabels.roleLabel(
                     this@BookCharacterTtsActivity,
                     character.roleTag,
                 )
 
-                is Row.CastRole -> getString(R.string.character_temporary_role)
+                is Row.CastRole -> null
             },
-            voiceSummary = voiceSummary(),
+            summary = summary(),
             kind = when (this) {
-                is Row.Character -> BookCharacterTtsRowKind.FORMAL
-                is Row.CastRole -> BookCharacterTtsRowKind.TEMPORARY
+                is Row.Character -> BookCharacterTtsRowKind.CARD
+                is Row.CastRole -> BookCharacterTtsRowKind.VOICE
                 is Row.Narrator, is Row.DialogueFallback -> BookCharacterTtsRowKind.DEFAULT
             },
+            hasCharacterCard = this is Row.CastRole && role.linkedCharacterId != null,
+            avatarUri = (this as? Row.Character)?.character?.avatarUri,
         )
     }
 
@@ -897,36 +680,8 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
         val characters: List<BookCharacter> = emptyList(),
         val castRoles: List<BookTtsCastRole> = emptyList(),
         val bindings: List<BookCharacterTtsBinding> = emptyList(),
-        val voiceCatalog: VoiceCatalogSnapshot = VoiceCatalogSnapshot()
+        val voiceCatalog: BookCharacterVoiceCatalog = BookCharacterVoiceCatalog()
     )
-
-    private data class VoiceCatalogSnapshot(
-        val loaded: Boolean = false,
-        val engines: Map<String, TtsEngineSetting> = emptyMap(),
-        val enabledVoiceIds: Map<String, Set<String>> = emptyMap(),
-        val voiceNames: Map<Pair<String, String>, String> = emptyMap(),
-        val activeEngineId: String? = null
-    ) {
-        companion object {
-            fun load(): VoiceCatalogSnapshot {
-                val engines = TtsEngineStore.engines()
-                val activeEngineId = TtsEngineStore.activeEngineId().takeIf { it.isNotBlank() }
-                return VoiceCatalogSnapshot(
-                    loaded = true,
-                    engines = engines.associateBy { it.id },
-                    enabledVoiceIds = engines.associate { engine ->
-                        engine.id to engine.enabledVoices().mapTo(mutableSetOf()) { it.id }
-                    },
-                    voiceNames = engines.flatMap { engine ->
-                        engine.effectiveVoices().map { voice ->
-                            (engine.id to voice.id) to voice.name
-                        }
-                    }.toMap(),
-                    activeEngineId = activeEngineId
-                )
-            }
-        }
-    }
 
     private sealed interface Row {
         data class Narrator(val binding: BookCharacterTtsBinding?) : Row
@@ -937,7 +692,6 @@ open class BookCharacterTtsActivity : BaseActivity<ComposeActivityBinding>(),
 
         data class Character(
             val character: BookCharacter,
-            val binding: BookCharacterTtsBinding?
         ) : Row
 
         data class CastRole(

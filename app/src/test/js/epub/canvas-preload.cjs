@@ -24,7 +24,7 @@ function fixture() {
         current: 0, documents: [documentFor(0), documentFor(1), documentFor(2)], options: { width: 400, height: 800 },
         api: original, iframe: null, backdrop: null, cancelLoad: null, location: { origin: 'https://epub.test' },
         rect: { left: 0, top: 0, width: 400, height: 800 }, selectionMove: null, configurationKey: null,
-        highlights: [], selectionTransparent: false, repaint: async () => {}, selectionProjection: () => null, releaseRetainedFrame() {},
+        highlights: [], selectionTransparent: false, sceneDraftValues: [], repaint: async () => {}, selectionProjection: () => null, releaseRetainedFrame() {},
         document: { baseURI: 'https://epub.test/', createElement(tag) {
             const style = {}; let cssText = '';
             const body = { textContent: control.readingText === false ? 'body { color: black }' : 'Chapter text' };

@@ -25,6 +25,7 @@ object AiManager {
     private val openAIProvider by lazy { OpenAiCompatibleProvider() }
     private val googleProvider by lazy { GoogleAiProvider() }
     private val claudeProvider by lazy { ClaudeAiProvider() }
+    private val textClient by lazy { AiChatClient() }
     private val initialModelFetchLocks = ConcurrentHashMap<String, Mutex>()
     private val catalogRequests = mutableMapOf<String, Any>()
 
@@ -32,19 +33,30 @@ object AiManager {
         messages: List<AiMessage>,
         params: AiTextParams = AiTextParams(temperature = AiConfig.temperature),
         providerId: String = AiProviderStore.activeProviderId(),
-        modelId: String? = null
+        modelId: String? = null,
+        reasoningChoice: String? = null,
     ): AiTextResult {
         val setting = AiProviderStore.provider(providerId) ?: error("AI provider not found: $providerId")
-        check(!setting.isOpenAiAccountProvider()) { "ChatGPT plan models are used in the AI assistant" }
         val requestModel = modelId ?: setting.model
         check(setting.enabled) { "AI provider is disabled" }
         check(requestModel.isNotBlank()) { "AI model is empty" }
-        if (modelId != null) {
-            check(setting.availableCatalogModel(requestModel)?.isTextChatModel() == true) {
-                "Selected AI model is unavailable. Select a text model again."
-            }
+        val model = if (modelId != null || setting.usesAccountLogin()) {
+            setting.resolveTextModel(requestModel).requireModel().model
+        } else {
+            setting.models.firstOrNull { it.id == requestModel }?.let { setting.effectiveModelCapabilities(it) }
+                ?: AiModelRegistry.enrich(AiModel(requestModel))
         }
-        return providerFor(setting).generateText(setting.copy(model = requestModel), messages, params)
+        return generateText(AiTextModel(setting, model), messages, params, reasoningChoice)
+    }
+
+    internal suspend fun generateText(
+        target: AiTextModel,
+        messages: List<AiMessage>,
+        params: AiTextParams,
+        reasoningChoice: String?,
+    ): AiTextResult {
+        val requestParams = reasoningChoice?.let { target.withReasoning(it, params) } ?: params
+        return textClient.generateText(target.provider, target.model, messages, requestParams)
     }
 
     suspend fun listModels(providerId: String): List<AiModel> {
@@ -53,6 +65,7 @@ object AiManager {
     }
 
     private suspend fun listModels(setting: AiProviderSetting): List<AiModel> {
+        if (setting.isWorkBuddyAccountProvider()) return workBuddySessions.listModels(setting)
         if (setting.isOpenAiAccountProvider()) return setting.fetchAccountModels()
         return providerFor(setting).listModels(setting)
             .filter { it.id.isNotBlank() }
@@ -210,7 +223,7 @@ object AiManager {
 
     suspend fun testConnectivity(providerId: String): Int {
         val setting = AiProviderStore.provider(providerId) ?: error("AI provider not found: $providerId")
-        if (setting.isOpenAiAccountProvider()) return setting.fetchAccountModels().size
+        if (setting.usesAccountLogin()) return listModels(setting).size
         check(setting.apiKey.isNotBlank()) { "API key is empty" }
         return providerFor(setting).listModels(setting)
             .filter { it.id.isNotBlank() }
@@ -267,6 +280,7 @@ internal fun AiProviderSetting.withFetchedModels(models: List<AiModel>): AiProvi
         availableModelIds = if (availableModelSelectionInitialized) availableModelIds else mergedModels.map { it.id },
         availableModelSelectionInitialized = availableModelSelectionInitialized || models.isNotEmpty(),
         catalogRefreshRequired = false,
+        pendingCatalogKeyFingerprint = null,
         catalogLoaded = true,
         unlistedModelEdits = unlistedEdits.takeIf { it.isNotEmpty() },
     )

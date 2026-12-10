@@ -23,6 +23,7 @@
             });
         }
         documents = normalizeDocuments(documents);
+        var sceneDraftValues = [];
         function check(mine) { if (closed || mine !== revision) throw new Error('continuous-cancelled'); }
         function frame() { return new Promise(function (resolve) { requestAnimationFrame(resolve); }); }
         function bindLinks(entry) {
@@ -107,6 +108,7 @@
                     entries.set(i, entry); lengths.set(i, length);
                     api.setHighlights(highlightData.filter(function (mark) { return mark.occurrence === item.occurrence; }));
                     api.setSelectionTransparent(selectionTransparent);
+                    if (sceneDraftValues.length) api.setSceneDrafts(sceneDraftValues);
                     if (!length) { emptySources.set(i, state); dispose(i); return { length: 0 }; }
                     return entry;
                 } catch (failure) {
@@ -121,6 +123,16 @@
             try { return await loading; } finally { if (loads.get(i) === loading) loads.delete(i); }
         }
         function compatible(entry) { return !entry.length || (entry.axis === axis && entry.sign === sign); }
+        function moveWindow(clip, layer, bounds) {
+            function setPx(style, name, value) {
+                var pixels = value + 'px';
+                if (style[name] !== pixels) style[name] = pixels;
+            }
+            setPx(clip.style, 'left', bounds.left); setPx(clip.style, 'top', bounds.top);
+            setPx(clip.style, 'width', bounds.width); setPx(clip.style, 'height', bounds.height);
+            setPx(layer.style, 'left', bounds.translateX); setPx(layer.style, 'top', bounds.translateY);
+            if (clip.style.opacity) clip.style.opacity = '';
+        }
         async function neighbor(i, mine, direction) {
             try { return await ensure(i, mine); }
             catch (failure) {
@@ -155,7 +167,7 @@
             if (offset > last.length) overshoot += offset - last.length;
             offset = Math.min(offset, last.length);
         }
-        async function render(mine, clampEnd) {
+        async function render(mine, clampEnd, projection, autoFrame) {
             var windows = [], covered = -offset, i = index;
             while (i < documents.length && covered < extent) {
                 var entry = i === index ? await ensure(i, mine) : await neighbor(i, mine, 1); check(mine);
@@ -168,7 +180,7 @@
                 // A direction change ends this flow segment. Keep its final viewport complete,
                 // and expose a navigation boundary instead of failing a valid mixed-flow book.
                 overshoot += Math.max(0, extent - covered);
-                await shift(covered - extent, mine); return render(mine, false);
+                await shift(covered - extent, mine); return render(mine, false, projection);
             }
             check(mine);
             renderEnd = i;
@@ -180,27 +192,20 @@
                 var size = Math.min(extent - start, entry.length - consumed);
                 if (!(size > 0)) return;
                 var childOffset = Math.min(consumed, Math.max(0, entry.length - extent));
-                entry.api.scrollBy(childOffset - entry.scroll); entry.scroll = childOffset;
+                if (childOffset !== entry.scroll) {
+                    entry.api.scrollBy(childOffset - entry.scroll); entry.scroll = childOffset;
+                }
                 var remainder = consumed - childOffset;
                 var position = sign > 0 ? start : extent - start - size;
-                entry.wrapper.style.cssText = 'position:absolute;overflow:hidden;visibility:visible;' +
-                    (axis === 'y' ? 'left:0;top:' + position + 'px;width:' + width + 'px;height:' + size + 'px'
-                        : 'top:0;left:' + position + 'px;height:' + height + 'px;width:' + size + 'px');
                 var translation = sign > 0 ? -remainder : size - extent + remainder;
                 // Background slices follow their document's visible flow window, before
                 // content is clipped to the safe reading rectangle. Clicking/selecting
                 // another source therefore cannot replace the whole screen's backdrop.
-                entry.backgroundClip.style.cssText = 'position:absolute;overflow:hidden;pointer-events:none;' +
-                    (axis === 'y' ? 'left:0;top:' + position + 'px;width:' + width + 'px;height:' + size + 'px'
-                        : 'top:0;left:' + position + 'px;height:' + height + 'px;width:' + size + 'px');
-                entry.backdrop.style.left = (axis === 'x' ? translation : 0) + 'px';
-                entry.backdrop.style.top = (axis === 'y' ? translation : 0) + 'px';
                 backgroundVisible.push(entry.index);
-                entry.iframe.style.left = (axis === 'x' ? translation : 0) + 'px';
-                entry.iframe.style.top = (axis === 'y' ? translation : 0) + 'px';
                 entry.clip = { left: axis === 'x' ? position : 0, top: axis === 'y' ? position : 0,
                     width: axis === 'x' ? size : width, height: axis === 'y' ? size : height,
                     translateX: axis === 'x' ? translation : 0, translateY: axis === 'y' ? translation : 0 };
+                moveWindow(entry.backgroundClip, entry.backdrop, entry.clip);
                 // The native canvas is full size. Each source controls its own bleed while
                 // normal content stays inside the reader's stable safe rectangle.
                 var inset = options.readerInsets || {}, c = entry.clip;
@@ -208,7 +213,7 @@
                 var right = width - Math.max(0, inset.right || 0), bottom = height - Math.max(0, inset.bottom || 0);
                 entry.bleedTop = false;
                 if (entry.cover) { left = 0; top = 0; right = width; bottom = height; }
-                else (entry.api.state().bleedRects || []).forEach(function (r) {
+                else entry.api.bleedRects().forEach(function (r) {
                     var x = c.left + c.translateX, y = c.top + c.translateY;
                     if (r.bottom + y <= 0 || r.top + y >= height || r.right + x <= 0 || r.left + x >= width) return;
                     if (r.sides.includes('left')) left = 0;
@@ -220,17 +225,21 @@
                 if (clippedRight <= clippedLeft || clippedBottom <= clippedTop) return;
                 c.translateX -= clippedLeft - c.left; c.translateY -= clippedTop - c.top;
                 c.left = clippedLeft; c.top = clippedTop; c.width = clippedRight - clippedLeft; c.height = clippedBottom - clippedTop;
-                entry.wrapper.style.left = c.left + 'px'; entry.wrapper.style.top = c.top + 'px';
-                entry.wrapper.style.width = c.width + 'px'; entry.wrapper.style.height = c.height + 'px';
-                entry.iframe.style.left = c.translateX + 'px'; entry.iframe.style.top = c.translateY + 'px';
+                // Measure against the fixed child viewport, then apply only the final clip.
+                moveWindow(entry.wrapper, entry.iframe, c);
+                if (entry.wrapper.style.pointerEvents) entry.wrapper.style.pointerEvents = '';
                 nextVisible.push(entry.index);
             });
             entries.forEach(function (entry, key) {
-                if (!nextVisible.includes(key)) { entry.api.pauseMedia(); entry.wrapper.style.opacity = '0'; entry.wrapper.style.pointerEvents = 'none'; }
-                if (!backgroundVisible.includes(key)) entry.backgroundClip.style.opacity = '0';
+                if (!nextVisible.includes(key) && entry.wrapper.style.opacity !== '0') {
+                    entry.api.pauseMedia(); entry.wrapper.style.opacity = '0'; entry.wrapper.style.pointerEvents = 'none';
+                }
+                if (!backgroundVisible.includes(key) && entry.backgroundClip.style.opacity !== '0') entry.backgroundClip.style.opacity = '0';
             });
             var activeEntry = entries.get(active);
             var selecting = activeEntry && activeEntry.iframe.contentWindow.getSelection().rangeCount > 0;
+            var sameWindow = nextVisible.length === visible.length &&
+                nextVisible.every(function (key, position) { return key === visible[position]; });
             visible = nextVisible; if (!selecting) active = visible.length ? visible[0] : index;
             // Only visible documents and one neighbor on each side retain a live document context.
             // The logical origin may be behind the reader's top/side inset while
@@ -238,12 +247,17 @@
             wanted = new Set(visible.concat(backgroundVisible, [index - 1, index, i]));
             if (selecting) wanted.add(active);
             Array.from(entries.keys()).forEach(function (key) { if (!wanted.has(key)) dispose(key); });
-            await frame(); check(mine);
+            var selectionHit = projection ? projectDrag(projection) : null;
+            // AutoPager already submits on an animation frame. Geometry for the
+            // same documents is committed above and read back by settle().
+            if (!autoFrame || !sameWindow || projection) await frame();
+            check(mine);
             // Preload one neighboring document at a time after the visible window is complete.
             var next = i < documents.length ? i : index - 1;
             if (next >= 0) ensure(next, mine).then(function () {
                 if (mine === revision && !wanted.has(next)) dispose(next);
             }).catch(function () { /* Foreground navigation reports a failed neighbor if it is opened. */ });
+            return selectionHit;
         }
         var styleRevision = 0;
         async function updateStyles(value) {
@@ -449,16 +463,18 @@
             } catch (failure) { if (currentUpdate()) { status = 'error'; error = String(failure.message || failure); } }
             return true;
         }
-        async function drain() {
+        async function drain(projection, autoFrame) {
             if (draining || status !== 'ready') return;
             var mine = revision; draining = true;
+            var selectionHit = null;
             try {
                 while (queued && !closed && mine === revision) {
                     var delta = queued; queued = 0;
-                    await shift(delta, mine); await render(mine, true);
+                    await shift(delta, mine); selectionHit = await render(mine, true, projection, autoFrame);
                 }
             } catch (failure) { if (mine === revision && !closed) { status = 'error'; error = String(failure.message || failure); } }
             finally { if (mine === revision) draining = false; }
+            return selectionHit;
         }
         async function seek(value) {
             if (closed) throw new Error('continuous-closed');
@@ -531,17 +547,17 @@
                     width: entry.clip.width, height: entry.clip.height });
             });
         }
-        async function settle() {
+        async function settle(projection, autoFrame) {
             var mine = revision;
-            await drain(); while (draining) { await frame(); check(mine); }
+            var hit = await drain(projection, autoFrame); while (draining) { await frame(); check(mine); }
             check(mine);
             captureLocation();
-            return state();
+            return projection ? Object.assign(state(), { selectionHit: hit || null }) : state();
         }
-        function scrollAndSettle(delta) {
+        function scrollAndSettle(delta, projection, autoFrame) {
             // Let settle own this drain so its result includes the final location capture.
             if (Number.isFinite(delta)) queued += delta;
-            return settle();
+            return settle(projection, autoFrame);
         }
         async function move(value) {
             if (closed) return;
@@ -620,11 +636,49 @@
                 hasSelectableText: !!(local && local.hasSelectableText), activeHasSelectableText: !!(activeState && activeState.hasSelectableText),
                 activeLocation: activeState && activeState.location };
         }
+        function projectDrag(projection) {
+            var hit = interact({ token: token, action: 'hit', nearest: true, x: projection.x, y: projection.y });
+            if (!hit || hit.offset < 0) return hit;
+            var target = projection.anchors.find(function (a) { return a.index === hit.index; });
+            if (!target) return null;
+            var fixed = { chapter: projection.anchorChapter, offset: projection.anchorOffset };
+            var point = { chapter: target.chapter, offset: hit.offset };
+            var forward = point.chapter > fixed.chapter || point.chapter === fixed.chapter && point.offset >= fixed.offset;
+            var start = forward ? fixed : point, end = forward ? point : fixed;
+            var ranges = projection.anchors.filter(function (a) {
+                return a.chapter >= start.chapter && a.chapter <= end.chapter;
+            }).map(function (a) {
+                return { index: a.index, from: a.chapter === start.chapter ? Math.max(a.from, start.offset) : a.from,
+                    to: a.chapter === end.chapter ? Math.min(a.to, end.offset) : a.to };
+            }).filter(function (range) { return range.to > range.from; });
+            if (ranges.length) {
+                var geometry = interact({ token: token, action: 'setRanges', ranges: ranges });
+                hit.selection = geometry && geometry.selection;
+            }
+            hit.pointerRevision = projection.pointerRevision;
+            return hit;
+        }
+        function setSelectionRanges(ranges) {
+            var selected = [];
+            Array.from(entries.keys()).sort(function (a, b) { return a - b; }).forEach(function (i) {
+                var e = entries.get(i);
+                var result = e.api.interact({ token: e.api.currentToken(), action: 'setRanges',
+                    ranges: ranges.filter(function (r) { return r.index === i; }) });
+                if (result && result.selection && e.clip && visible.includes(i)) {
+                    ['start', 'end'].forEach(function (key) {
+                        var r = result.selection[key]; r.left += e.clip.left + e.clip.translateX; r.right += e.clip.left + e.clip.translateX;
+                        r.top += e.clip.top + e.clip.translateY; r.bottom += e.clip.top + e.clip.translateY;
+                    }); selected.push(result.selection);
+                }
+            });
+            return { token: token, selection: selected.length ? { start: selected[0].start, end: selected[selected.length - 1].end } : null };
+        }
         function interact(value) {
             if (value.token != null && value.token !== token) return null;
             if (status !== 'ready' && value.action !== 'clear') return null;
-            var selected = Array.from(entries.values()).some(function (e) { return e.iframe.contentWindow.getSelection().rangeCount > 0; });
-            if (value.action === 'clear' || (value.action === 'tap' && selected)) {
+            if (value.action === 'clear' || (value.action === 'tap' && Array.from(entries.values()).some(function (e) {
+                return e.iframe.contentWindow.getSelection().rangeCount > 0;
+            }))) {
                 entries.forEach(function (e) { e.api.interact({ token: e.api.state().token, action: 'clear' }); });
                 return { token: token, dismissed: value.action === 'tap', selection: null };
             }
@@ -637,20 +691,7 @@
                     range: (value.ranges || []).find(function (r) { return r.index === e.index; }) || null }); });
                 return { token: token };
             }
-            if (value.action === 'setRanges') {
-                var selected = [];
-                Array.from(entries.values()).sort(function (a, b) { return a.index - b.index; }).forEach(function (e) {
-                    var ranges = value.ranges.filter(function (r) { return r.index === e.index; });
-                    var result = e.api.interact({ token: e.api.state().token, action: 'setRanges', ranges: ranges });
-                    if (result && result.selection && e.clip) {
-                        ['start', 'end'].forEach(function (key) {
-                            var r = result.selection[key]; r.left += e.clip.left + e.clip.translateX; r.right += e.clip.left + e.clip.translateX;
-                            r.top += e.clip.top + e.clip.translateY; r.bottom += e.clip.top + e.clip.translateY;
-                        }); selected.push(result.selection);
-                    }
-                });
-                return { token: token, selection: selected.length ? { start: selected[0].start, end: selected[selected.length - 1].end } : null };
-            }
+            if (value.action === 'setRanges') return setSelectionRanges(value.ranges);
             var entry, nearest = value.action === 'hit' && value.nearest;
             var clips = visible.map(function (i) { return entries.get(i); }).filter(function (e) {
                 return e && e.clip && e.clip.width > 0 && e.clip.height > 0;
@@ -710,7 +751,7 @@
                 if (y < c.top) y = c.top + Math.min(0.5, c.height / 2);
                 else if (y >= c.top + c.height) y = c.top + c.height - Math.min(0.5, c.height / 2);
             }
-            if (!result) result = entry.api.interact(Object.assign({}, value, { token: entry.api.state().token,
+            if (!result) result = entry.api.interact(Object.assign({}, value, { token: entry.api.currentToken(),
                 x: x - c.left - c.translateX, y: y - c.top - c.translateY,
                 edgePoint: { x: (value.x || 0) - c.left - c.translateX, y: (value.y || 0) - c.top - c.translateY },
                 edgeBounds: { left: bounds.left - c.left - c.translateX, top: bounds.top - c.top - c.translateY,
@@ -737,6 +778,7 @@
             })); });
         }
         return Object.freeze({ configure: configure, updateWindow: updateWindow, updateStyles: updateStyles, seek: seek, move: move, prepareSelection: prepareSelection,
+            currentToken: function () { return token; },
             cancelConfiguration: function () {
                 revision++; styleRevision++; queued = 0; draining = false;
                 pending.forEach(function (cancel) { cancel(); }); pending.clear(); loads.clear();
@@ -759,6 +801,10 @@
                 entries.forEach(function (entry) { entry.api.mediaOverlay(entry.index === active ? value : {}); });
             },
             setHighlights: setHighlights,
+            setSceneDrafts: function (values) {
+                sceneDraftValues = values;
+                entries.forEach(function (entry) { entry.api.setSceneDrafts(values); });
+            },
             setSelectionTransparent: function (value) {
                 selectionTransparent = !!value;
                 entries.forEach(function (entry) { entry.api.setSelectionTransparent(selectionTransparent); });

@@ -5,32 +5,28 @@ import com.google.gson.JsonObject
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AgentModeEntryContext
-import io.legado.app.help.ai.AiSkillRegistry
 import io.legado.app.help.book.menuCapabilities
 import io.legado.app.ui.config.AiChatActivity
 import io.legado.app.utils.startActivity
 
 object BookAiAssistantLauncher {
 
-    fun openCharacterCardFromSelection(
-        context: Context,
+    internal fun characterCardSelection(
         book: Book,
         selectedName: String,
         chapterIndex: Int,
-        chapterTitle: String?
-    ) {
-        val name = selectedName.trim()
-        if (name.isBlank()) return
-        val workKey = BookCharacterProfile.workKey(book.name, book.author)
+        chapterTitle: String?,
+    ): CharacterCardSelectionEntry {
+        val name = selectedName.trim().also { require(it.isNotBlank()) }
         val payload = JsonObject().apply {
-            addProperty("work_key", workKey)
             addProperty("book_name", book.name)
             addProperty("book_author", book.author)
             addProperty("book_url", book.bookUrl)
             book.originName?.takeIf { it.isNotBlank() }?.let { addProperty("origin_name", it) }
             addProperty("character_name", name)
             addProperty("selected_text", name)
-            addProperty("current_chapter_index", chapterIndex + 1)
+            addProperty("current_chapter_index", chapterIndex)
+            addProperty("current_chapter_number", chapterIndex + 1)
             chapterTitle?.takeIf { it.isNotBlank() }
                 ?.let { addProperty("current_chapter_title", it) }
             addProperty("total_chapters", book.totalChapterNum)
@@ -51,31 +47,16 @@ object BookAiAssistantLauncher {
                     append("当前章节：第").append(chapterIndex + 1).append("章")
                     chapterTitle?.takeIf { it.isNotBlank() }
                         ?.let { append(' ').append(it) }
-                    append("。work_key=").append(workKey)
-                    append("；book_url=").append(book.bookUrl)
+                    append("。book_url=").append(book.bookUrl)
                     append("。请只为这个角色生成待审核角色卡，不要扩展到其他角色。")
                 }
             )
         }
-        context.startActivity<AiChatActivity> {
-            putExtra(AiChatActivity.EXTRA_ENTRY, AiChatActivity.ENTRY_TEXT_SELECTION)
-            putStringArrayListExtra(
-                AiChatActivity.EXTRA_LOADED_SKILL_IDS,
-                arrayListOf(AiSkillRegistry.SKILL_CHARACTER_CARD_GENERATE)
-            )
-            putExtra(AiChatActivity.EXTRA_MODE_ENTRY_CONTEXT, entryContext.toJson())
-            putStringArrayListExtra(
-                AiChatActivity.EXTRA_CONTEXT_ATTACHMENTS,
-                arrayListOf(selectionAttachment.toString())
-            )
-            putExtra(
-                AiChatActivity.EXTRA_INITIAL_INPUT,
-                "为《${book.name}》中的角色「$name」创建角色卡。" +
-                    "这是指定角色模式：直接使用当前书已缓存章节，不要再询问扫描范围或强度；" +
-                    "先查已有角色卡，再用正文搜索定位该角色的章节，只读命中章节。" +
-                    "采样完成后先展示待审核表格，等我确认后再写入。"
-            )
-        }
+        return CharacterCardSelectionEntry(
+            context = entryContext,
+            attachment = selectionAttachment.toString(),
+            prompt = "请从选名所在章开始，为《${book.name}》中的「$name」生成一张角色卡草稿。",
+        )
     }
 
     fun openBookScan(context: Context, book: Book) {
@@ -111,3 +92,9 @@ object BookAiAssistantLauncher {
         }
     }
 }
+
+internal data class CharacterCardSelectionEntry(
+    val context: AgentModeEntryContext,
+    val attachment: String,
+    val prompt: String,
+)

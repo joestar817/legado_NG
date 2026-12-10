@@ -25,7 +25,8 @@ internal data class AiChatReply(
     val message: JsonObject,
     val model: String?,
     val finishReason: String?,
-    val usage: AiChatUsage?
+    val usage: AiChatUsage?,
+    val hasGeneratedImage: Boolean = false,
 ) {
     val content: String get() = message.get("content").contentText()
     val reasoning: String? get() = message.stringOrNull("reasoning_content")
@@ -37,18 +38,15 @@ internal data class AiChatReply(
             "content_filter", "refusal" -> error("模型拒绝生成此回复")
             "aborted", "cancelled", "error", "incomplete" -> error("提供商中断生成，回复未完成")
         }
-        check(content.isNotBlank() || toolCalls.size() > 0) { "模型返回了空回复" }
+        check(content.isNotBlank() || toolCalls.size() > 0 || hasGeneratedImage) { "模型返回了空回复" }
     }
 }
 
-internal fun JsonObject.requireNoAiError(event: String? = null) {
-    val detail = get("error")?.takeUnless { it.isJsonNull }?.let { error ->
-        if (error.isJsonObject) error.asJsonObject.stringOrNull("message") ?: error.toString()
-        else if (error.isJsonPrimitive) error.asString
-        else error.toString()
-    }
-    if (detail != null || event == "error" || stringOrNull("type") == "error") {
-        error(detail?.take(500) ?: "提供商返回错误")
+internal fun JsonObject.requireNoAiError(event: String? = null, request: Request? = null) {
+    if (get("error")?.isJsonNull == false || event == "error" || stringOrNull("type") == "error") {
+        throw AiGenerationException(AiGenerationFailure(
+            AiGenerationFailureReason.PROVIDER, detail = generationErrorDetail()?.safeGenerationDetail(request),
+        ))
     }
 }
 

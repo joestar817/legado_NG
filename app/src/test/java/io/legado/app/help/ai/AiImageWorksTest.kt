@@ -9,6 +9,11 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.AtomicFile
+import io.legado.app.ui.book.character.BookCharacterPortraitDraftFiles
+import io.legado.app.ui.book.character.CharacterPortrait
+import io.legado.app.ui.book.character.CharacterPortraitAlbum
+import io.legado.app.ui.book.character.PreparedPortraitAlbum
+import io.legado.app.ui.book.character.cleanRemoved
 import kotlinx.coroutines.runBlocking
 import okio.ByteString.Companion.decodeBase64
 import org.junit.Assert.assertArrayEquals
@@ -94,6 +99,49 @@ class AiImageWorksTest {
     }
 
     @Test
+    fun discardedPortraitsStayPrivateAndRemovingAnAdoptedPortraitKeepsItsPublicImage() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val media = TestAlbumProvider(temp.newFolder())
+        media.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        ShadowContentResolver.registerProviderInternal("media", media)
+        val discarded = BookCharacterPortraitDraftFiles.stage(context, image.toByteArray())
+        BookCharacterPortraitDraftFiles.discard(context, discarded.uri)
+        val adopted = BookCharacterPortraitDraftFiles.stage(context, image.toByteArray())
+        val empty = CharacterPortraitAlbum()
+        val draft = empty.add(CharacterPortrait(adopted.uri, "高中"))
+        assertEquals(0, media.inserted)
+
+        val saved = PreparedPortraitAlbum.prepare(context, empty, draft).album
+        val publicUri = Uri.parse(requireNotNull(saved.cover).uri)
+        assertArrayEquals(image.toByteArray(), media.images.getValue(publicUri).file.readBytes())
+        BookCharacterPortraitDraftFiles.discard(context, adopted.uri)
+        saved.cleanRemoved(context, empty)
+        assertTrue(media.images.getValue(publicUri).file.exists())
+        assertEquals(1, media.inserted)
+    }
+
+    @Test
+    fun failedPortraitAlbumSaveRollsBackOnlyItsOwnPublicCopiesAndKeepsDraftForRetry() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val media = TestAlbumProvider(temp.newFolder())
+        media.attachInfo(context, ProviderInfo().apply { authority = "media" })
+        ShadowContentResolver.registerProviderInternal("media", media)
+        val candidate = BookCharacterPortraitDraftFiles.stage(context, image.toByteArray())
+        val empty = CharacterPortraitAlbum()
+        val draft = empty.add(CharacterPortrait(candidate.uri, "初始"))
+        val prepared = PreparedPortraitAlbum.prepare(context, empty, draft)
+        prepared.rollback()
+        assertTrue(media.images.isEmpty())
+        assertTrue(candidate.file.isFile)
+        // The fixture rejects its second write, then accepts the retry.
+        assertTrue(runCatching { PreparedPortraitAlbum.prepare(context, empty, draft) }.isFailure)
+        assertTrue(media.images.isEmpty())
+        PreparedPortraitAlbum.prepare(context, empty, draft)
+        assertEquals(1, media.images.size)
+        BookCharacterPortraitDraftFiles.discard(context, candidate.uri)
+    }
+
+    @Test
     fun batchExportPublishesValidCopiesAndRemovesFailedPendingEntries() {
         val context = RuntimeEnvironment.getApplication()
         val album = TestAlbumProvider(temp.newFolder())
@@ -137,7 +185,7 @@ class AiImageWorksTest {
         }
     }
 
-    private class TestAlbumProvider(private val directory: File) : ContentProvider() {
+    internal class TestAlbumProvider(private val directory: File) : ContentProvider() {
         data class Image(val values: ContentValues, val file: File)
 
         var inserted = 0

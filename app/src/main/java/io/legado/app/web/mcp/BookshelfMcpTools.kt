@@ -1,5 +1,6 @@
 package io.legado.app.web.mcp
 
+import io.legado.app.ui.book.character.setPortraitCover
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -240,7 +241,8 @@ object BookshelfMcpTools {
                     "ignore_case" to booleanSchema("Default true."),
                     "start_chapter_index" to numberSchema("Inclusive scan start, default 0"),
                     "end_chapter_index" to numberSchema("Inclusive scan end. Omit to scan to the last chapter."),
-                    "max_matched_chapters" to numberSchema("Default 200, max 500. Stop scanning once this many chapters matched."),
+                    "summary_only" to booleanSchema("Count all literal mentions in cached text within the scan range and report per-query totals and distinct matched chapters. Returns only the first hit, last hit and the strongest hit in each third of the range. Ignores max_matched_chapters and snippets; time budget and continuation still apply. Omit the range for whole-book statistics."),
+                    "max_matched_chapters" to numberSchema("Default 200, max 500. Stop scanning once this many chapters matched in detailed search."),
                     "include_snippets" to booleanSchema("Default false. Keep false to save tokens; enable only to verify a hit is a person rather than a word collision."),
                     "snippet_chars" to numberSchema("Context characters on each side, default 30, max 200. One snippet is capped at 600 chars."),
                     "snippets_per_chapter" to numberSchema("Default 2, max 5, per query."),
@@ -426,7 +428,10 @@ object BookshelfMcpTools {
                     "book_url" to stringSchema("Current Book.bookUrl. Source-specific and may change after changing source."),
                     "name" to stringSchema("Book.name"),
                     "author" to stringSchema("Book.author"),
-                    "character" to mapOf("type" to "object")
+                    "character" to mapOf(
+                        "type" to "object",
+                        "description" to "role_tag: male_lead, female_lead, important_support, general_support, or an empty string to clear. An empty portrait_uri clears the cover and keeps the album images."
+                    )
                 ),
                 required = listOf("character")
             ),
@@ -1195,7 +1200,8 @@ object BookshelfMcpTools {
         val maxMatchedChapters = (arguments.get("max_matched_chapters").asIntOrNull()
             ?: DEFAULT_TEXT_SEARCH_MATCHED_CHAPTERS)
             .coerceIn(1, MAX_TEXT_SEARCH_MATCHED_CHAPTERS)
-        val includeSnippets = arguments.get("include_snippets").asBooleanOrNull() ?: false
+        val summaryOnly = arguments.get("summary_only").asBooleanOrNull() == true
+        val includeSnippets = !summaryOnly && arguments.get("include_snippets").asBooleanOrNull() == true
         val snippetChars = (arguments.get("snippet_chars").asIntOrNull()
             ?: DEFAULT_TEXT_SEARCH_CONTEXT_CHARS)
             .coerceIn(0, MAX_TEXT_SEARCH_CONTEXT_CHARS)
@@ -1223,6 +1229,7 @@ object BookshelfMcpTools {
             null
         }
         val chapterHits = mutableListOf<Map<String, Any?>>()
+        val summary = if (summaryOnly) McpTextSearchSummary(startIndex, targetChapters.lastOrNull()?.index ?: startIndex) else null
         val queryStats = compiledQueries.associateWith { intArrayOf(0, 0) }
         var scannedChapters = 0
         var missingChapters = 0
@@ -1233,7 +1240,7 @@ object BookshelfMcpTools {
         var stoppedBySnippetBudget = false
 
         for (chapter in targetChapters) {
-            if (chapterHits.size >= maxMatchedChapters) {
+            if (!summaryOnly && chapterHits.size >= maxMatchedChapters) {
                 stoppedByLimit = true
                 break
             }
@@ -1278,13 +1285,13 @@ object BookshelfMcpTools {
                 }
             }
             if (counts.isEmpty()) continue
+            val hit = McpTextSearchHit(chapter.index, chapter.title, counts)
+            if (summary != null) {
+                summary.add(hit)
+                continue
+            }
             chapterHits.add(
-                buildMap<String, Any?> {
-                    put("index", chapter.index)
-                    put("chapter_number", chapter.index + 1)
-                    put("title", chapter.title)
-                    put("count", counts.values.sum())
-                    put("hits", counts)
+                hit.fields().apply {
                     if (includeSnippets) {
                         val snippets = mutableListOf<Map<String, Any?>>()
                         queryLoop@ for (query in compiledQueries) {
@@ -1350,15 +1357,17 @@ object BookshelfMcpTools {
                 "book" to book.toMcpSummary(),
                 "queries" to compiledQueries.map { query ->
                     val stat = queryStats.getValue(query)
-                    mapOf(
-                        "query" to query.text,
-                        "matched_chapters" to stat[0],
-                        "total_matches" to stat[1],
-                        "chapter_indexes" to chapterHits.mapNotNull { hit ->
-                            val hits = hit["hits"] as? Map<*, *>
-                            if (hits?.containsKey(query.text) == true) hit["index"] else null
+                    buildMap {
+                        put("query", query.text)
+                        put("matched_chapters", stat[0])
+                        put("total_matches", stat[1])
+                        if (!summaryOnly) {
+                            put("chapter_indexes", chapterHits.mapNotNull { hit ->
+                                val hits = hit["hits"] as? Map<*, *>
+                                if (hits?.containsKey(query.text) == true) hit["index"] else null
+                            })
                         }
-                    )
+                    }
                 },
                 "ignore_case" to ignoreCase,
                 "apply_replace" to applyReplace,
@@ -1369,9 +1378,10 @@ object BookshelfMcpTools {
                 "total_chapters" to allChapters.size,
                 "cached_chapters_scanned" to (scannedChapters - missingChapters),
                 "missing_chapters" to missingChapters,
-                "matched_chapters" to chapterHits.size,
+                "summary_only" to summaryOnly,
+                "matched_chapters" to (summary?.matchedChapters ?: chapterHits.size),
                 "total_matches" to totalMatches,
-                "chapters" to chapterHits,
+                "chapters" to (summary?.chapters() ?: chapterHits),
                 "has_more" to hasMore,
                 "next_start_chapter_index" to if (hasMore) lastScannedIndex?.plus(1) else null,
                 "truncated_by_matched_chapter_limit" to stoppedByLimit,
@@ -1842,6 +1852,10 @@ object BookshelfMcpTools {
     }
 
     private fun saveCharacter(identity: WorkIdentity, characterJson: JsonObject): Map<String, Any?> {
+        return appDb.runInTransaction<Map<String, Any?>> { saveCharacterInTransaction(identity, characterJson) }
+    }
+
+    private fun saveCharacterInTransaction(identity: WorkIdentity, characterJson: JsonObject): Map<String, Any?> {
         if (identity.book != null) {
             appDb.bookCharacterDao.getOrCreateProfile(
                 identity.book.name,
@@ -1870,9 +1884,9 @@ object BookshelfMcpTools {
             name = characterJson.get("name").asStringOrNull() ?: name
             if (name.isBlank()) throw IllegalArgumentException("character.name is required")
             gender = characterJson.get("gender").asStringOrNull() ?: gender
-            roleTag = characterJson.get("role_tag").asStringOrNull()
-                ?: characterJson.get("roleTag").asStringOrNull()
-                        ?: roleTag
+            (characterJson.get("role_tag") ?: characterJson.get("roleTag"))?.let { tag ->
+                roleTag = BookCharacter.RoleTag.assigned(tag.asStringOrNull()) ?: BookCharacter.RoleTag.UNKNOWN
+            }
             aliasesJson = characterJson.get("aliases").asStringListOrNull()?.let { GSON.toJson(it) }
                 ?: characterJson.get("aliases_json").asStringOrNull()
                         ?: characterJson.get("aliasesJson").asStringOrNull()
@@ -1887,9 +1901,11 @@ object BookshelfMcpTools {
             avatarUri = characterJson.get("avatar_uri").asStringOrNull()
                 ?: characterJson.get("avatarUri").asStringOrNull()
                         ?: avatarUri
-            portraitUri = characterJson.get("portrait_uri").asStringOrNull()
+            val requestedPortrait = characterJson.get("portrait_uri").asStringOrNull()
                 ?: characterJson.get("portraitUri").asStringOrNull()
-                        ?: portraitUri
+            requestedPortrait?.takeIf { it.isBlank() || it != portraitUri }?.let { setPortraitCover(it) }
+            initialPortraitTitle = characterJson.get("initial_portrait_title").asStringOrNull() ?: initialPortraitTitle
+            initialPortraitDescription = characterJson.get("initial_portrait_description").asStringOrNull() ?: initialPortraitDescription
             imagePrompt = characterJson.get("image_prompt").asStringOrNull()
                 ?: characterJson.get("imagePrompt").asStringOrNull()
                         ?: imagePrompt
@@ -1944,12 +1960,8 @@ object BookshelfMcpTools {
     private fun deleteCharacters(arguments: JsonObject): Map<String, Any?> {
         val ids = arguments.get("ids").asLongList()
         val characters = ids.mapNotNull { appDb.bookCharacterDao.getCharacter(it) }
-        val workKeys = characters.map { it.workKey }.toSet()
         characters.forEach {
-            appDb.bookCharacterDao.deleteCharacter(it)
-        }
-        workKeys.forEach {
-            appDb.bookCharacterDao.updateCharacterCount(it)
+            appDb.bookCharacterDao.deleteCharacterCard(it)
         }
         return toolResult(
             ok = true,
@@ -2553,13 +2565,15 @@ object BookshelfMcpTools {
             "work_key" to workKey,
             "name" to name,
             "gender" to gender,
-            "role_tag" to roleTag,
+            "role_tag" to BookCharacter.RoleTag.assigned(roleTag).orEmpty(),
             "aliases" to aliasesJson.parseStringList(),
             "aliases_json" to aliasesJson,
             "intro" to displayIntro(),
             "avatar_uri" to avatarUri,
             "portrait_uri" to portraitUri,
             "image_prompt" to imagePrompt,
+            "initial_portrait_title" to initialPortraitTitle,
+            "initial_portrait_description" to initialPortraitDescription,
             "enabled" to enabled,
             "sort_order" to sortOrder,
             "source" to source,

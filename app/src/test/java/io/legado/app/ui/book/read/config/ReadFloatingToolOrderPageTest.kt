@@ -25,6 +25,7 @@ import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.utils.defaultSharedPreferences
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -51,14 +52,26 @@ class ReadFloatingToolOrderPageTest {
         try {
             preferences.edit().remove(orderKey).remove(disabledKey).remove(optInKey).commit()
             var open by mutableStateOf(true)
+            var showToolbar by mutableStateOf(true)
             var changes = 0
             composeRule.setContent {
                 NgAppTheme(snapshot = testTheme(), updateSystemBars = false) {
-                    if (open) ReadFloatingToolOrderPage(onBack = { open = false }, onChanged = { changes++ }, maxEnabled = { 8 })
+                    if (open) {
+                        ReadFloatingToolOrderPage(
+                            showToolbar = showToolbar,
+                            onShowToolbarChange = { showToolbar = it },
+                            onBack = { open = false },
+                            onChanged = { changes++ },
+                            maxEnabled = { 8 },
+                        )
+                    }
                 }
             }
+            val showToolbarLabel = context.getString(R.string.show_floating_toolbar)
             val brightness = context.getString(R.string.brightness)
             val search = context.getString(R.string.search_content)
+            composeRule.onNodeWithText(showToolbarLabel).performClick()
+            composeRule.runOnIdle { assertFalse(showToolbar) }
             composeRule.onNodeWithText(context.getString(R.string.text_selection_toolbar_preview)).assertDoesNotExist()
             composeRule.onNodeWithContentDescription(context.getString(R.string.save)).assertDoesNotExist()
             composeRule.onNodeWithContentDescription(search).assertIsOn().performClick()
@@ -80,7 +93,12 @@ class ReadFloatingToolOrderPageTest {
             composeRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
             composeRule.runOnIdle { open = true }
             composeRule.onNodeWithContentDescription(search).assertIsOff()
-            composeRule.runOnIdle { assertEquals(reordered, ReadFloatingToolSettings.order()) }
+            composeRule.runOnIdle {
+                assertFalse(showToolbar)
+                assertEquals(reordered, ReadFloatingToolSettings.order())
+            }
+            composeRule.onNodeWithText(showToolbarLabel).performClick()
+            composeRule.runOnIdle { assertTrue(showToolbar) }
         } finally {
             val editor = preferences.edit()
             if (originalOrder == null) editor.remove(orderKey) else editor.putString(orderKey, originalOrder)
@@ -105,7 +123,10 @@ class ReadFloatingToolOrderPageTest {
             ReadFloatingToolSettings.setDisabledKeys(ReadFloatingTool.entries.drop(2).map { it.key }.toSet())
             composeRule.setContent {
                 NgAppTheme(snapshot = testTheme(), updateSystemBars = false) {
-                    ReadFloatingToolOrderPage(onBack = {}, onChanged = {}, maxEnabled = { 2 })
+                    ReadFloatingToolOrderPage(
+                        showToolbar = true, onShowToolbarChange = {},
+                        onBack = {}, onChanged = {}, maxEnabled = { 2 },
+                    )
                 }
             }
             val brightness = context.getString(R.string.brightness)
@@ -142,7 +163,10 @@ class ReadFloatingToolOrderPageTest {
             preferences.edit().remove(orderKey).remove(disabledKey).remove(optInKey).commit()
             composeRule.setContent {
                 NgAppTheme(snapshot = testTheme(), updateSystemBars = false) {
-                    ReadFloatingToolOrderPage(onBack = {}, onChanged = {}, maxEnabled = { 8 })
+                    ReadFloatingToolOrderPage(
+                        showToolbar = true, onShowToolbarChange = {},
+                        onBack = {}, onChanged = {}, maxEnabled = { 8 },
+                    )
                 }
             }
             val readAloud = context.getString(R.string.read_aloud)

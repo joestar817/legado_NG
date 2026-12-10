@@ -60,6 +60,9 @@ object AiSkillRegistry {
     const val SKILL_CHAPTER_PURIFY = "chapter_purify"
     const val SKILL_BOOKSHELF_MANAGEMENT = "bookshelf_management"
     const val SKILL_CHARACTER_CARD_GENERATE = "character_card_generate"
+    const val SKILL_READER_CHARACTER_CARD = "reader_character_card"
+    const val SKILL_SCENE_STORYBOARD = "scene_storyboard"
+    const val SKILL_SCENE_IMAGE_PROMPT = "scene_image_prompt"
     const val SKILL_BOOK_SCAN = "book_scan"
     const val SKILL_BOOK_SCAN_FACTS = "book_scan_facts"
     const val SKILL_BOOK_SCAN_REPORT = "book_scan_report"
@@ -67,12 +70,15 @@ object AiSkillRegistry {
     private const val MAX_SKILL_FILE_LENGTH = 512 * 1024
     private const val BUILT_IN_SKILL_ASSET_DIR = "skills"
     private val SYSTEM_WORKFLOW_IDS = listOf(
+        SKILL_READER_CHARACTER_CARD,
+        SKILL_SCENE_STORYBOARD,
+        SKILL_SCENE_IMAGE_PROMPT,
         SKILL_BOOK_SCAN,
         SKILL_BOOK_SCAN_FACTS,
         SKILL_BOOK_SCAN_REPORT,
         SKILL_BOOK_SEARCH,
     )
-    private val MANAGEMENT_SYSTEM_WORKFLOW_IDS = listOf(SKILL_BOOK_SCAN, SKILL_BOOK_SEARCH)
+    private val MANAGEMENT_SYSTEM_WORKFLOW_IDS = listOf(SKILL_BOOK_SCAN, SKILL_BOOK_SEARCH, SKILL_READER_CHARACTER_CARD)
     private val builtInSkillDefaults by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         loadBuiltInSkills()
     }

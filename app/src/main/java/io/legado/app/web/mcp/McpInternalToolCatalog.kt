@@ -184,6 +184,13 @@ object McpInternalToolCatalog {
                 "bookshelf_book_sources_get",
                 "bookshelf_change_source_preview"
             ),
+            capability(
+                id = "bookshelf.query_characters",
+                title = "查询角色卡",
+                description = "读取本书已有角色的姓名、别称和资料",
+                "bookshelf_character_list",
+                "bookshelf_character_get",
+            ),
             writeCapability(
                 id = "bookshelf.manage_characters",
                 title = "管理角色卡",

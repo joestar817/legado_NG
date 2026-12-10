@@ -55,12 +55,13 @@ internal class EpubPreparedTurn(
     private var timing: EpubStartupTiming? = null
     private var capturing = false
     val waitingFor: String get() = if (capturing) capture.waitingFor else "等待准备页排版"
+    private data class PageInspection(val request: JSONObject, val callback: (JSONObject?) -> Unit)
     private data class Job(
         val beforeLocation: EpubResourceLink, val beforeOptions: JSONObject,
         val afterLocation: EpubResourceLink, val afterOptions: JSONObject,
         val callback: ((EpubCapturedFrame, EpubCapturedFrame) -> Unit)?,
         val single: ((EpubCapturedFrame) -> Unit)? = null,
-        val bounds: ((JSONObject?) -> Unit)? = null,
+        val inspection: PageInspection? = null,
         val allowBufferQualification: () -> Boolean = { false },
     )
     private val capture = EpubHardwareCapture(context, displayWidth, displayHeight, viewport, hardwareFrames,
@@ -143,11 +144,11 @@ internal class EpubPreparedTurn(
         surface?.preloadPreparedDocument(documents, index, generation, configuration)
     }
 
-    fun measurePageBounds(nativeFrame: Bitmap, location: EpubResourceLink, options: JSONObject,
-                          callback: (JSONObject?) -> Unit) {
+    fun inspectPage(nativeFrame: Bitmap?, location: EpubResourceLink, options: JSONObject,
+                    request: JSONObject, callback: (JSONObject?) -> Unit) {
         check(!closed && job == null)
         updateBackground(nativeFrame)
-        job = Job(location, options, location, options, null, bounds = callback)
+        job = Job(location, options, location, options, null, inspection = PageInspection(request, callback))
         watchJob()
         show(location, options)
     }
@@ -167,9 +168,9 @@ internal class EpubPreparedTurn(
         if (closed) return
         val current = job ?: return
         timing?.mark("layout-ready")
-        current.bounds?.let { callback ->
-            surface?.interact(JSONObject().put("action", "pageBounds").put("index", current.beforeOptions.optInt("index"))) {
-                if (!closed && job === current) { watchdog.cancel(); job = null; callback(it) }
+        current.inspection?.let { inspection ->
+            surface?.interact(inspection.request) {
+                if (!closed && job === current) { watchdog.cancel(); job = null; inspection.callback(it) }
             }
             return
         }

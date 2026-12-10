@@ -60,15 +60,17 @@ class EpubSelectionDragTest {
     }
 
     @Test
-    fun scrollingRepeatsAfterItsShorterDelayWhilePagesKeepTheirDwell() {
+    fun scrollingCanAdvanceOnTheNextFrameWhilePagesKeepTheirCadence() {
         val drag = EpubSelectionDrag(0f, 0f)
         drag.updateEdge(1, 0)
-        drag.didAdvance(400, repeatDelay = 80)
-        assertFalse(drag.canAdvance(479))
-        assertTrue(drag.canAdvance(480))
+        drag.didAdvance(400, continuous = true)
+        assertFalse(drag.canAdvance(399))
+        assertTrue(drag.canAdvance(416))
+        assertEquals(6.4f, drag.scrollDistance(400), .001f)
+        assertEquals(8f, drag.scrollDistance(420), .001f)
         drag.didAdvance(500)
-        assertFalse(drag.canAdvance(849))
-        assertTrue(drag.canAdvance(850))
+        assertFalse(drag.canAdvance(1399))
+        assertTrue(drag.canAdvance(1400))
     }
 
     @Test

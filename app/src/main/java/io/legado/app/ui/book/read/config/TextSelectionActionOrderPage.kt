@@ -17,7 +17,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -33,13 +32,19 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.TextSelectionActionOrder
 import io.legado.app.help.config.TextSelectionBuiltInAction
+import io.legado.app.help.config.TextSelectionColorMode
+import io.legado.app.ui.book.read.TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT
+import io.legado.app.ui.book.read.TextSelectionAction
+import io.legado.app.ui.book.read.TextSelectionToolbarPreview
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgFormPanelVariant
+import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
+import io.legado.app.ui.design.components.compose.NgFormSelectOption
+import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
@@ -53,8 +58,9 @@ internal fun TextSelectionActionOrderPage(onBack: () -> Unit) {
     var keys by rememberSaveable { mutableStateOf(TextSelectionActionOrder.load().map { it.key }) }
     var disabled by rememberSaveable { mutableStateOf(TextSelectionActionOrder.disabledKeys().toList()) }
     var showText by rememberSaveable { mutableStateOf(TextSelectionActionOrder.showText()) }
+    var colorMode by rememberSaveable { mutableStateOf(TextSelectionActionOrder.colorMode()) }
     val actions = keys.map { key -> TextSelectionBuiltInAction.entries.first { it.key == key } }
-    val front = actions.filterNot { it.key in disabled }.take(5)
+    val front = actions.filterNot { it.key in disabled }.take(TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT)
     val moreStart = front.lastOrNull()?.let { actions.indexOf(it) + 1 } ?: 0
     val context = LocalContext.current
     val minLimitMessage = stringResource(R.string.text_selection_toolbar_min_limit)
@@ -76,7 +82,7 @@ internal fun TextSelectionActionOrderPage(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(bottom = 12.dp)) {
             NgDrawerDragHandle(modifier = Modifier.padding(top = 6.dp), variant = NgDrawerDragHandleVariant.COMPACT)
             ReadToolOrderHeader(
-                title = stringResource(R.string.text_selection_toolbar),
+                title = stringResource(R.string.read_floating_selection_toolbar_manage),
                 color = color,
                 onBack = onBack,
             )
@@ -103,28 +109,33 @@ internal fun TextSelectionActionOrderPage(onBack: () -> Unit) {
                         variant = NgSwitchControlVariant.COMPACT,
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(NgTheme.colors.surfaceVariant).copy(alpha = 0.32f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    front.forEach { action ->
-                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(painterResource(action.iconRes()), null,
-                                Modifier.size(if (showText) 24.dp else 28.dp), tint = color)
-                            if (showText) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(stringResource(action.titleRes), color = color, fontSize = 12.sp,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
-                    if (front.isEmpty()) Spacer(Modifier.weight(1f))
-                    Text("⋮", color = color, fontSize = if (showText) 24.sp else 28.sp,
-                        modifier = Modifier.width(28.dp), maxLines = 1)
-                }
-                Spacer(Modifier.height(16.dp))
+                TextSelectionToolbarPreview(
+                    actions = front.map { action ->
+                        TextSelectionAction(
+                            title = stringResource(action.titleRes),
+                            iconRes = action.iconRes,
+                            onClick = {},
+                        )
+                    },
+                    showText = showText,
+                    colorMode = colorMode,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp),
+                )
+                Spacer(Modifier.height(4.dp))
+                NgFormSelectRow(
+                    title = stringResource(R.string.text_selection_toolbar_color_mode),
+                    selectedValue = colorMode.name,
+                    options = TextSelectionColorMode.entries.map { mode ->
+                        NgFormSelectOption(stringResource(mode.titleRes), mode.name)
+                    },
+                    onValueChange = { value ->
+                        val mode = TextSelectionColorMode.valueOf(value)
+                        TextSelectionActionOrder.setColorMode(mode)
+                        colorMode = mode
+                    },
+                    arrowIcon = painterResource(R.drawable.ic_expand_more),
+                    menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
+                )
                 NgFormGroupDivider()
                 LazyColumn(
                     state = listState,
@@ -157,7 +168,7 @@ internal fun TextSelectionActionOrderPage(onBack: () -> Unit) {
                                 ) {
                                     Icon(painterResource(R.drawable.ic_drag_handle), stringResource(R.string.sort),
                                         Modifier.draggableHandle().size(width = 30.dp, height = 42.dp).padding(6.dp), tint = muted)
-                                    Icon(painterResource(action.iconRes()), null,
+                                    Icon(painterResource(action.iconRes), null,
                                         Modifier.padding(start = 8.dp).size(22.dp).alpha(if (enabled) 1f else 0.45f), tint = color)
                                     Text(actionTitle,
                                         modifier = Modifier.padding(start = 16.dp).weight(1f),
@@ -194,17 +205,14 @@ internal fun TextSelectionActionOrderPage(onBack: () -> Unit) {
 @Composable
 internal fun ReadToolOrderHeader(title: String, color: Color, onBack: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp)) {
-        NgThemeSheetActionButton(
+        ReadSettingsBackButton(
             onClick = onBack,
-            contentDescription = stringResource(R.string.back),
             modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            Icon(painterResource(R.drawable.ic_arrow_back), null, Modifier.size(22.dp), tint = color)
-        }
+        )
         Text(
             title,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 78.dp).align(Alignment.Center),
-            color = color, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 52.dp).align(Alignment.Center),
+            color = color, fontSize = 17.sp, fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -220,18 +228,4 @@ private fun TextSelectionToolbarGroupHeader(title: String, color: Color, muted: 
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-private fun TextSelectionBuiltInAction.iconRes(): Int = when (this) {
-    TextSelectionBuiltInAction.REPLACE -> R.drawable.ic_cfg_replace
-    TextSelectionBuiltInAction.AI_PURIFY -> R.drawable.ic_text_selection_ai_purify
-    TextSelectionBuiltInAction.COPY -> R.drawable.ic_text_selection_copy
-    TextSelectionBuiltInAction.HIGHLIGHT -> R.drawable.ic_text_selection_highlight
-    TextSelectionBuiltInAction.SEARCH -> R.drawable.ic_search
-    TextSelectionBuiltInAction.READ_ALOUD -> R.drawable.ic_read_aloud
-    TextSelectionBuiltInAction.CHARACTER_CARD -> R.drawable.ic_bookshelf_action_user
-    TextSelectionBuiltInAction.DICTIONARY -> R.drawable.ic_translate
-    TextSelectionBuiltInAction.BROWSER -> R.drawable.ic_web_outline
-    TextSelectionBuiltInAction.SHARE -> R.drawable.ic_share
-    TextSelectionBuiltInAction.EDIT -> R.drawable.ic_edit
 }

@@ -12,16 +12,6 @@ object BookCharacterLabels {
         BookCharacter.Gender.FEMALE
     )
 
-    val roleValues = listOf(
-        BookCharacter.RoleTag.UNKNOWN,
-        BookCharacter.RoleTag.MALE_LEAD,
-        BookCharacter.RoleTag.FEMALE_LEAD,
-        BookCharacter.RoleTag.MALE_SUPPORT,
-        BookCharacter.RoleTag.FEMALE_SUPPORT,
-        BookCharacter.RoleTag.PASSERBY,
-        BookCharacter.RoleTag.OTHER
-    )
-
     fun genderLabel(context: Context, value: String?): String {
         return when (value) {
             BookCharacter.Gender.MALE -> context.getString(R.string.character_gender_male)
@@ -34,11 +24,9 @@ object BookCharacterLabels {
         return when (value) {
             BookCharacter.RoleTag.MALE_LEAD -> context.getString(R.string.character_role_male_lead)
             BookCharacter.RoleTag.FEMALE_LEAD -> context.getString(R.string.character_role_female_lead)
-            BookCharacter.RoleTag.MALE_SUPPORT -> context.getString(R.string.character_role_male_support)
-            BookCharacter.RoleTag.FEMALE_SUPPORT -> context.getString(R.string.character_role_female_support)
-            BookCharacter.RoleTag.PASSERBY -> context.getString(R.string.character_role_passerby)
-            BookCharacter.RoleTag.OTHER -> context.getString(R.string.character_role_other)
-            else -> context.getString(R.string.character_role_unknown)
+            BookCharacter.RoleTag.IMPORTANT_SUPPORT -> context.getString(R.string.character_role_important_support)
+            BookCharacter.RoleTag.GENERAL_SUPPORT -> context.getString(R.string.character_role_general_support)
+            else -> ""
         }
     }
 }

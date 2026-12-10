@@ -213,12 +213,22 @@ internal fun JsonObject.stripChatImageAssets() {
     remove(IMAGE_ATTACHMENT_MODE_KEY)
 }
 
-// The only binary expansion is on a copy at the provider boundary. Keep the latest
-// image-bearing turn in the vision payload, including on follow-up text turns.
-internal fun List<JsonObject>.prepareVisionMessages(supportsImages: Boolean): List<JsonObject> {
+// Keep a single image-bearing turn in the outgoing vision payload.
+internal fun List<JsonObject>.prepareVisionMessages(
+    supportsImages: Boolean,
+    previousGeneratedImageId: String? = null,
+): List<JsonObject> {
     val lastUser = indexOfLast { it.stringOrNull("role") == "user" }
-    val latest = indexOfLast { it.stringOrNull("role") == "user" && it.chatImageAssets().isNotEmpty() }
-    val inputs = if (supportsImages && latest >= 0) {
+    val latestAttachment = indexOfLast { it.stringOrNull("role") == "user" && it.chatImageAssets().isNotEmpty() }
+    val previousImage = if (supportsImages && previousGeneratedImageId != null && lastUser > latestAttachment) {
+        try {
+            AiImageAssets.loadInputs(listOf(previousGeneratedImageId))
+        } catch (_: AiChatGptException) {
+            emptyList()
+        }
+    } else emptyList()
+    val latest = if (previousImage.isNotEmpty()) lastUser else latestAttachment
+    val inputs = if (previousImage.isNotEmpty()) previousImage else if (supportsImages && latest >= 0) {
         try {
             AiImageAssets.loadInputs(this[latest].chatImageAssets())
         } catch (error: AiChatGptException) {
@@ -227,12 +237,18 @@ internal fun List<JsonObject>.prepareVisionMessages(supportsImages: Boolean): Li
         }
     } else emptyList()
     return mapIndexed { index, message ->
-        if (message.chatImageAssets().isEmpty() && !message.isDirectImageAction()) return@mapIndexed message
+        val usesPreviousImage = index == lastUser && previousImage.isNotEmpty()
+        if (message.chatImageAssets().isEmpty() && !message.isDirectImageAction() && !usesPreviousImage) {
+            return@mapIndexed message
+        }
         message.deepCopy().apply {
-            val hasImages = chatImageAssets().isNotEmpty()
+            val hasImages = chatImageAssets().isNotEmpty() || usesPreviousImage
             stripChatImageAssets()
             if (!hasImages) return@apply
-            val text = get("content").contentText()
+            val text = get("content").contentText().let {
+                if (usesPreviousImage) "$it\n\n[The attached reference is the latest generated image in this chat.]"
+                else it
+            }
             if (index == latest && inputs.isNotEmpty()) {
                 add("content", JsonArray().apply {
                     if (text.isNotBlank()) add(JsonObject().apply {

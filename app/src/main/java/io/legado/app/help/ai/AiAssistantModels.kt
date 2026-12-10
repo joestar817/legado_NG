@@ -2,13 +2,18 @@ package io.legado.app.help.ai
 
 internal data class AiAssistantModelChoice(val model: AiModel, val textTrial: Boolean = false)
 
-internal fun AiProviderSetting.assistantModelChoices(): List<AiAssistantModelChoice> {
+internal fun AiProviderSetting.assistantModelChoices(): List<AiAssistantModelChoice> =
+    mapAvailableCatalogModels { assistantChoice(it) }
+
+internal fun <T : Any> AiProviderSetting.mapAvailableCatalogModels(
+    transform: (AiModel) -> T?,
+): List<T> {
     if (!canUseModels()) return emptyList()
     val source = modelConfigurationKey()
     val enabledIds = availableModelIds.toSet()
     return models.mapNotNull { model ->
         if (!modelIsCurrent(model, source) || (availableModelSelectionInitialized && model.id !in enabledIds)) null
-        else assistantChoice(model)
+        else transform(model)
     }
 }
 
@@ -27,7 +32,7 @@ internal fun AiProviderSetting.missingCatalogModelName(modelId: String): String?
 }
 
 private fun AiProviderSetting.canUseModels(): Boolean =
-    enabled && hasRequestCredentials()
+    modelProviderIssue() == null
 
 private fun AiProviderSetting.modelIsCurrent(model: AiModel, source: String): Boolean =
     model.manualModelEndpoint?.let { it == source } ?: !catalogRefreshRequired

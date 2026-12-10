@@ -2,6 +2,8 @@ package io.legado.app.ui.config
 
 import io.legado.app.help.ai.AiDefaultProviders
 import io.legado.app.help.ai.AiProviderSetting
+import io.legado.app.help.ai.AgnesInternationalApi
+import io.legado.app.help.ai.optionForBaseUrl
 import io.legado.app.help.ai.officialModelProviderId
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -10,12 +12,14 @@ internal object AiProviderHelpDocuments {
         "openai" to "openAiProviderHelp",
         AiDefaultProviders.CHATGPT_ID to "chatGptProviderHelp",
         AiDefaultProviders.CODEX_ID to "codexProviderHelp",
+        AiDefaultProviders.WORK_BUDDY_ID to "workBuddyProviderHelp",
         AiDefaultProviders.OPENCODE_ID to "openCodeProviderHelp",
         "claude" to "claudeProviderHelp",
         "gemini" to "geminiProviderHelp",
         "deepseek" to "deepSeekProviderHelp",
         "siliconflow" to "siliconFlowProviderHelp",
         "openrouter" to "openRouterProviderHelp",
+        AiDefaultProviders.AGNES_ID to "agnesProviderHelp",
         "xiaomi_mimo" to "xiaomiMiMoProviderHelp",
         "sensenova" to "senseNovaProviderHelp",
         "aliyun_bailian" to "aliyunBailianProviderHelp",
@@ -34,6 +38,7 @@ internal object AiProviderHelpDocuments {
         "deepseek" to "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
         "siliconflow" to "https://www.siliconflow.cn/models",
         "openrouter" to "https://openrouter.ai/models",
+        AiDefaultProviders.AGNES_ID to "https://wiki.agnes-ai.com/zh-Hans/docs/pricing",
         "xiaomi_mimo" to "https://mimo.mi.com/docs/zh-CN/quick-start/summary/model",
         "sensenova" to "https://www.sensenova.cn/token-plan",
         "aliyun_bailian" to "https://help.aliyun.com/zh/model-studio/models",
@@ -47,6 +52,9 @@ internal object AiProviderHelpDocuments {
     fun forProvider(providerId: String, builtIn: Boolean, baseUrl: String): String? {
         if (!builtIn) return null
         val document = documents[providerId] ?: return null
+        if (providerId == AiDefaultProviders.AGNES_ID) {
+            return document.takeIf { AgnesInternationalApi.routes.optionForBaseUrl(baseUrl) != null }
+        }
         val preset = presetEndpoints[providerId] ?: return null
         val endpoint = baseUrl.toHttpUrlOrNull() ?: return null
         if (!endpoint.isHttps || endpoint.host != preset.host) return null

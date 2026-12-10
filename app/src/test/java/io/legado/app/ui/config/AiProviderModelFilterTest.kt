@@ -1,6 +1,7 @@
 package io.legado.app.ui.config
 
 import io.legado.app.help.ai.AiModel
+import io.legado.app.help.ai.AiModelAbility
 import io.legado.app.help.ai.AiModelCapabilityField
 import io.legado.app.help.ai.AiModelInfo
 import io.legado.app.help.ai.AiModelModality
@@ -19,6 +20,69 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiProviderModelFilterTest {
+
+    @Test
+    fun `model badges distinguish picture input and output`() {
+        val text = listOf(AiModelModality.TEXT)
+        val image = listOf(AiModelModality.IMAGE)
+        val generator = AiModel(
+            id = "image-generator",
+            type = AiModelType.IMAGE,
+            inputModalities = text,
+            outputModalities = image,
+        )
+        val visionChat = generator.copy(
+            id = "vision-chat",
+            type = AiModelType.CHAT,
+            inputModalities = text + image,
+            outputModalities = text,
+        )
+
+        assertEquals(listOf(ModelCapabilityTag.TEXT, ModelCapabilityTag.IMAGE_OUTPUT), generator.capabilityTags())
+        assertEquals(listOf(ModelCapabilityTag.TEXT, ModelCapabilityTag.IMAGE_INPUT), visionChat.capabilityTags())
+        assertEquals(
+            listOf(ModelCapabilityTag.TEXT, ModelCapabilityTag.IMAGE_INPUT, ModelCapabilityTag.IMAGE_OUTPUT),
+            generator.copy(inputModalities = text + image).capabilityTags(),
+        )
+    }
+
+    @Test
+    fun `ability tags omit modalities when the card shows input and output`() {
+        val model = AiModel(
+            id = "multimodal",
+            inputModalities = listOf(AiModelModality.TEXT, AiModelModality.IMAGE),
+            outputModalities = listOf(AiModelModality.TEXT, AiModelModality.IMAGE),
+            abilities = listOf(AiModelAbility.TOOL, AiModelAbility.REASONING),
+        )
+
+        assertEquals(
+            listOf(ModelCapabilityTag.TOOL, ModelCapabilityTag.REASONING),
+            model.capabilityTags(includeModalities = false),
+        )
+    }
+
+    @Test
+    fun `shared tags preserve resolved modalities and keep numeric catalog labels compact`() {
+        val info = AiModelInfo(
+            endpoint = "current",
+            inputModalities = AiModelValue(listOf("text", "image")),
+            outputModalities = AiModelValue(listOf("text")),
+            toolCalling = AiModelValue(true),
+            contextWindow = AiModelValue(1_048_576),
+            creditMultiplier = "0.51",
+        )
+        val model = AiModel("vision-chat").withCatalogCapabilities(info)
+
+        val tags = model.toAiModelTagsUiModel(info)
+
+        assertEquals(AiModelType.CHAT, tags.type)
+        assertEquals(listOf(AiModelModality.TEXT, AiModelModality.IMAGE), tags.inputModalities)
+        assertEquals(listOf(AiModelModality.TEXT), tags.outputModalities)
+        assertEquals(listOf(ModelCapabilityTag.TOOL), tags.abilityTags)
+        assertEquals("1M", tags.contextWindowLabel)
+        assertEquals("0.51×", tags.creditMultiplierLabel)
+        assertEquals("400K", model.toAiModelTagsUiModel(info, contextWindow = 400_000).contextWindowLabel)
+    }
 
     @Test
     fun `OCR has its own model type while rerankers and unidentified models go to other`() {
@@ -185,5 +249,12 @@ class AiProviderModelFilterTest {
         name: String,
         type: AiModelType?,
         aliases: List<String> = emptyList(),
-    ) = AiProviderModelItemUiModel(id, name, 0, emptyList(), false, type, aliases)
+    ) = AiProviderModelItemUiModel(
+        id = id,
+        name = name,
+        iconRes = 0,
+        selected = false,
+        searchAliases = aliases,
+        tags = AiModelTagsUiModel(type = type),
+    )
 }

@@ -2,7 +2,10 @@ package io.legado.app.help.ai
 
 import com.google.gson.annotations.SerializedName
 import io.legado.app.utils.GSON
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 
 object AiPurifyHelper {
 
@@ -29,11 +32,8 @@ object AiPurifyHelper {
                 lengthError ?: "文本过长，当前上限 ${maxInputLength} 字"
             }
         }
-        val selection = AiConfig.requirePurifyModel()
-        val result = AiManager.generateText(
-            providerId = selection.providerId,
-            modelId = selection.modelId,
-            messages = listOf(
+        val result = generateText(
+            listOf(
                 AiMessage(
                     AiMessage.Role.SYSTEM,
                     """
@@ -46,10 +46,6 @@ object AiPurifyHelper {
                     """.trimIndent()
                 ),
                 AiMessage(AiMessage.Role.USER, source)
-            ),
-            params = AiConfig.purifyParagraphParams(
-                inputLength = source.length,
-                supportsReasoning = selection.supportsReasoning()
             )
         )
         val cleaned = normalizeModelOutput(result.content)
@@ -135,11 +131,8 @@ object AiPurifyHelper {
     private suspend fun generateRuleBatch(inputs: List<BatchInput>): AiPurifyRuleGenerateResult {
         val payload = GSON.toJson(inputs)
         val sourceLength = inputs.sumOf { it.input.length }
-        val selection = AiConfig.requirePurifyModel()
-        val result = AiManager.generateText(
-            providerId = selection.providerId,
-            modelId = selection.modelId,
-            messages = listOf(
+        val result = generateText(
+            listOf(
                 AiMessage(
                     AiMessage.Role.SYSTEM,
                     """
@@ -162,11 +155,6 @@ object AiPurifyHelper {
                     """.trimIndent()
                 ),
                 AiMessage(AiMessage.Role.USER, payload)
-            ),
-            params = AiConfig.purifyChapterRuleParams(
-                sourceLength = sourceLength,
-                paragraphCount = inputs.size,
-                supportsReasoning = selection.supportsReasoning()
             )
         )
         check(result.content.isNotBlank()) { result.emptyContentMessage() }
@@ -183,19 +171,17 @@ object AiPurifyHelper {
     }
 
     private suspend fun generateRuleBatchWithRetry(inputs: List<BatchInput>): AiPurifyRuleGenerateResult {
-        val maxAttempts = AiConfig.purifyChapterRetryCount + 1
-        var lastError: Throwable? = null
-        repeat(maxAttempts) { attemptIndex ->
+        repeat(AiConfig.purifyChapterRetryCount) { attemptIndex ->
             try {
                 return generateRuleBatch(inputs)
-            } catch (e: Throwable) {
-                lastError = e
-                if (attemptIndex < maxAttempts - 1) {
-                    delay(300L * (attemptIndex + 1))
-                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
+                delay(300L * (attemptIndex + 1))
             }
         }
-        throw lastError ?: IllegalStateException("AI 规则生成失败")
+        return generateRuleBatch(inputs)
     }
 
     private fun parseRuleOutput(text: String): RuleOutput {
@@ -605,12 +591,14 @@ object AiPurifyHelper {
         val riskReason: String?
     )
 
-    private fun AiModelSelection.supportsReasoning(): Boolean {
-        return AiProviderStore.provider(providerId)
-            ?.models
-            ?.firstOrNull { it.id == modelId }
-            ?.abilities
-            ?.contains(AiModelAbility.REASONING) == true
+    private suspend fun generateText(messages: List<AiMessage>): AiTextResult {
+        val target = AiBuiltinFeature.PURIFY.selectedTextModel().requireModel()
+        return AiManager.generateText(
+            target = target,
+            messages = messages,
+            params = AiTextParams(temperature = 0f, networkLogSource = "AI净化"),
+            reasoningChoice = AiBuiltinFeature.PURIFY.reasoningChoice,
+        )
     }
 
     private data class BatchInput(

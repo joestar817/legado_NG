@@ -38,6 +38,14 @@ data class BookCharacter(
     var shortIntro: String? = null,
     var avatarUri: String? = null,
     var portraitUri: String? = null,
+    @field:com.google.gson.annotations.SerializedName("portraitAlbumJson")
+    var portraitAlbumJson: String? = null,
+    @field:com.google.gson.annotations.SerializedName("initialPortraitTitle")
+    var initialPortraitTitle: String? = null,
+    @field:com.google.gson.annotations.SerializedName("initialPortraitDescription")
+    var initialPortraitDescription: String? = null,
+    @field:com.google.gson.annotations.SerializedName("suggestedPortraitStyleId")
+    var suggestedPortraitStyleId: String? = null,
     var imagePrompt: String? = null,
     @ColumnInfo(defaultValue = "1")
     var enabled: Boolean = true,
@@ -61,11 +69,13 @@ data class BookCharacter(
     object RoleTag {
         const val MALE_LEAD = "male_lead"
         const val FEMALE_LEAD = "female_lead"
-        const val MALE_SUPPORT = "male_support"
-        const val FEMALE_SUPPORT = "female_support"
-        const val PASSERBY = "passerby"
-        const val OTHER = "other"
+        const val IMPORTANT_SUPPORT = "important_support"
+        const val GENERAL_SUPPORT = "general_support"
         const val UNKNOWN = "unknown"
+
+        val values = listOf(MALE_LEAD, FEMALE_LEAD, IMPORTANT_SUPPORT, GENERAL_SUPPORT)
+
+        fun assigned(value: String?): String? = value?.takeIf { it in values }
     }
 
     object Source {
