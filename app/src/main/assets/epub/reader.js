@@ -164,7 +164,9 @@
             }
         }
         while (node && node !== body) {
-            path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes, node)); node = node.parentNode;
+            var parent = node.parentNode;
+            if (!parent) return null;
+            path.unshift(Array.prototype.indexOf.call(parent.childNodes, node)); node = parent;
         }
         if (node !== body) return null;
         var result = { nodePath: path, offset: localOffset, textOffset: sourceOffset, version: 1 };
@@ -348,20 +350,32 @@
             catch (_) { resourceWarnings.add('部分高亮与当前显示文本不一致'); return; }
             if (!range) return;
             Array.from(range.getClientRects()).filter(visible).forEach(function (r) {
+                if (!value.character || value.clickable) highlightRects.push({ rect: r, value: value });
+                if (value.character && !value.underlineMode) return;
+                var isCharacter = !!value.character;
+                var underlineMode = isCharacter ? value.underlineMode : value.style === 2 ? 3 : value.style;
+                var lineWidth = isCharacter ? value.lineWidth : 2;
+                var lineOffset = isCharacter ? value.lineOffset : 0;
                 var mark = document.createElement('span'), color = value.color || '#ffff7b';
-                style(mark, { position: 'absolute', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
-                    'box-sizing': 'border-box', background: value.style ? 'transparent' : color, opacity: value.style ? '1' : String(72 / 255),
-                    'border-bottom': value.style === 1 ? '2px solid ' + color : 'none' });
-                if (value.style === 2) {
+                var lineStyle = ['', 'solid', 'dashed', '', 'double'][underlineMode];
+                var borderWidth = underlineMode === 4 ? lineWidth * 2 + 1 : lineWidth;
+                var isUnderline = isCharacter || value.style;
+                style(mark, { position: 'absolute', left: r.left + 'px', top: (r.top + lineOffset) + 'px', width: r.width + 'px', height: r.height + 'px',
+                    'box-sizing': 'border-box', background: isUnderline ? 'transparent' : color,
+                    opacity: isUnderline ? '1' : String(72 / 255),
+                    'border-bottom': lineStyle ? borderWidth + 'px ' + lineStyle + ' ' + color : 'none' });
+                if (underlineMode === 3) {
+                    var waveHeight = isCharacter ? Math.max(5, lineWidth + 4) : 5;
                     var wave = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                    wave.setAttribute('width', r.width); wave.setAttribute('height', '5');
+                    wave.setAttribute('width', r.width); wave.setAttribute('height', waveHeight);
                     style(wave, { position: 'absolute', left: '0', bottom: '0' });
-                    var line = document.createElementNS(wave.namespaceURI, 'path'), d = 'M0 2.5';
+                    var line = document.createElementNS(wave.namespaceURI, 'path'), d = 'M0 ' + waveHeight / 2;
                     for (var x = 0; x < r.width; x += 8) d += ' q2 -3 4 0 q2 3 4 0';
                     line.setAttribute('d', d); line.setAttribute('fill', 'none'); line.setAttribute('stroke', color);
+                    if (isCharacter) line.setAttribute('stroke-width', lineWidth);
                     wave.appendChild(line); mark.appendChild(wave);
                 }
-                highlightLayer.appendChild(mark); highlightRects.push({ rect: r, value: value });
+                highlightLayer.appendChild(mark);
             });
         });
         if (window.__ngEpubContent) window.__ngEpubContent.noteRects().filter(visible).forEach(function (r) {
@@ -587,7 +601,7 @@
     function selectionEdge(x, y, bounds) {
         if (state.mode === 'FIXED') return 0;
         bounds = bounds || { left: 0, top: 0, right: viewportWidth, bottom: viewportHeight };
-        var edge = 24;
+        var edge = 32;
         if (state.mode === 'VERTICAL_RL') return x < bounds.left + edge ? 1 : x > bounds.right - edge ? -1 : 0;
         if (state.mode === 'VERTICAL_LR') return x > bounds.right - edge ? 1 : x < bounds.left + edge ? -1 : 0;
         return y > bounds.bottom - edge ? 1 : y < bounds.top + edge ? -1 : 0;
@@ -596,6 +610,8 @@
         var hit = document.elementFromPoint(value.x, value.y);
         var picture = hit && hit.closest('img,svg');
         if (picture && !value.nearest) {
+            var preview = scenePreviewHits.get(picture);
+            if (preview) return Object.assign({ token: state.token }, preview);
             var image = picture.localName === 'img' ? picture : picture.querySelector('image');
             var url = image && (image.getAttribute('src') || image.getAttribute('href') || image.getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
             if (url) return { token: state.token, image: new URL(url, document.baseURI).href };
@@ -666,7 +682,7 @@
         return glyph && glyph.rects.length ? glyph : probe;
     }
     function hasTapTargets() {
-        return !!selectedRange || noteHitRects.length > 0 || highlightRects.length > 0 ||
+        return !!selectedRange || sceneDrafts.size > 0 || noteHitRects.length > 0 || highlightRects.length > 0 ||
             triggerObservers.size > 0 || document.getElementsByTagNameNS('*', 'a').length > 0;
     }
     function interact(value) {
@@ -684,6 +700,7 @@
                 return result;
             }
             if (value.action === 'pageBounds') return { token: state.token, pages: [{ index: value.index || 0, starts: pageStarts() }] };
+            if (value.action === 'sceneDraftPage') return { token: state.token, page: sceneDraftPage(value.id) };
             if (value.action === 'aloud') {
                 var selected = selectionResult(), location = sourceLocation();
                 if (window.__ngEpubContent && window.__ngEpubContent.setAloud(value.range || null)) {
@@ -710,15 +727,20 @@
                 })[0];
                 if (note) return { token: state.token, highlight: note.rect.id, highlightRect: note.rect };
                 var mark = highlightRects.slice().reverse().find(function (h) { var r = h.rect; return value.x >= r.left && value.x <= r.right && value.y >= r.top && value.y <= r.bottom; });
-                if (mark) { var r = mark.rect; return { token: state.token, highlight: mark.value.id,
+                if (mark && !mark.value.character) { var r = mark.rect; return { token: state.token, highlight: mark.value.id,
                     highlightRect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } }; }
                 var hit = document.elementFromPoint(value.x, value.y);
+                var draftTarget = hit;
+                while (draftTarget && !sceneDraftActions.has(draftTarget)) draftTarget = draftTarget.parentElement;
+                if (draftTarget) return Object.assign({ token: state.token }, sceneDraftActions.get(draftTarget));
+                if (hit && scenePreviewHits.has(hit)) return { token: state.token, href: null };
                 var observer = hit;
                 while (observer && !triggerObservers.has(observer)) observer = observer.parentElement;
                 if (observer) { observer.dispatchEvent(new MouseEvent('click', { bubbles: true })); return { token: state.token, handled: true }; }
                 var link = hit;
                 while (link && link.localName !== 'a') link = link.parentElement;
                 var href = link && (link.getAttribute('href') || link.getAttributeNS('http://www.w3.org/1999/xlink', 'href'));
+                if (!href && mark && mark.value.character) return { token: state.token, character: mark.value.character };
                 return { token: state.token, href: href ? new URL(href, document.baseURI).href : null };
             }
             if (value.action === 'gallerySwipe') return { token: state.token,
@@ -824,7 +846,15 @@
         if (state.mode === 'FIXED') return null;
         var isVisible = !clip ? visible : function (r) { return visible(r) && r.right > clip.left && r.left < clip.left + clip.width &&
             r.bottom > clip.top && r.top < clip.top + clip.height; };
-        var walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+        // Status labels, the clock and the candidate image are replaced while the draft stays in place.
+        var draftAnchor = null;
+        var walker = document.createTreeWalker(body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+            acceptNode: function (node) {
+                if (!sceneDraftElements.has(node)) return NodeFilter.FILTER_ACCEPT;
+                if (!draftAnchor && isVisible(node.getBoundingClientRect())) draftAnchor = { node: node };
+                return NodeFilter.FILTER_REJECT;
+            },
+        });
         var node, range = document.createRange();
         while ((node = walker.nextNode())) {
             if (node.nodeType === Node.ELEMENT_NODE) {
@@ -848,7 +878,7 @@
             if (offset > 0 && /[\uDC00-\uDFFF]/.test(node.data[offset])) offset--;
             return { node: node, offset: offset };
         }
-        return null;
+        return draftAnchor;
     }
     function pageStarts() {
         if (pageStartsCache) return pageStartsCache;
@@ -1305,6 +1335,180 @@
             return { error: String(error.message || error) };
         }
     }
+    var sceneImages = [];
+    var sceneDrafts = new Map(), sceneDraftElements = new WeakSet(), sceneDraftActions = new WeakMap(), sceneDraftTimer = null;
+    var scenePreviewHits = new WeakMap();
+    var sceneAppearance;
+    function sceneDraftPage(id) {
+        var slot = sceneDrafts.get(id);
+        if (!slot || state.mode === 'FIXED' || state.scrolled || !(extent > 0)) return -1;
+        var rect = slot.element.getBoundingClientRect();
+        if (!(rect.width > 0 && rect.height > 0)) return -1;
+        var center = axis === 'x' ? (rect.left + rect.right) / 2 : (rect.top + rect.bottom) / 2;
+        var relative = sign > 0 ? center : (axis === 'x' ? viewportWidth : viewportHeight) - center;
+        var page = state.pageIndex + Math.floor(relative / extent);
+        return page >= 0 && page < state.pageCount ? page : -1;
+    }
+    function sceneFrame(item, value) {
+        var appearance = value.sceneAppearance || {}, gap = appearance.gap == null ? 10 : appearance.gap;
+        var limit = Math.max(1, Math.floor(value.height * (appearance.heightFraction || .65) - 2 * gap));
+        var hasSize = item.width > 0 && item.height > 0;
+        return { display:'block', width:hasSize ? Math.ceil(limit * item.width / item.height) + 'px' : 'auto',
+            height:'auto', 'max-width':'100%', 'max-height': limit + 'px',
+            'aspect-ratio':hasSize ? item.width + ' / ' + item.height : 'auto',
+            margin:gap + 'px auto', 'break-inside':'avoid', 'border-radius':'11px',
+            'object-fit':'contain', 'box-sizing':'border-box' };
+    }
+    function sceneBlock(offset) {
+        if (!Number.isInteger(offset)) return null;
+        var point = textPoint(offset, false), parent = point && point.node.parentElement;
+        var block = parent && parent.closest('p,div,li,blockquote,dd,dt,pre,h1,h2,h3,h4,h5,h6');
+        return block && block !== body && body.contains(block) ? block : null;
+    }
+    function placeSceneImages(images, value) {
+        sceneImages.forEach(function (image) { image.remove(); });
+        sceneImages = [];
+        if (value.fixed || (value.sceneAppearance && value.sceneAppearance.hideSaved === true)) return;
+        (images || []).forEach(function (item) {
+            if (!/^[a-f0-9]{64}$/.test(item.id)) return;
+            var block = sceneBlock(item.offset);
+            if (!block) return;
+            var image = document.createElementNS('http://www.w3.org/1999/xhtml', 'img');
+            image.id = 'ng-scene-' + item.id;
+            image.setAttribute('alt', '');
+            image.setAttribute('src', location.origin + '/__ng_scene_illustration/' + item.id);
+            style(image, sceneFrame(item, value));
+            scenePreviewHits.set(image, { sceneImage: item.id });
+            block.insertAdjacentElement('afterend', image);
+            sceneImages.push(image);
+        });
+    }
+    function sceneElement(name, css, label) {
+        var item = document.createElementNS('http://www.w3.org/1999/xhtml', name);
+        style(item, css);
+        if (label != null) item.textContent = label;
+        return item;
+    }
+    var sceneGlyphs = {
+        REDRAW: 'M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4z',
+        DISCARD: 'M9 5 4 10 9 15M4 10h10a4.5 4.5 0 0 1 0 9h-2',
+        CONFIRM: 'm9 16.17-4.17-4.17-1.42 1.41L9 19 21 7l-1.41-1.41z'
+    };
+    function sceneButton(parent, id, action, label, withGlyph) {
+        var button = sceneElement('button', { color:'#fff', border:'0', background:'transparent', margin:'0',
+            display:'inline-flex', 'align-items':'center', 'justify-content':'center', gap:'4px',
+            padding:'0 8px', 'min-width':'0', 'min-height':'44px', 'font':'inherit', 'white-space':'nowrap', cursor:'pointer' });
+        button.setAttribute('type', 'button');
+        if (withGlyph && sceneGlyphs[action]) {
+            var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 24 24');
+            svg.setAttribute('aria-hidden', 'true');
+            style(svg, { width:'17px', height:'17px', 'flex-shrink':'0' });
+            var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', sceneGlyphs[action]);
+            path.setAttribute('fill', action === 'DISCARD' ? 'none' : 'currentColor');
+            if (action === 'DISCARD') {
+                path.setAttribute('stroke', 'currentColor');
+                path.setAttribute('stroke-width', '2');
+                path.setAttribute('stroke-linecap', 'round');
+                path.setAttribute('stroke-linejoin', 'round');
+            }
+            svg.appendChild(path);
+            button.appendChild(svg);
+        }
+        button.appendChild(sceneElement('span', { overflow:'hidden', 'text-overflow':'ellipsis' }, label));
+        sceneDraftActions.set(button, { sceneDraft: id, sceneAction: action });
+        parent.appendChild(button);
+    }
+    function updateSceneClocks() {
+        sceneDrafts.forEach(function (slot) {
+            if (!slot.clock) return;
+            var seconds = Math.floor((Date.now() - slot.started) / 1000);
+            slot.clock.textContent = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0');
+        });
+    }
+    function setSceneDrafts(values) {
+        (values || []).forEach(function (item) {
+            var slot = sceneDrafts.get(item.id);
+            if (!slot) return;
+            var signature = [item.stage, item.label, item.image, item.restore].join('|');
+            if (signature === slot.signature) return;
+            slot.signature = signature;
+            var el = slot.element;
+            while (el.firstChild) el.removeChild(el.firstChild);
+            slot.clock = null;
+            var pill = { position:'absolute', top:'8px', padding:'4px 8px', 'border-radius':'9px',
+                background:'rgba(0,0,0,.67)', color:'#fff', 'font-size':'11px' };
+            if (item.stage === 'waiting') {
+                var dots = sceneElement('div', { position:'absolute', inset:'38px 9px 9px', opacity:'.52',
+                    background:'radial-gradient(circle,' + sceneAppearance.dots + ' 1.8px,transparent 2.7px) 0 0 / 19px 19px',
+                    animation:sceneAppearance.animateDots === false ? 'none' : 'ngSceneWave 2.4s ease-in-out infinite alternate' });
+                dots.setAttribute('class', 'ng-scene-art-dots');
+                el.appendChild(dots);
+                var header = sceneElement('div', { position:'absolute', top:'0', left:'14px', right:'14px',
+                    height:'38px', display:'flex', 'align-items':'center', 'justify-content':'space-between',
+                    gap:'6px', 'font-size':'11px', 'white-space':'nowrap' });
+                header.appendChild(sceneElement('span', { 'min-width':'0', overflow:'hidden',
+                    'text-overflow':'ellipsis' }, item.label));
+                slot.clock = sceneElement('span', { 'flex-shrink':'0', 'font-variant-numeric':'tabular-nums' });
+                slot.started = Date.now() - Math.max(0, Number(item.elapsed) || 0);
+                header.appendChild(slot.clock);
+                el.appendChild(header);
+            } else if (item.stage === 'failed') {
+                var errorPanel = sceneElement('div', { position:'absolute', inset:'0', display:'flex',
+                    'flex-direction':'column', 'align-items':'center', 'justify-content':'center', color:sceneAppearance.text });
+                errorPanel.appendChild(sceneElement('div', { color:sceneAppearance.error, margin:'0 4px 8px' }, item.label));
+                var retryPanel = sceneElement('div', { display:'flex', 'max-width':'calc(100% - 16px)',
+                    background:'rgba(0,0,0,.67)', 'border-radius':'9px', padding:'0 4px' });
+                sceneButton(retryPanel, item.id, 'RETRY', item.retry);
+                sceneButton(retryPanel, item.id, item.restore ? 'RESTORE' : 'DISCARD', item.secondary);
+                errorPanel.appendChild(retryPanel); el.appendChild(errorPanel);
+            } else if ((item.stage === 'picture' || item.stage === 'confirmed') && /^[a-f0-9]{64}$/.test(item.image)) {
+                var image = sceneElement('img', { display:'block', position:'absolute', inset:'0', width:'100%', height:'100%',
+                    margin:'0', 'object-fit':'contain', background:sceneAppearance.background });
+                image.setAttribute('alt', '');
+                image.setAttribute('src', location.origin + '/__ng_scene_illustration/' + item.image);
+                scenePreviewHits.set(image, { sceneDraft: item.id });
+                el.appendChild(image);
+                if (item.stage === 'picture') {
+                    el.appendChild(sceneElement('span', Object.assign({ left:'8px' }, pill), item.label));
+                    var actions = sceneElement('div', { display:'flex', position:'absolute', right:'8px', bottom:'8px',
+                        'max-width':'calc(100% - 16px)', background:'rgba(0,0,0,.67)', 'border-radius':'11px' });
+                    sceneButton(actions, item.id, 'REDRAW', item.redraw, true);
+                    sceneButton(actions, item.id, 'DISCARD', item.discard, true);
+                    sceneButton(actions, item.id, 'CONFIRM', item.confirm, true);
+                    el.appendChild(actions);
+                }
+            }
+        });
+        updateSceneClocks();
+        var running = Array.from(sceneDrafts.values()).some(function (slot) { return !!slot.clock; });
+        if (running && sceneDraftTimer == null) sceneDraftTimer = setInterval(updateSceneClocks, 1000);
+        if (!running && sceneDraftTimer != null) { clearInterval(sceneDraftTimer); sceneDraftTimer = null; }
+    }
+    function placeSceneDrafts(values, value) {
+        sceneDrafts.forEach(function (slot) { slot.element.remove(); }); sceneDrafts.clear();
+        sceneAppearance = value.sceneAppearance || (value.ngHighlightNight
+            ? { background:'#282a2c', text:'#f3f4f5', dots:'#bcc8d0', error:'#ffb4aa' }
+            : { background:'#e1ebed', text:'#152934', dots:'#216987', error:'#9f352c' });
+        if (!value.fixed) (values || []).forEach(function (item) {
+            if (!/^[a-f0-9]{32}$/.test(item.id) || !(item.width > 0 && item.height > 0)) return;
+            var block = sceneBlock(item.offset);
+            if (!block) return;
+            var el = sceneElement('div', Object.assign(sceneFrame(item, value), { position:'relative',
+                overflow:'hidden', background:sceneAppearance.background,
+                color:sceneAppearance.text, font:'500 13px system-ui,sans-serif', 'user-select':'none' }));
+            block.insertAdjacentElement('afterend', el);
+            sceneDraftElements.add(el);
+            sceneDrafts.set(item.id, { element: el });
+        });
+        if (sceneDrafts.size && !document.getElementById('ng-epub-scene-paint')) {
+            var sheet = sceneElement('style', {}, '@keyframes ngSceneWave{from{opacity:.33;background-position:0 0}to{opacity:.7;background-position:0 5px}}' +
+                '@media (prefers-reduced-motion:reduce){.ng-scene-art-dots{animation-name:none!important}}');
+            sheet.id = 'ng-epub-scene-paint'; document.head.appendChild(sheet);
+        }
+        setSceneDrafts(values);
+    }
     async function configure(value) {
         delete state.selectionHit;
         // This path is admitted by the native OPF manifest check, never inferred from book CSS.
@@ -1349,6 +1553,8 @@
                 contentCoordinates = true;
                 indexContentNodes();
                 sourceText = contentValue.text; displayText = sourceNodes.map(function (node) { return node.data; }).join('');
+                placeSceneImages(contentValue.sceneImages, value);
+                placeSceneDrafts(contentValue.sceneDrafts, value);
                 return configureLayout(value, mine);
             } catch (error) {
                 if (mine === generation) state = { status: 'error', token: value.token, error: String(error.message || error) };
@@ -1826,10 +2032,17 @@
             }
         } catch (error) { if (mine === generation) state = { status: 'error', token: value.token, error: String(error) }; }
     }
+    function bleedRects() {
+        return activeBleeds.map(function (value) { var r = value.element.getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, sides: value.sides }; });
+    }
     window.__ngEpub = Object.freeze({ configure: configure, updateStyles: updateStyles, move: move, interact: interact, pauseMedia: pauseMedia,
+        setSceneDrafts: setSceneDrafts,
         setLinkHandler: function (handler) { linkHandler = typeof handler === 'function' ? handler : null; },
         cancelConfiguration: cancelConfiguration,
         scrollBy: scrollBy,
+        currentToken: function () { return state.token; },
+        bleedRects: bleedRects,
         beginScroll: function () { state.scrollOvershoot = 0; },
         setHighlights: setHighlights,
         setSelectionTransparent: setSelectionTransparent,
@@ -1838,14 +2051,13 @@
         captureLocation: function (clip) { readingAnchor = captureAnchor(clip); return sourceLocation(); },
         flowPosition: flowPosition,
         state: function () {
-            var bleedRects = activeBleeds.map(function (value) { var r = value.element.getBoundingClientRect();
-                return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, sides: value.sides }; });
+            var bleeds = bleedRects();
             var inset = options && options.readerInsets || {};
             function visible(r) { return r.right > 0 && r.left < viewportWidth && r.bottom > 0 && r.top < viewportHeight; }
             return Object.assign({}, state, { status: state.status, hasTapTargets: hasTapTargets(),
-            hideHeader: !!state.cover || bleedRects.some(function (r) { return visible(r) && r.sides.includes('top') && r.top < (inset.top || 0); }),
-            hideFooter: !!state.cover || bleedRects.some(function (r) { return visible(r) && r.sides.includes('bottom') && r.bottom > viewportHeight - (inset.bottom || 0); }),
+            hideHeader: !!state.cover || bleeds.some(function (r) { return visible(r) && r.sides.includes('top') && r.top < (inset.top || 0); }),
+            hideFooter: !!state.cover || bleeds.some(function (r) { return visible(r) && r.sides.includes('bottom') && r.bottom > viewportHeight - (inset.bottom || 0); }),
             media: mediaState(), location: sourceLocation(), textLength: sourceText.length, chapterBoundaries: chapterBoundaries,
             galleryIndexes: galleries.map(function (gallery) { return galleryIndexes.get(gallery.element) || 0; }),
-            bleedRects: bleedRects }); } });
+            bleedRects: bleeds }); } });
 })(window);

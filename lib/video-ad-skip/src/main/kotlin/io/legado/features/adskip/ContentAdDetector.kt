@@ -9,6 +9,7 @@ object ContentAdDetector {
     private const val MIN_AD_MS = 5_000L
     private const val EDGE_MS = 500L
     private const val NO_SOUND = 0
+    private const val MISSING_AUDIO = -1
     private val allBands = 0..6
 
     data class Picture(val positionMs: Long, val black: Boolean, val signature: Long)
@@ -17,22 +18,33 @@ object ContentAdDetector {
         if (segment.endMs - segment.startMs !in MIN_AD_MS..MAX_AD_MS) return null
         val start = ((segment.startMs + EDGE_MS + AUDIO_STEP_MS - 1) / AUDIO_STEP_MS) * AUDIO_STEP_MS
         val end = segment.endMs - EDGE_MS
-        val template = (start until end step AUDIO_STEP_MS).map { audio[it] ?: return null }
-        if (template.size < 32 || template.filter { it != NO_SOUND }.distinct().size < 12) return null
+        val template = (start until end step AUDIO_STEP_MS).map { audio[it] ?: MISSING_AUDIO }
+        if (!isValidTemplate(template)) return null
+        if (template.filter { it > NO_SOUND }.distinct().size < 12) return null
         if (template.count { it == NO_SOUND } > template.size / 5) return null
-        if (template.take(8).count { it != NO_SOUND } < 6 || template.takeLast(8).count { it != NO_SOUND } < 6) return null
+        if (template.take(8).count { it > NO_SOUND } < 6 || template.takeLast(8).count { it > NO_SOUND } < 6) return null
         return template
     }
+
+    fun isValidTemplate(sample: List<Int>): Boolean =
+        sample.size in 32..(MAX_AD_MS / AUDIO_STEP_MS).toInt() &&
+            sample.first() != MISSING_AUDIO && sample.last() != MISSING_AUDIO &&
+            sample.all { it in MISSING_AUDIO..0x0fffffff } &&
+            sample.count { it == MISSING_AUDIO } <= sample.size / 32 &&
+            sample.take(8).count { it == MISSING_AUDIO } <= 1 &&
+            sample.takeLast(8).count { it == MISSING_AUDIO } <= 1
 
     fun match(templates: List<List<Int>>, audio: Map<Long, Int>): List<AdSegment> {
         if (audio.isEmpty()) return emptyList()
         val matches = mutableListOf<AdSegment>()
         val starts = audio.keys.sorted()
         for (sample in templates) {
-            if (sample.size !in 32..(MAX_AD_MS / AUDIO_STEP_MS).toInt()) continue
+            if (!isValidTemplate(sample)) continue
             var nextStart = 0L
             for (start in starts) {
-                if (start < nextStart || !agrees(sample.first(), audio[start] ?: continue)) continue
+                val last = start + (sample.size - 1) * AUDIO_STEP_MS
+                if (last > starts.last()) break
+                if (start < nextStart || !agrees(sample.first(), audio.getValue(start)) || last !in audio) continue
                 // Reject partial matches, including windows that have not reached the far boundary yet.
                 if (!matchesPart(sample, audio, start, 0, 8) ||
                     !matchesPart(sample, audio, start, sample.size - 8, sample.size)) continue
@@ -79,8 +91,9 @@ object ContentAdDetector {
         var misses = 0
         val allowed = (to - from) / 8
         for (i in from until to) {
-            val observed = audio[start + i * AUDIO_STEP_MS] ?: return false
-            if (!agrees(sample[i], observed) && ++misses > allowed) return false
+            val observed = audio[start + i * AUDIO_STEP_MS]
+            val matches = observed != null && sample[i] != MISSING_AUDIO && agrees(sample[i], observed)
+            if (!matches && ++misses > allowed) return false
         }
         return true
     }

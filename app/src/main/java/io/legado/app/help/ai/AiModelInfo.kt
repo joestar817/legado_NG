@@ -33,7 +33,14 @@ data class AiModelInfo(
     @SerializedName("supportsReasoningBudget") val supportsReasoningBudget: AiModelValue<Boolean>? = null,
     @SerializedName("defaultReasoningEnabled") val defaultReasoningEnabled: AiModelValue<Boolean>? = null,
     @SerializedName("supportsAdaptiveThinking") val supportsAdaptiveThinking: AiModelValue<Boolean>? = null,
+    @SerializedName("creditMultiplier") val creditMultiplier: String? = null,
+    @SerializedName("catalogType") val catalogType: AiModelValue<AiModelType>? = null,
+    @SerializedName("supportsTemperature") val supportsTemperature: AiModelValue<Boolean>? = null,
+    @SerializedName("supportsStructuredOutput") val supportsStructuredOutput: AiModelValue<Boolean>? = null,
 ) {
+    internal val creditMultiplierLabel: String?
+        get() = creditMultiplier?.let { "$it×" }
+
     internal fun withPrevious(previous: AiModelInfo?): AiModelInfo {
         val sameEndpoint = previous?.takeIf { it.endpoint == endpoint && it.catalogSourceId == catalogSourceId }
         val supported = reasoning.orPrevious(sameEndpoint?.reasoning)
@@ -47,6 +54,9 @@ data class AiModelInfo(
             maxOutputTokens = maxOutputTokens.orPrevious(sameEndpoint?.maxOutputTokens),
             inputModalities = inputModalities.orPrevious(sameEndpoint?.inputModalities),
             outputModalities = outputModalities.orPrevious(sameEndpoint?.outputModalities),
+            catalogType = catalogType.orPrevious(sameEndpoint?.catalogType),
+            supportsTemperature = supportsTemperature.orPrevious(sameEndpoint?.supportsTemperature),
+            supportsStructuredOutput = supportsStructuredOutput.orPrevious(sameEndpoint?.supportsStructuredOutput),
             effortLevels = levels,
             defaultEffort = default?.takeIf { levels?.value?.contains(it.value) != false },
             anthropicSystemPromptUpdate =
@@ -67,6 +77,7 @@ data class AiModelInfo(
 
 /** Scopes user edits and catalog fields to a provider configuration without storing URL credentials. */
 internal fun AiProviderSetting.modelConfigurationKey(): String {
+    if (isWorkBuddyAccountProvider()) return "workbuddy-model:${workBuddyAccountId.orEmpty()}"
     if (isOpenAiAccountProvider()) {
         val account = chatGptAccountId.orEmpty().toByteArray(Charsets.UTF_8)
         val source = if (isCodexSubscription()) "codex-model" else "chatgpt-model"
@@ -74,8 +85,10 @@ internal fun AiProviderSetting.modelConfigurationKey(): String {
     }
     // The official DeepSeek sample already persisted this key.
     officialDeepSeekModelConfigEndpoint()?.let { return it }
+    // The two international routes share one catalog, including edits saved on the original .com route.
+    val modelBase = if (agnesInternationalRoute() != null) AgnesInternationalApi.primary.baseUrl else baseUrl.trim().trimEnd('/')
     val identity = listOf(
-        id, type.prefValue, baseUrl.trim().trimEnd('/'), chatCompletionsPath.trim(),
+        id, type.prefValue, modelBase, chatCompletionsPath.trim(),
         modelsUrl.trim().takeIf { useCustomModelsUrl }.orEmpty(),
     ).joinToString("\u0000")
     return "provider-model:${UUID.nameUUIDFromBytes(identity.toByteArray(Charsets.UTF_8))}"
@@ -83,6 +96,7 @@ internal fun AiProviderSetting.modelConfigurationKey(): String {
 
 internal fun AiProviderSetting.officialModelProviderId(): String? {
     if (!builtIn) return null
+    if (id == AiDefaultProviders.AGNES_ID) return id.takeIf { agnesInternationalRoute() != null }
     val preset = officialModelProviders[id] ?: return null
     val endpoint = baseUrl.toHttpUrlOrNull() ?: return null
     val expected = preset.baseUrl.toHttpUrlOrNull() ?: return null

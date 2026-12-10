@@ -27,7 +27,7 @@ internal class NativeReaderSelectionSource(private val readView: ReadView) : Rea
             chapter.getPageByReadPos(highlight.chapterPosition) ?: return null
         } else {
             val selected = readView.curPage
-            selected.relativePage(selected.selectStartPos.relativePagePos)
+            selected.selectionPage(selected.selectStartPos.relativePagePos)
         }
         val line = if (highlight != null) {
             page.lines.lastOrNull { it.chapterPosition <= highlight.chapterPosition }

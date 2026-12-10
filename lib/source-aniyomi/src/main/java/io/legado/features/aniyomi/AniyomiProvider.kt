@@ -17,6 +17,22 @@ class AniyomiProvider(
 ) : SourceProvider {
     override val provider = "aniyomi"
     private data class UpdateLock(val mutex: Mutex = Mutex(), var users: Int = 0)
+    private data class ThumbnailKey(val source: SourceKey, val address: String, val line: String)
+    private val thumbnailVideos = LinkedHashMap<ThumbnailKey, Video>()
+
+    override suspend fun videoThumbnails(source: SourceKey, url: String, lineId: String, duration: Long): List<VideoThumbnail>? {
+        val video = synchronized(thumbnailVideos) { thumbnailVideos[ThumbnailKey(source, url, lineId)] } ?: return null
+        val extension = source(source) as? AnimeHttpSource ?: return null
+        val info = extension.getVideoThumbnails(video) ?: return null
+        val tiles = info.tileInfo.asSequence().take(1_000)
+            .filter { it.timeMs in 0 until duration && it.imageIndex in info.imageTileUrls.indices }
+            .sortedBy { it.timeMs }.distinctBy { it.timeMs }.toList()
+        return tiles.mapIndexed { index, tile ->
+            VideoThumbnail(info.imageTileUrls[tile.imageIndex], tile.timeMs,
+                tiles.getOrNull(index + 1)?.timeMs ?: duration, tile.x, tile.y, tile.width, tile.height)
+        }
+    }
+
     private val locks = mutableMapOf<Pair<Long, String>, UpdateLock>()
     private suspend fun source(key: SourceKey): AnimeSource {
         require(key.provider == provider && key.contentKind == ContentKind.VIDEO)
@@ -101,7 +117,12 @@ class AniyomiProvider(
                 for (video in load()) {
                     currentCoroutineContext().ensureActive()
                     try {
-                        resources += AnimeVideoResources.resolve(s, video, lineId, lineTitle)
+                        resources += AnimeVideoResources.resolve(s, video, lineId, lineTitle) { resolved ->
+                            if (s is AnimeHttpSource) synchronized(thumbnailVideos) {
+                                thumbnailVideos[ThumbnailKey(source, resolved.videoUrl, lineId)] = resolved
+                                if (thumbnailVideos.size > 96) thumbnailVideos.remove(thumbnailVideos.keys.first())
+                            }
+                        }
                     } catch (e: CancellationException) { throw e }
                     catch (e: Exception) { if (firstError == null) firstError = e }
                 }

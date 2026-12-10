@@ -14,12 +14,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.help.ai.AiProviderBaseUrlOption
 import io.legado.app.help.ai.aiProviderHost
+import io.legado.app.help.ai.optionForBaseUrl
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgFormActionGroup
@@ -28,6 +31,8 @@ import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldGroup
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
+import io.legado.app.ui.design.components.compose.NgFormSelectField
+import io.legado.app.ui.design.components.compose.NgFormSelectOption
 import io.legado.app.ui.design.components.compose.NgFormSwitchGroup
 import io.legado.app.ui.design.components.compose.NgFormSwitchRow
 import io.legado.app.ui.design.components.compose.NgFormSwitchRowVariant
@@ -57,7 +62,9 @@ data class AiProviderFormScreenState(
     val useResponsesApi: Boolean? = null,
     val responsesApiAvailable: Boolean = false,
     val responsesApiActive: Boolean = false,
-    val apiPathValue: String = chatPath
+    val apiPathValue: String = chatPath,
+    val opensOpenAiCreditGrants: Boolean = false,
+    val baseUrlOptions: List<AiProviderBaseUrlOption> = emptyList(),
 )
 
 enum class AiProviderFormField {
@@ -214,14 +221,38 @@ fun AiProviderFormScreen(
                     },
                 )
             }
-            ProviderTextField(
-                label = stringResource(R.string.ai_base_url),
-                value = state.baseUrl,
-                field = AiProviderFormField.BASE_URL,
-                onAction = onAction,
-                focusManager = focusManager,
-                keyboardType = KeyboardType.Uri
-            )
+            if (state.baseUrlOptions.isEmpty()) {
+                ProviderTextField(
+                    label = stringResource(R.string.ai_base_url),
+                    value = state.baseUrl,
+                    field = AiProviderFormField.BASE_URL,
+                    onAction = onAction,
+                    focusManager = focusManager,
+                    keyboardType = KeyboardType.Uri,
+                )
+            } else {
+                NgFormSelectField(
+                    label = stringResource(R.string.ai_base_url),
+                    selectedValue = state.baseUrlOptions.optionForBaseUrl(state.baseUrl)?.baseUrl ?: state.baseUrl,
+                    selectedLabel = state.baseUrl,
+                    menuItemFontWeight = FontWeight.Normal,
+                    options = state.baseUrlOptions.map { route ->
+                        NgFormSelectOption(
+                            label = stringResource(
+                                R.string.ai_api_route_option,
+                                stringResource(route.labelRes),
+                                route.endpoint.host,
+                            ),
+                            value = route.baseUrl,
+                        )
+                    },
+                    onValueChange = { url ->
+                        focusManager.clearFocus()
+                        onAction(AiProviderFormScreenAction.FieldChanged(AiProviderFormField.BASE_URL, url))
+                    },
+                    arrowIcon = painterResource(R.drawable.ic_ng_spinner_arrow_down),
+                )
+            }
             if (state.openAiCompatible) {
                 ProviderTextField(
                     label = stringResource(R.string.ai_chat_completions_path),
@@ -370,7 +401,9 @@ fun AiProviderFormScreen(
                     appearance = NgFormActionButtonAppearance.SURFACE_CARD_BORDERLESS,
                 )
                 NgFormActionButton(
-                    text = stringResource(R.string.ai_query_balance),
+                    text = stringResource(
+                        if (state.opensOpenAiCreditGrants) R.string.ai_openai_credit_grants else R.string.ai_query_balance
+                    ),
                     onClick = {
                         focusManager.clearFocus()
                         onAction(AiProviderFormScreenAction.QueryBalanceRequested)

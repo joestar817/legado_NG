@@ -11,8 +11,13 @@ internal data class AiNativeReasoning(
     val adaptive: Boolean = false,
 )
 
-internal fun AiProviderSetting.reasoningCatalogInfo(model: AiModel): AiModelInfo? =
-    model.modelInfo?.takeIf { !catalogRefreshRequired && it.endpoint == modelConfigurationKey() }
+internal fun AiProviderSetting.reasoningCatalogInfo(model: AiModel): AiModelInfo? {
+    if (catalogRefreshRequired) return null
+    val info = model.modelInfo ?: if (isOpenAiAccountProvider()) {
+        models.firstOrNull { it.id == model.id }?.modelInfo
+    } else null
+    return info?.takeIf { it.endpoint == modelConfigurationKey() }
+}
 
 internal fun AiProviderSetting.nativeModelReasoning(modelId: String, info: AiModelInfo?): AiNativeReasoning? =
     when (type) {

@@ -184,6 +184,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -281,6 +282,7 @@ import io.legado.app.help.ai.AI_IMAGE_ATTACHMENT_LIMIT
 import io.legado.app.help.ai.AiImageAssets
 import io.legado.app.help.ai.availableCodexImageProvider
 import io.legado.app.help.ai.isCodexChatSelection
+import io.legado.app.help.ai.supportsOpenAiHostedChatTools
 import io.legado.app.help.ai.isDirectImageAction
 import io.legado.app.help.ai.isCodexImage
 import io.legado.app.help.ai.AiChatSessionSnapshot
@@ -328,7 +330,9 @@ import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgDotsLoadingIndicator
 import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.compose.NgDrawerBackdropSource
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
+import io.legado.app.ui.design.components.compose.NgDrawerGlassAlertDialog
 import io.legado.app.ui.design.components.compose.NgFloatingIconToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingIconToolbarAction
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
@@ -758,8 +762,12 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     var showCodexImageSettings by remember(activeSessionId) { mutableStateOf(false) }
     val imageAttachmentsAvailable = activeAgentMode.id == AgentModeRegistry.GENERAL_ID
     fun currentModelSelection() = AiModelSelection(AiConfig.assistantProviderId, AiConfig.assistantModelId)
-    val codexChatSelected = remember(configVersion) { currentModelSelection().isCodexChatSelection() }
-    val showImageActions = imageAttachmentsAvailable && codexChatSelected
+    fun supportsChatImageActions(selection: AiModelSelection = currentModelSelection()): Boolean =
+        selection.isCodexChatSelection() || AiAssistantConfigUi.selectedModel()?.let {
+            it.provider.supportsOpenAiHostedChatTools(it.model)
+        } == true
+    val imageModelSelected = remember(configVersion) { supportsChatImageActions() }
+    val showImageActions = imageAttachmentsAvailable && imageModelSelected
     val imageAttachmentMenu = remember(activeSessionId, showImageActions) { NgPopupToggleState() }
     val directImageDraft = showImageActions && chatSession.directImageDraft
     LaunchedEffect(chatSession, sessionRestored, showImageActions) {
@@ -794,8 +802,10 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     val messageModelProviders = remember(configVersion) {
         AiProviderStore.providers().associateBy { it.id }
     }
-    val selectedReasoningEnabled = remember(configVersion) {
-        AiAssistantConfigUi.selectedReasoningEnabled()
+    val reasoningModel = remember(configVersion) { AiAssistantConfigUi.selectedModel() }
+    val selectedReasoning = remember(configVersion, context) {
+        context.reasoningSetting(reasoningModel?.reasoningPicker(),
+            R.string.ai_assistant_reasoning_select_model_first, R.string.ai_assistant_reasoning_unsupported)
     }
     val searchSettings by AiExternalSearchStore.changes.collectAsState()
     val bookSearchMode = activeAgentMode.id == AgentModeRegistry.BOOK_SEARCH_ID
@@ -1367,12 +1377,14 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     }
     AiChatToolApprovalDialog(context as? AiChatActivity, approval)
 
-    fun ensureCodexImageRoute(selection: AiModelSelection = currentModelSelection()): Boolean {
-        if (!selection.isCodexChatSelection()) {
-            Toast.makeText(context, R.string.ai_image_codex_model_required, Toast.LENGTH_SHORT).show()
+    fun ensureChatImageRoute(selection: AiModelSelection = currentModelSelection()): Boolean {
+        if (!supportsChatImageActions(selection)) {
+            Toast.makeText(context, R.string.ai_image_chat_generation_required, Toast.LENGTH_SHORT).show()
             return false
         }
-        if (AiProviderStore.provider(selection.providerId).availableCodexImageProvider() == null) {
+        if (selection.isCodexChatSelection() &&
+            AiProviderStore.provider(selection.providerId).availableCodexImageProvider() == null
+        ) {
             showCodexImageSettings = true
             return false
         }
@@ -1384,7 +1396,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         val direct = imageAttachmentsAvailable && lastUser?.isDirectImageAction() == true
         val selection = currentModelSelection()
         val ready = if (direct) {
-            ensureCodexImageRoute(selection)
+            ensureChatImageRoute(selection)
         } else {
             bookSearchAvailability() == AiBookSearchAvailability.READY &&
                 ensureSkillToolSupport() && ensureModelGenerationRoute()
@@ -1428,7 +1440,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     }
 
     fun continueEditingImage(file: File) {
-        if (!imageAttachmentsAvailable || chatSession.deleted || !ensureCodexImageRoute()) return
+        if (!imageAttachmentsAvailable || chatSession.deleted || !ensureChatImageRoute()) return
         val origin = chatSession
         imagePreview = null
         scope.launch {
@@ -1443,7 +1455,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             try {
                 val assetId = knownId ?: AiImageAssets.importExistingResult(file)
                 if (selectedSession.value === origin && !origin.deleted) {
-                    val editAsset = assetId.takeIf { currentModelSelection().isCodexChatSelection() }
+                    val editAsset = assetId.takeIf { supportsChatImageActions() }
                     addImageAttachments(listOf(assetId), editAsset = editAsset)
                 } else if (knownId == null) {
                     withContext(Dispatchers.IO) { AiImageAssets.discardUnsent(assetId) }
@@ -1469,7 +1481,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             ?: if (useMediaDraft) chatSession.imageDraftAssets.toList() else emptyList()
         val selection = currentModelSelection()
         val imageAction = imageRetry?.directImageAction
-            ?: (useMediaDraft && chatSession.directImageDraft && selection.isCodexChatSelection())
+            ?: (useMediaDraft && chatSession.directImageDraft && supportsChatImageActions(selection))
         if (!imageAction && !ensureSkillToolSupport()) return
         val content = (imageRetry?.content ?: messageOverride ?: input).trim()
         if (imageImporting && useMediaDraft) return
@@ -1482,7 +1494,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             Toast.makeText(context, R.string.ai_image_wait_turn, Toast.LENGTH_SHORT).show()
             return
         }
-        if (imageAction && !ensureCodexImageRoute(selection)) return
+        if (imageAction && !ensureChatImageRoute(selection)) return
         if (bookSearchAvailability() != AiBookSearchAvailability.READY) return
         if (!imageAction && !ensureModelGenerationRoute()) return
         val isBookSearch = activeAgentMode.id == AgentModeRegistry.BOOK_SEARCH_ID
@@ -2141,7 +2153,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             onAdd = { addImageAttachments(it) },
             onDirect = if (showImageActions) {
                 {
-                    if (ensureCodexImageRoute()) {
+                    if (ensureChatImageRoute()) {
                         chatSession.setExplicitImageDraft(true)
                         persistActiveSession()
                     }
@@ -2427,7 +2439,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                     if (messages.isEmpty()) R.string.ai_book_search_hint else R.string.ai_book_search_follow_up
                                 ) else null,
                                 modelIconRes = selectedModelIconRes,
-                                reasoningEnabled = selectedReasoningEnabled,
+                                reasoning = selectedReasoning,
                                 webAccess = webAccess,
                                 mcpEnabled = internalMcpEnabled && enabledMcpCapabilityIds.isNotEmpty(),
                                 skillEnabled = inputAttachments.any {
@@ -2478,20 +2490,8 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                     }
                                 },
                                 onReasoningClick = {
-                                    val model = AiAssistantConfigUi.selectedModel()
-                                    when {
-                                        model == null -> Toast.makeText(
-                                            context,
-                                            R.string.ai_assistant_reasoning_select_model_first,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        !model.assistantReasoning().hasControls -> Toast.makeText(
-                                            context,
-                                            R.string.ai_assistant_reasoning_unsupported,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        else -> showReasoningSheet = true
-                                    }
+                                    if (selectedReasoning.available) showReasoningSheet = true
+                                    else Toast.makeText(context, selectedReasoning.summary, Toast.LENGTH_SHORT).show()
                                 },
                                 onMcpClick = {
                                     if (activeAgentMode.allowsManualMcpCapabilities || bookSearchMode) {
@@ -2730,7 +2730,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
             title = "加载技能",
             emptyText = "暂无可在聊天中加载的技能",
             centeredHeader = true,
-            availableAttachments = buildAgentSkillInputAttachments(),
+            availableAttachments = buildSkillPickerAttachments(),
             loadedAttachmentIds = inputAttachments.map { it.id }.toSet(),
             onAdd = { attachment ->
                 requestSkillAttachment(attachment)
@@ -2916,10 +2916,9 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         }
     }
     if (showReasoningSheet) {
-        val selectedModel = remember(configVersion) { AiAssistantConfigUi.selectedModel() }
-        if (selectedModel != null) {
+        if (reasoningModel != null && selectedReasoning.available) {
             AiChatReasoningSheet(
-                model = selectedModel,
+                model = reasoningModel,
                 onChanged = { configVersion++ },
                 onDismiss = { showReasoningSheet = false },
             )
@@ -3348,18 +3347,22 @@ private fun BoxScope.AiChatBackground(
     backdrop: NgLiquidGlassBackdrop?,
     showMask: Boolean,
 ) {
-    Box(
-        modifier = Modifier
-            .matchParentSize()
-            .then(backdrop?.let { Modifier.ngRecordLiquidGlassBackdrop(it) } ?: Modifier)
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        NgThemeGradientBackground(modifier = Modifier.fillMaxSize())
-        if (drawable != null) {
-            ChatBackgroundImage(drawable = drawable, modifier = Modifier.fillMaxSize())
+    NgDrawerBackdropSource(Modifier.matchParentSize()) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(backdrop?.let { Modifier.ngRecordLiquidGlassBackdrop(it) } ?: Modifier)
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                NgThemeGradientBackground(modifier = Modifier.fillMaxSize())
+                if (drawable != null) {
+                    ChatBackgroundImage(drawable = drawable, modifier = Modifier.fillMaxSize())
+                }
+            }
+            NgEffectThemeBackground(modifier = Modifier.fillMaxSize())
         }
     }
-    NgEffectThemeBackground(modifier = Modifier.fillMaxSize())
     if (showMask) AiChatBackgroundMask()
 }
 
@@ -4486,7 +4489,7 @@ internal fun aiChatSearchMarkdown(context: Context): Markwon = Markwon.builder(c
     .usePlugin(TablePlugin.create(context))
     .build()
 
-private fun AiChatInteractionRender.displayContent(original: String): String =
+internal fun AiChatInteractionRender.displayContent(original: String): String =
     if (interactions.isNotEmpty()) content else content.ifBlank { original }
 
 private fun ChatSearchSource.searchableParts(markdown: Markwon): List<Pair<AiChatSearchPart, String>> {
@@ -6218,6 +6221,21 @@ private data class MarkdownTableParseResult(
     val nextIndex: Int
 )
 
+internal fun characterCardPreviewRows(content: String): List<List<String>> {
+    val fieldNames = listOf(
+        setOf("角色名称", "角色名", "姓名"), setOf("性别"), setOf("角色定位", "标签"),
+        setOf("别称", "别名"), setOf("人物介绍", "简介"),
+        setOf("外貌描写", "生图提示词（通用）", "基础外观", "生图提示词", "立绘提示词"),
+        setOf("初始形象标题"), setOf("生图提示词（首张）", "初始形象描述"),
+    )
+    return splitMarkdownBlocks(content).filterIsInstance<ChatMarkdownBlock.Table>().flatMap { block ->
+        val headers = block.table.headers.map { it.trim('*', '`', ' ') }
+        val columns = fieldNames.map { names -> headers.indexOfFirst { it in names } }
+        if (columns.first() < 0) return@flatMap emptyList()
+        block.table.rows.map { row -> columns.map { row.getOrNull(it).orEmpty() } }
+    }
+}
+
 private fun parseMarkdownTable(lines: List<String>, startIndex: Int): MarkdownTableParseResult? {
     if (startIndex + 1 >= lines.size) return null
     val headerLine = lines[startIndex]
@@ -7687,14 +7705,12 @@ private fun ContextUsageDialog(
         else -> MaterialTheme.colorScheme.primary
     }
     val dominantTokens = categories.maxOfOrNull { it.tokens } ?: 0
-    AlertDialog(
+    NgDrawerGlassAlertDialog(
         modifier = Modifier
             .fillMaxWidth(0.92f)
             .widthIn(max = 360.dp),
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        containerColor = colorResource(R.color.ng_surface_card),
-        tonalElevation = 0.dp,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -7947,7 +7963,7 @@ private fun RikkaChatInput(
     inputNotice: (@Composable () -> Unit)?,
     inputHint: String?,
     @DrawableRes modelIconRes: Int,
-    reasoningEnabled: Boolean,
+    reasoning: AiReasoningSetting,
     webAccess: AiWebAccess?,
     mcpEnabled: Boolean,
     skillEnabled: Boolean,
@@ -8063,11 +8079,20 @@ private fun RikkaChatInput(
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             InputModelIcon(modelIconRes, onModelClick)
-                            InputDrawableIcon(
-                                iconRes = R.drawable.ic_ai_capability_reasoning,
-                                active = reasoningEnabled,
-                                onClick = onReasoningClick
-                            )
+                            val depthTitle = stringResource(R.string.ai_assistant_reasoning_level)
+                            Surface(
+                                onClick = onReasoningClick,
+                                modifier = Modifier.size(34.dp).semantics {
+                                    contentDescription = depthTitle
+                                    stateDescription = reasoning.summary
+                                },
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    AiReasoningGauge(reasoning.dial, Modifier.size(ChatInputIconSize))
+                                }
+                            }
                             if (webAccess != null) {
                                 AiChatWebButton(webAccess) {
                                     focusManager.clearFocus()
@@ -9325,7 +9350,7 @@ private fun buildContextInputAttachments(contextSources: List<String>): List<AiC
     return emptyList()
 }
 
-private fun buildAgentSkillInputAttachments(): List<AiChatInputAttachment> {
+private fun buildSkillPickerAttachments(): List<AiChatInputAttachment> {
     return AiSkillRegistry.agentSkills().map(::toSkillInputAttachment)
 }
 
@@ -9337,7 +9362,7 @@ internal fun resolveEntryAgentMode(entrySource: String?): AgentModeDefinition {
     }
 }
 
-private fun buildModeSkillInputAttachments(
+internal fun buildModeSkillInputAttachments(
     mode: AgentModeDefinition,
     requestedSkillIds: List<String>,
     pinnedMessages: List<JsonObject> = emptyList()
@@ -9462,7 +9487,7 @@ internal fun isPinnedSkillTrustedBuiltIn(
         pinnedRuntimeRevision == currentRuntimeRevision
 }
 
-private fun buildIntentContextInputAttachments(rawAttachments: List<String>): List<AiChatInputAttachment> {
+internal fun buildIntentContextInputAttachments(rawAttachments: List<String>): List<AiChatInputAttachment> {
     return rawAttachments.mapNotNull { raw ->
         runCatching {
             val json = GSON.fromJson(raw, JsonObject::class.java)
@@ -9500,6 +9525,18 @@ private fun toSkillInputAttachment(skill: io.legado.app.help.ai.AiSkillDefinitio
         trustedBuiltIn = skill.builtIn && !skill.userModified
     )
 }
+
+internal fun AiChatInputAttachment.activeSkillSnapshot() = AiActiveSkillSnapshot(
+    skillId = id.removePrefix("skill."),
+    title = title,
+    prompt = prompt,
+    revision = skillRevision,
+    runtimeRevision = skillRuntimeRevision,
+    contentHash = skillContentHash,
+    runtime = skillRuntime,
+    description = subtitle,
+    availableSkills = availableSkills,
+)
 
 private fun io.legado.app.help.ai.AiSkillDefinition.toAvailableSkillSnapshot(): AiAvailableSkillSnapshot {
     return AiAvailableSkillSnapshot(

@@ -10,8 +10,6 @@ import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.character.StoryboardSegment
 import io.legado.app.ui.book.character.StoryboardSegmentType
 import io.legado.app.ui.book.character.StoryboardScene
-import io.legado.app.utils.GSON
-import io.legado.app.utils.fromJsonObject
 
 class ReadAloudTtsRouter private constructor(
     private val narratorBinding: RouteBinding?,
@@ -30,7 +28,10 @@ class ReadAloudTtsRouter private constructor(
     private val unavailableCastRoleBindings: Set<Long>,
     private val sceneVoiceEnabled: Boolean,
     private val protectedSceneCharacterIds: Set<Long>,
-    private val protectedSceneCastRoleIds: Set<Long>
+    private val protectedSceneCastRoleIds: Set<Long>,
+    private val linkedCastRoleIds: Map<Long, Long>,
+    private val ignoredCastRoleIds: Set<Long>,
+    private val ignoredNames: Set<String>
 ) {
 
     fun route(
@@ -59,7 +60,9 @@ class ReadAloudTtsRouter private constructor(
                     assignment.decision == "assigned" &&
                     when (assignment.targetType) {
                         BookCharacterTtsBinding.TargetType.CHARACTER ->
-                            characterId == assignment.targetId && characterId !in protectedSceneCharacterIds
+                            (characterId == assignment.targetId && characterId !in protectedSceneCharacterIds) ||
+                                (castRoleId != null && castRoleId == linkedCastRoleIds[assignment.targetId] &&
+                                    castRoleId !in protectedSceneCastRoleIds)
                         BookCharacterTtsBinding.TargetType.CAST_ROLE ->
                             castRoleId == assignment.targetId && castRoleId !in protectedSceneCastRoleIds
                         else -> false
@@ -189,11 +192,13 @@ class ReadAloudTtsRouter private constructor(
         if (characterId != null || (type != StoryboardSegmentType.DIALOGUE && type != StoryboardSegmentType.THOUGHT)) {
             return null
         }
+        val normalizedName = speakerName?.let(BookTtsCastingCoordinator::normalizeIdentityName)
+        val linkedRole = speakerId?.let(linkedCastRoleIds::get)
+        if (linkedRole in ignoredCastRoleIds) return null
+        linkedRole?.takeIf(knownCastRoleIds::contains)?.let { return it }
+        if (castRoleId in ignoredCastRoleIds) return null
         castRoleId?.takeIf { it > 0L && it in knownCastRoleIds }?.let { return it }
-        return speakerName?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(BookTtsCastingCoordinator::normalizeIdentityName)
-            ?.let { castRoleNameIndex[it] }
+        return normalizedName?.takeUnless(ignoredNames::contains)?.let(castRoleNameIndex::get)
     }
 
     private fun StoryboardSegment.dialogueFallbackGender(characterId: Long?, castRoleId: Long?): String? {
@@ -203,6 +208,9 @@ class ReadAloudTtsRouter private constructor(
         return speakerGender.takeIf { it == StoryboardSegment.SpeakerGender.MALE || it == StoryboardSegment.SpeakerGender.FEMALE }
             ?: characterId?.let { characterGenderIndex[it] }
             ?: castRoleId?.let { castRoleGenderIndex[it] }
+            ?: this.castRoleId?.takeIf(ignoredCastRoleIds::contains)?.let(castRoleGenderIndex::get)
+            ?: speakerId?.let(linkedCastRoleIds::get)?.let(castRoleGenderIndex::get)
+            ?: speakerId?.let(characterGenderIndex::get)
     }
 
     private fun genderBinding(gender: String): RouteBinding? {
@@ -248,10 +256,15 @@ class ReadAloudTtsRouter private constructor(
 
         fun create(book: Book): ReadAloudTtsRouter? {
             val workKey = BookCharacterProfile.workKey(book.name, book.author)
-            val characters = appDb.bookCharacterDao.getCharacters(workKey)
-                .filter { it.enabled && it.name.isNotBlank() }
-            val castRoles = appDb.bookCharacterDao.getTtsCastRoles(workKey)
-                .filter { it.isRoutableRole() }
+            val roster = appDb.bookCharacterDao.getTtsCastRoles(workKey)
+            val castRoles = roster.filter { it.isRoutableRole() }
+            val castRoleIds = castRoles.mapTo(mutableSetOf()) { it.id }
+            val cards = appDb.bookCharacterDao.getCharacters(workKey)
+            val cardRoleNames = BookTtsCastingCoordinator.canonicalCardRoleNames(cards, castRoles)
+            val cardGenders = cards.mapNotNull { card ->
+                card.gender.takeIf { it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE }
+                    ?.let { card.id to it }
+            }.toMap()
             val bindings = appDb.bookCharacterDao.getTtsBindings(workKey)
             val multiRoleEngineId = AppConfig.multiRoleTtsEngineId
             val engineIndex = TtsEngineStore.engines().associateBy { it.id }
@@ -287,77 +300,41 @@ class ReadAloudTtsRouter private constructor(
                 dialogueFemaleVoiceId = AppConfig.defaultDialogueFemaleTtsVoiceId,
                 engineResolver = engineResolver
             )
-            val characterIds = characters.map { it.id }.toSet()
             return createResolved(
                 narratorBinding = narratorBinding,
-                characterBindings = bindingMap
-                    .filterKeys { it.first == BookCharacterTtsBinding.TargetType.CHARACTER && it.second in characterIds }
-                    .mapKeys { it.key.second },
+                characterBindings = emptyMap(),
                 castRoleBindings = bindingMap
                     .filterKeys { key ->
                         key.first == BookCharacterTtsBinding.TargetType.CAST_ROLE &&
-                            castRoles.any { it.id == key.second }
+                            key.second in castRoleIds
                     }
                     .mapKeys { it.key.second },
                 dialogueMaleBinding = bindingMap[BookCharacterTtsBinding.TargetType.DIALOGUE_MALE to 0L],
                 dialogueFemaleBinding = bindingMap[BookCharacterTtsBinding.TargetType.DIALOGUE_FEMALE to 0L],
-                characterNameIndex = characters.flatMap { character ->
-                    buildList {
-                        add(character.name)
-                        character.aliasesJson
-                            ?.let { GSON.fromJsonObject<List<String>>(it).getOrNull() }
-                            .orEmpty()
-                            .forEach { add(it) }
-                    }
-                        .filter { it.isNotBlank() }
-                        .map { BookTtsCastingCoordinator.normalizeIdentityName(it) to character.id }
-                }.plus(
-                    castRoles.flatMap { role ->
-                        val characterId = role.linkedCharacterId ?: return@flatMap emptyList()
-                        buildList {
-                            add(role.name)
-                            GSON.fromJsonObject<List<String>>(role.aliasesJson).getOrNull().orEmpty().forEach(::add)
-                        }.filter { it.isNotBlank() }.map {
-                            BookTtsCastingCoordinator.normalizeIdentityName(it) to characterId
-                        }
-                    }
-                ).toMap(),
-                characterGenderIndex = characters.mapNotNull { character ->
-                    character.gender
-                        .takeIf { it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE }
-                        ?.let { character.id to it }
-                }.toMap(),
-                castRoleNameIndex = castRoles
-                    .filter { it.linkedCharacterId == null }
-                    .flatMap { role ->
-                        buildList {
-                            add(role.name)
-                            GSON.fromJsonObject<List<String>>(role.aliasesJson).getOrNull().orEmpty().forEach(::add)
-                        }.filter { it.isNotBlank() }.map {
-                            BookTtsCastingCoordinator.normalizeIdentityName(it) to role.id
-                        }
-                    }.toMap(),
-                castRoleGenderIndex = castRoles.mapNotNull { role ->
+                characterNameIndex = emptyMap(),
+                characterGenderIndex = cardGenders,
+                castRoleNameIndex = (BookTtsCastingCoordinator.roleNameIndex(castRoles) + cardRoleNames)
+                    .mapValues { it.value.id },
+                castRoleGenderIndex = roster.mapNotNull { role ->
                     role.gender
                         .takeIf { it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE }
                         ?.let { role.id to it }
                 }.toMap(),
-                knownCharacterIds = characterIds,
-                knownCastRoleIds = castRoles.mapTo(mutableSetOf()) { it.id },
-                unavailableCharacterBindings = unavailableBindingKeys
-                    .filter { it.first == BookCharacterTtsBinding.TargetType.CHARACTER }
-                    .mapTo(mutableSetOf()) { it.second },
+                knownCharacterIds = emptySet(),
+                knownCastRoleIds = castRoleIds,
                 unavailableCastRoleBindings = unavailableBindingKeys
                     .filter { it.first == BookCharacterTtsBinding.TargetType.CAST_ROLE }
                     .mapTo(mutableSetOf()) { it.second },
                 sceneVoiceEnabled = BookTtsAutomationConfig.get(workKey).autoSwitchSceneVoices,
-                protectedSceneCharacterIds = protectedSceneBindingKeys
-                    .filter { it.first == BookCharacterTtsBinding.TargetType.CHARACTER }
-                    .mapTo(mutableSetOf()) { it.second },
                 protectedSceneCastRoleIds = protectedSceneBindingKeys
                     .filter { it.first == BookCharacterTtsBinding.TargetType.CAST_ROLE }
                     .mapTo(mutableSetOf()) { it.second },
-                globalBindings = globalBindings
+                globalBindings = globalBindings,
+                linkedCastRoleIds = roster.mapNotNull { role ->
+                    role.linkedCharacterId?.let { it to role.id }
+                }.toMap(),
+                ignoredCastRoleIds = roster.filter { it.ignored }.mapTo(mutableSetOf()) { it.id },
+                ignoredNames = BookTtsCastingCoordinator.blockedIdentityNames(roster) - cardRoleNames.keys
             )
         }
 
@@ -410,7 +387,10 @@ class ReadAloudTtsRouter private constructor(
             sceneVoiceEnabled: Boolean = false,
             protectedSceneCharacterIds: Set<Long> = emptySet(),
             protectedSceneCastRoleIds: Set<Long> = emptySet(),
-            globalBindings: GlobalBindings = GlobalBindings(null, null, null)
+            globalBindings: GlobalBindings = GlobalBindings(null, null, null),
+            linkedCastRoleIds: Map<Long, Long> = emptyMap(),
+            ignoredCastRoleIds: Set<Long> = emptySet(),
+            ignoredNames: Set<String> = emptySet()
         ): ReadAloudTtsRouter? {
             val effectiveNarratorBinding = narratorBinding ?: globalBindings.narrator
             val effectiveDialogueMaleBinding = dialogueMaleBinding ?: globalBindings.dialogueMale
@@ -423,7 +403,8 @@ class ReadAloudTtsRouter private constructor(
                 effectiveDialogueMaleBinding == null &&
                 effectiveDialogueFemaleBinding == null &&
                 effectiveDialogueDefaultBinding == null &&
-                characterNameIndex.isEmpty()
+                characterNameIndex.isEmpty() &&
+                castRoleNameIndex.isEmpty()
             ) {
                 return null
             }
@@ -444,7 +425,10 @@ class ReadAloudTtsRouter private constructor(
                 unavailableCastRoleBindings = unavailableCastRoleBindings,
                 sceneVoiceEnabled = sceneVoiceEnabled,
                 protectedSceneCharacterIds = protectedSceneCharacterIds,
-                protectedSceneCastRoleIds = protectedSceneCastRoleIds
+                protectedSceneCastRoleIds = protectedSceneCastRoleIds,
+                linkedCastRoleIds = linkedCastRoleIds,
+                ignoredCastRoleIds = ignoredCastRoleIds,
+                ignoredNames = ignoredNames
             )
         }
 

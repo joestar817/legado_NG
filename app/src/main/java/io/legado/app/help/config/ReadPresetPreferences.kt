@@ -19,6 +19,7 @@ internal object ReadPresetPreferences {
         PreferKey.paddingDisplayCutouts to false,
         PreferKey.showBrightnessView to true,
         PreferKey.textSelectionShowText to true,
+        PreferKey.textSelectionFollowFloatingPalette to false,
         PreferKey.volumeKeyPage to AppConfig.volumeKeyPageDefault,
         PreferKey.keyPageOnLongPress to false,
         PreferKey.autoChangeSource to true,

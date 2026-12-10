@@ -37,7 +37,7 @@ data class AiWebCitation(
 )
 
 internal fun AiWebActivity.hasLegacyChatGptNativeLabel(usageProviderId: String?): Boolean {
-    // Only ChatGPT Responses populate inline citations. The old native label was shared by both routes.
+    // When the old label was shared, inline citations identified ChatGPT Responses.
     val fromChatGpt = if (usageProviderId.isNullOrBlank()) !inlineCitations.isNullOrEmpty()
         else usageProviderId == AiDefaultProviders.CHATGPT_ID
     return fromChatGpt && (providerLabel == "DeepSeek 内置联网" || providerLabel == "DeepSeek built-in web access")

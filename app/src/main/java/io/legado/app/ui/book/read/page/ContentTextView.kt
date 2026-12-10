@@ -12,13 +12,19 @@ import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import androidx.core.graphics.drawable.DrawableCompat
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.book.ReaderSceneDraft
+import io.legado.app.help.book.SceneDraftAction
 import io.legado.app.help.book.isOnLineTxt
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadCharacterMarkSettings
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.association.OpenUrlConfirmActivity
+import io.legado.app.ui.book.read.CharacterNameMarks
+import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.page.api.ReaderSelection
+import io.legado.app.ui.book.read.page.provider.NativeSelectionPages
 import io.legado.app.ui.book.read.page.delegate.PageDelegate
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
@@ -28,6 +34,7 @@ import io.legado.app.ui.book.read.page.entities.column.ButtonColumn
 import io.legado.app.ui.book.read.page.entities.column.TextHtmlColumn
 import io.legado.app.ui.book.read.page.entities.column.ImageColumn
 import io.legado.app.ui.book.read.page.entities.column.ReviewColumn
+import io.legado.app.ui.book.read.page.entities.column.SceneIllustrationColumn
 import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
@@ -82,6 +89,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     val selectStart = TextPos(0, -1, -1)
     private val selectEnd = TextPos(0, -1, -1)
     private var textHighlights: List<Bookmark> = emptyList()
+    private var characterNames = CharacterNameMarks.empty
+    private var characterMarkSettings = ReadCharacterMarkSettings.load(context)
+    private val characterNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private data class ResolvedHighlight(val range: NativeHighlightPositionMap.Range?, val end: Int?)
     private val highlightRanges = WeakHashMap<NativeHighlightPositionMap, MutableMap<Long, ResolvedHighlight>>()
     private var textHighlightNotesByEndChapter: Map<Int, List<Bookmark>> = emptyMap()
@@ -100,6 +112,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private val pageFactory get() = callBack.pageFactory
     private val pageDelegate get() = callBack.pageDelegate
     private var pageOffset = 0
+    private var selectionPages: NativeSelectionPages<TextPage>? = null
+    private data class SelectionTurn(
+        val start: TextPos,
+        val end: TextPos,
+        val reverseStart: Boolean,
+        val reverseEnd: Boolean,
+    )
+    private var selectionTurn: SelectionTurn? = null
     private var autoPager: AutoPager? = null
     private var isScroll = false
     private val renderRunnable by lazy { Runnable { preRenderPage() } }
@@ -121,14 +141,38 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
      * 设置内容
      */
     fun setContent(textPage: TextPage) {
+        if (this.textPage !== textPage) {
+            selectionPages?.let { pages ->
+                val shift = pages.moveTo(textPage)
+                if (shift == null) cancelSelect() else {
+                    selectStart.relativePagePos -= shift
+                    selectEnd.relativePagePos -= shift
+                }
+            }
+        }
         this.textPage = textPage
         textHighlightNoteMarkers.clear()
+        if (selectionPages != null) upSelectChars()
         // 非滑动翻页动画需要同步重绘，不然翻页可能会出现闪烁
         if (isScroll) {
             postInvalidate()
         } else {
             invalidate()
         }
+    }
+
+    internal fun setCharacterNames(marks: CharacterNameMarks) {
+        if (characterNames === marks) return
+        characterNames = marks
+        postInvalidate()
+    }
+
+    internal fun setCharacterMarkSettings(settings: ReadCharacterMarkSettings) {
+        if (characterMarkSettings == settings) return
+        val night = ReadBookConfig.isNightTheme
+        val repaint = characterMarkSettings.underlineStyle?.forTheme(night) != settings.underlineStyle?.forTheme(night)
+        characterMarkSettings = settings
+        if (repaint) postInvalidate()
     }
 
     fun setTextHighlights(bookmarks: List<Bookmark>) {
@@ -209,6 +253,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         collectTextHighlightNoteMarkers(page, relativeOffset)
         drawTextHighlights(canvas, page, relativeOffset, backgroundPass = true)
         page.draw(this, canvas, relativeOffset)
+        drawCharacterNames(canvas, page, relativeOffset)
         drawTextHighlights(canvas, page, relativeOffset, backgroundPass = false)
     }
 
@@ -231,41 +276,72 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 val columns = line.columns
                 if (columns.isEmpty()) return@forEach
                 pageHighlights.forEach { (highlight, range) ->
-                    var chapterPosition = line.chapterPosition
-                    var segmentStart: Float? = null
-                    var segmentEnd = 0f
-                    columns.forEach { column ->
-                        val marked = column is TextBaseColumn &&
-                            chapterPosition >= range.start && chapterPosition < range.endExclusive
-                        chapterPosition += column.highlightTextLength()
-                        if (marked) {
-                            if (segmentStart == null) segmentStart = column.start
-                            segmentEnd = column.end
-                        } else if (segmentStart != null) {
-                            drawTextHighlightSegment(
-                                canvas,
-                                line,
-                                segmentStart!!,
-                                segmentEnd,
-                                highlight,
-                            )
-                            segmentStart = null
+                    forMarkedSegments(line, range.start, range.endExclusive) { start, end ->
+                        forUnbrokenSegments(line, start, end) { left, right ->
+                            drawTextHighlightSegmentWithoutSpacers(canvas, line, left, right, highlight)
                         }
-                    }
-                    segmentStart?.let { start ->
-                        drawTextHighlightSegment(canvas, line, start, segmentEnd, highlight)
                     }
                 }
             }
         }
     }
 
-    private fun drawTextHighlightSegment(
-        canvas: Canvas,
+    private fun drawCharacterNames(canvas: Canvas, page: TextPage, relativeOffset: Float) {
+        val underline = characterMarkSettings.underlineStyle ?: return
+        if (page.lines.isEmpty()) return
+        val marks = characterNames.ranges(page.getTextChapter())
+        if (marks.isEmpty()) return
+        characterNamePaint.color = underline.resolveUnderlineColor(ReadBookConfig.isNightTheme)
+            ?: ReadBookConfig.textAccentColor
+        characterNamePaint.strokeWidth = underline.underlineWidth.dpToPx()
+        val offset = underline.underlineOffset.dpToPx() - 1.dpToPx()
+        canvas.withTranslation(0f, relativeOffset) {
+            page.lines.forEach { line ->
+                val lineEnd = line.chapterPosition + line.charSize
+                var index = CharacterNameMarks.firstEndingAfter(marks, line.chapterPosition)
+                while (index < marks.size && marks[index].start < lineEnd) {
+                    val mark = marks[index++]
+                    forMarkedSegments(line, mark.start, mark.endExclusive) { start, end ->
+                        forUnbrokenSegments(line, start, end) { left, right ->
+                            val y = line.lineBottom + offset
+                            line.drawStyledUnderline(
+                                this, characterNamePaint, left, right, y, underline.underlineMode,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private inline fun forMarkedSegments(
+        line: TextLine,
+        from: Int,
+        to: Int,
+        draw: (Float, Float) -> Unit,
+    ) {
+        var position = line.chapterPosition
+        var segmentStart: Float? = null
+        var segmentEnd = 0f
+        line.columns.forEach { column ->
+            val marked = column is TextBaseColumn && position >= from && position < to
+            position += column.highlightTextLength()
+            if (marked) {
+                if (segmentStart == null) segmentStart = column.start
+                segmentEnd = column.end
+            } else if (segmentStart != null) {
+                draw(segmentStart!!, segmentEnd)
+                segmentStart = null
+            }
+        }
+        segmentStart?.let { draw(it, segmentEnd) }
+    }
+
+    private inline fun forUnbrokenSegments(
         line: TextLine,
         start: Float,
         end: Float,
-        highlight: Bookmark,
+        draw: (Float, Float) -> Unit,
     ) {
         if (end <= start) return
         var segmentStart = start
@@ -274,24 +350,12 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             if (spacerX <= segmentStart) {
                 inlineOffset += textHighlightNoteSpacerWidthPx
             } else if (spacerX < end) {
-                drawTextHighlightSegmentWithoutSpacers(
-                    canvas = canvas,
-                    line = line,
-                    start = segmentStart + inlineOffset,
-                    end = spacerX + inlineOffset,
-                    highlight = highlight,
-                )
+                draw(segmentStart + inlineOffset, spacerX + inlineOffset)
                 segmentStart = spacerX
                 inlineOffset += textHighlightNoteSpacerWidthPx
             }
         }
-        drawTextHighlightSegmentWithoutSpacers(
-            canvas = canvas,
-            line = line,
-            start = segmentStart + inlineOffset,
-            end = end + inlineOffset,
-            highlight = highlight,
-        )
+        draw(segmentStart + inlineOffset, end + inlineOffset)
     }
 
     private fun drawTextHighlightSegmentWithoutSpacers(
@@ -581,7 +645,16 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     ) {
         touch(x, y) { _, textPos, _, _, column ->
             when (column) {
-                is ImageColumn -> callBack.onImageLongPress(x, y, column.src)
+                is SceneIllustrationColumn -> {
+                    if (column.draft.frame is ReaderSceneDraft.Frame.Picture) {
+                        (activity as? ReadBookActivity)?.onSceneDraftAction(column.draft.id, SceneDraftAction.PREVIEW)
+                    }
+                }
+                is ImageColumn -> {
+                    val saved = column.sceneIllustration
+                    if (saved != null) (activity as? ReadBookActivity)?.onSavedScenePreview(saved)
+                    else callBack.onImageLongPress(x, y, column.src)
+                }
                 is TextColumn -> {
                     if (!selectAble) return@touch
                     column.selected = true
@@ -621,8 +694,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         }
         var handled = false
         touch(x, y) { relativeOffset, textPos, textPage, textLine, column ->
-            if (column is TextBaseColumn) {
-                val chapterPosition = columnChapterPosition(textLine, column)
+            if (column is ImageColumn && column.sceneIllustration != null) return@touch
+            val chapterPosition = (column as? TextBaseColumn)?.let {
+                columnChapterPosition(textLine, it)
+            }
+            if (chapterPosition != null) {
                 val highlight = textHighlights
                     .asSequence()
                     .filter {
@@ -651,6 +727,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 is ReviewColumn -> {
                     context.toastOnUi("Button Pressed!")
                     handled = true
+                }
+
+                is SceneIllustrationColumn -> {
+                    val action = column.actionAt(x, y - textLine.lineTop - relativeOffset)
+                    if (action != null) {
+                        (activity as? ReadBookActivity)?.onSceneDraftAction(column.draft.id, action)
+                        handled = true
+                    }
                 }
 
                 is ImageColumn -> when (AppConfig.clickImgWay) {
@@ -703,6 +787,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                         }
                         handled = true
                     }
+                }
+            }
+            if (!handled && characterMarkSettings.opensPortrait && chapterPosition != null &&
+                textPos.columnIndex in textLine.columns.indices
+            ) {
+                characterNames.characterAt(textPage.getTextChapter(), chapterPosition)?.let {
+                    callBack.onCharacterNameClick(it, textPage.chapterIndex, textLine.sourceParagraphIndex)
+                    handled = true
                 }
             }
         }
@@ -1011,6 +1103,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectStart.relativePagePos = relativePagePos
         selectStart.lineIndex = lineIndex
         selectStart.columnIndex = max(0, charIndex)
+        if (selectionPages != null) {
+            refreshSelectionHandles()
+            upSelectChars()
+            return
+        }
         val textLine = relativePage(relativePagePos).getLine(lineIndex)
         val textColumn = textLine.getColumn(charIndex)
         val sourceX = if (charIndex < textLine.columns.size) {
@@ -1046,6 +1143,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectEnd.lineIndex = lineIndex
         val textLine = relativePage(relativePage).getLine(lineIndex)
         selectEnd.columnIndex = min(charIndex, textLine.columns.lastIndex)
+        if (selectionPages != null) {
+            refreshSelectionHandles()
+            upSelectChars()
+            return
+        }
         val textColumn = textLine.getColumn(charIndex)
         val sourceX = if (charIndex > -1) textColumn.end else textColumn.start
         upSelectedEnd(
@@ -1063,13 +1165,140 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         selectEndMoveIndex(relativePagePos, lineIndex, columnIndex)
     }
 
+    internal val hasRetainedSelection get() = selectionPages != null
+
+    internal fun selectionEdge(y: Float, edgeSize: Float): Int = when {
+        y >= visibleRect.bottom - edgeSize -> 1
+        y <= visibleRect.top + edgeSize -> -1
+        else -> 0
+    }
+
+    internal fun retainSelectionViewport(): Boolean {
+        if (!selectStart.isSelected() || !selectEnd.isSelected() || !textPage.isCompleted) return false
+        val pages = selectionPages ?: NativeSelectionPages(textPage).also { selectionPages = it }
+        for (relative in -1..2) {
+            val page = relativePage(relative)
+            if (page.isCompleted && !page.isMsgPage) pages.remember(relative, page)
+        }
+        return true
+    }
+
+    internal fun extendSelectionToPage(direction: Int, movingStart: Boolean, x: Float): Boolean? {
+        if (!retainSelectionViewport()) return null
+        val page = selectionPages?.page(direction) ?: return null
+        val target = edgeSelectionPosition(page, direction, direction, onlyVisible = false, x = x)
+        selectionTurn = SelectionTurn(selectStart.copy(), selectEnd.copy(), reverseStartCursor, reverseEndCursor)
+        return if (target != null) moveSelectionEndpoint(target, movingStart) else movingStart
+    }
+
+    internal fun finishSelectionTurn(moved: Boolean) {
+        val turn = selectionTurn
+        selectionTurn = null
+        if (!moved && turn != null) {
+            selectStart.upData(turn.start)
+            selectEnd.upData(turn.end)
+            reverseStartCursor = turn.reverseStart
+            reverseEndCursor = turn.reverseEnd
+            upSelectChars()
+        }
+        refreshSelectionHandles()
+    }
+
+    internal fun extendSelectionToVisibleEdge(direction: Int, movingStart: Boolean, x: Float): Boolean {
+        val target = visibleSelectionEdge(direction, x) ?: return movingStart
+        return moveSelectionEndpoint(target, movingStart)
+    }
+
+    private fun moveSelectionEndpoint(target: TextPos, movingStart: Boolean): Boolean {
+        val fixed = (if (movingStart) selectEnd else selectStart).copy()
+        val start = target.compare(fixed).let { it < 0 || it == 0 && movingStart }
+        if (start == movingStart && target == (if (start) selectStart else selectEnd)) {
+            refreshSelectionHandles()
+            return start
+        }
+        val physicalStart = if (movingStart) !reverseEndCursor else reverseStartCursor
+        reverseStartCursor = physicalStart && !start
+        reverseEndCursor = !physicalStart && start
+        selectStart.upData(if (start) target else fixed)
+        selectEnd.upData(if (start) fixed else target)
+        refreshSelectionHandles()
+        upSelectChars()
+        return start
+    }
+
+    private fun edgeSelectionPosition(
+        page: TextPage,
+        relative: Int,
+        direction: Int,
+        onlyVisible: Boolean,
+        x: Float? = null,
+    ): TextPos? {
+        val indices = if (direction > 0) page.lines.indices.reversed() else page.lines.indices
+        val offset = if (onlyVisible) relativeOffset(relative) else 0f
+        for (index in indices) {
+            val line = page.lines[index]
+            if (onlyVisible && (line.lineTop + offset >= visibleRect.bottom || line.lineBottom + offset <= visibleRect.top)) continue
+            if (x != null && page.doublePage && line.isLeftLine != (x < width / 2)) continue
+            if (x != null) {
+                val textX = sourceTextX(line, x, snapSpacerToPrevious = true) ?: x
+                val nearest = line.columns.asSequence().withIndex()
+                    .filter { it.value is TextBaseColumn }.minByOrNull { (_, column) ->
+                    maxOf(column.start - textX, textX - column.end, 0f)
+                }
+                if (nearest != null) return TextPos(relative, index, nearest.index)
+                continue
+            }
+            val column = if (direction > 0) line.columns.indexOfLast { it is TextBaseColumn }
+            else line.columns.indexOfFirst { it is TextBaseColumn }
+            if (column >= 0) return TextPos(relative, index, column)
+        }
+        return null
+    }
+
+    private fun visibleSelectionEdge(direction: Int, x: Float? = null): TextPos? {
+        val last = if (callBack.isScroll) 2 else 0
+        val pages = if (direction > 0) last downTo 0 else 0..last
+        return pages.firstNotNullOfOrNull { relative ->
+            edgeSelectionPosition(relativePage(relative), relative, direction, onlyVisible = true, x = x)
+        }
+    }
+
+    internal fun refreshSelectionHandles() {
+        if (selectionPages == null) return
+        fun displayPosition(point: TextPos, direction: Int): TextPos? {
+            val maxVisiblePage = if (callBack.isScroll) 2 else 0
+            val line = if (point.relativePagePos in 0..maxVisiblePage) {
+                relativePage(point.relativePagePos).lines.getOrNull(point.lineIndex)
+            } else null
+            if (line != null) {
+                val offset = relativeOffset(point.relativePagePos)
+                if (line.lineTop + offset < visibleRect.bottom && line.lineBottom + offset > visibleRect.top) return point
+            }
+            return visibleSelectionEdge(direction)?.takeIf { it.compare(selectStart) >= 0 && it.compare(selectEnd) <= 0 }
+        }
+        displayPosition(selectStart, -1)?.let { point ->
+            val line = relativePage(point.relativePagePos).getLine(point.lineIndex)
+            val column = line.getColumn(point.columnIndex)
+            val x = if (point.columnIndex < line.columns.size) column.start else column.end
+            val offset = relativeOffset(point.relativePagePos)
+            upSelectedStart(decoratedTextX(line, x, true), line.lineBottom + offset, line.lineTop + offset)
+        }
+        displayPosition(selectEnd, 1)?.let { point ->
+            val line = relativePage(point.relativePagePos).getLine(point.lineIndex)
+            val column = line.getColumn(point.columnIndex)
+            val x = if (point.columnIndex >= 0) column.end else column.start
+            upSelectedEnd(decoratedTextX(line, x, false), line.lineBottom + relativeOffset(point.relativePagePos))
+        }
+    }
+
     private fun upSelectChars() {
         if (!selectStart.isSelected() && !selectEnd.isSelected()) {
             return
         }
-        val last = if (callBack.isScroll) 2 else 0
+        val first = if (selectionPages != null && !callBack.isScroll) -1 else 0
+        val last = if (callBack.isScroll) 2 else if (selectionPages != null) 1 else 0
         val textPos = TextPos(0, 0, 0)
-        for (relativePos in 0..last) {
+        for (relativePos in first..last) {
             textPos.relativePagePos = relativePos
             val textPage = relativePage(relativePos)
             for ((lineIndex, textLine) in textPage.lines.withIndex()) {
@@ -1110,9 +1339,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     fun cancelSelect(clearSearchResult: Boolean = false) {
-        val last = if (callBack.isScroll) 2 else 0
-        for (relativePos in 0..last) {
-            val textPage = relativePage(relativePos)
+        fun clearPage(textPage: TextPage) {
             textPage.lines.forEach { textLine ->
                 textLine.columns.forEach {
                     if (it is TextBaseColumn) {
@@ -1125,6 +1352,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 }
             }
         }
+        selectionPages?.forEach(::clearPage)
+        selectionPages = null
+        selectionTurn = null
+        val last = if (callBack.isScroll) 2 else 0
+        for (relativePos in 0..last) clearPage(relativePage(relativePos))
         selectStart.reset()
         selectEnd.reset()
         postInvalidate()
@@ -1135,7 +1367,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         val textPos = TextPos(0, 0, 0)
         val builder = StringBuilder()
         for (relativePos in selectStart.relativePagePos..selectEnd.relativePagePos) {
-            val textPage = relativePage(relativePos)
+            val textPage = selectionPage(relativePos)
             textPos.relativePagePos = relativePos
             textPage.lines.forEachIndexed { lineIndex, textLine ->
                 textPos.lineIndex = lineIndex
@@ -1175,7 +1407,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     }
 
     fun bookmarkSelection(): ReaderSelection {
-        val page = relativePage(selectStart.relativePagePos)
+        val page = selectionPage(selectStart.relativePagePos)
         val chapter = page.getTextChapter()
         return ReaderSelection(
             chapterIndex = page.chapterIndex,
@@ -1188,8 +1420,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     fun highlightSelection(): ReaderSelection? {
         if (!selectStart.isSelected() || !selectEnd.isSelected()) return null
-        val startPage = relativePage(selectStart.relativePagePos)
-        val endPage = relativePage(selectEnd.relativePagePos)
+        val startPage = selectionPage(selectStart.relativePagePos)
+        val endPage = selectionPage(selectEnd.relativePagePos)
         val startPosition = selectionChapterPosition(startPage, selectStart, includeColumnEnd = false)
         val endPosition = selectionChapterPosition(endPage, selectEnd, includeColumnEnd = true)
         if (
@@ -1238,11 +1470,18 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
 
     fun relativePage(relativePos: Int): TextPage {
         return when (relativePos) {
+            -1 -> pageFactory.prevPage
             0 -> textPage
             1 -> pageFactory.nextPage
             else -> pageFactory.nextPlusPage
         }
     }
+
+    internal fun selectionPage(relativePos: Int): TextPage =
+        selectionPages?.page(relativePos) ?: relativePage(relativePos)
+
+    internal fun selectionChapter(index: Int) =
+        selectionPages?.find { it.chapterIndex == index }?.getTextChapter()
 
     fun setAutoPager(autoPager: AutoPager?) {
         this.autoPager = autoPager
@@ -1316,6 +1555,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
         fun onLongScreenshotTouchEvent(event: MotionEvent): Boolean
         fun oldClickImg(src: String): Boolean
         fun clickImg(click: String, src: String)
+        fun onCharacterNameClick(characterId: Long, chapterIndex: Int, paragraphIndex: Int)
         fun onTextHighlightClick(
             bookmark: Bookmark,
             anchorX: Float,

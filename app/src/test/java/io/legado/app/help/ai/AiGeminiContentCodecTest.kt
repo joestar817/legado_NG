@@ -249,7 +249,7 @@ class AiGeminiContentCodecTest {
         return AiModel(id, modelInfo = info).withCatalogCapabilities(info)
     }
 
-    private fun assistantThinking(model: AiModel, selection: AiAssistantReasoning): JsonObject? =
+    private fun assistantThinking(model: AiModel, selection: AiReasoningSelection): JsonObject? =
         codec(model.id).request(
             listOf(message("user", "Summarize")), emptyList(), selection.applyTo(AiTextParams()), false, null,
         ).json().objectOrNull("generationConfig")?.objectOrNull("thinkingConfig")

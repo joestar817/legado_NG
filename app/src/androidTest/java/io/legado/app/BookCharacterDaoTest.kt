@@ -35,7 +35,7 @@ class BookCharacterDaoTest {
     }
 
     @Test
-    fun promotionMigratesBindingAndDeletesSourceRole() {
+    fun creatingCardFromCastRoleKeepsExistingVoiceAndContributions() {
         val workKey = "测试书\n作者"
         val dao = db.bookCharacterDao
         dao.insertProfile(BookCharacterProfile(workKey = workKey))
@@ -58,43 +58,42 @@ class BookCharacterDaoTest {
             }
         )
 
-        dao.mergeTtsCastRoleIntoCharacter(role, characterId)
+        dao.linkTtsCastRoleToCharacter(role, characterId)
 
-        assertNull(dao.getTtsCastRole(roleId))
-        assertEquals(emptyList<BookTtsCastRoleContribution>(), dao.getTtsCastRoleContributions(roleId))
+        assertEquals(characterId, dao.getTtsCastRole(roleId)?.linkedCharacterId)
         assertEquals(
-            listOf("voice"),
-            dao.getTtsBindings(workKey)
-                .filter { it.targetType == BookCharacterTtsBinding.TargetType.CHARACTER }
-                .map { it.voiceId }
+            listOf(9),
+            dao.getTtsCastRoleContributions(roleId).map { it.chapterIndex }
         )
         assertEquals(
-            0,
-            dao.getTtsBindings(workKey).count {
-                it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE
-            }
+            Triple(BookCharacterTtsBinding.TargetType.CAST_ROLE, roleId, "voice"),
+            dao.getTtsBindings(workKey).single().let { Triple(it.targetType, it.targetId, it.voiceId) }
         )
     }
 
     @Test
-    fun deletingFormalCharacterDoesNotResurrectLegacyLinkedRole() {
+    fun deletingCharacterCardDetachesCastRoleAndPreservesEveryEngineBinding() {
         val workKey = "测试书\n作者"
         val dao = db.bookCharacterDao
         dao.insertProfile(BookCharacterProfile(workKey = workKey))
         val characterId = dao.insertCharacter(BookCharacter(workKey = workKey, name = "沈言卿"))
         val character = dao.getCharacter(characterId)!!
-        val roleId = dao.upsertTtsCastRole(
-            BookTtsCastRole(
-                workKey = workKey,
-                name = "青青子衿",
-                linkedCharacterId = characterId
-            )
-        )
+        dao.updateCharacterCount(workKey)
+        val roleId = requireNotNull(dao.addCharacterToCasting(character)).id
+        val voiceIds = mapOf("local" to "local-voice", "remote" to "remote-voice")
+        val bindings = voiceIds.map { (engine, voice) ->
+            BookCharacterTtsBinding.castRole(workKey, roleId).apply {
+                engineId = engine
+                voiceId = voice
+            }
+        }
+        bindings.forEach { dao.upsertTtsBinding(it) }
 
-        dao.deleteCharacterWithTts(character)
+        dao.deleteCharacterCard(character)
 
         assertNull(dao.getCharacter(characterId))
-        assertNull(dao.getTtsCastRole(roleId))
-        assertEquals(emptyList<BookCharacterTtsBinding>(), dao.getTtsBindings(workKey))
+        assertNull(requireNotNull(dao.getTtsCastRole(roleId)).linkedCharacterId)
+        assertEquals(0, dao.getProfile(workKey)?.characterCount)
+        assertEquals(bindings.toSet(), dao.getTtsBindings(workKey).toSet())
     }
 }

@@ -422,8 +422,8 @@ private fun ColumnScope.ModeMainContent(
             item {
                 ListeningSettingsGroup(title = null) {
                     NgFormSwitchSettingRow(
-                        title = "自动生成临时角色",
-                        summary = "保存跨章节重复出现的演播身份",
+                        title = "自动识别配音角色",
+                        summary = "将跨章节重复出现的人物加入配音名单",
                         checked = state.automation.autoCreateTemporaryRoles,
                         onCheckedChange = onAutoCreateChange,
                     )
@@ -1214,8 +1214,8 @@ private fun ReadAloudClearCacheConfirmationDialog(
         ) {
             Text(
                 text = "将清理当前书籍的全部分镜缓存和 TTS 音频缓存。" +
-                    "正式角色、人工声音绑定、朗读引擎和设置不会删除；" +
-                    "未绑定的临时演播身份会随分镜重新生成。" +
+                    "角色卡、手动选好的声音、黑名单及朗读设置会保留。" +
+                    "仅靠分镜自动识别的角色会随分镜重新生成。" +
                     "清理时朗读会短暂停顿，并从当前位置重新准备。",
                 modifier = Modifier.fillMaxWidth(),
                 color = Color(NgTheme.colors.onSurfaceVariant),

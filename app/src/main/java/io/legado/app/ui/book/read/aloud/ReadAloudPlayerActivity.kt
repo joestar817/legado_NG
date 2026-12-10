@@ -41,6 +41,8 @@ import io.legado.app.ui.book.bgm.BgmListeningDialog
 import io.legado.app.ui.book.character.BookCharacterActivity
 import io.legado.app.ui.book.character.BookCharacterTtsActivity
 import io.legado.app.ui.book.character.BookStoryboardActivity
+import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
+import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.read.page.provider.ChapterProvider.reviewChar
 import io.legado.app.ui.book.read.page.provider.ChapterProvider.srcReplaceChar
 import io.legado.app.ui.config.ConfigActivity
@@ -380,7 +382,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             chapterTitle = chapter?.title ?: "正在准备朗读",
             coverPath = book?.getDisplayCover(),
             sourceOrigin = ReadBook.bookSource?.bookSourceUrl,
-            engineLabel = if (multiRole) MULTI_ROLE_ENGINE_LABEL else uiState.engineLabel,
+            engineLabel = if (multiRole) getString(R.string.character_tts_bindings) else uiState.engineLabel,
             speedLabel = speedLabel(),
             timerLabel = BaseReadAloudService.timeMinute.takeIf { it > 0 }
                 ?.let { "${it}分" }
@@ -396,8 +398,9 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun refreshVoiceLabelIfDirty() {
         if (AppConfig.readAloudMultiRole) {
             voiceLabelJob?.cancel()
-            if (uiState.engineLabel != MULTI_ROLE_ENGINE_LABEL) {
-                uiState = uiState.copy(engineLabel = MULTI_ROLE_ENGINE_LABEL)
+            val voiceRosterLabel = getString(R.string.character_tts_bindings)
+            if (uiState.engineLabel != voiceRosterLabel) {
+                uiState = uiState.copy(engineLabel = voiceRosterLabel)
             }
             return
         }
@@ -428,7 +431,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         hasEnabledEngineSnapshot = null
         voiceLabelJob?.cancel()
         voiceLabelJob = null
-        if (!AppConfig.readAloudMultiRole && uiState.engineLabel == MULTI_ROLE_ENGINE_LABEL) {
+        if (!AppConfig.readAloudMultiRole && uiState.engineLabel == getString(R.string.character_tts_bindings)) {
             uiState = uiState.copy(engineLabel = "选择朗读音色")
         }
         if (refreshNow) refreshVoiceLabelIfDirty()
@@ -1042,6 +1045,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 putExtra(BookCharacterActivity.EXTRA_BOOK_NAME, it.name)
                 putExtra(BookCharacterActivity.EXTRA_BOOK_AUTHOR, it.author)
                 putExtra(BookCharacterActivity.EXTRA_BOOK_URL, it.bookUrl)
+                putAutomaticCharacterSilhouetteStyle(it.automaticCharacterSilhouetteStyle())
             }
         }
     }
@@ -1208,6 +1212,5 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     private companion object {
-        const val MULTI_ROLE_ENGINE_LABEL = "多人朗读 · 角色音色"
     }
 }

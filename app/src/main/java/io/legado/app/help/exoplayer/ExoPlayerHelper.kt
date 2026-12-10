@@ -88,7 +88,6 @@ object ExoPlayerHelper {
         createCacheDataSourceFactory(okhttpDataFactory)
     }
 
-    /** Share the disk cache while letting video retain its own headers and network timeouts. */
     fun createCacheDataSourceFactory(upstream: DataSource.Factory): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache)

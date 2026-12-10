@@ -881,13 +881,13 @@ class BookStoryboardActivity : BaseActivity<ComposeActivityBinding>() {
         type == StoryboardSegmentType.NARRATION -> "旁白"
         identityType == StoryboardSegment.IdentityType.FORMAL_CHARACTER -> "角色卡"
         identityType == StoryboardSegment.IdentityType.CAST_ROLE ||
-            identityType == StoryboardSegment.IdentityType.STABLE_CANDIDATE -> "临时角色"
+            identityType == StoryboardSegment.IdentityType.STABLE_CANDIDATE -> "配音角色"
         identityType == StoryboardSegment.IdentityType.PENDING ||
             identityType == StoryboardSegment.IdentityType.GUEST -> "待确认"
         speakerId != null && speakerId in canonicalCharacterIds -> "角色卡"
-        castRoleId != null && castRoleId in stableCastRoleIds -> "临时角色"
+        castRoleId != null && castRoleId in stableCastRoleIds -> "配音角色"
         castRoleId != null && castRoleId in pendingCastRoleIds -> "待确认"
-        speakerName?.let { BookTtsCastingCoordinator.normalizeIdentityName(it) in castRoleNames } == true -> "临时角色"
+        speakerName?.let { BookTtsCastingCoordinator.normalizeIdentityName(it) in castRoleNames } == true -> "配音角色"
         speakerGender == StoryboardSegment.SpeakerGender.MALE -> "男性兜底"
         speakerGender == StoryboardSegment.SpeakerGender.FEMALE -> "女性兜底"
         else -> "待确认"

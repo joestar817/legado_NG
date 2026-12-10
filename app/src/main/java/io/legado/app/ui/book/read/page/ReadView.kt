@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -19,10 +20,12 @@ import io.legado.app.R
 import io.legado.app.constant.PageAnim
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.book.ReaderSceneDraft
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.EpubLayoutPreferences
 import io.legado.app.help.book.isEpub
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadCharacterMarkSettings
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
@@ -32,11 +35,15 @@ import io.legado.app.ui.book.read.epub.EpubLayoutController
 import io.legado.app.ui.book.read.epub.EpubAnimationFrames
 import io.legado.app.ui.book.read.epub.EpubStartupTiming
 import io.legado.app.ui.book.read.createBookmark
+import io.legado.app.ui.book.read.CharacterNameMarks
 import io.legado.app.ui.book.read.createTextHighlight
 import io.legado.app.ui.book.read.page.api.DataSource
 import io.legado.app.ui.book.read.page.api.ReaderContentEditTarget
 import io.legado.app.ui.book.read.page.api.ReaderSelection
 import io.legado.app.ui.book.read.page.api.ReaderSelectionSource
+import io.legado.app.ui.book.read.page.api.IllustrationParagraph
+import io.legado.app.ui.book.read.page.api.illustrationSelection
+import io.legado.app.ui.book.read.page.api.SelectionEdgeHold
 import io.legado.app.ui.book.read.page.api.readerWordBoundary
 import io.legado.app.ui.book.read.page.delegate.CoverPageDelegate
 import io.legado.app.ui.book.read.page.delegate.HorizontalPageDelegate
@@ -50,12 +57,15 @@ import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.entities.TextPos
+import io.legado.app.ui.book.read.page.entities.column.ImageColumn
+import io.legado.app.ui.book.read.page.entities.column.SceneIllustrationColumn
 import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.LayoutProgressListener
 import io.legado.app.ui.book.read.page.provider.NativeReaderSelectionSource
 import io.legado.app.ui.book.read.page.provider.NativeTextHighlightResolver
 import io.legado.app.ui.book.read.page.provider.TextPageFactory
+import io.legado.app.ui.design.components.view.NgBackdropSourceLayout
 import io.legado.app.utils.activity
 import io.legado.app.utils.invisible
 import io.legado.app.utils.longToastOnUi
@@ -82,9 +92,29 @@ class ReadView(context: Context, attrs: AttributeSet) :
             upContent()
         }
     override var isScroll = false
+    private class SceneDraftFollow(
+        val draft: ReaderSceneDraft,
+        val viewport: ReadBook.ProgressSyncToken,
+        val chapterIndex: Int,
+        val position: Int,
+    )
+    @Volatile private var pendingSceneDraftFollow: SceneDraftFollow? = null
+    private var appliedPageAnim: Int? = null
+    internal val pendingConfiguredPageAnim: Int?
+        get() = if (isAutoPage) null else ReadBook.pageAnim().takeUnless { it == appliedPageAnim }
+
     val prevPage by lazy { PageView(context) }
     val curPage by lazy { PageView(context) }
     val nextPage by lazy { PageView(context) }
+    // Anchor the glass to the page without drawing titles, text, or reader chrome into it.
+    internal val liquidGlassBackdropSource: View = object : NgBackdropSourceLayout(context) {
+        override fun drawForBackdrop(canvas: Canvas) {
+            curPage.drawPageBackground(canvas)
+        }
+    }.apply {
+        id = R.id.ng_liquid_glass_backdrop_source
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
     private val nativeSelectionSource: ReaderSelectionSource by lazy { NativeReaderSelectionSource(this) }
     private val selectionSource: ReaderSelectionSource
         get() = epubLayout?.takeIf { it.active } ?: nativeSelectionSource
@@ -92,6 +122,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
     private var openingTiming = if (io.legado.app.BuildConfig.DEBUG) EpubStartupTiming("reader").also { it.mark("created") } else null
     private var textSelectAble = AppConfig.textSelectAble
     private var textHighlights: List<Bookmark> = emptyList()
+    private var characterNames = CharacterNameMarks.empty
     private val epubViewport = Rect()
     private var epubPointerSequence = false
     private var epubCover = false
@@ -217,6 +248,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
     }
 
     override fun onDetachedFromWindow() {
+        stopNativeSelectionEdge()
+        cancelSceneDraftFollow()
         if (pendingExternalFramePreparation != null) finishLayoutFrames()
         super.onDetachedFromWindow()
         retiredExternalFrames.forEach { it.close() }
@@ -303,7 +336,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 highlightClick = { bookmark, x, top, bottom ->
                     callBack.onTextHighlightClick(bookmark, x, top, bottom)
                 },
+                characterClick = callBack::onCharacterNameClick,
                 imageLongPress = { x, y, src -> (activity as? ReadBookActivity)?.onImageLongPress(x, y, src) },
+                sceneDraftAction = { id, action -> (activity as? ReadBookActivity)?.onSceneDraftAction(id, action) },
+                savedScenePreview = { saved -> (activity as? ReadBookActivity)?.onSavedScenePreview(saved) },
                 openingPreparation = { (activity as? ReadBookActivity)?.epubOpeningPreparation },
                 openingPreview = { (activity as? ReadBookActivity)?.epubOpeningPreview },
             )
@@ -311,6 +347,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         epubLayout?.bind(ReadBook.book, currentChapter)
         epubLayout?.setSelectionEnabled(textSelectAble)
         epubLayout?.setTextHighlights(textHighlights)
+        epubLayout?.setCharacterNames(characterNames)
         epubLayout?.syncAloudHighlight()
         if (epubLayout?.active != true) { epubCover = false; curPage.setLayoutPageLabel(0, 0) }
         curPage.contentViewport.visibility = if (epubLayout?.active == true) INVISIBLE else VISIBLE
@@ -377,6 +414,20 @@ class ReadView(context: Context, attrs: AttributeSet) :
     var isTextSelected = false
     private var pressOnTextSelected = false
     private val initialTextPos = TextPos(0, 0, 0)
+    private val nativeSelectionEdge = SelectionEdgeHold()
+    private var nativeSelectionDragging = false
+    private var nativeMovingStart = false
+    private var nativeSelectionX = 0f
+    private var nativeSelectionTurn = false
+    private var nativeSelectionMenuPending = false
+    private var nativeSelectionFramePosted = false
+    private var lastSelectionScrollFrame = 0L
+    private var selectionScrollRemainder = 0f
+    private val selectionScreenPosition = IntArray(2)
+    private val nativeSelectionFrame = Runnable {
+        nativeSelectionFramePosted = false
+        advanceNativeSelection()
+    }
 
     private val slopSquare by lazy { ViewConfiguration.get(context).scaledTouchSlop }
     private var pageSlopSquare: Int = slopSquare
@@ -402,6 +453,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
             upPageAnim()
             upPageSlopSquare()
         }
+        addView(
+            liquidGlassBackdropSource,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
+        )
         addView(nextPage)
         addView(curPage)
         addView(prevPage)
@@ -528,6 +583,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         }
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
+                stopNativeSelectionEdge()
                 if (isTextSelected) {
                     curPage.cancelSelect()
                     isTextSelected = false
@@ -557,6 +613,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                     removeCallbacks(longPressRunnable)
                     if (isTextSelected) {
                         selectText(event.x, event.y)
+                        updateNativeSelectionEdge(event.x, event.y)
                     } else {
                         pageDelegate?.onTouch(event)
                     }
@@ -580,7 +637,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                     }
                 }
                 if (isTextSelected) {
-                    callBack.showTextActionMenu()
+                    if (!finishNativeSelectionDrag()) callBack.showTextActionMenu()
                 } else if (pageDelegate!!.isMoved) {
                     pageDelegate?.onTouch(event)
                 }
@@ -588,6 +645,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
             }
 
             MotionEvent.ACTION_CANCEL -> {
+                stopNativeSelectionEdge()
                 removeCallbacks(longPressRunnable)
                 if (!pressDown) return true
                 pressDown = false
@@ -633,7 +691,35 @@ class ReadView(context: Context, attrs: AttributeSet) :
         }
     }
 
+    internal fun revealSceneIllustration(
+        chapter: TextChapter,
+        imageId: String,
+        alignInScroll: Boolean = false,
+        onUnavailable: () -> Unit = {},
+    ) {
+        if (ReadBook.curTextChapter !== chapter) return
+        if (ReadBook.book?.isEpub == true) {
+            bindEpubLayout()
+            epubLayout?.revealSceneIllustration(chapter, imageId, onUnavailable) ?: onUnavailable()
+            return
+        }
+        for (page in chapter.pages) {
+            val line = page.lines.firstOrNull { line ->
+                line.columns.any { column -> (column as? ImageColumn)?.sceneIllustration?.image?.id == imageId }
+            } ?: continue
+            ReadBook.skipToPage(page.index) {
+                if (alignInScroll && isScroll && ReadBook.curTextChapter === chapter && ReadBook.durPageIndex == page.index) {
+                    curPage.scroll(-line.lineTop.toInt())
+                }
+            }
+            return
+        }
+        onUnavailable()
+    }
+
     fun cancelSelect(clearSearchResult: Boolean = false) {
+        stopNativeSelectionEdge()
+        nativeSelectionMenuPending = false
         if (epubLayout?.active == true && clearSearchResult) {
             epubLayout?.clearSelection()
             isTextSelected = false
@@ -647,23 +733,122 @@ class ReadView(context: Context, attrs: AttributeSet) :
     }
 
     fun moveSelectionHandle(start: Boolean, x: Float, y: Float) {
-        if (epubLayout?.active == true) epubLayout?.moveSelection(start, x, y)
-        else if (start) curPage.selectStartMove(x, y) else curPage.selectEndMove(x, y)
+        if (epubLayout?.active == true) {
+            epubLayout?.moveSelection(start, x, y)
+            return
+        }
+        if (!nativeSelectionDragging) return
+        val localX = x - selectionScreenPosition[0]
+        val localY = y - selectionScreenPosition[1]
+        nativeMovingStart = start
+        if (!nativeSelectionTurn) {
+            val leftHandle = if (start) !curPage.getReverseEndCursor() else curPage.getReverseStartCursor()
+            moveNativeSelectionEndpoint(localX, localY)
+            nativeMovingStart = if (leftHandle) !curPage.getReverseStartCursor() else curPage.getReverseEndCursor()
+        }
+        updateNativeSelectionEdge(localX, localY)
     }
 
     fun beginSelectionHandleDrag(start: Boolean) {
-        epubLayout?.takeIf { it.active }?.beginSelectionHandleDrag(start)
+        val layout = epubLayout?.takeIf { it.active }
+        if (layout != null) layout.beginSelectionHandleDrag(start)
+        else {
+            getLocationOnScreen(selectionScreenPosition)
+            nativeMovingStart = start
+            nativeSelectionDragging = true
+        }
     }
 
     fun cancelSelectionHandleDrag() {
         epubLayout?.takeIf { it.active }?.cancelSelectionHandleDrag()
+        stopNativeSelectionEdge()
+        nativeSelectionMenuPending = false
     }
 
     /** EPUB publishes its menu after the final endpoint is ready. */
     fun finishSelectionHandleDrag(): Boolean {
-        val layout = epubLayout?.takeIf { it.active } ?: return false
+        val layout = epubLayout?.takeIf { it.active } ?: return finishNativeSelectionDrag()
         layout.finishSelectionDrag()
         return true
+    }
+
+    private fun moveNativeSelectionEndpoint(x: Float, y: Float) {
+        if (nativeMovingStart) curPage.selectStartMove(x, y) else curPage.selectEndMove(x, y)
+    }
+
+    private fun updateNativeSelectionEdge(x: Float, y: Float) {
+        if (!nativeSelectionDragging) return
+        nativeSelectionX = x
+        val direction = curPage.selectionEdge(y, 32f * resources.displayMetrics.density)
+        if (direction != nativeSelectionEdge.direction) {
+            lastSelectionScrollFrame = 0L
+            selectionScrollRemainder = 0f
+        }
+        nativeSelectionEdge.update(direction, SystemClock.uptimeMillis())
+        if (direction != 0) scheduleNativeSelectionFrame()
+    }
+
+    private fun scheduleNativeSelectionFrame() {
+        if (nativeSelectionFramePosted || !nativeSelectionDragging || nativeSelectionEdge.direction == 0) return
+        nativeSelectionFramePosted = true
+        postOnAnimation(nativeSelectionFrame)
+    }
+
+    private fun advanceNativeSelection() {
+        if (!nativeSelectionDragging || !isTextSelected || !isAttachedToWindow) return
+        val now = SystemClock.uptimeMillis()
+        val direction = nativeSelectionEdge.direction
+        val delegate = pageDelegate
+        if (nativeSelectionEdge.canAdvance(now) && !nativeSelectionTurn && delegate != null && !delegate.isRunning) {
+            if (isScroll) {
+                if (curPage.retainSelectionViewport()) {
+                    val elapsed = if (lastSelectionScrollFrame == 0L) 16L else (now - lastSelectionScrollFrame).coerceIn(1L, 32L)
+                    lastSelectionScrollFrame = now
+                    val distance = elapsed * resources.displayMetrics.density * 0.40f + selectionScrollRemainder
+                    val pixels = distance.toInt()
+                    selectionScrollRemainder = distance - pixels
+                    if (pixels > 0) {
+                        curPage.scroll(-direction * pixels)
+                        nativeMovingStart = curPage.extendSelectionToVisibleEdge(direction, nativeMovingStart, nativeSelectionX)
+                    }
+                }
+            } else {
+                curPage.extendSelectionToPage(direction, nativeMovingStart, nativeSelectionX)?.let { start ->
+                    nativeMovingStart = start
+                    nativeSelectionEdge.advanced(now, continuous = false)
+                    nativeSelectionTurn = true
+                    if (direction > 0) delegate.nextPageByAnim(defaultAnimationSpeed)
+                    else delegate.prevPageByAnim(defaultAnimationSpeed)
+                    if (!delegate.isRunning && nativeSelectionTurn) finishNativeSelectionTurn(turnSucceeded = false)
+                }
+            }
+        }
+        scheduleNativeSelectionFrame()
+    }
+
+    private fun stopNativeSelectionEdge() {
+        removeCallbacks(nativeSelectionFrame)
+        nativeSelectionFramePosted = false
+        nativeSelectionDragging = false
+        nativeSelectionEdge.update(0, SystemClock.uptimeMillis())
+        lastSelectionScrollFrame = 0L
+        selectionScrollRemainder = 0f
+    }
+
+    private fun finishNativeSelectionDrag(): Boolean {
+        stopNativeSelectionEdge()
+        if (nativeSelectionTurn) nativeSelectionMenuPending = true
+        return nativeSelectionTurn
+    }
+
+    private fun finishNativeSelectionTurn(turnSucceeded: Boolean) {
+        nativeSelectionTurn = false
+        curPage.finishSelectionTurn(turnSucceeded)
+        if (!turnSucceeded) nativeSelectionEdge.update(0, SystemClock.uptimeMillis())
+        if (nativeSelectionMenuPending) {
+            nativeSelectionMenuPending = false
+            if (isTextSelected) callBack.showTextActionMenu()
+        }
     }
 
     fun setSelectionHighlightTransparent(transparent: Boolean) {
@@ -686,6 +871,22 @@ class ReadView(context: Context, attrs: AttributeSet) :
         curPage.upStatusBar()
         prevPage.upStatusBar()
         nextPage.upStatusBar()
+    }
+
+    internal fun setCharacterNames(marks: CharacterNameMarks) {
+        if (characterNames.sameEntriesAs(marks)) return
+        characterNames = marks
+        epubLayout?.setCharacterNames(marks)
+        curPage.setCharacterNames(marks)
+        prevPage.setCharacterNames(marks)
+        nextPage.setCharacterNames(marks)
+    }
+
+    internal fun setCharacterMarkSettings(settings: ReadCharacterMarkSettings) {
+        epubLayout?.setCharacterMarkSettings(settings)
+        curPage.setCharacterMarkSettings(settings)
+        prevPage.setCharacterMarkSettings(settings)
+        nextPage.setCharacterMarkSettings(settings)
     }
 
     fun setTextHighlights(bookmarks: List<Bookmark>) {
@@ -742,6 +943,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
             curPage.longPress(startX, startY) { textPos: TextPos ->
                 isTextSelected = true
                 pressOnTextSelected = true
+                nativeSelectionDragging = true
+                nativeMovingStart = false
                 initialTextPos.upData(textPos)
                 val startPos = textPos.copy()
                 val endPos = textPos.copy()
@@ -883,8 +1086,17 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 选择文本
      */
     private fun selectText(x: Float, y: Float) {
+        if (nativeSelectionTurn) return
+        if (curPage.hasRetainedSelection) {
+            val start = nativeMovingStart
+            val leftHandle = if (start) !curPage.getReverseEndCursor() else curPage.getReverseStartCursor()
+            moveNativeSelectionEndpoint(x, y)
+            nativeMovingStart = if (leftHandle) !curPage.getReverseStartCursor() else curPage.getReverseEndCursor()
+            return
+        }
         curPage.selectText(x, y) { textPos ->
             val compare = initialTextPos.compare(textPos)
+            nativeMovingStart = compare > 0
             when {
                 compare > 0 -> {
                     curPage.selectStartMoveIndex(textPos)
@@ -909,6 +1121,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 销毁事件
      */
     fun onDestroy() {
+        stopNativeSelectionEdge()
+        cancelSceneDraftFollow()
+        nativeSelectionTurn = false
+        nativeSelectionMenuPending = false
         finishLayoutFrames()
         epubLayout?.close()
         epubLayout = null
@@ -935,7 +1151,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
             epubLayout?.turn(if (direction == PageDirection.PREV) -1 else 1)
             return true
         }
-        return when (direction) {
+        if (direction != PageDirection.NONE) pendingSceneDraftFollow = null
+        val moved = when (direction) {
             PageDirection.PREV -> {
                 pageFactory.moveToPrev(true)
             }
@@ -946,6 +1163,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
             else -> false
         }
+        if (nativeSelectionTurn) finishNativeSelectionTurn(moved)
+        return moved
     }
 
     /**
@@ -959,8 +1178,18 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 临时应用指定翻页动画，不修改阅读配置
      */
     fun upPageAnim(@PageAnim.Anim pageAnim: Int, upRecorder: Boolean = false) {
-        isScroll = pageAnim == PageAnim.scrollPageAnim
         ChapterProvider.upLayout()
+        applyPageAnim(pageAnim, upRecorder)
+        bindEpubLayout()
+        epubLayout?.restyle()
+    }
+
+    private fun applyPageAnim(@PageAnim.Anim pageAnim: Int, upRecorder: Boolean = false) {
+        if (appliedPageAnim != pageAnim) finishLayoutFrames()
+        appliedPageAnim = pageAnim
+        isScroll = pageAnim == PageAnim.scrollPageAnim
+        curPage.setAutoPager(autoPager.takeIf { isScroll })
+        curPage.setIsScroll(isScroll)
         when (pageAnim) {
             PageAnim.coverPageAnim -> if (pageDelegate !is CoverPageDelegate) {
                 pageDelegate = CoverPageDelegate(this)
@@ -987,14 +1216,6 @@ class ReadView(context: Context, attrs: AttributeSet) :
             autoPager.upRecorder()
         }
         pageDelegate?.setViewSize(width, height)
-        if (isScroll) {
-            curPage.setAutoPager(autoPager)
-        } else {
-            curPage.setAutoPager(null)
-        }
-        curPage.setIsScroll(isScroll)
-        bindEpubLayout()
-        epubLayout?.restyle()
     }
 
     /**
@@ -1025,6 +1246,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
             }
         }
         callBack.screenOffTimerStart()
+        checkSceneDraftFollow()
     }
 
     private fun upProgress() {
@@ -1053,6 +1275,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
      */
     fun upStyle() {
         ChapterProvider.upStyle()
+        pendingConfiguredPageAnim?.let { applyPageAnim(it) }
         curPage.upStyle()
         prevPage.upStyle()
         nextPage.upStyle()
@@ -1078,6 +1301,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         curPage.upBg()
         prevPage.upBg()
         nextPage.upBg()
+        liquidGlassBackdropSource.invalidate()
         // EPUB draws the background in this view's drawChild, outside the PageView display list.
         invalidate()
     }
@@ -1089,6 +1313,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         curPage.upBgAlpha()
         prevPage.upBgAlpha()
         nextPage.upBgAlpha()
+        liquidGlassBackdropSource.invalidate()
         invalidate()
     }
 
@@ -1139,6 +1364,14 @@ class ReadView(context: Context, attrs: AttributeSet) :
             else ReadBook.openChapter(selected.chapterIndex, selected.chapterPosition, success = start)
             return
         }
+        if (curPage.hasRetainedSelection) {
+            val selected = curPage.highlightSelection() ?: return
+            ReadBook.openChapter(selected.chapterIndex, selected.chapterPosition) {
+                val pageStart = ReadBook.curTextChapter?.getReadLength(ReadBook.durPageIndex) ?: return@openChapter
+                ReadBook.readAloud(startPos = (selected.chapterPosition - pageStart).coerceAtLeast(0))
+            }
+            return
+        }
         val selectStartPos = curPage.selectStartPos
         var pagePos = selectStartPos.relativePagePos
         val line = selectStartPos.lineIndex
@@ -1160,7 +1393,74 @@ class ReadView(context: Context, attrs: AttributeSet) :
         return selectionSource.selectedText
     }
 
+    internal fun sceneIllustrationSelection(): List<IllustrationParagraph> {
+        if (epubLayout?.let { it.active && !it.supportsSceneIllustration() } == true) return emptyList()
+        val selection = selectionSource.highlightSelection() ?: return emptyList()
+        val chapters = (selection.chapterIndex..selection.endChapterIndex).mapNotNull(::highlightChapter)
+        return illustrationSelection(selection, chapters)
+    }
+
+    internal fun refreshSceneDrafts() {
+        if (epubLayout?.active == true) epubLayout?.refreshSceneDrafts()
+        else {
+            prevPage.refreshSceneDrafts()
+            curPage.refreshSceneDrafts()
+            nextPage.refreshSceneDrafts()
+        }
+    }
+
+    internal fun followNewSceneDraft(draft: ReaderSceneDraft) {
+        cancelSceneDraftFollow()
+        val book = ReadBook.book?.takeIf { it.bookUrl == draft.chapter.bookUrl } ?: return
+        if (isScroll || isAutoPage || draft.chapter.index !in ReadBook.durChapterIndex..ReadBook.durChapterIndex + 1) return
+        val viewport = ReadBook.captureProgressSync(book) ?: return
+        if (book.isEpub) {
+            epubLayout?.followNewSceneDraft(draft, viewport)
+        } else if (curPage.textPage.textChapter === ReadBook.curTextChapter && ReadBook.durPageIndex >= 0) {
+            pendingSceneDraftFollow = SceneDraftFollow(draft, viewport, ReadBook.durChapterIndex, ReadBook.durChapterPos)
+        }
+    }
+
+    internal fun finishSceneDraftLayout(draft: ReaderSceneDraft) {
+        if (pendingSceneDraftFollow?.draft === draft) {
+            checkSceneDraftFollow()
+            if (pendingSceneDraftFollow?.draft === draft) pendingSceneDraftFollow = null
+        }
+    }
+
+    internal fun cancelSceneDraftFollow() {
+        pendingSceneDraftFollow = null
+        epubLayout?.cancelSceneDraftFollow()
+    }
+
+    private fun TextPage.containsSceneDraft(draft: ReaderSceneDraft): Boolean = lines.any { line ->
+        line.columns.any { (it as? SceneIllustrationColumn)?.draft === draft }
+    }
+
+    private fun checkSceneDraftFollow() {
+        val request = pendingSceneDraftFollow ?: return
+        if (isScroll || isAutoPage || !ReadBook.isProgressSyncCurrent(request.viewport) ||
+            ReadBook.durChapterIndex != request.chapterIndex || ReadBook.durChapterPos != request.position ||
+            request.draft.frame == null) {
+            pendingSceneDraftFollow = null
+            return
+        }
+        val current = currentChapter ?: return
+        val pageIndex = ReadBook.durPageIndex
+        val page = current.getPage(pageIndex) ?: return
+        if (page.containsSceneDraft(request.draft)) {
+            pendingSceneDraftFollow = null
+            return
+        }
+        val next = if (current.isLastIndex(pageIndex)) nextChapter?.getPage(0) else current.getPage(pageIndex + 1)
+        if (next?.containsSceneDraft(request.draft) == true) {
+            pendingSceneDraftFollow = null
+            if (!pressDown && !isTextSelected && pageDelegate?.isRunning != true && isShown) pageFactory.moveToNext(true)
+        }
+    }
+
     private fun turnPage(direction: Int) {
+        pendingSceneDraftFollow = null
         val layout = epubLayout
         if (layout?.active == true) layout.turn(direction)
         else {
@@ -1200,6 +1500,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         epubLayout?.takeIf { it.active }?.let { return it.highlightChapter(index) }
         return listOfNotNull(ReadBook.curTextChapter, ReadBook.prevTextChapter, ReadBook.nextTextChapter)
             .firstOrNull { it.chapter.index == index }
+            ?: curPage.selectionChapter(index)
     }
 
     fun getContentEditTarget(highlight: Bookmark?): ReaderContentEditTarget? {
@@ -1325,6 +1626,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     override fun onLayoutPageCompleted(index: Int, page: TextPage) {
         upProgressThrottle.invoke()
+        val request = pendingSceneDraftFollow ?: return
+        if (page.containsSceneDraft(request.draft)) post { checkSceneDraftFollow() }
     }
 
     override fun onLayoutCompleted() {
@@ -1370,6 +1673,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         fun upSelectedStart(x: Float, y: Float, top: Float)
         fun upSelectedEnd(x: Float, y: Float)
         fun onCancelSelect()
+        fun onCharacterNameClick(characterId: Long)
         fun onTextHighlightClick(bookmark: Bookmark, anchorX: Float, top: Float, bottom: Float)
     }
 }

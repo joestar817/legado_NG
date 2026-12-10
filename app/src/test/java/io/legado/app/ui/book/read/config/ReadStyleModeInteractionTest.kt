@@ -139,9 +139,11 @@ class ReadStyleModeInteractionTest {
         composeRule.onNodeWithContentDescription("Day Floating color").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Night Floating color").assertDoesNotExist()
         composeRule.onNodeWithText("Catalog drawer style").assertExists()
-        composeRule.onNodeWithText("Side toolbar order").performScrollTo().performClick()
+        composeRule.onNodeWithText("Show side toolbar").assertDoesNotExist()
+        composeRule.runOnIdle { state = state.copy(floatingShowToolbar = false) }
+        composeRule.onNodeWithText("Manage side toolbar").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(1, sideToolOrderOpened) }
-        composeRule.onNodeWithText("Text selection toolbar").performScrollTo().performClick()
+        composeRule.onNodeWithText("Manage text toolbar").performScrollTo().performClick()
         composeRule.runOnIdle { assertEquals(1, toolbarOrderOpened) }
         composeRule.onNodeWithText("Show chapter progress bar").performScrollTo().performClick()
         composeRule.runOnIdle { assertFalse(state.floatingShowChapterProgress) }

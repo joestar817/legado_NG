@@ -122,30 +122,20 @@ class BookTtsCastingCoordinatorTest {
     }
 
     @Test
-    fun blockedIdentityNames_includeDisabledFormalAndIgnoredTemporaryAliases() {
+    fun blockedIdentityNamesIncludesOnlyIgnoredRosterEntriesAndTheirAliases() {
         val blocked = BookTtsCastingCoordinator.blockedIdentityNames(
-            characters = listOf(
-                BookCharacter(name = "保留角色", enabled = true),
-                BookCharacter(
-                    name = "禁用正式角色",
-                    aliasesJson = "[\"正式别名\"]",
-                    enabled = false
-                )
-            ),
-            roles = listOf(
-                BookTtsCastRole(name = "保留临时角色", ignored = false),
+            listOf(
+                BookTtsCastRole(name = "保留角色", aliasesJson = """["保留别名"]"""),
                 BookTtsCastRole(
-                    name = "禁用临时角色",
-                    aliasesJson = "[\"临时别名\"]",
-                    ignored = true
+                    name = "禁用角色",
+                    aliasesJson = """["禁用别名"]""",
+                    linkedCharacterId = 42L,
+                    ignored = true,
                 )
             )
         )
 
-        assertEquals(
-            setOf("禁用正式角色", "正式别名", "禁用临时角色", "临时别名"),
-            blocked
-        )
+        assertEquals(setOf("禁用角色", "禁用别名"), blocked)
     }
 
     @Test

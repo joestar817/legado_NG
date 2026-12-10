@@ -118,7 +118,7 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
                     VideoSettingsDivider()
                     VideoSettingsSwitchRow(
                         "进度条画面预览",
-                        "长按进度条显示画面；开启后可能额外耗用流量，网速较慢时可能影响主画面缓冲",
+                        "按住或拖动进度条显示缩略图；缺图时显示时间",
                         framePreview,
                     ) {
                         framePreview = it

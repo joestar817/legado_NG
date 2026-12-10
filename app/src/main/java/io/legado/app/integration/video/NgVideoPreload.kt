@@ -67,6 +67,7 @@ internal object NgVideoPreload {
         usable = { it.reusable },
         release = { it.releaseMediaPlayer() },
         onFailure = { AppLog.put("视频预加载：准备失败，切集时将正常解析 (${it.javaClass.simpleName})") },
+        warming = { it.warming },
     )
 
     private val detail = VideoPreloadHandoff<DetailTarget, NgResolvedEpisode, Media3VideoEngine>(
@@ -165,18 +166,23 @@ internal object NgVideoPreload {
         return key(source, book, chapter, VideoPlay.durVolumeIndex, NgVideoBridge.selection())
     }
 
-    fun update(playing: Boolean, waiting: Boolean, duration: Long, position: Long, buffered: Long, live: Boolean) {
+    val hasBackgroundWork: Boolean get() = preloader.hasBackgroundWork
+
+    fun suspendBackground() = preloader.suspendBackground()
+
+    suspend fun awaitPendingStop() = preloader.awaitPendingStop()
+
+    fun update() {
         val nextIndex = VideoPlay.chapterInVolumeIndex + 1
         val candidate = key(nextIndex)
         val source = VideoPlay.source as? BookSource
         val book = VideoPlay.book
         val chapter = VideoPlay.episodes?.getOrNull(nextIndex)
-        if (candidate == null || source == null || book == null || chapter == null || live) {
+        if (candidate == null || source == null || book == null || chapter == null) {
             clear()
             return
         }
-        preloader.update(candidate,
-            preloader.policy.eligible(playing, waiting, duration, position, buffered, live),
+        preloader.update(candidate, eligible = true,
             resolve = {
                 val bookCopy = snapshotBook(book).apply {
                     durChapterIndex = chapter.index

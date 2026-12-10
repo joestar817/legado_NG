@@ -201,12 +201,14 @@
         var task = { token: value.token, request: value.request, revision: revision, flow: flow, mode: flowMode, result: null };
         scrollTask = task;
         try {
-            if (task.flow.state().token !== task.token) {
+            var flowToken = task.mode === 'continuous' ? task.flow.currentToken() : task.flow.state().token;
+            if (flowToken !== task.token) {
                 if (currentScroll(task)) scrollTask = null;
                 return null;
             }
             var report;
-            if (task.mode === 'continuous') report = await task.flow.scrollAndSettle(value.delta);
+            if (task.mode === 'continuous')
+                report = await task.flow.scrollAndSettle(value.delta, value.selectionProjection, value.autoFrame === true);
             else { task.flow.scrollBy(value.delta); report = await task.flow.settle(); }
             // The drain's busy flag can clear before captureLocation finishes. Publish only
             // this batch's settled snapshot, and never replace a newer navigation/request.
@@ -214,7 +216,10 @@
         } catch (error) {
             if (currentScroll(task)) task.result = { token: task.token, status: 'error', error: String(error.message || error) };
         }
-        return currentScroll(task) ? task.result : null;
+        if (!currentScroll(task) || !task.result) return null;
+        if (value.notify && window.__ngEpubScrollReady)
+            window.__ngEpubScrollReady.postMessage(JSON.stringify({ request: task.request, report: task.result }));
+        return task.result;
     }
     function scrollResult(token, request) {
         var task = scrollTask;
@@ -292,6 +297,10 @@
         setHighlights: function (values) { highlights = values; if (flow) flow.setHighlights(values); else entries.forEach(function (e) {
             e.api.setHighlights(values.filter(function (mark) { return mark.occurrence === e.index; }));
         }); },
+        setSceneDrafts: function (values) {
+            if (flow) flow.setSceneDrafts(values);
+            else entries.forEach(function (entry) { entry.api.setSceneDrafts(values); });
+        },
         setSelectionTransparent: function (value) {
             selectionTransparent = !!value;
             if (flow) flow.setSelectionTransparent(selectionTransparent);

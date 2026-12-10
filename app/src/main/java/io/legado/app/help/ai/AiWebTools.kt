@@ -90,7 +90,7 @@ internal class AiDeepSeekWebRoute(
     }
 }
 
-private class AiOpenAiAccountWebRoute(private val sourceName: String) : AiNativeWebRoute {
+private class AiOpenAiWebRoute(private val sourceName: String) : AiNativeWebRoute {
     override val enabled = setOf(AiWebTool.SEARCH, AiWebTool.READ_LINK)
 
     override fun plan(allowed: Boolean, userText: String, thinkingOff: Boolean): AiWebToolPlan {
@@ -109,9 +109,11 @@ internal fun AiProviderSetting.nativeWebRoute(
     model: AiModel,
     generation: AiModelGenerationRoute = resolveModelGenerationRoute(model),
 ): AiNativeWebRoute? = if (isOpenAiAccountProvider()) {
-    AiOpenAiAccountWebRoute(if (isCodexSubscription()) "Codex" else "ChatGPT").takeIf {
+    AiOpenAiWebRoute(if (isCodexSubscription()) "Codex" else "ChatGPT").takeIf {
         model.isTextChatModel() && generation.issue == null && generation.protocol == AiModelGenerationTestProtocol.RESPONSES
     }
+} else if (supportsOpenAiHostedChatTools(model, generation)) {
+    AiOpenAiWebRoute("OpenAI")
 } else {
     deepSeekWebRoute(model, generation)
 }

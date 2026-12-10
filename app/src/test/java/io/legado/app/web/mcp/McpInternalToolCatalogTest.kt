@@ -8,6 +8,14 @@ import org.junit.Test
 class McpInternalToolCatalogTest {
 
     @Test
+    fun readerCanLookUpKnownCharactersWithoutWriteTools() {
+        assertEquals(
+            setOf("bookshelf_character_list", "bookshelf_character_get"),
+            McpInternalToolCatalog.resolveToolNames(listOf("bookshelf.query_characters"))
+        )
+    }
+
+    @Test
     fun catalogCoversEveryRegisteredMcpTool() {
         assertEquals(EXPECTED_TOOL_NAMES, McpInternalToolCatalog.allToolNames)
         assertEquals(

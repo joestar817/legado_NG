@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="portrait_album">Portrait album</string>
+    <string name="album_add">Add to album</string>
+    <string name="album_adopt_and_create">Use and create</string>
+    <string name="album_go_generate">Generate</string>
+    <string name="album_title">Portrait title</string>
+    <string name="album_depiction_hint">Describe the character’s appearance, outfit or pose</string>
+    <string name="album_title_hint">Optional, e.g. High school</string>
+    <string name="album_reference">Face reference</string>
+    <string name="album_reference_none">No reference</string>
+    <string name="album_reference_unreadable">Could not read the reference portrait. Pick another portrait or choose No reference.</string>
+    <string name="album_reference_direction">Use the image as a reference for the character’s face shape, features, and distinctive likeness. Redraw the character according to the current prompt and art style, using the requested age, hairstyle, clothing, expression, pose, and background.</string>
+    <string name="album_initial_title">Initial portrait title</string>
+    <string name="album_extract">Extract from this chapter</string>
+    <string name="album_extract_reasoning_required">Extraction requires thinking to be off. Select a non-reasoning model or one that supports disabling thinking in the AI character card settings.</string>
+    <string name="album_extract_context_small">The character card model has too little context for the extraction instructions and current prompt.</string>
+    <string name="album_extract_ambiguous">The chapter contains multiple appearances and the current scene is unclear. Your prompt was kept.</string>
+    <string name="album_extract_busy">Extracting…</string>
+    <string name="album_extract_failed">Could not extract this character’s appearance from the chapter</string>
+    <string name="album_extract_refused">The character card text model declined the chapter extraction. Your prompt was kept.</string>
+    <string name="album_extract_truncated">The extraction reached the character card model’s output limit. Your prompt was kept.</string>
+    <string name="album_count">%1$d images</string>
+    <string name="album_cover">Cover</string>
+    <string name="album_set_cover">Set as cover</string>
+    <string name="album_rename">Rename portrait</string>
+    <string name="album_remove">Remove</string>
+    <string name="album_empty">No portraits yet</string>
+    <string name="album_untitled">Character portrait</string>
+    <string name="album_manage_image">Manage %1$s</string>
+</resources>

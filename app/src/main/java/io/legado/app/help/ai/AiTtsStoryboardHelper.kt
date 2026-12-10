@@ -4,6 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
+import io.legado.app.constant.AppLog
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacter
@@ -59,6 +60,7 @@ object AiTtsStoryboardHelper {
     private const val IDENTITY_CACHE_VERSION = 2
     private const val EXPRESSIVE_CACHE_VERSION = 2
     private const val MEMORY_CACHE_TTL = 5 * 60 * 1000L
+    private const val MAX_UNIT_SPLIT_DEPTH = 2
     private object StoryboardMode {
         const val BASIC = "basic"
         const val PERFORMANCE = "performance"
@@ -241,8 +243,7 @@ object AiTtsStoryboardHelper {
         cachedCache?.let { cache ->
             val storyboard = BookTtsCastingCoordinator.prepareCached(
                 book,
-                cache.toChapterStoryboard(),
-                characters
+                cache.toChapterStoryboard()
             )
             val preparedCache = persistPreparedStoryboard(request, cacheFile, cache, storyboard)
             scheduleCachedEnrichment(
@@ -250,8 +251,7 @@ object AiTtsStoryboardHelper {
                 cacheFile = cacheFile,
                 cache = preparedCache,
                 book = book,
-                storyboard = storyboard,
-                characters = characters
+                storyboard = storyboard
             )
             return storyboard
         }
@@ -260,8 +260,7 @@ object AiTtsStoryboardHelper {
             val result = pending.await()
             val storyboard = BookTtsCastingCoordinator.prepareCached(
                 book,
-                result.cache.toChapterStoryboard(),
-                characters
+                result.cache.toChapterStoryboard()
             )
             val preparedCache = persistPreparedStoryboard(request, cacheFile, result.cache, storyboard)
             scheduleCachedEnrichment(
@@ -269,8 +268,7 @@ object AiTtsStoryboardHelper {
                 cacheFile = cacheFile,
                 cache = preparedCache,
                 book = book,
-                storyboard = storyboard,
-                characters = characters
+                storyboard = storyboard
             )
             return storyboard
         }
@@ -296,8 +294,7 @@ object AiTtsStoryboardHelper {
             val storyboard = BookTtsCastingCoordinator.prepareGenerated(
                 book,
                 chapterIndex,
-                result.cache.toChapterStoryboard(),
-                characters
+                result.cache.toChapterStoryboard()
             )
             val enrichedCache = result.cache.withPreparedStoryboard(storyboard)
             val preparedResult = if (enrichedCache != result.cache) {
@@ -527,7 +524,7 @@ object AiTtsStoryboardHelper {
                 mapOf(
                     "id" to it.id,
                     "name" to it.name,
-                    "role_tag" to it.roleTag,
+                    "role_tag" to BookCharacter.RoleTag.assigned(it.roleTag).orEmpty(),
                     "enabled" to it.enabled
                 )
             },
@@ -651,7 +648,6 @@ object AiTtsStoryboardHelper {
         cachedScenes: List<SceneRange>
     ): GenerateResult {
         val selection = AiConfig.requireReadAloudStoryboardModel()
-        val supportsReasoning = selection.supportsReasoning()
         val prepared = if (cachedScenes.isNotEmpty()) {
             val preparedRequest = request.withNaturalScenes(cachedScenes)
             PreparedModelResult(
@@ -660,40 +656,37 @@ object AiTtsStoryboardHelper {
                     request = preparedRequest,
                     selection = selection,
                     systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    supportsReasoning = supportsReasoning,
                     targetUnits = preparedRequest.units
                 )
             )
         } else if (request.combineSceneAndRouting) {
             runCatching {
-                requestCombinedScenesAndUnits(request, selection, supportsReasoning)
+                requestCombinedScenesAndUnits(request, selection)
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
                 io.legado.app.constant.AppLog.put(
                     "基础分镜合并请求无效，已回退到分步生成\n${error.localizedMessage}",
                     error
                 )
-                val preparedRequest = request.withNaturalScenes(selection, supportsReasoning)
+                val preparedRequest = request.withNaturalScenes(selection)
                 PreparedModelResult(
                     request = preparedRequest,
                     assignments = requestModelUnits(
                         request = preparedRequest,
                         selection = selection,
                         systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                        supportsReasoning = supportsReasoning,
                         targetUnits = preparedRequest.units
                     )
                 )
             }
         } else {
-            val preparedRequest = request.withNaturalScenes(selection, supportsReasoning)
+            val preparedRequest = request.withNaturalScenes(selection)
             PreparedModelResult(
                 request = preparedRequest,
                 assignments = requestModelUnits(
                     request = preparedRequest,
                     selection = selection,
                     systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    supportsReasoning = supportsReasoning,
                     targetUnits = preparedRequest.units
                 )
             )
@@ -738,11 +731,9 @@ object AiTtsStoryboardHelper {
     private suspend fun requestCombinedScenesAndUnits(
         request: StoryboardRequest,
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): PreparedModelResult {
-        val result = AiManager.generateText(
-            providerId = selection.providerId,
-            modelId = selection.modelId,
+        val content = selection.requestStoryboardText(
+            logSource = "AI听书 · 合并分镜",
             messages = listOf(
                 AiMessage(
                     AiMessage.Role.SYSTEM,
@@ -751,26 +742,22 @@ object AiTtsStoryboardHelper {
                 ),
                 AiMessage(AiMessage.Role.USER, GSON.toJson(request.toPayload(request.units)))
             ),
-            params = AiConfig.readAloudStoryboardParams(
+            params = selection.storyboardUnitParams(
                 targetUnitCount = request.units.size,
-                supportsReasoning = supportsReasoning
             )
         )
-        check(result.content.isNotBlank()) { result.emptyContentMessage() }
-        check(result.finishReason != "length") { "AI 合并分镜输出被截断" }
         return parseAndValidateCombined(
-            raw = result.content,
+            raw = content,
             request = request
         )
     }
 
     private suspend fun StoryboardRequest.withNaturalScenes(
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): StoryboardRequest {
         if (paragraphs.isEmpty()) return this
         val generated = runCatching {
-            requestSceneRanges(selection, supportsReasoning)
+            requestSceneRanges(selection)
         }.getOrElse { error ->
             if (error is CancellationException) {
                 throw error
@@ -803,7 +790,6 @@ object AiTtsStoryboardHelper {
 
     private suspend fun StoryboardRequest.requestSceneRanges(
         selection: AiModelSelection,
-        supportsReasoning: Boolean
     ): List<SceneRange> {
         val payload = ScenePayload(
             chapter = PayloadChapter(chapterIndex, chapterTitle),
@@ -812,59 +798,63 @@ object AiTtsStoryboardHelper {
             lastParagraphIndex = paragraphs.last().paragraphIndex,
             contextParagraphs = paragraphs
         )
-        val result = AiManager.generateText(
-            providerId = selection.providerId,
-            modelId = selection.modelId,
+        val content = selection.requestStoryboardText(
+            logSource = "AI听书 · 场景划分",
             messages = listOf(
                 AiMessage(AiMessage.Role.SYSTEM, readAssetPrompt(PERFORMANCE_SCENES_SKILL_ASSET)),
                 AiMessage(AiMessage.Role.USER, GSON.toJson(payload))
             ),
             params = AiConfig.readAloudStoryboardParams(
                 targetUnitCount = paragraphs.size,
-                supportsReasoning = supportsReasoning,
                 largeUnitOutput = false
             )
         )
-        check(result.content.isNotBlank()) { result.emptyContentMessage() }
-        check(result.finishReason != "length") { "AI 场景边界输出被截断" }
-        return parseAndValidateScenes(result.content, paragraphs)
+        return parseAndValidateScenes(content, paragraphs)
     }
 
     private suspend fun requestModelUnits(
         request: StoryboardRequest,
         selection: AiModelSelection,
         systemPrompt: String,
-        supportsReasoning: Boolean,
         targetUnits: List<CandidateUnit>
     ): List<ModelUnitResult> {
-        if (targetUnits.isEmpty()) return emptyList()
-        return runCatching {
+        val assignments = requestStoryboardUnitBatches(targetUnits, onSplit = { count, error ->
+            AppLog.put(
+                "AI听书分镜（${count} 个片段）结果无效，改为两段重试\n${error.localizedMessage}",
+                error
+            )
+        }) { batch ->
             requestModelUnitsOnce(
                 request = request,
                 selection = selection,
                 systemPrompt = systemPrompt,
-                supportsReasoning = supportsReasoning,
-                targetUnits = targetUnits
+                targetUnits = batch
             )
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            if (targetUnits.size < 2) throw error
-            io.legado.app.constant.AppLog.put(
-                "AI听书分镜整章结果无效，改为两段重试\n${error.localizedMessage}",
-                error
-            )
-            val midpoint = (targetUnits.size + 1) / 2
-            val assignments = listOf(targetUnits.take(midpoint), targetUnits.drop(midpoint)).flatMap { chunk ->
-                requestModelUnitsOnce(
-                    request = request,
-                    selection = selection,
-                    systemPrompt = systemPrompt,
-                    supportsReasoning = supportsReasoning,
-                    targetUnits = chunk
-                )
-            }
-            applyAdjacentGenderEvidence(assignments, targetUnits)
         }
+        return applyAdjacentGenderEvidence(assignments, targetUnits)
+    }
+
+    internal suspend fun requestStoryboardUnitBatches(
+        targetUnits: List<CandidateUnit>,
+        onSplit: (Int, Throwable) -> Unit,
+        requestBatch: suspend (List<CandidateUnit>) -> List<ModelUnitResult>
+    ): List<ModelUnitResult> {
+        if (targetUnits.isEmpty()) return emptyList()
+        suspend fun generateBatch(units: List<CandidateUnit>, splitDepth: Int): List<ModelUnitResult> {
+            return try {
+                requestBatch(units)
+            } catch (error: Exception) {
+                if (error is CancellationException || units.size < 2 || splitDepth >= MAX_UNIT_SPLIT_DEPTH) {
+                    throw error
+                }
+                if (splitDepth > 0 && error !is StoryboardOutputTruncatedException) throw error
+                onSplit(units.size, error)
+                val midpoint = (units.size + 1) / 2
+                generateBatch(units.subList(0, midpoint), splitDepth + 1) +
+                    generateBatch(units.subList(midpoint, units.size), splitDepth + 1)
+            }
+        }
+        return generateBatch(targetUnits, splitDepth = 0)
     }
 
     private fun scheduleCachedEnrichment(
@@ -872,8 +862,7 @@ object AiTtsStoryboardHelper {
         cacheFile: File,
         cache: StoryboardCache,
         book: Book,
-        storyboard: ChapterStoryboard,
-        characters: List<BookCharacter>
+        storyboard: ChapterStoryboard
     ) {
         val job = cachedEnrichmentJobs.compute(request.cacheKey) { _, current ->
             if (current?.isActive == true) {
@@ -884,8 +873,7 @@ object AiTtsStoryboardHelper {
                         cachedEnrichmentMutex.withLock {
                             val enriched = BookTtsCastingCoordinator.enrichCached(
                                 book = book,
-                                storyboard = storyboard,
-                                characters = characters
+                                storyboard = storyboard
                             )
                             persistPreparedStoryboard(request, cacheFile, cache, enriched)
                         }
@@ -911,40 +899,65 @@ object AiTtsStoryboardHelper {
         request: StoryboardRequest,
         selection: AiModelSelection,
         systemPrompt: String,
-        supportsReasoning: Boolean,
         targetUnits: List<CandidateUnit>
     ): List<ModelUnitResult> {
         val payload = request.toPayload(targetUnits)
-        val result = AiManager.generateText(
-            providerId = selection.providerId,
-            modelId = selection.modelId,
+        val content = selection.requestStoryboardText(
+            logSource = "AI听书 · 分镜归因",
             messages = listOf(
                 AiMessage(AiMessage.Role.SYSTEM, systemPrompt),
                 AiMessage(AiMessage.Role.USER, GSON.toJson(payload))
             ),
-            params = AiConfig.readAloudStoryboardParams(
+            params = selection.storyboardUnitParams(
                 targetUnitCount = targetUnits.size,
-                supportsReasoning = supportsReasoning
             )
         )
-        check(result.content.isNotBlank()) {
-            result.emptyContentMessage()
-        }
-        check(result.finishReason != "length") {
-            "AI 输出被截断，请切换更大输出窗口的模型或减少章节候选 unit"
-        }
-        return applyAdjacentGenderEvidence(
-            assignments = parseAndValidate(
-                raw = result.content,
-                targetUnits = targetUnits,
-                capabilities = request.storyboardCapabilities,
-                allowNewCharacters = false,
-                knownCharacters = request.characters.map { it.toKnownCharacter() },
-                knownCastRoles = request.castRoles.map { it.toKnownCastRole() }
-            ),
-            targetUnits = targetUnits
+        return parseAndValidate(
+            raw = content,
+            targetUnits = targetUnits,
+            capabilities = request.storyboardCapabilities,
+            allowNewCharacters = false,
+            knownCharacters = request.characters.map { it.toKnownCharacter() },
+            knownCastRoles = request.castRoles.map { it.toKnownCastRole() }
         )
     }
+
+    private suspend fun AiModelSelection.requestStoryboardText(
+        logSource: String,
+        messages: List<AiMessage>,
+        params: AiTextParams
+    ): String {
+        val result = try {
+            AiManager.generateText(
+                messages,
+                params.copy(networkLogSource = logSource),
+                providerId,
+                modelId,
+                reasoningChoice = AiBuiltinFeature.READ_ALOUD.reasoningChoice,
+            )
+        } catch (error: AiAssistantReplyEndException) {
+            if (error.reason == AiAssistantReplyEndReason.TRUNCATED) {
+                throw StoryboardOutputTruncatedException(error)
+            }
+            throw error
+        }
+        if (result.finishReason.equals("length", ignoreCase = true)) {
+            throw StoryboardOutputTruncatedException()
+        }
+        check(result.content.isNotBlank()) { result.emptyContentMessage() }
+        return result.content
+    }
+
+    private fun AiModelSelection.storyboardUnitParams(
+        targetUnitCount: Int,
+    ): AiTextParams {
+        val params = AiConfig.readAloudStoryboardParams(targetUnitCount)
+        val outputLimit = AiProviderStore.provider(providerId)?.workBuddyStoryboardOutputLimit(modelId)
+        return outputLimit?.let { params.copy(maxTokens = it) } ?: params
+    }
+
+    internal class StoryboardOutputTruncatedException(cause: Throwable? = null) :
+        IllegalStateException("分镜输出达到模型上限", cause)
 
     private fun buildRequest(
         book: Book,
@@ -1034,11 +1047,11 @@ object AiTtsStoryboardHelper {
         castRoles: List<BookTtsCastRole>
     ): List<StoryboardIdentityLink> {
         val targets = buildList {
+            castRoles.forEach { role ->
+                add(IdentityTarget(role.name, null, role.id))
+            }
             characters.forEach { character ->
                 add(IdentityTarget(character.name, character.id, null))
-            }
-            castRoles.filter { it.linkedCharacterId == null }.forEach { role ->
-                add(IdentityTarget(role.name, null, role.id))
             }
         }.filter { it.name.isNotBlank() }
             .distinctBy { BookTtsCastingCoordinator.normalizeIdentityName(it.name) }
@@ -1359,7 +1372,7 @@ object AiTtsStoryboardHelper {
             name = name,
             aliases = aliases,
             gender = gender,
-            role = roleTag
+            role = BookCharacter.RoleTag.assigned(roleTag).orEmpty()
         )
     }
 
@@ -2578,7 +2591,7 @@ object AiTtsStoryboardHelper {
                         character.name,
                         character.aliasesJson.orEmpty(),
                         character.gender,
-                        character.roleTag
+                        BookCharacter.RoleTag.assigned(character.roleTag).orEmpty()
                     ).joinToString("|")
                 }
         )
@@ -2834,14 +2847,6 @@ object AiTtsStoryboardHelper {
         } else {
             "AI 返回空内容"
         }
-    }
-
-    private fun AiModelSelection.supportsReasoning(): Boolean {
-        return AiProviderStore.provider(providerId)
-            ?.models
-            ?.firstOrNull { it.id == modelId }
-            ?.abilities
-            ?.contains(AiModelAbility.REASONING) == true
     }
 
     private data class UnitSpan(

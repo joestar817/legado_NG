@@ -15,6 +15,7 @@ object HlsAdDetector {
 
     private val attribute = Regex("(?:^|,)\\s*([A-Z0-9-]+)=(?:\"([^\"]*)\"|([^,]*))")
     private val adPath = Regex("(?:^|[/._-])(?:ad|ads|advert|advertisement|guanggao|tuiguang|sponsor)(?:[/._-]|$)", RegexOption.IGNORE_CASE)
+    private val hashedAdPath = Regex("(?:^|[/._-])ad[a-f0-9]{4,}(?:[/._-]|$)", RegexOption.IGNORE_CASE)
     private val adHosts = setOf("g.doubleclick.net", "googleads.g.doubleclick.net")
     private val adClasses = setOf("ad", "ads", "advertisement", "com.apple.hls.ad")
 
@@ -25,12 +26,14 @@ object HlsAdDetector {
         val ranges = linkedMapOf<String, Map<String, String>>()
         val confirmed = mutableListOf<AdSegment>()
         val suspected = mutableListOf<AdSegment>()
+        val discontinuities = mutableSetOf<Long>()
         var segmentIndex = 0
         var cue: Cue? = null
         for (tag in tags) {
             val position = segments.getOrNull(segmentIndex)?.startMs ?: duration
             when {
                 tag.startsWith("#EXTINF:") -> segmentIndex++
+                tag == "#EXT-X-DISCONTINUITY" -> discontinuities += position
                 tag.startsWith("#EXT-X-DATERANGE:") && programStartMs != null -> {
                     val fields = attributes(tag.substringAfter(':'))
                     fields["ID"]?.takeIf(String::isNotBlank)?.let { id -> ranges[id] = ranges[id].orEmpty() + fields }
@@ -70,11 +73,27 @@ object HlsAdDetector {
         }
 
         val keywordRanges = segments.asSequence().filter { segment ->
-            val location = segment.uri.substringBefore('?').substringBefore('#')
-            val authorityAndPath = location.substringAfter("://", "")
-            val path = if (authorityAndPath.isEmpty()) location else authorityAndPath.substringAfter('/', "")
-            adPath.containsMatchIn(path) || authorityAndPath.substringBefore('/').lowercase() in adHosts
+            val path = segmentPath(segment.uri)
+            val authorityAndPath = segment.uri.substringBefore('?').substringBefore('#').substringAfter("://", "")
+            adPath.containsMatchIn(path) || hashedAdPath.containsMatchIn(path) ||
+                authorityAndPath.substringBefore('/').lowercase() in adHosts
         }.mapNotNull { interval(it.startMs, it.endMs, duration) }.toList()
+
+        // Some stitched VOD playlists expose a pre-roll as a hashed `adXXXX` path
+        // followed by an explicit discontinuity, but omit CUE/DATERANGE metadata.
+        // Only auto-confirm such a block when both splice boundaries are explicit.
+        val hashedAdBlocks = segments.groupBy { segmentPath(it.uri) }
+            .filterKeys(hashedAdPath::containsMatchIn).values
+            .mapNotNull { block ->
+                val start = block.first().startMs
+                val end = block.last().endMs
+                interval(start, end, duration)?.takeIf {
+                    block.zipWithNext().all { (first, next) -> first.endMs == next.startMs } &&
+                        end - start in 5_000..120_000 &&
+                        (start == 0L || start in discontinuities) && end in discontinuities
+                }
+            }
+        confirmed += hashedAdBlocks
         val verified = mergeAdSegments(confirmed)
         val candidates = mergeAdSegments(suspected + keywordRanges).filter { candidate ->
             (candidate.startMs > 0 || candidate.endMs < duration) &&
@@ -97,6 +116,12 @@ object HlsAdDetector {
     private fun boundedEnd(start: Long, length: Long, duration: Long): Long =
         if (start <= duration && start >= -duration && length <= duration - start) start + length
         else Long.MAX_VALUE
+
+    private fun segmentPath(uri: String): String {
+        val location = uri.substringBefore('?').substringBefore('#')
+        val authorityAndPath = location.substringAfter("://", "")
+        return if (authorityAndPath.isEmpty()) location else authorityAndPath.substringAfter('/', "")
+    }
 
     private fun attributes(value: String): Map<String, String> = attribute.findAll(value).associate {
         it.groupValues[1] to (it.groups[2]?.value ?: it.groupValues[3].trim())

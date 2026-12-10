@@ -5,6 +5,8 @@ object AiDefaultProviders {
     const val OPENCODE_ID = "opencode"
     internal const val CHATGPT_ID = "chatgpt_subscription"
     internal const val CODEX_ID = "codex_subscription"
+    internal const val WORK_BUDDY_ID = "workbuddy"
+    internal const val AGNES_ID = "agnes"
 
     fun all(): List<AiProviderSetting> = listOf(
         AiProviderSetting(
@@ -39,9 +41,19 @@ object AiDefaultProviders {
             supportsStreamUsage = true,
         ),
         AiProviderSetting(
+            id = WORK_BUDDY_ID,
+            type = AiProviderType.OPENAI,
+            name = "WorkBuddy",
+            baseUrl = WORK_BUDDY_API,
+            chatCompletionsPath = WORK_BUDDY_CHAT_PATH,
+            modelsUrl = WORK_BUDDY_MODELS_PATH,
+            streamResponseEnabled = true,
+            supportsStreamUsage = true,
+        ),
+        AiProviderSetting(
             id = OPENCODE_ID,
             type = AiProviderType.OPENAI,
-            name = "OpenCode",
+            name = "OpenCode Go",
             baseUrl = "https://opencode.ai/inference/go",
             chatCompletionsPath = "/openai/v1/chat/completions",
             responsesApiPath = "/openai/v1/responses",
@@ -96,6 +108,17 @@ object AiDefaultProviders {
             modelsUrl = "/models",
             balanceUrl = "/credits",
             balanceJsonPath = "data.total_credits - data.total_usage",
+            enabled = true
+        ),
+        AiProviderSetting(
+            id = AGNES_ID,
+            type = AiProviderType.OPENAI,
+            name = "Agnes AI",
+            baseUrl = AgnesInternationalApi.primary.baseUrl,
+            model = "agnes-3.0-flash",
+            modelsUrl = "/models",
+            responsesApiPath = "/responses",
+            streamResponseEnabled = true,
             enabled = true
         ),
         AiProviderSetting(

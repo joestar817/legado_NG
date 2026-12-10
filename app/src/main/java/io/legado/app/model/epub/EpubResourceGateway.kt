@@ -1,6 +1,7 @@
 package io.legado.app.model.epub
 
 import io.legado.app.help.config.EpubReadStylePackage
+import io.legado.app.help.book.ReaderSceneIllustrations
 import java.io.ByteArrayInputStream
 import java.io.Closeable
 import java.io.IOException
@@ -44,10 +45,19 @@ internal class EpubResourceGateway(
     @Volatile private var styleFonts: Map<String, ByteArray> = emptyMap()
     @Volatile private var nineSlices: Map<String, EpubNineSliceImage> = emptyMap()
     @Volatile private var backgrounds: Map<String, EpubBackgroundImage> = emptyMap()
+    @Volatile private var sceneImages: Map<String, ReaderSceneIllustrations.Image> = emptyMap()
+    @Volatile private var sceneDrafts: List<io.legado.app.help.book.ReaderSceneDraft> = emptyList()
     private val exportedDecorationPath = EpubReadStylePackage.decorationLocation(session.publication)
     /** Only this authenticated stylesheet can be disabled by native per-book decoration layout. */
     fun nativePageDecorationPath(enabled: Boolean): String? = exportedDecorationPath.takeIf { enabled }
     fun hasExportedReadStyle(): Boolean = EpubReadStylePackage.styleLocation(session.publication) != null
+
+    fun setSceneImages(images: Map<String, ReaderSceneIllustrations.Image>) {
+        require(images.all { (key, image) -> key == image.id })
+        sceneImages = images.toMap()
+    }
+
+    fun setSceneDrafts(drafts: List<io.legado.app.help.book.ReaderSceneDraft>) { sceneDrafts = drafts.toList() }
 
     fun setBackgrounds(images: Map<String, EpubBackgroundImage>) {
         require(images.all { (id, image) -> id == image.id && id.matches(Regex("[a-f0-9]{64}")) })
@@ -157,6 +167,20 @@ internal class EpubResourceGateway(
         if (mainFrame && link.path != documentPath) return error(403, "Forbidden")
         val key = link.query?.split('&')?.firstOrNull { it.startsWith("document=") }?.removePrefix("document=")
         val current = if (key == null) content else documentContents[key]
+        if (!mainFrame && link.path.startsWith("__ng_scene_illustration/")) {
+            val id = link.path.removePrefix("__ng_scene_illustration/")
+            val image = sceneImages[id] ?: sceneDrafts.firstNotNullOfOrNull { draft ->
+                (draft.frame as? io.legado.app.help.book.ReaderSceneDraft.Frame.Picture)?.image?.takeIf { it.id == id }
+            }
+                ?: return error(404, "Not Found")
+            return try {
+                val length = image.file.length()
+                val stream = if (method == "HEAD") ByteArrayInputStream(ByteArray(0)) else image.file.inputStream()
+                EpubWebResponse(200, "OK", image.mimeType, responseHeaders + ("Content-Length" to length.toString()), stream)
+            } catch (_: IOException) {
+                error(404, "Not Found")
+            }
+        }
         if (!mainFrame && link.path.startsWith("__ng_style_background/")) {
             val parts = link.path.removePrefix("__ng_style_background/").split('/')
             if (parts.size != 2 || parts[1] != "image") return error(404, "Not Found")
@@ -251,7 +275,7 @@ internal class EpubResourceGateway(
         ByteArrayInputStream(if (method == "HEAD") ByteArray(0) else data),
     )
 
-    override fun close() { closed = true; documentPath = null; content = null; documentContents = emptyMap(); readerFont = null; titleFont = null; styleFonts = emptyMap(); nineSlices = emptyMap(); backgrounds = emptyMap() }
+    override fun close() { closed = true; documentPath = null; content = null; documentContents = emptyMap(); readerFont = null; titleFont = null; styleFonts = emptyMap(); nineSlices = emptyMap(); backgrounds = emptyMap(); sceneImages = emptyMap(); sceneDrafts = emptyList() }
 
     private fun error(status: Int, reason: String) = EpubWebResponse(
         status, reason, "text/plain", responseHeaders + ("Content-Length" to "0"), ByteArrayInputStream(ByteArray(0)),

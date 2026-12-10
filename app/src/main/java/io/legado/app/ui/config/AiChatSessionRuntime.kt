@@ -13,7 +13,6 @@ import io.legado.app.help.ai.AgentModeDefinition
 import io.legado.app.help.ai.AgentModeEntryContext
 import io.legado.app.help.ai.AgentModeIdentity
 import io.legado.app.help.ai.AgentModeRegistry
-import io.legado.app.help.ai.AiActiveSkillSnapshot
 import io.legado.app.help.ai.AiAssistantReplyEndException
 import io.legado.app.help.ai.AiAssistantReplyEndReason
 import io.legado.app.help.ai.AiBookSearchCandidate
@@ -40,6 +39,7 @@ import io.legado.app.help.ai.AiWebAccess
 import io.legado.app.help.ai.AiWebActivity
 import io.legado.app.help.ai.CHATGPT_USAGE_URL
 import io.legado.app.help.ai.CODEX_IMAGE_TOOL
+import io.legado.app.help.ai.OPENAI_IMAGE_TOOL
 import io.legado.app.help.ai.CODEX_IMAGE_MODEL
 import io.legado.app.help.ai.isCodexChatSelection
 import io.legado.app.help.ai.aiBookSearchVisibleText
@@ -626,19 +626,7 @@ internal class AiChatSessionRuntime(
         }
         AiChatContextManager.syncActiveSkill(
             messages = uploadMessages,
-            snapshot = skill?.let { attachment ->
-                AiActiveSkillSnapshot(
-                    skillId = attachment.id.removePrefix("skill."),
-                    title = attachment.title,
-                    prompt = attachment.prompt,
-                    revision = attachment.skillRevision,
-                    runtimeRevision = attachment.skillRuntimeRevision,
-                    contentHash = attachment.skillContentHash,
-                    runtime = attachment.skillRuntime,
-                    description = attachment.subtitle,
-                    availableSkills = attachment.availableSkills
-                )
-            }
+            snapshot = skill?.activeSkillSnapshot()
         )
     }
 
@@ -770,7 +758,8 @@ internal class AiChatSessionRuntime(
 
     fun sendCurrentMessages(activeUserMessageIds: List<String>, modelSelection: AiModelSelection) {
         if (deleted || sending) return
-        val displayModel = if (modelSelection.isCodexChatSelection() &&
+        val codexSelected = modelSelection.isCodexChatSelection()
+        val displayModel = if (codexSelected &&
             messages.lastOrNull { it.role == ChatRole.USER }?.directImageAction == true
         ) {
             modelSelection.copy(modelId = CODEX_IMAGE_MODEL)
@@ -802,15 +791,16 @@ internal class AiChatSessionRuntime(
         writingReply = false
         val uploadMessagesBeforeSend = uploadMessages.map { it.deepCopy().asJsonObject }
         val previousImageId = if (mode.id == AgentModeRegistry.GENERAL_ID) {
-            messages.asReversed().firstNotNullOfOrNull { message ->
-                if (message.role != ChatRole.ASSISTANT) null else {
-                    message.imageAssetIds.singleOrNull() ?: message.toolReceipts.filter { it.isCodexImage() }
-                        .singleOrNull()?.let { receipt ->
+            messages.asReversed().asSequence()
+                .takeWhile { codexSelected || it.role != ChatRole.USER || it.imageAssetIds.isEmpty() }
+                .filter { it.role == ChatRole.ASSISTANT }
+                .firstNotNullOfOrNull { message ->
+                    message.imageAssetIds.lastOrNull()?.takeIf { AiImageAssets.file(it)?.isFile == true }
+                        ?: message.toolReceipts.singleOrNull { it.isCodexImage() }?.let { receipt ->
                             AiImageAssets.generatedId(receipt.conversationId, receipt.receiptId)
                                 .takeIf { AiImageAssets.file(it)?.isFile == true }
                         }
                 }
-            }
         } else null
         val mcpCapabilityIds = enabledMcpCapabilityIds.toList()
         val requireWebSearch = mode.id == AgentModeRegistry.BOOK_SEARCH_ID
@@ -921,6 +911,7 @@ internal class AiChatSessionRuntime(
                         enabledMcpCapabilityIds = if (requireWebSearch) emptyList() else mcpCapabilityIds,
                         selection = modelSelection,
                         previousImageId = previousImageId,
+                        allowHostedImages = mode.id == AgentModeRegistry.GENERAL_ID,
                         onImageStarted = { editing ->
                             scope.launch {
                                 if (!deleted && activeLoadingMessageId == loadingId) {
@@ -932,7 +923,7 @@ internal class AiChatSessionRuntime(
                             scope.launch {
                                 if (!deleted && activeLoadingMessageId == loadingId) {
                                     activeToolName = toolName
-                                    if (toolName != CODEX_IMAGE_TOOL) imageWait = null
+                                    if (toolName != CODEX_IMAGE_TOOL && toolName != OPENAI_IMAGE_TOOL) imageWait = null
                                     if (toolName != null) writingReply = false
                                     owner.refreshTask(this@AiChatSessionRuntime)
                                 }

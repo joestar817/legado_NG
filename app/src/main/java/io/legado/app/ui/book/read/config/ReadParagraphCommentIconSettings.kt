@@ -191,7 +191,7 @@ internal fun ReadParagraphCommentIconSettings(onBack: () -> Unit) {
             NgLongDrawerHeader(title = stringResource(R.string.paragraph_icon_title), centerTitle = true,
                 titleFontWeight = FontWeight.Normal,
                 modifier = Modifier.padding(horizontal = 16.dp),
-                navigationContent = { ParagraphIconHeaderButton(R.drawable.ic_arrow_back, stringResource(R.string.back), onBack) },
+                navigationContent = { ReadSettingsBackButton(onBack, touchSize = 40.dp) },
                 actionContent = {
                     Box {
                         ParagraphIconHeaderButton(R.drawable.ic_more_vert, stringResource(R.string.more)) { menu = true }

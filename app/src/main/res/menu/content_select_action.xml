@@ -24,7 +24,11 @@
 
     <item
         android:id="@+id/menu_character_card"
-        android:title="@string/create_character_card" />
+        android:title="@string/text_selection_generate_character" />
+
+    <item
+        android:id="@+id/menu_scene_illustration"
+        android:title="@string/reader_scene_insert_action" />
 
     <item
         android:id="@+id/menu_dict"

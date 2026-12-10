@@ -6,9 +6,8 @@ import android.os.Handler
 import android.os.HandlerThread
 import androidx.media3.common.C
 import androidx.media3.common.GlTextureInfo
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.GlRect
 import androidx.media3.common.util.Size
@@ -19,44 +18,111 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
-import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.video.PlaceholderSurface
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import io.legado.features.adskip.AdAudioSignature
 import io.legado.features.adskip.AdSegment
 import io.legado.features.adskip.ContentAdDetector
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import splitties.init.appCtx
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /** Runs a single bounded, silent scan alongside the main player. */
 @SuppressLint("UnsafeOptInUsageError")
-internal class VideoAdPreview {
+internal class VideoAdPreview(private val performance: () -> VideoAdPerformance?) {
     private val worker by lazy { Handler(HandlerThread("video-ad-preview").apply { start() }.looper) }
 
-    suspend fun scan(
-        media: VideoAdPreviewMedia, range: AdSegment, picture: Boolean,
-    ): Result? = suspendCancellableCoroutine { continuation ->
-        val scan = Scan(media, range, picture) { result ->
-            if (continuation.isActive) continuation.resume(result)
+    companion object {
+        const val MIN_FORWARD_WINDOW_MS = 8_000L
+        private const val DEFAULT_READ_BYTES = 12L * 1024 * 1024
+
+        fun forwardWindow(position: Long, buffered: Long, duration: Long, coveredUntil: Long): AdSegment? {
+            if (coveredUntil - position >= MIN_FORWARD_WINDOW_MS) return null
+            val start = maxOf(position, coveredUntil - 2_000L)
+            val end = minOf(start + 12_000L, buffered, duration)
+            return if (end - start >= MIN_FORWARD_WINDOW_MS) AdSegment(start, end) else null
         }
-        continuation.invokeOnCancellation { worker.post { scan.stop() } }
-        worker.post { if (continuation.isActive) scan.start() }
     }
 
-    data class Result(val audio: Map<Long, Int>, val pictures: List<ContentAdDetector.Picture>)
+    suspend fun scanForward(
+        media: VideoAdPreviewMedia, range: AdSegment, picture: Boolean, cacheOnly: Boolean,
+    ): Result? = withTimeoutOrNull(8_000) {
+        scan(media, range, picture, openingTemplates = emptyList(), cacheOnly = cacheOnly,
+            maxReadBytes = if (cacheOnly) DEFAULT_READ_BYTES else 6L * 1024 * 1024)
+    }
+
+    suspend fun learnAudio(media: VideoAdPreviewMedia, range: AdSegment, cacheOnly: Boolean): Result? =
+        scan(media, range, picture = false, openingTemplates = emptyList(), cacheOnly = cacheOnly)
+
+    suspend fun scanOpeningAudio(
+        media: VideoAdPreviewMedia, range: AdSegment, templates: List<List<Int>>, cacheOnly: Boolean,
+    ): Result? = scan(media, range, picture = false, openingTemplates = templates, cacheOnly = cacheOnly)
+
+    private suspend fun scan(
+        media: VideoAdPreviewMedia, range: AdSegment, picture: Boolean, openingTemplates: List<List<Int>>,
+        cacheOnly: Boolean, maxReadBytes: Long = DEFAULT_READ_BYTES,
+    ): Result? {
+        var scan: Scan? = null
+        val trace = performance()
+        val kind = when {
+            picture -> "picture"
+            openingTemplates.isNotEmpty() -> "opening"
+            else -> "audio"
+        }
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                val current = Scan(media, range, picture, openingTemplates, cacheOnly, maxReadBytes, trace?.previewBytes) { result ->
+                    if (continuation.isActive) continuation.resume(result)
+                }
+                scan = current
+                worker.post {
+                    if (continuation.isActive) {
+                        trace?.scanEvent("start", kind, cacheOnly)
+                        current.start()
+                    }
+                }
+            }
+        } finally {
+            scan?.let { current ->
+                if (!currentCoroutineContext().isActive) trace?.scanEvent("cancel", kind, cacheOnly)
+                val stopped = CompletableDeferred<Unit>()
+                worker.post {
+                    try { current.stop() } finally { stopped.complete(Unit) }
+                }
+                withContext(NonCancellable) { stopped.await() }
+                trace?.scanEvent("release", kind, cacheOnly)
+            }
+        }
+    }
+
+    data class Result(
+        val audio: Map<Long, Int>,
+        val pictures: List<ContentAdDetector.Picture>,
+        val matches: List<AdSegment> = emptyList(),
+    )
 
     private inner class Scan(
         private val media: VideoAdPreviewMedia,
         private val range: AdSegment,
         private val picture: Boolean,
+        private val openingTemplates: List<List<Int>>,
+        private val cacheOnly: Boolean,
+        private val maxReadBytes: Long,
+        private val networkBytes: VideoNetworkBytes?,
         private val complete: (Result?) -> Unit,
     ) : Player.Listener {
+        private val openingScan = openingTemplates.isNotEmpty()
+        private var lastCheckedSample = -1L
         private var player: ExoPlayer? = null
         private var surface: PlaceholderSurface? = null
         private var finished = false
@@ -65,13 +131,25 @@ internal class VideoAdPreview {
         private val checkCompletion = object : Runnable {
             override fun run() {
                 val current = player ?: return
-                // Video effects can keep the renderer active after the clipped input is exhausted.
-                if (current.currentPosition >= range.endMs - range.startMs + 750 &&
+                if (openingScan) {
+                    val samples = audio.snapshot()
+                    val latest = samples.keys.lastOrNull() ?: -1L
+                    if (latest > lastCheckedSample) {
+                        lastCheckedSample = latest
+                        val matches = ContentAdDetector.match(openingTemplates, samples)
+                        if (matches.isNotEmpty()) {
+                            stop()
+                            complete(Result(samples, emptyList(), matches))
+                            return
+                        }
+                    }
+                } else if (current.currentPosition >= range.endMs - range.startMs + 750 &&
                     audio.hasCoverage(range) && frames.hasFrames()) {
+                    // Video effects can keep the renderer active after the clipped input is exhausted.
                     finish(true)
-                } else {
-                    worker.postDelayed(this, 200)
+                    return
                 }
+                worker.postDelayed(this, if (openingScan) 100 else 200)
             }
         }
 
@@ -82,10 +160,12 @@ internal class VideoAdPreview {
                         return audio.wrap(checkNotNull(super.buildAudioSink(context, false, false)))
                     }
                 }
+                val loadControl = DefaultLoadControl.Builder().setTargetBufferBytes(3 * 1024 * 1024)
+                if (openingScan) loadControl.setBufferDurationsMs(2_000, 12_000, 0, 0)
+                else loadControl.setBufferDurationsMs(2_000, 5_000, 150, 500)
                 val created = ExoPlayer.Builder(appCtx, renderers)
                     .setLooper(worker.looper)
-                    .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(2_000, 5_000, 150, 500)
-                        .setTargetBufferBytes(3 * 1024 * 1024).build())
+                    .setLoadControl(loadControl.build())
                     .build()
                 player = created
                 created.addListener(this)
@@ -109,13 +189,18 @@ internal class VideoAdPreview {
                     }
                 }
                 created.volume = 0f
-                created.setPlaybackSpeed(if (picture) 3f else 6f)
-                val source = ClippingMediaSource.Builder(media.createSource())
+                if (openingScan) {
+                    val speed = DefaultAudioSink.MAX_PLAYBACK_SPEED
+                    created.playbackParameters = PlaybackParameters(speed, speed)
+                } else {
+                    created.setPlaybackSpeed(if (picture) 3f else 6f)
+                }
+                val source = ClippingMediaSource.Builder(media.createSource(cacheOnly, networkBytes, maxReadBytes))
                     .setStartPositionMs(range.startMs).setEndPositionMs(range.endMs).build()
                 created.setMediaSource(source)
                 created.prepare()
                 created.playWhenReady = true
-                if (picture) worker.postDelayed(checkCompletion, 200)
+                if (openingScan || picture) worker.post(checkCompletion)
             } catch (_: RuntimeException) {
                 finish(false)
             }
@@ -142,7 +227,7 @@ internal class VideoAdPreview {
                 complete(null)
                 return
             }
-            complete(Result(signatures, pictures))
+            complete(Result(signatures, pictures, ContentAdDetector.match(openingTemplates, signatures)))
         }
 
         fun stop() {
@@ -161,8 +246,11 @@ internal class VideoAdPreview {
     }
 
     private class PreviewAudio {
-        private val signature = AdAudioSignature()
+        private val reader = AdPcmTap.Fingerprinter()
         private val signatures = linkedMapOf<Long, Int>()
+        private val tap = AdPcmTap({ 1L }) { block ->
+            reader.read(block) { at, bits -> synchronized(signatures) { signatures[at] = bits } }
+        }
 
         fun snapshot(): Map<Long, Int> = synchronized(signatures) { signatures.toMap() }
 
@@ -170,76 +258,8 @@ internal class VideoAdPreview {
             val first = signatures.keys.firstOrNull() ?: return@synchronized false
             abs(first - range.startMs) <= 1_000 && signatures.keys.last() >= range.endMs - 1_000
         }
-        private var sampleRate = 0
-        private var channels = 0
-        private var encoding = C.ENCODING_INVALID
-        private var offsetUs = 0L
-        private var lastBufferUs = C.TIME_UNSET
-        private var nextSampleUs = C.TIME_UNSET
-        private var sum = 0.0
-        private var count = 0
 
-        fun wrap(output: AudioSink): AudioSink = object : ForwardingAudioSink(output) {
-            override fun supportsFormat(format: Format): Boolean =
-                format.sampleMimeType == MimeTypes.AUDIO_RAW && super.supportsFormat(format)
-
-            override fun getFormatSupport(format: Format): Int =
-                if (format.sampleMimeType == MimeTypes.AUDIO_RAW) super.getFormatSupport(format) else AudioSink.SINK_FORMAT_UNSUPPORTED
-
-            override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
-                sampleRate = audioSinkConfig.format.sampleRate
-                channels = audioSinkConfig.format.channelCount
-                encoding = audioSinkConfig.format.pcmEncoding
-                super.configure(audioSinkConfig)
-            }
-
-            override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
-                offsetUs = outputStreamOffsetUs
-                super.setOutputStreamOffsetUs(outputStreamOffsetUs)
-            }
-
-            override fun flush() {
-                lastBufferUs = C.TIME_UNSET
-                nextSampleUs = C.TIME_UNSET
-                signature.reset()
-                super.flush()
-            }
-
-            override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-                if (presentationTimeUs != lastBufferUs) {
-                    lastBufferUs = presentationTimeUs
-                    readPcm(buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN), presentationTimeUs - offsetUs)
-                }
-                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-            }
-        }
-
-        private fun readPcm(buffer: ByteBuffer, positionUs: Long) {
-            if (sampleRate < 4_000 || channels <= 0 || encoding != C.ENCODING_PCM_16BIT) return
-            if (nextSampleUs == C.TIME_UNSET || abs(positionUs - nextSampleUs) > 5_000) {
-                nextSampleUs = (positionUs + 249) / 250 * 250
-                sum = 0.0
-                count = 0
-                signature.reset()
-            }
-            val stride = channels * 2
-            val frames = buffer.remaining() / stride
-            for (frame in 0 until frames) {
-                val time = positionUs + frame * 1_000_000L / sampleRate
-                if (time >= nextSampleUs) {
-                    if (count > 0) {
-                        signature.add(nextSampleUs - 250, sum / (count * 32768.0)) { at, bits ->
-                            synchronized(signatures) { signatures[at] = bits }
-                        }
-                    }
-                    nextSampleUs += 250
-                    sum = 0.0
-                    count = 0
-                }
-                repeat(channels) { sum += buffer.short }
-                count += channels
-            }
-        }
+        fun wrap(output: AudioSink): AudioSink = tap.wrap(output, forcePcm = true)
     }
 
     private class PreviewPictures : ByteBufferGlEffect.Processor<Unit> {
@@ -262,27 +282,16 @@ internal class VideoAdPreview {
             if (position - lastPictureMs >= 240) {
                 lastPictureMs = position
                 val pixels = image.pixelBuffer
-                var dark = 0
-                var hash = 0L
-                for (row in 0 until 8) {
-                    var previous = luma(pixels, row * 9)
-                    if (previous < 25) dark++
-                    for (column in 1..8) {
-                        val current = luma(pixels, row * 9 + column)
-                        if (current < 25) dark++
-                        hash = (hash shl 1) or if (current > previous + 4) 1L else 0L
-                        previous = current
-                    }
-                }
-                synchronized(pictures) { pictures += ContentAdDetector.Picture(position, dark >= 68, hash) }
+                val picture = adPicture(position) { x, y -> luma(pixels, y * 9 + x) }
+                synchronized(pictures) { pictures += picture }
             }
             return Futures.immediateFuture(Unit)
         }
 
         private fun luma(pixels: ByteBuffer, index: Int): Int {
             val offset = 4 * index
-            return (3 * (pixels[offset].toInt() and 255) + 6 * (pixels[offset + 1].toInt() and 255) +
-                (pixels[offset + 2].toInt() and 255)) / 10
+            return adLuma(pixels[offset].toInt() and 255, pixels[offset + 1].toInt() and 255,
+                pixels[offset + 2].toInt() and 255)
         }
 
         override fun finishProcessingAndBlend(outputFrame: GlTextureInfo, presentationTimeUs: Long, result: Unit) = Unit

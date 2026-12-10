@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_portrait_style_manage">画风管理</string>
+    <string name="ai_portrait_style_enabled_count">已启用 %1$d 种画风</string>
+    <string name="ai_portrait_style_storage_error">画风保存或读取失败</string>
+    <string name="ai_portrait_style_search">搜索画风</string>
+    <string name="ai_portrait_style_empty">还没有画风</string>
+    <string name="ai_portrait_style_no_results">没有匹配的画风</string>
+    <string name="ai_portrait_style_add">新增画风</string>
+    <string name="ai_portrait_style_edit">编辑画风</string>
+    <string name="ai_portrait_style_prompt">画风提示词</string>
+    <string name="ai_portrait_style_delete_message">删除「%1$s」？</string>
+    <string name="ai_portrait_style_delete_selection_message">删除所选画风？</string>
+    <string name="ai_scene_style_manage">场景画风管理</string>
+    <string name="ai_scene_style_copy">复制画风</string>
+    <string name="ai_scene_style_copy_name">%1$s 副本</string>
+    <string name="ai_scene_style_label">画风标签</string>
+    <string name="ai_scene_style_description">画风描述</string>
+</resources>

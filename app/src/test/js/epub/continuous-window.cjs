@@ -57,6 +57,8 @@ function fixture(layout = {}) {
                 mode: layout.mode || 'HORIZONTAL', scrollAxis: layout.axis || 'y', scrollSign: layout.sign || 1,
                 scrollLength: 1000, scrollOffset: node.scroll, location: { textOffset: node.anchor },
                 textLength: 1000, hasSelectableText: true, chapterBoundaries: [] }),
+            currentToken: () => node.token,
+            bleedRects: () => [],
             scrollBy(delta) { node.scroll += delta; },
             captureLocation() { node.anchor = node.scroll; return { textOffset: node.anchor }; },
             flowPosition(value) { return value.location?.textOffset ?? value.textOffset ?? 0; },
@@ -68,6 +70,10 @@ function fixture(layout = {}) {
                 node.interactions.push(copy(value));
                 if (value.action === 'clear') node.selection = 0;
                 if (value.action === 'hit') return { offset: 37, edge: 0 };
+                if (value.action === 'setRanges' && layout.selectionGeometry && value.ranges.length) {
+                    const rect = { left: 5, right: 25, top: 10, bottom: 20 };
+                    return { selection: { start: { ...rect }, end: { ...rect } } };
+                }
                 return {};
             }
         };
@@ -113,6 +119,69 @@ function fixture(layout = {}) {
 
 (async () => {
     let checks = 0;
+    // An edge scroll must paint both visible chapters before announcing the settled viewport.
+    {
+        const f = fixture({ selectionGeometry: true });
+        const value = f.options(['a', 'b'], { offset: 920 });
+        await f.configure(value);
+        f.holdFrame();
+        const work = f.api.requestScroll({ token: value.token, request: 1, delta: 25, selectionProjection: {
+            x: 70, y: 100, pointerRevision: 4, anchorChapter: 9, anchorOffset: 10,
+            anchors: [{ index: 0, chapter: 9, from: 0, to: 1000 }, { index: 1, chapter: 10, from: 0, to: 1000 }],
+        } });
+        await tick();
+        assert.equal(f.api.scrollResult(value.token, 1), null);
+        const painted = name => f.current(name).interactions.filter(call => call.action === 'setRanges').at(-1).ranges;
+        assert.deepEqual(painted('a'), [{ index: 0, from: 10, to: 1000 }]);
+        assert.deepEqual(painted('b'), [{ index: 1, from: 0, to: 37 }]);
+        assert.equal(f.heldFrames.length, 1);
+        f.heldFrames.pop()();
+        const { selectionHit } = await work;
+        assert.equal(selectionHit.index, 1);
+        assert.equal(selectionHit.offset, 37);
+        assert.equal(selectionHit.pointerRevision, 4);
+        assert.ok(selectionHit.selection.start.top < selectionHit.selection.end.top);
+        f.close(); checks++;
+    }
+    // A normal drag within one chapter moves its body with the existing safe clip.
+    // The wrapper/iframe must not cycle through unclipped and clipped geometry on every step.
+    {
+        const f = fixture();
+        const value = f.options(['a'], { offset: 100, readerInsets: { left: 12, top: 16, right: 9, bottom: 10 } });
+        await f.configure(value);
+        const iframe = f.current('a'), wrapper = iframe.parentNode;
+        const oldStyle = { ...wrapper.style };
+        const writes = [];
+        wrapper.style = new Proxy(wrapper.style, { set(target, key, value) {
+            writes.push(key); target[key] = value; return true;
+        } });
+        const report = await f.api.requestScroll({ token: value.token, request: 1, delta: 25 });
+        assert.equal(report.offset, 125);
+        assert.equal(iframe.scroll, 125);
+        assert.deepEqual({ ...wrapper.style }, oldStyle);
+        assert.deepEqual(writes, []);
+        f.close(); checks++;
+    }
+    // AutoPager already paces the scroll to Android animation frames. A stable
+    // window publishes settled geometry immediately, while an entering chapter
+    // still takes the WebView paint boundary.
+    {
+        const f = fixture();
+        const value = f.options(['a', 'b'], { offset: 875 });
+        await f.configure(value);
+        f.holdFrame();
+        const step = f.api.requestScroll({ token: value.token, request: 1, delta: 5, autoFrame: true });
+        await tick();
+        assert.equal(f.heldFrames.length, 0);
+        assert.equal((await step).offset, 880);
+        const transition = f.api.requestScroll({ token: value.token, request: 2, delta: 55, autoFrame: true });
+        await tick();
+        assert.equal(f.heldFrames.length, 1);
+        assert.equal(f.api.scrollResult(value.token, 2), null);
+        f.heldFrames.pop()();
+        assert.equal((await transition).offset, 935);
+        f.close(); checks++;
+    }
     // Only an existing nearest drag can route outside the visible text clips.
     // Child coordinates are clamped; original pointer and safe bounds stay separate.
     {

@@ -3,6 +3,7 @@
 package io.legado.app.ui.book.read
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,7 +35,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +51,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.config.TextSelectionColorMode
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.theme.NgTheme
@@ -86,6 +91,9 @@ private const val MORE_PANEL_VERTICAL_PADDING_DP = 4
 private const val MORE_PANEL_MAX_VISIBLE_ROWS = 10
 internal const val TEXT_SELECTION_MORE_PANEL_GAP_DP = 4
 internal const val TEXT_SELECTION_MORE_PANEL_SCREEN_MARGIN_DP = 8
+private val textSelectionMenuCornerRadius = 12.dp
+private val textSelectionMenuBorderWidth = 0.5.dp
+private val textHighlightControlCornerRadius = 18.dp
 
 internal data class TextSelectionAction(
     val title: String,
@@ -129,20 +137,21 @@ internal fun textSelectionToolbarHeightDp(
 @Composable
 internal fun TextHighlightNotePreview(
     note: String,
+    colorMode: TextSelectionColorMode,
     onSettings: () -> Unit,
 ) {
     val settingsDescription = stringResource(R.string.highlight_settings)
     val noteScrollState = rememberScrollState()
+    val settingsColor = textSelectionControlAccentColor(colorMode)
     val settingsContainerColor = if (NgTheme.snapshot.isEInk) {
         Color.Transparent
     } else {
-        Color(NgTheme.colors.primary).copy(alpha = 0.10f)
+        settingsColor.copy(alpha = 0.10f)
     }
-    val previewShape = RoundedCornerShape(12.dp)
-    NgGlassSurface(
+    TextSelectionMenuSurface(
+        colorMode = colorMode,
         modifier = Modifier.fillMaxSize(),
-        shape = previewShape,
-        style = readFloatingGlassStyle(),
+        floatingStyle = { readFloatingGlassStyle() },
     ) {
         Box(Modifier.fillMaxSize()) {
             Text(
@@ -151,7 +160,7 @@ internal fun TextHighlightNotePreview(
                     .fillMaxSize()
                     .padding(start = 16.dp, top = 14.dp, end = 58.dp, bottom = 14.dp)
                     .verticalScroll(noteScrollState),
-                color = Color(NgTheme.colors.onSurface),
+                color = LocalContentColor.current,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
@@ -182,7 +191,7 @@ internal fun TextHighlightNotePreview(
                         painter = painterResource(R.drawable.ic_settings),
                         contentDescription = settingsDescription,
                         modifier = Modifier.size(18.dp),
-                        tint = Color(NgTheme.colors.primary),
+                        tint = settingsColor,
                     )
                 }
             }
@@ -211,6 +220,7 @@ internal fun TextSelectionToolbar(
     onDragStart: () -> Unit = {},
     onDrag: (deltaX: Float, deltaY: Float) -> Unit = { _, _ -> },
     onContentHeightChanged: (Int) -> Unit = {},
+    colorMode: TextSelectionColorMode = TextSelectionColorMode.BLACK_WHITE,
 ) {
     val pages = buildList {
         add(primaryActions.take(TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT))
@@ -248,28 +258,23 @@ internal fun TextSelectionToolbar(
             .onSizeChanged { onContentHeightChanged(it.height) }
             .then(dragModifier),
     ) {
-        TextSelectionSubtleGlassSurface(
+        TextSelectionMenuSurface(
+            colorMode = colorMode,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(TEXT_SELECTION_TOOLBAR_HEIGHT_DP.dp),
-            shape = RoundedCornerShape(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (page == 0) {
-                    pages[page].forEach { action ->
-                        TextSelectionActionItem(
-                            action = action,
-                            showText = showText,
-                            onLongClick = onLongClick,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT - pages[page].size) {
-                        Spacer(Modifier.weight(1f))
-                    }
+                    TextSelectionActionSlots(
+                        actions = pages[page],
+                        showText = showText,
+                        slotCount = TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT,
+                        onLongClick = onLongClick,
+                    )
                     MoreButton(
                         expanded = moreMenuVisible,
                         showText = showText,
@@ -296,20 +301,12 @@ internal fun TextSelectionToolbar(
                         showText = showText,
                         onClick = { onPageChange(page - 1) },
                     )
-                    pages[page].forEach { action ->
-                        TextSelectionActionItem(
-                            action = action,
-                            showText = showText,
-                            onLongClick = onLongClick,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    repeat(SECONDARY_PAGE_ACTION_COUNT - pages[page].size) {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    if (page == pages.lastIndex) {
-                        Spacer(Modifier.width(TEXT_SELECTION_PAGE_BUTTON_WIDTH_DP.dp))
-                    }
+                    TextSelectionActionSlots(
+                        actions = pages[page],
+                        showText = showText,
+                        slotCount = SECONDARY_PAGE_ACTION_COUNT,
+                        onLongClick = onLongClick,
+                    )
                     MoreButton(
                         expanded = moreMenuVisible,
                         showText = showText,
@@ -328,6 +325,8 @@ internal fun TextSelectionToolbar(
                             showText = showText,
                             onClick = { onPageChange(page + 1) },
                         )
+                    } else {
+                        Spacer(Modifier.width(TEXT_SELECTION_PAGE_BUTTON_WIDTH_DP.dp))
                     }
                 }
             }
@@ -336,6 +335,7 @@ internal fun TextSelectionToolbar(
             Spacer(Modifier.height(TEXT_HIGHLIGHT_EDITOR_GAP_DP.dp))
             TextHighlightStyleBar(
                 highlight = highlight,
+                colorMode = colorMode,
                 noteEditorVisible = noteEditorVisible,
                 noteDraft = noteDraft,
                 onNoteEditorVisibleChange = { visible ->
@@ -351,6 +351,7 @@ internal fun TextSelectionToolbar(
                 Spacer(Modifier.height(TEXT_HIGHLIGHT_NOTE_EDITOR_GAP_DP.dp))
                 TextHighlightNoteEditor(
                     value = noteDraft,
+                    colorMode = colorMode,
                     maxHeight = noteEditorMaxHeight,
                     onValueChange = onNoteDraftChange,
                     onDone = onNoteDone,
@@ -363,6 +364,7 @@ internal fun TextSelectionToolbar(
 @Composable
 private fun TextHighlightStyleBar(
     highlight: Bookmark,
+    colorMode: TextSelectionColorMode,
     noteEditorVisible: Boolean,
     noteDraft: String,
     onNoteEditorVisibleChange: (Boolean) -> Unit,
@@ -376,12 +378,14 @@ private fun TextHighlightStyleBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HighlightNoteButton(
+            colorMode = colorMode,
             expanded = noteEditorVisible,
             hasNote = noteDraft.isNotBlank(),
             onClick = { onNoteEditorVisibleChange(!noteEditorVisible) },
         )
         HighlightStyleButton(
             style = Bookmark.STYLE_BACKGROUND,
+            colorMode = colorMode,
             selected = highlight.highlightStyle == Bookmark.STYLE_BACKGROUND,
             color = Color(highlight.highlightColor),
             contentDescription = stringResource(R.string.highlight_style_background),
@@ -389,6 +393,7 @@ private fun TextHighlightStyleBar(
         )
         HighlightStyleButton(
             style = Bookmark.STYLE_UNDERLINE,
+            colorMode = colorMode,
             selected = highlight.highlightStyle == Bookmark.STYLE_UNDERLINE,
             color = Color(highlight.highlightColor),
             contentDescription = stringResource(R.string.highlight_style_underline),
@@ -396,6 +401,7 @@ private fun TextHighlightStyleBar(
         )
         HighlightStyleButton(
             style = Bookmark.STYLE_WAVY_UNDERLINE,
+            colorMode = colorMode,
             selected = highlight.highlightStyle == Bookmark.STYLE_WAVY_UNDERLINE,
             color = Color(highlight.highlightColor),
             contentDescription = stringResource(R.string.highlight_style_wavy),
@@ -404,11 +410,12 @@ private fun TextHighlightStyleBar(
             },
         )
         Spacer(Modifier.width(4.dp))
-        TextSelectionSubtleGlassSurface(
+        TextSelectionMenuSurface(
+            colorMode = colorMode,
             modifier = Modifier
                 .weight(1f)
                 .height(36.dp),
-            shape = RoundedCornerShape(18.dp),
+            cornerRadius = textHighlightControlCornerRadius,
         ) {
             Row(
                 modifier = Modifier.fillMaxSize(),
@@ -433,18 +440,14 @@ private fun TextHighlightStyleBar(
 
 @Composable
 private fun HighlightNoteButton(
+    colorMode: TextSelectionColorMode,
     expanded: Boolean,
     hasNote: Boolean,
     onClick: () -> Unit,
 ) {
-    val containerColor = textSelectionBaseContainerColor()
-    val selectedContainerColor = lerp(
-        containerColor,
-        Color(NgTheme.colors.primary).copy(alpha = containerColor.alpha),
-        0.18f,
-    )
     val contentDescription = stringResource(R.string.bookmark_note)
-    TextSelectionSubtleGlassSurface(
+    TextSelectionMenuSurface(
+        colorMode = colorMode,
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
@@ -453,8 +456,8 @@ private fun HighlightNoteButton(
                 onClickLabel = contentDescription,
                 onClick = onClick,
             ),
-        shape = CircleShape,
-        containerColor = selectedContainerColor.takeIf { expanded },
+        cornerRadius = textHighlightControlCornerRadius,
+        selected = expanded || (hasNote && colorMode == TextSelectionColorMode.BLACK_WHITE),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -465,9 +468,9 @@ private fun HighlightNoteButton(
                 contentDescription = contentDescription,
                 modifier = Modifier.size(20.dp),
                 tint = if (hasNote || expanded) {
-                    Color(NgTheme.colors.primary)
+                    textSelectionControlAccentColor(colorMode)
                 } else {
-                    Color(NgTheme.colors.onSurface)
+                    LocalContentColor.current
                 },
             )
         }
@@ -477,6 +480,7 @@ private fun HighlightNoteButton(
 @Composable
 private fun TextHighlightNoteEditor(
     value: String,
+    colorMode: TextSelectionColorMode,
     maxHeight: Dp,
     onValueChange: (String) -> Unit,
     onDone: () -> Unit,
@@ -495,7 +499,12 @@ private fun TextHighlightNoteEditor(
         keyboardController?.show()
     }
 
+    val blackWhite = colorMode == TextSelectionColorMode.BLACK_WHITE
     val noteStyle = textSelectionSubtleGlassStyle(prominentContent = true)
+    val noteAccentColor = textSelectionControlAccentColor(colorMode)
+    val pointerFill = if (blackWhite) textSelectionBlackSurfaceColor() else noteStyle.containerTop
+    val pointerBorder = if (blackWhite) textSelectionBlackBorderColor() else noteStyle.borderColor
+    val editorTopInset = 6.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -504,13 +513,13 @@ private fun TextHighlightNoteEditor(
                 max = maxHeight.coerceAtLeast(TEXT_HIGHLIGHT_NOTE_EDITOR_HEIGHT_DP.dp),
             ),
     ) {
-        NgGlassSurface(
+        TextSelectionMenuSurface(
+            colorMode = colorMode,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp)
+                .padding(top = editorTopInset)
                 .heightIn(min = 50.dp),
-            shape = RoundedCornerShape(12.dp),
-            style = noteStyle,
+            floatingStyle = { noteStyle },
         ) {
             Row(
                 modifier = Modifier
@@ -528,12 +537,12 @@ private fun TextHighlightNoteEditor(
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     textStyle = TextStyle(
                         fontFamily = NgTheme.fontFamily,
-                        color = Color(NgTheme.colors.onSurface),
+                        color = LocalContentColor.current,
                         fontSize = 14.sp,
                         lineHeight = 18.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    cursorBrush = SolidColor(Color(NgTheme.colors.primary)),
+                    cursorBrush = SolidColor(noteAccentColor),
                     singleLine = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     keyboardActions = KeyboardActions(onDone = { finishEditing() }),
@@ -542,7 +551,7 @@ private fun TextHighlightNoteEditor(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color(NgTheme.colors.primary).copy(alpha = 0.14f))
+                        .background(noteAccentColor.copy(alpha = 0.14f))
                         .clickable(
                             role = Role.Button,
                             onClickLabel = stringResource(R.string.ok),
@@ -554,7 +563,7 @@ private fun TextHighlightNoteEditor(
                         painter = painterResource(R.drawable.ic_check),
                         contentDescription = stringResource(R.string.ok),
                         modifier = Modifier.size(20.dp),
-                        tint = Color(NgTheme.colors.primary),
+                        tint = noteAccentColor,
                     )
                 }
             }
@@ -563,7 +572,7 @@ private fun TextHighlightNoteEditor(
             modifier = Modifier
                 .padding(start = 13.dp)
                 .width(14.dp)
-                .height(8.dp)
+                .height(if (blackWhite) editorTopInset else 8.dp)
                 .align(Alignment.TopStart),
         ) {
             val apex = androidx.compose.ui.geometry.Offset(size.width / 2f, 0f)
@@ -575,10 +584,10 @@ private fun TextHighlightNoteEditor(
                 lineTo(right.x, right.y)
                 close()
             }
-            drawPath(pointer, color = noteStyle.containerTop)
-            val strokeWidth = 0.6.dp.toPx()
-            drawLine(noteStyle.borderColor, left, apex, strokeWidth)
-            drawLine(noteStyle.borderColor, apex, right, strokeWidth)
+            drawPath(pointer, color = pointerFill)
+            val strokeWidth = if (blackWhite) textSelectionMenuBorderWidth.toPx() else 0.6.dp.toPx()
+            drawLine(pointerBorder, left, apex, strokeWidth)
+            drawLine(pointerBorder, apex, right, strokeWidth)
         }
     }
 }
@@ -586,18 +595,14 @@ private fun TextHighlightNoteEditor(
 @Composable
 private fun HighlightStyleButton(
     style: Int,
+    colorMode: TextSelectionColorMode,
     selected: Boolean,
     color: Color,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    val containerColor = textSelectionBaseContainerColor()
-    val selectedContainerColor = lerp(
-        containerColor,
-        Color(NgTheme.colors.primary).copy(alpha = containerColor.alpha),
-        0.18f,
-    )
-    TextSelectionSubtleGlassSurface(
+    TextSelectionMenuSurface(
+        colorMode = colorMode,
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
@@ -606,8 +611,8 @@ private fun HighlightStyleButton(
                 onClickLabel = contentDescription,
                 onClick = onClick,
             ),
-        shape = CircleShape,
-        containerColor = selectedContainerColor.takeIf { selected },
+        cornerRadius = textHighlightControlCornerRadius,
+        selected = selected,
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -627,7 +632,7 @@ private fun HighlightStyleButton(
                 }
                 Text(
                     text = "A",
-                    color = Color(NgTheme.colors.onSurface),
+                    color = LocalContentColor.current,
                     fontSize = 19.sp,
                     lineHeight = 21.sp,
                 )
@@ -715,39 +720,94 @@ private fun HighlightColorButton(
 }
 
 @Composable
+internal fun TextSelectionToolbarPreview(
+    actions: List<TextSelectionAction>,
+    showText: Boolean,
+    colorMode: TextSelectionColorMode,
+    modifier: Modifier = Modifier,
+) {
+    TextSelectionMenuSurface(
+        colorMode = colorMode,
+        modifier = modifier
+            .widthIn(max = TEXT_SELECTION_TOOLBAR_BASE_WIDTH_DP.dp)
+            .fillMaxWidth()
+            .height(TEXT_SELECTION_TOOLBAR_HEIGHT_DP.dp),
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            TextSelectionActionSlots(actions, showText, TEXT_SELECTION_FIRST_PAGE_ACTION_COUNT)
+            MoreButton(showText = showText)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.TextSelectionActionSlots(
+    actions: List<TextSelectionAction>,
+    showText: Boolean,
+    slotCount: Int,
+    onLongClick: (() -> Unit)? = null,
+) {
+    actions.forEach { action ->
+        TextSelectionActionItem(action, showText, onLongClick, Modifier.weight(1f))
+    }
+    repeat(slotCount - actions.size) { Spacer(Modifier.weight(1f)) }
+}
+
+@Composable
 private fun TextSelectionActionItem(
     action: TextSelectionAction,
     showText: Boolean,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
+    val actionModifier = if (onLongClick == null) {
+        Modifier
+    } else {
+        Modifier
             .clip(RoundedCornerShape(9.dp))
             .combinedClickable(
                 role = Role.Button,
                 onClick = action.onClick,
                 onLongClickLabel = stringResource(R.string.switch_selection_read_mode),
                 onLongClick = onLongClick,
-            ),
+            )
+    }
+    TextSelectionToolbarItemContent(
+        title = action.title,
+        showText = showText,
+        modifier = modifier.fillMaxHeight().then(actionModifier),
+    ) { sizeDp ->
+        ActionIcon(
+            action = action,
+            sizeDp = sizeDp,
+            contentDescription = if (showText || onLongClick == null) null else action.title,
+        )
+    }
+}
+
+@Composable
+private fun TextSelectionToolbarItemContent(
+    title: String,
+    showText: Boolean,
+    modifier: Modifier,
+    icon: @Composable (sizeDp: Int) -> Unit,
+) {
+    Column(
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        ActionIcon(
-            action = action,
-            sizeDp = if (showText) 20 else 24,
-            contentDescription = if (showText) null else action.title,
-        )
+        icon(if (showText) 20 else 24)
         if (showText) {
-            Spacer(Modifier.height(1.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = action.title,
-                color = Color(NgTheme.colors.onSurface),
+                text = title,
+                color = LocalContentColor.current,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
-                    lineHeight = 12.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.sp,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -757,27 +817,27 @@ private fun TextSelectionActionItem(
 }
 
 @Composable
-private fun MoreButton(
-    expanded: Boolean,
+private fun RowScope.MoreButton(
     showText: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
+    expanded: Boolean = false,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    Box(
+    val actionModifier = if (onExpandedChange == null) Modifier else Modifier
+        .clip(RoundedCornerShape(9.dp))
+        .combinedClickable(role = Role.Button, onClick = { onExpandedChange(!expanded) })
+    TextSelectionToolbarItemContent(
+        title = stringResource(R.string.more),
+        showText = showText,
         modifier = Modifier
-            .width(TEXT_SELECTION_PAGE_BUTTON_WIDTH_DP.dp)
+            .weight(1f)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(9.dp))
-            .combinedClickable(
-                role = Role.Button,
-                onClick = { onExpandedChange(!expanded) },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+            .then(actionModifier),
+    ) { sizeDp ->
         Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
-            contentDescription = stringResource(R.string.more_menu),
-            modifier = Modifier.size(if (showText) 20.dp else 24.dp),
-            tint = Color(NgTheme.colors.onSurface),
+            painter = painterResource(R.drawable.ic_grid_menu),
+            contentDescription = if (showText || onExpandedChange == null) null else stringResource(R.string.more_menu),
+            modifier = Modifier.size(sizeDp.dp),
+            tint = LocalContentColor.current,
         )
     }
 }
@@ -794,17 +854,14 @@ private fun PageButton(
             .width(TEXT_SELECTION_PAGE_BUTTON_WIDTH_DP.dp)
             .fillMaxHeight()
             .clip(RoundedCornerShape(9.dp))
-            .combinedClickable(
-                role = Role.Button,
-                onClick = onClick,
-            ),
+            .combinedClickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             modifier = Modifier.size(if (showText) 20.dp else 24.dp),
-            tint = Color(NgTheme.colors.onSurface),
+            tint = LocalContentColor.current,
         )
     }
 }
@@ -812,11 +869,12 @@ private fun PageButton(
 @Composable
 internal fun TextSelectionMoreMenu(
     actions: List<TextSelectionAction>,
+    colorMode: TextSelectionColorMode,
     onLongClick: () -> Unit,
 ) {
-    TextSelectionSubtleGlassSurface(
+    TextSelectionMenuSurface(
+        colorMode = colorMode,
         modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(12.dp),
     ) {
         Column(
             modifier = Modifier
@@ -836,34 +894,71 @@ internal fun TextSelectionMoreMenu(
 }
 
 @Composable
-private fun TextSelectionSubtleGlassSurface(
-    modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
-    containerColor: Color? = null,
+private fun TextSelectionMenuSurface(
+    colorMode: TextSelectionColorMode,
+    modifier: Modifier,
+    cornerRadius: Dp = textSelectionMenuCornerRadius,
+    selected: Boolean = false,
+    floatingStyle: @Composable () -> NgGlassStyle = { textSelectionSubtleGlassStyle(selected = selected) },
     content: @Composable () -> Unit,
 ) {
-    NgGlassSurface(
-        modifier = modifier,
-        shape = shape,
-        style = textSelectionSubtleGlassStyle(containerColor),
-    ) {
-        content()
+    val shape = RoundedCornerShape(cornerRadius)
+    when (colorMode) {
+        TextSelectionColorMode.BLACK_WHITE -> Surface(
+            modifier = modifier,
+            shape = shape,
+            color = textSelectionBlackSurfaceColor(),
+            contentColor = Color.White,
+            border = BorderStroke(
+                width = if (selected) 1.dp else textSelectionMenuBorderWidth,
+                color = textSelectionBlackBorderColor(selected),
+            ),
+            content = content,
+        )
+
+        TextSelectionColorMode.FOLLOW_FLOATING -> NgGlassSurface(
+            modifier = modifier,
+            shape = shape,
+            liquidCornerRadius = cornerRadius,
+            style = floatingStyle().copy(contentColor = Color(NgTheme.colors.onSurface)),
+        ) {
+            content()
+        }
     }
 }
 
 @Composable
-private fun textSelectionBaseContainerColor(): Color {
-    val floatingStyle = readFloatingGlassStyle()
-    return lerp(floatingStyle.containerTop, floatingStyle.containerBottom, 0.5f)
+private fun textSelectionBlackSurfaceColor(): Color =
+    Color.Black.copy(alpha = if (NgTheme.snapshot.isEInk) 1f else 0.75f)
+
+@Composable
+private fun textSelectionBlackBorderColor(selected: Boolean = false): Color = Color.White.copy(
+    alpha = when {
+        NgTheme.snapshot.isEInk -> 1f
+        selected -> 0.65f
+        else -> 0.16f
+    },
+)
+
+@Composable
+private fun textSelectionControlAccentColor(colorMode: TextSelectionColorMode): Color = when (colorMode) {
+    TextSelectionColorMode.BLACK_WHITE -> Color.White
+    TextSelectionColorMode.FOLLOW_FLOATING -> Color(NgTheme.colors.primary)
 }
 
 @Composable
 private fun textSelectionSubtleGlassStyle(
-    containerColor: Color? = null,
+    selected: Boolean = false,
     prominentContent: Boolean = false,
 ): NgGlassStyle {
     val floatingStyle = readFloatingGlassStyle()
     val isEInk = NgTheme.snapshot.isEInk
+    val containerColor = if (selected) {
+        val baseColor = lerp(floatingStyle.containerTop, floatingStyle.containerBottom, 0.5f)
+        lerp(baseColor, Color(NgTheme.colors.primary).copy(alpha = baseColor.alpha), 0.18f)
+    } else {
+        null
+    }
     fun prominent(color: Color): Color {
         if (!prominentContent || isEInk) return color
         return color.copy(alpha = (color.alpha + 0.08f).coerceAtMost(0.94f))
@@ -926,10 +1021,12 @@ private fun MoreActionItem(
         Text(
             text = action.title,
             modifier = Modifier.weight(1f),
-            color = Color(NgTheme.colors.onSurface),
+            color = LocalContentColor.current,
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 14.sp,
                 lineHeight = 18.sp,
+                fontWeight = FontWeight.Normal,
+                letterSpacing = 0.sp,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -956,7 +1053,7 @@ private fun ActionIcon(
             painter = painterResource(action.iconRes),
             contentDescription = contentDescription,
             modifier = Modifier.size(sizeDp.dp),
-            tint = Color(NgTheme.colors.onSurface),
+            tint = LocalContentColor.current,
         )
     }
 }

@@ -3,9 +3,23 @@ package io.legado.app.help.ai
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import io.legado.app.R
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
+import okhttp3.RequestBody
+import okio.BufferedSink
+import okio.ByteString
+import okio.ByteString.Companion.decodeBase64
 import java.io.BufferedReader
+
+internal const val OPENAI_IMAGE_TOOL = "image_generation"
+
+internal class AiOpenAiImageRequest(
+    val force: Boolean,
+    val previousImageId: String?,
+    val onStarted: () -> Unit,
+    val onResult: (String, ByteString) -> Unit,
+)
 
 internal class AiOpenAiResponsesCodec(
     private val setting: AiProviderSetting,
@@ -15,6 +29,8 @@ internal class AiOpenAiResponsesCodec(
     private val nativeTools: List<JsonObject> = emptyList(),
     private val webEvents: AiNativeWebEvents? = null,
     private val chatGptAccessToken: String? = null,
+    private val modelInfo: AiModelInfo? = setting.models.firstOrNull { it.id == modelId }?.let(setting::reasoningCatalogInfo),
+    private val imageRequest: AiOpenAiImageRequest? = null,
 ) : AiChatCodec {
     private val codex = setting.isCodexSubscription()
     private val subscription = setting.isOpenAiAccountProvider()
@@ -23,14 +39,22 @@ internal class AiOpenAiResponsesCodec(
         subscription -> "$CHATGPT_API/responses"
         else -> buildAiApiEndpoint(setting.baseUrl, endpoint)
     }.toHttpUrl()
-    private val chatGptWeb = subscription && nativeTools.any { it.stringOrNull("type") == "web_search" }
     private val history = AiNativeChatHistory(setting, modelId, url.toString())
     private val officialDeepSeek = url.isHttps && url.port == 443 && url.host == "api.deepseek.com"
     private val officialOpenAi = url.isHttps && url.port == 443 && url.host == "api.openai.com"
+    private val officialResponses = officialOpenAi && url.encodedPath.trimEnd('/') == "/v1/responses"
+    private val openAiWeb = (subscription || officialResponses) &&
+        nativeTools.any { it.stringOrNull("type") == "web_search" }
     private val officialOpenRouter = url.isOpenRouterApi("responses")
     private val openAiReasoningModel = OPENAI_REASONING_MODEL.containsMatchIn(
         modelId.substringAfterLast('/').lowercase()
     )
+    private val completedImages = hashSetOf<String>()
+    private var imageStarted = false
+
+    init {
+        require(imageRequest == null || officialResponses)
+    }
 
     override fun request(
         messages: List<JsonObject>,
@@ -43,8 +67,7 @@ internal class AiOpenAiResponsesCodec(
             params.disableThinking -> "none"
             params.enableThinking -> params.reasoningEffort
             else -> null
-        }?.takeIf { value -> !subscription || setting.models.firstOrNull { it.id == modelId }
-            ?.modelInfo?.effortLevels?.value?.contains(value) == true }
+        }?.takeIf { value -> !subscription || value in modelInfo?.effortLevels?.value.orEmpty() }
         val body = JsonObject().apply {
             addProperty("model", modelId)
             addProperty("stream", stream || subscription)
@@ -68,13 +91,13 @@ internal class AiOpenAiResponsesCodec(
                 add("reasoning", JsonObject().apply { addProperty("effort", effort) })
             }
             val encryptedReasoning = officialOpenAi && openAiReasoningModel
-            if (encryptedReasoning || chatGptWeb) {
+            if (encryptedReasoning || openAiWeb) {
                 add("include", JsonArray().apply {
                     if (encryptedReasoning) add("reasoning.encrypted_content")
-                    if (chatGptWeb) add("web_search_call.action.sources")
+                    if (openAiWeb) add("web_search_call.action.sources")
                 })
             }
-            if (tools.isNotEmpty() || nativeTools.isNotEmpty()) {
+            if (tools.isNotEmpty() || nativeTools.isNotEmpty() || imageRequest != null) {
                 add("tools", JsonArray().apply {
                     if (subscription && tools.isNotEmpty()) {
                         add(JsonObject().apply {
@@ -85,7 +108,14 @@ internal class AiOpenAiResponsesCodec(
                         })
                     } else tools.forEach { add(functionDefinition(it)) }
                     nativeTools.forEach { add(it.deepCopy()) }
+                    if (imageRequest != null) add(JsonObject().apply {
+                        addProperty("type", OPENAI_IMAGE_TOOL)
+                        addProperty("model", "gpt-image-2.5-sunburst")
+                    })
                 })
+                if (imageRequest?.force == true) {
+                    add("tool_choice", JsonObject().apply { addProperty("type", OPENAI_IMAGE_TOOL) })
+                }
             } else if (params.jsonResponse) {
                 add("text", JsonObject().apply {
                     add("format", JsonObject().apply { addProperty("type", "json_object") })
@@ -93,12 +123,20 @@ internal class AiOpenAiResponsesCodec(
             }
         }
         val token = if (subscription) requireNotNull(chatGptAccessToken) else setting.apiKeyForRequest()
+        val payload = jsonBody(body)
+        val requestBody = if (imageRequest == null) payload else object : RequestBody() {
+            override fun contentType() = payload.contentType()
+            override fun contentLength() = payload.contentLength()
+            override fun writeTo(sink: BufferedSink) = payload.writeTo(sink)
+            override fun isOneShot() = true
+        }
+        if (imageRequest?.force == true) startImage()
         return Request.Builder()
             .url(url)
             .header("Authorization", "Bearer $token")
             .apply { if (codex) addCodexWorkspace(token) }
             .addOpenCodeProviderHeaders(setting, conversationId)
-            .post(jsonBody(body))
+            .post(requestBody)
             .build()
     }
 
@@ -238,7 +276,7 @@ internal class AiOpenAiResponsesCodec(
         }
         val outputs = json.arrayOrNull("output")?.objectParts()
             ?: if (finish != null) emptyList() else error("Responses 未返回 output")
-        webEvents?.responsesResult(outputs, inline = chatGptWeb)
+        webEvents?.responsesResult(outputs, inline = openAiWeb)
         val calls = JsonArray()
         val replayItems = JsonArray()
         val callIds = hashSetOf<String>()
@@ -277,11 +315,15 @@ internal class AiOpenAiResponsesCodec(
                     replayItems.add(item.replayItem())
                 }
                 "web_search_call" -> {
-                    check(deepSeekWeb || chatGptWeb) { "Responses 返回了未支持的网页工具" }
+                    check(deepSeekWeb || openAiWeb) { "Responses 返回了未支持的网页工具" }
                     if (deepSeekWeb) replayItems.add(item.replayItem())
                 }
+                "image_generation_call" -> readImage(item)
                 else -> error("Responses 返回了不支持的输出项：$type")
             }
+        }
+        if (imageRequest?.force == true && finish == null && !refused && completedImages.isEmpty()) {
+            throw AiChatGptException(R.string.ai_openai_image_invalid)
         }
         val usage = json.objectOrNull("usage")?.let {
             AiChatUsage(it.intOrNull("input_tokens"), it.intOrNull("output_tokens"), it.intOrNull("total_tokens"))
@@ -298,7 +340,30 @@ internal class AiOpenAiResponsesCodec(
                 else -> "stop"
             },
             usage = usage
-        )
+        ).copy(hasGeneratedImage = completedImages.isNotEmpty())
+    }
+
+    private fun startImage() {
+        if (imageStarted) return
+        imageStarted = true
+        imageRequest?.onStarted?.invoke()
+    }
+
+    private fun readImage(item: JsonObject) {
+        val request = checkNotNull(imageRequest) { "Responses 返回了未启用的生图工具" }
+        val status = item.stringOrNull("status")
+        if (status != null && status != "completed") return
+        val encoded = item.stringOrNull("result")?.takeIf { it.isNotBlank() } ?: return
+        val id = item.stringOrNull("id")?.takeIf(String::isNotBlank)
+            ?: throw AiChatGptException(R.string.ai_openai_image_invalid)
+        if (id in completedImages) return
+        val image = encoded.takeIf { it.length <= MAX_IMAGE_BASE64_LENGTH }?.decodeBase64()
+        if (image == null || image.size > MAX_IMAGE_BYTES || image.aiImageMimeType() == null) {
+            throw AiChatGptException(R.string.ai_openai_image_invalid)
+        }
+        startImage()
+        request.onResult(id, image)
+        completedImages += id
     }
 
     private fun List<JsonObject>.messageText(): String = asSequence()
@@ -335,6 +400,11 @@ internal class AiOpenAiResponsesCodec(
             if (subscription && frame.objectOrNull("error") != null) throw chatGptRequestError(null, frame)
             frame.requireNoAiError(event)
             webEvents?.responsesProgress(type, frame)
+            val item = frame.objectOrNull("item")
+            val imageItem = item?.stringOrNull("type") == "image_generation_call"
+            if (imageRequest != null && (type?.startsWith("response.image_generation_call.") == true ||
+                    type == "response.output_item.added" && imageItem)
+            ) startImage()
             when (type) {
                 "response.output_text.delta", "response.reasoning_text.delta", "response.reasoning_summary_text.delta" -> {
                     val delta = frame.stringOrNull("delta").orEmpty()
@@ -344,8 +414,14 @@ internal class AiOpenAiResponsesCodec(
                 }
                 "response.output_item.done" -> {
                     val index = frame.intOrNull("output_index")
-                    val item = frame.objectOrNull("item")
-                    if (index != null && index >= 0 && item != null) finishedItems[index] = item
+                    if (item != null) {
+                        if (imageItem && imageRequest != null) {
+                            readImage(item)
+                            // The final event may repeat the same completed image.
+                            item.remove("result")
+                        }
+                        if (index != null && index >= 0) finishedItems[index] = item
+                    }
                     false
                 }
                 "response.completed", "response.incomplete", "response.failed", "response.cancelled" -> {
@@ -379,6 +455,8 @@ internal class AiOpenAiResponsesCodec(
 
     private companion object {
         const val CHATGPT_TOOL_NAMESPACE = "reading_ng"
+        const val MAX_IMAGE_BYTES = 32 * 1024 * 1024
+        const val MAX_IMAGE_BASE64_LENGTH = (MAX_IMAGE_BYTES + 2) / 3 * 4
         val OPENAI_REASONING_MODEL = Regex("^(?:gpt-[56](?:[.-]|$)|o[134](?:-|$))")
     }
 }

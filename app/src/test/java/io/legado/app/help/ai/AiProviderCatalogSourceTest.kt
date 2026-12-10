@@ -61,6 +61,31 @@ class AiProviderCatalogSourceTest {
     }
 
     @Test
+    fun onlyTheKeyAndSourceThatLoadedTheCatalogCanRestoreIt() {
+        val original = provider.withFetchedModels(listOf(catalogModel))
+        val gson = Gson()
+        // A saved provider from an older build has no pending fingerprint.
+        val legacy = gson.toJsonTree(original).asJsonObject.apply { remove("pendingCatalogKeyFingerprint") }
+        val loaded = gson.fromJson(legacy, AiProviderSetting::class.java)
+        fun move(from: AiProviderSetting, key: String) = from.copy(apiKey = key).withRequestConfiguration(from)
+        val empty = move(loaded, "")
+        val stored = gson.toJson(empty)
+        assertFalse(stored.contains(original.apiKey))
+        val reopened = gson.fromJson(stored, AiProviderSetting::class.java)
+        val different = move(reopened, "other-key")
+        assertTrue(different.catalogRefreshRequired)
+        val restored = move(different, original.apiKey)
+        assertFalse(restored.catalogRefreshRequired)
+        assertNull(restored.pendingCatalogKeyFingerprint)
+        assertFalse(restored.matchesCatalogRequest(original))
+        assertTrue(move(different.withFetchedModels(listOf(catalogModel)), original.apiKey).catalogRefreshRequired)
+        val otherSource = reopened.copy(baseUrl = "https://other.invalid/v1").withRequestConfiguration(reopened)
+        val back = otherSource.copy(baseUrl = loaded.baseUrl).withRequestConfiguration(otherSource)
+        assertTrue(move(back, original.apiKey).catalogRefreshRequired)
+        assertTrue(move(loaded.copy(catalogRefreshRequired = true), "").let { move(it, original.apiKey) }.catalogRefreshRequired)
+    }
+
+    @Test
     fun anInFlightCatalogStillCannotBeSavedAfterTheSettingsChangeAwayAndBack() {
         val moved = provider.copy(baseUrl = "https://other.invalid/v1").withRequestConfiguration(provider)
         val returned = moved.copy(baseUrl = provider.baseUrl).withRequestConfiguration(moved)

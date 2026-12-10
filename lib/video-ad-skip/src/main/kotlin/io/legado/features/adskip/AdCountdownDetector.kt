@@ -12,6 +12,7 @@ class AdCountdownDetector {
         Regex("^(?:ad|advertisement)(?:endsin|timeleft|remaining|:)?$countdown$", RegexOption.IGNORE_CASE),
     )
     private var previous: Reading? = null
+    val hasCandidate: Boolean get() = previous != null
 
     fun inspect(positionMs: Long, durationMs: Long, lines: Iterable<String>): AdSegment? {
         val values = lines.mapNotNull(::readSeconds).distinct()

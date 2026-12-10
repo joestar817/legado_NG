@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.epub
 
+import io.legado.app.ui.book.read.page.api.SelectionEdgeHold
+
 /** Transient pointer/viewport coordination; the controller still owns the only logical range. */
 internal class EpubSelectionDrag(var x: Float, var y: Float) {
     var pressed = true
@@ -11,9 +13,9 @@ internal class EpubSelectionDrag(var x: Float, var y: Float) {
     var inFlight = false
     var awaitingViewport = false
     var chapterTarget: Int? = null
-    var edge = 0
-        private set
-    private var edgeSince = 0L
+    private val edgeHold = SelectionEdgeHold()
+    val edge get() = edgeHold.direction
+    private var lastScrollAt = 0L
     var finalHit = false
     var initialHit = false
 
@@ -27,13 +29,19 @@ internal class EpubSelectionDrag(var x: Float, var y: Float) {
 
     fun updateEdge(direction: Int, now: Long) {
         val next = direction.coerceIn(-1, 1)
-        if (next != edge) edgeSince = now
-        edge = next
+        if (next != edge) lastScrollAt = 0L
+        edgeHold.update(next, now)
     }
 
-    fun canAdvance(now: Long) = pressed && !inFlight && !awaitingViewport && edge != 0 && now - edgeSince >= 350L
+    fun canAdvance(now: Long) = pressed && !inFlight && !awaitingViewport && edgeHold.canAdvance(now)
 
-    fun didAdvance(now: Long, repeatDelay: Long = 350L) { edgeSince = now - (350L - repeatDelay) }
+    fun didAdvance(now: Long, continuous: Boolean = false) = edgeHold.advanced(now, continuous)
+
+    fun scrollDistance(now: Long): Float {
+        val elapsed = if (lastScrollAt == 0L) 16L else (now - lastScrollAt).coerceIn(1L, 40L)
+        lastScrollAt = now
+        return edge * elapsed * 0.40f
+    }
 
     fun finish() {
         pressed = false

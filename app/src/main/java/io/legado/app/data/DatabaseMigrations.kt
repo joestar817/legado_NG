@@ -7,6 +7,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
+import io.legado.app.utils.GSON
+import io.legado.app.utils.fromJsonObject
 
 object DatabaseMigrations {
 
@@ -26,6 +28,7 @@ object DatabaseMigrations {
             migration_103_104, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_110_111,
             migration_111_112, migration_112_113, migration_113_114, migration_119_120,
+            migration_122_123,
         )
     }
 
@@ -34,6 +37,179 @@ object DatabaseMigrations {
             db.execSQL("CREATE TABLE IF NOT EXISTS `readingTimeTotal` (`id` INTEGER NOT NULL, `readTime` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
             // Preserve the displayed historical total once. Old book/day rows are never recalculated.
             db.execSQL("INSERT INTO `readingTimeTotal` (`id`, `readTime`) SELECT 1, COALESCE(SUM(`readTime`), 0) FROM `readRecord`")
+        }
+    }
+
+    private val migration_122_123 = object : Migration(122, 123) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Reuse a compatible role's ID without merging two different explicit voice choices.
+            db.execSQL(
+                """
+                CREATE TEMP TABLE castingCardMigration AS
+                SELECT card.id AS cardId, card.workKey, card.name, card.enabled, (
+                    SELECT role.id FROM bookTtsCastRoles AS role
+                    WHERE role.workKey = card.workKey AND (
+                        (role.linkedCharacterId = card.id AND (card.enabled = 0 OR role.ignored = 0 OR NOT EXISTS (
+                            SELECT 1 FROM bookCharacterTtsBindings AS binding
+                            WHERE binding.workKey = card.workKey AND binding.targetType = 'character'
+                              AND binding.targetId = card.id
+                        ))) OR (role.linkedCharacterId IS NULL AND role.name = card.name AND role.ignored = (card.enabled = 0))
+                    ) AND NOT EXISTS (
+                        SELECT 1 FROM bookCharacterTtsBindings AS cardVoice
+                        JOIN bookCharacterTtsBindings AS roleVoice ON roleVoice.workKey = cardVoice.workKey
+                            AND roleVoice.targetType = 'cast_role' AND roleVoice.targetId = role.id
+                            AND roleVoice.engineId = cardVoice.engineId
+                        WHERE cardVoice.workKey = card.workKey AND cardVoice.targetType = 'character'
+                          AND cardVoice.targetId = card.id
+                          AND cardVoice.bindingMode IN ('manual', 'inherit')
+                          AND roleVoice.bindingMode IN ('manual', 'inherit')
+                          AND (cardVoice.voiceId IS NOT roleVoice.voiceId OR cardVoice.bindingMode != roleVoice.bindingMode
+                              OR cardVoice.emotionStyleMapJson != roleVoice.emotionStyleMapJson)
+                    )
+                    ORDER BY role.linkedCharacterId IS NULL, role.id LIMIT 1
+                ) AS castId
+                FROM bookCharacters AS card
+                WHERE card.enabled = 0 OR EXISTS (
+                    SELECT 1 FROM bookCharacterTtsBindings AS binding
+                    WHERE binding.workKey = card.workKey AND binding.targetType = 'character'
+                      AND binding.targetId = card.id
+                ) OR EXISTS (
+                    SELECT 1 FROM bookTtsCastRoles AS role
+                    WHERE role.workKey = card.workKey AND role.linkedCharacterId = card.id
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE UNIQUE INDEX castingCardMigration_castId ON castingCardMigration(castId)")
+            data class UnmappedCard(val id: Long, val workKey: String, val name: String)
+            val unmapped = db.query(
+                "SELECT cardId, workKey, name FROM castingCardMigration WHERE castId IS NULL ORDER BY cardId"
+            ).use { rows ->
+                buildList {
+                    while (rows.moveToNext()) add(UnmappedCard(rows.getLong(0), rows.getString(1), rows.getString(2)))
+                }
+            }
+            unmapped.forEach { card ->
+                var name = card.name
+                var suffix = 2
+                while (db.query(
+                        """
+                        SELECT 1 FROM bookTtsCastRoles WHERE workKey = ? AND name = ?
+                        UNION ALL
+                        SELECT 1 FROM bookCharacters WHERE workKey = ? AND name = ? AND id != ?
+                        LIMIT 1
+                        """.trimIndent(),
+                        arrayOf<Any>(card.workKey, name, card.workKey, name, card.id)
+                    ).use { it.moveToFirst() }
+                ) name = "${card.name}（${suffix++}）"
+                db.execSQL(
+                    """
+                    INSERT INTO bookTtsCastRoles (
+                        workKey, name, gender, aliasesJson, linkedCharacterId, source,
+                        identityState, nameType, identityEvidence, genderEvidence, ignored, createdAt, updatedAt
+                    )
+                    SELECT workKey, ?, gender, COALESCE(aliasesJson, '[]'), id,
+                        'character_pool', 'stable', 'proper_name', 'explicit', 'explicit', enabled = 0, createdAt, updatedAt
+                    FROM bookCharacters WHERE id = ?
+                    """.trimIndent(),
+                    arrayOf<Any>(name, card.id)
+                )
+                db.execSQL("UPDATE castingCardMigration SET castId = last_insert_rowid() WHERE cardId = ?", arrayOf(card.id))
+            }
+            // Keep the old IDs and their bindings addressable, but link each card to just one role.
+            db.execSQL(
+                """
+                UPDATE bookTtsCastRoles SET
+                    ignored = CASE WHEN EXISTS (
+                        SELECT 1 FROM castingCardMigration AS entry WHERE entry.cardId = linkedCharacterId AND entry.enabled = 0
+                    ) THEN 1 ELSE ignored END,
+                    linkedCharacterId = NULL,
+                    source = 'character_pool'
+                WHERE EXISTS (
+                    SELECT 1 FROM castingCardMigration AS entry
+                    WHERE entry.workKey = bookTtsCastRoles.workKey AND entry.cardId = linkedCharacterId AND entry.castId != id
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                UPDATE bookTtsCastRoles SET
+                    linkedCharacterId = (SELECT cardId FROM castingCardMigration WHERE castId = bookTtsCastRoles.id),
+                    source = 'character_pool',
+                    identityState = 'stable',
+                    ignored = CASE WHEN EXISTS (
+                        SELECT 1 FROM castingCardMigration WHERE castId = bookTtsCastRoles.id AND enabled = 0
+                    ) THEN 1 ELSE ignored END
+                WHERE id IN (SELECT castId FROM castingCardMigration)
+                """.trimIndent()
+            )
+            val aliasUpdates = db.query(
+                """
+                SELECT role.id, role.name, role.aliasesJson, card.name, card.aliasesJson
+                FROM castingCardMigration AS entry
+                JOIN bookCharacters AS card ON card.id = entry.cardId
+                JOIN bookTtsCastRoles AS role ON role.id = entry.castId
+                """.trimIndent()
+            ).use { rows ->
+                buildMap {
+                    while (rows.moveToNext()) {
+                        val roleId = rows.getLong(0)
+                        val roleName = rows.getString(1)
+                        val aliases = get(roleId) ?: rows.getString(2).let {
+                            GSON.fromJsonObject<List<String>>(it).getOrNull().orEmpty()
+                        }
+                        val cardAliases = rows.getString(4)?.let {
+                            GSON.fromJsonObject<List<String>>(it).getOrNull()
+                        }.orEmpty()
+                        put(roleId, (aliases + rows.getString(3) + cardAliases)
+                            .map(String::trim)
+                            .filter { it.isNotBlank() && !it.equals(roleName, ignoreCase = true) }
+                            .distinctBy { it.lowercase() })
+                    }
+                }
+            }
+            aliasUpdates.forEach { (roleId, aliases) ->
+                db.execSQL("UPDATE bookTtsCastRoles SET aliasesJson = ? WHERE id = ?", arrayOf(GSON.toJson(aliases), roleId))
+            }
+            // Compatibility above excludes conflicting explicit choices. Prefer explicit over automatic.
+            db.execSQL(
+                """
+                INSERT OR REPLACE INTO bookCharacterTtsBindings (
+                    workKey, targetType, targetId, engineId, voiceId, bindingMode, emotionStyleMapJson,
+                    autoConfidence, autoEvidenceSignature, createdAt, updatedAt
+                )
+                SELECT old.workKey, 'cast_role', entry.castId, old.engineId, old.voiceId, old.bindingMode,
+                    old.emotionStyleMapJson, old.autoConfidence, old.autoEvidenceSignature,
+                    old.createdAt, old.updatedAt
+                FROM bookCharacterTtsBindings AS old
+                JOIN castingCardMigration AS entry ON entry.workKey = old.workKey AND entry.cardId = old.targetId
+                WHERE old.targetType = 'character' AND entry.castId IS NOT NULL
+                  AND (old.bindingMode IN ('manual', 'inherit') OR NOT EXISTS (
+                    SELECT 1 FROM bookCharacterTtsBindings AS current
+                    WHERE current.workKey = old.workKey AND current.targetType = 'cast_role'
+                      AND current.targetId = entry.castId AND current.engineId = old.engineId
+                      AND current.bindingMode IN ('manual', 'inherit')
+                  ))
+                """.trimIndent()
+            )
+            db.execSQL(
+                """
+                DELETE FROM bookCharacterTtsBindings WHERE targetType = 'character' AND EXISTS (
+                    SELECT 1 FROM castingCardMigration AS entry
+                    WHERE entry.workKey = bookCharacterTtsBindings.workKey AND entry.cardId = bookCharacterTtsBindings.targetId
+                )
+                """.trimIndent()
+            )
+            db.execSQL("UPDATE bookCharacters SET enabled = 1 WHERE enabled = 0")
+            db.execSQL(
+                """
+                UPDATE bookTtsCastRoles SET linkedCharacterId = NULL, source = 'character_pool'
+                WHERE linkedCharacterId IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM bookCharacters AS card
+                    WHERE card.workKey = bookTtsCastRoles.workKey AND card.id = bookTtsCastRoles.linkedCharacterId
+                )
+                """.trimIndent()
+            )
+            db.execSQL("DROP TABLE castingCardMigration")
         }
     }
 

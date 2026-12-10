@@ -12,6 +12,7 @@ internal class AiGeminiContentCodec(
     private val setting: AiProviderSetting,
     modelId: String,
     modelInfo: AiModelInfo? = null,
+    private val stopOnFinishReason: Boolean = false,
 ) : AiChatCodec {
     private val modelId = modelId.removePrefix("models/")
     private val history = AiNativeChatHistory(setting, this.modelId)
@@ -188,7 +189,7 @@ internal class AiGeminiContentCodec(
             if (decoder.accept(json, event)) {
                 onUpdate(decoder.content.toString(), decoder.thoughts.toString().takeIf(String::isNotBlank))
             }
-            false
+            stopOnFinishReason && decoder.finish != null
         }
         if (decoder.finish == null) throw AiChatIncompleteStreamException("Gemini 流式响应提前结束")
         return decoder.reply()

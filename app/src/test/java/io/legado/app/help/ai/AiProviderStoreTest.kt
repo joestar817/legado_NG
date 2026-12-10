@@ -11,6 +11,7 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.defaultSharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,7 +71,7 @@ class AiProviderStoreTest {
                 id = "custom_openai_1",
                 type = AiProviderType.OPENAI,
                 builtIn = false,
-                name = "Custom OpenCode",
+                name = "OpenCode",
                 apiKey = "test-key",
                 baseUrl = "https://opencode.ai/inference/go",
                 model = "custom-model",
@@ -82,7 +83,33 @@ class AiProviderStoreTest {
 
             val providers = AiProviderStore.providers()
             assertEquals(custom, providers.single { it.id == custom.id })
-            assertEquals("OpenCode", providers.single { it.id == AiDefaultProviders.OPENCODE_ID }.name)
+            assertEquals("OpenCode Go", providers.single { it.id == AiDefaultProviders.OPENCODE_ID }.name)
+        }
+    }
+
+    @Test
+    fun `loading old OpenCode name updates only the built in display name`() {
+        withRestoredProviders {
+            val id = AiDefaultProviders.OPENCODE_ID
+            val configured = AiDefaultProviders.all().single { it.id == id }.copy(
+                name = "My OpenCode",
+                apiKey = "test-key",
+                baseUrl = "https://proxy.example.com/inference/go",
+                model = "beam-free",
+                availableModelIds = listOf("beam-free"),
+                availableModelSelectionInitialized = true,
+                streamResponseEnabled = true,
+            ).withFetchedModels(listOf(AiModel("beam-free"), AiModel("another-model")))
+            AiProviderStore.saveProviders(listOf(configured))
+            val before = requireNotNull(AiProviderStore.provider(id))
+            assertEquals("My OpenCode", before.name)
+
+            AiProviderStore.saveProviders(listOf(before.copy(name = "OpenCode")))
+
+            val after = requireNotNull(AiProviderStore.provider(id))
+            assertEquals(before.copy(name = "OpenCode Go"), after)
+            assertEquals("beam-free", after.availableCatalogModel(after.model)?.id)
+            assertNull(after.availableCatalogModel("another-model"))
         }
     }
 

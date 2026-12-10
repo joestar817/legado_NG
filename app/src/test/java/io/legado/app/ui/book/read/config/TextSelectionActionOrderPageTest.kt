@@ -11,14 +11,17 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.help.config.TextSelectionActionOrder
 import io.legado.app.help.config.TextSelectionBuiltInAction
+import io.legado.app.help.config.TextSelectionColorMode
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,10 +51,10 @@ class TextSelectionActionOrderPageTest {
                 }
             }
 
-            composeRule.onAllNodesWithText("Speech").assertCountEquals(1)
+            composeRule.onAllNodesWithText("AI clean").assertCountEquals(1)
             composeRule.onNodeWithContentDescription("Save").assertDoesNotExist()
             composeRule.onNodeWithContentDescription("Replace").assertIsOn().performClick()
-            composeRule.onAllNodesWithText("Speech").assertCountEquals(2)
+            composeRule.onAllNodesWithText("AI clean").assertCountEquals(2)
             composeRule.runOnIdle { assertTrue("replace" in TextSelectionActionOrder.disabledKeys()) }
 
             composeRule.onNodeWithContentDescription("Back").performClick()
@@ -96,6 +99,31 @@ class TextSelectionActionOrderPageTest {
         } finally {
             TextSelectionActionOrder.save(originalOrder, originalDisabled)
             TextSelectionActionOrder.setShowText(originalShowText)
+        }
+    }
+
+    @Test
+    fun colorSchemeChangesImmediatelyAndSurvivesReopening() {
+        val originalMode = TextSelectionActionOrder.colorMode()
+        try {
+            TextSelectionActionOrder.setColorMode(TextSelectionColorMode.BLACK_WHITE)
+            var visible by mutableStateOf(true)
+            composeRule.setContent {
+                NgAppTheme(snapshot = testTheme(), updateSystemBars = false) {
+                    if (visible) TextSelectionActionOrderPage(onBack = { visible = false })
+                }
+            }
+            composeRule.onNodeWithText("Color scheme").performClick()
+            composeRule.onNodeWithText("Follow floating colors").performClick()
+            composeRule.runOnIdle {
+                assertEquals(TextSelectionColorMode.FOLLOW_FLOATING, TextSelectionActionOrder.colorMode())
+            }
+
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.runOnIdle { visible = true }
+            composeRule.onAllNodesWithText("Follow floating colors").assertCountEquals(1)
+        } finally {
+            TextSelectionActionOrder.setColorMode(originalMode)
         }
     }
 

@@ -86,6 +86,7 @@ data class BookTtsCastRole(
 ) {
     object Source {
         const val AI_STORYBOARD = "ai_storyboard"
+        const val CHARACTER_POOL = "character_pool"
     }
 
     object IdentityState {
