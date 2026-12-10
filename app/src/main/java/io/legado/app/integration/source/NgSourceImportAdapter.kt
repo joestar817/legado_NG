@@ -7,12 +7,18 @@ import io.legado.app.integration.FeatureBootstrap
 import io.legado.app.utils.GSON
 import io.legado.features.api.source.ImportResult
 
+internal class SourceRuleImportException(message: String) : NoStackTraceException(message)
+
 object NgSourceImportAdapter {
     fun decompress(text: String): String = FeatureBootstrap.features.decompressSource(text)
 
     fun convertOrNull(text: String): List<BookSource>? = when (val result = FeatureBootstrap.features.importSource(text)) {
         ImportResult.NotHandled -> null
-        is ImportResult.Failed -> throw NoStackTraceException(result.message)
+        is ImportResult.Failed -> throw if (result.kind == ImportResult.Failed.Kind.ENCRYPTED_RULE) {
+            SourceRuleImportException(result.message)
+        } else {
+            NoStackTraceException(result.message)
+        }
         is ImportResult.Converted -> result.sources.map { GSON.fromJson(it.json, BookSource::class.java) }
     }
 

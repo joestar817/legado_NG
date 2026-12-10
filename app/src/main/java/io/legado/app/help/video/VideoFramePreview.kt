@@ -1,6 +1,7 @@
 package io.legado.app.help.video
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.net.Uri
 import android.util.LruCache
 import android.os.SystemClock
@@ -11,8 +12,10 @@ import okhttp3.HttpUrl
 import okhttp3.Request
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -31,11 +34,19 @@ internal data class VideoFramePreviewState(
     val visible get() = revision != null
 }
 
-internal class VideoFramePreview(private val scope: CoroutineScope) {
+internal class VideoFramePreview(
+    private val scope: CoroutineScope,
+    private val downloadImage: suspend (Request) -> ByteArray? = { VideoStoryboard.download(it) },
+    private val decodeImage: (ByteArray, Rect?) -> Bitmap? = { bytes, crop -> VideoStoryboard.decode(bytes, crop) },
+) {
     private val mutableState = MutableStateFlow(VideoFramePreviewState())
     val state = mutableState.asStateFlow()
     private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.allocationByteCount
+    }
+
+    private val sheets = object : LruCache<HttpUrl, ByteArray>(8 * 1024 * 1024) {
+        override fun sizeOf(key: HttpUrl, value: ByteArray) = value.size
     }
 
     private class Media(
@@ -60,8 +71,12 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
     private var media: Media? = null
     private data class Target(val fine: String, val source: String?, val coarse: String)
     private data class Image(val slot: String, val nearby: Boolean)
+    private data class SheetRequest(val image: HttpUrl, val bytes: Deferred<ByteArray?>)
 
     private var target: Target? = null
+    private var previewPosition = 0L
+    private var sourceIndex: Job? = null
+    private var sheetRequest: SheetRequest? = null
     private var refine: Job? = null
     private var hls: VideoHlsCache? = null
     private var load: Job? = null
@@ -102,6 +117,13 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         generate?.cancel()
         stopPrefetch()
         moveTo(revision, position)
+        val current = media ?: return
+        if (current.storyboard == null && current.loadThumbnails != null) {
+            sourceIndex = scope.launch {
+                resolveStoryboard(current) ?: return@launch
+                if (media === current && state.value.revision == revision) moveTo(revision, previewPosition)
+            }
+        }
     }
 
     fun move(revision: Int, position: Long) {
@@ -114,15 +136,17 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
             mutableState.value = VideoFramePreviewState(revision)
             return
         }
+        previewPosition = position
         val fine = fineSlot(position)
-        val source = current.storyboard?.at(position)?.slot
-        val requested = Target(fine, source, coarseSlot(current, position))
+        val source = current.storyboard?.at(position)
+        val requested = Target(fine, source?.slot, coarseSlot(current, position))
         if (state.value.revision == revision && target == requested) return
         target = requested
         load?.cancel()
         refine?.cancel()
+        if (sheetRequest?.image != source?.image) stopSheetRequest()
 
-        val primary = listOfNotNull(Image(fine, false), source?.let { Image(it, false) })
+        val primary = listOfNotNull(Image(fine, false), source?.let { Image(it.slot, false) })
         val nearby = nearbySlots(current, position)
         val candidates = primary + nearby
         val memoryIndex = candidates.indexOfFirst { cache[it.slot] != null }
@@ -145,11 +169,20 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
                 }
                 null
             }
-            if (better != null && media === current && state.value.revision == revision && target == requested) {
+            if (!isCurrent(current, revision, requested)) return@launch
+            if (better != null) {
                 val (image, bitmap) = better
                 cache.put(image.slot, bitmap)
                 mutableState.value = VideoFramePreviewState(revision, bitmap, image.nearby)
             }
+            if (source == null || better?.first?.nearby == false || cached?.nearby == false) return@launch
+            val storyboard = current.storyboard ?: return@launch
+            val bytes = loadSheet(current, storyboard, source.image) ?: return@launch
+            val bitmap = withContext(imageReader) { decodeImage(bytes, source.crop) } ?: return@launch
+            if (!isCurrent(current, revision, requested)) return@launch
+            cache.put(source.slot, bitmap)
+            mutableState.value = VideoFramePreviewState(revision, bitmap)
+            withContext(imageReader) { VideoTimelineImages.write(current.key, source.slot, bitmap) }
         }
         if (cached?.nearby != false) {
             val hlsFrame = hls?.frameAt(position)
@@ -176,6 +209,25 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
                 }
             }
         }
+    }
+
+    private fun isCurrent(current: Media, revision: Int, requested: Target) =
+        media === current && state.value.revision == revision && target == requested
+
+    private suspend fun loadSheet(current: Media, storyboard: VideoStoryboard, image: HttpUrl): ByteArray? {
+        sheets[image]?.let { return it }
+        // Keep a sheet download alive while the finger moves between its tiles.
+        val pending = sheetRequest?.takeIf { it.image == image } ?: SheetRequest(image, scope.async {
+            downloadImage(storyboardRequest(current, storyboard, image))?.also {
+                if (media === current) sheets.put(image, it)
+            }
+        }).also { sheetRequest = it }
+        return pending.bytes.await()
+    }
+
+    private fun stopSheetRequest() {
+        sheetRequest?.bytes?.cancel()
+        sheetRequest = null
     }
 
     private fun nearbySlots(media: Media, position: Long): List<Image> {
@@ -309,42 +361,50 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         if (now < current.nextPrefetchAt) return
         current.nextPrefetchAt = now + 1_500
         prefetch = scope.launch {
-            val storyboard = current.storyboard ?: run {
-                val load = current.loadThumbnails
-                val thumbnails = try {
-                    withTimeoutOrNull(8_000) { withContext(Dispatchers.IO) { load?.invoke() } }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: Exception) {
-                    null
-                }
-                current.loadThumbnails = null
-                thumbnails?.let { VideoStoryboard(current.address, it, current.duration) }
-                    ?.also { current.storyboard = it } ?: return@launch
-            }
+            val storyboard = resolveStoryboard(current) ?: return@launch
             val next = withContext(Dispatchers.IO) {
                 storyboard.images.entries.firstOrNull { (image, tiles) ->
                     image !in current.triedImages && tiles.any { !VideoTimelineImages.contains(current.key, it.slot) }
                 }
             } ?: return@launch
-            val request = Request.Builder().url(next.key)
-            if (storyboard.sameOrigin(next.key)) {
-                current.headers.forEach { (name, value) ->
-                    if (name.lowercase() in storyboardHeaders) runCatching { request.header(name, value) }
-                }
-            }
-            val bytes = VideoStoryboard.download(request.build())
+            val bytes = sheets[next.key] ?: downloadImage(storyboardRequest(current, storyboard, next.key))
+                ?.also { sheets.put(next.key, it) }
             if (bytes != null) withContext(Dispatchers.IO) {
                 for (tile in next.value) {
                     ensureActive()
                     if (VideoTimelineImages.contains(current.key, tile.slot)) continue
-                    val decoded = VideoStoryboard.decode(bytes, tile.crop) ?: continue
+                    val decoded = decodeImage(bytes, tile.crop) ?: continue
                     VideoTimelineImages.write(current.key, tile.slot, decoded)
                     decoded.recycle()
                 }
             }
             current.triedImages.add(next.key)
         }
+    }
+
+    private suspend fun resolveStoryboard(current: Media): VideoStoryboard? {
+        current.storyboard?.let { return it }
+        val load = current.loadThumbnails ?: return null
+        val thumbnails = try {
+            withTimeoutOrNull(8_000) { withContext(Dispatchers.IO) { load() } }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+        current.loadThumbnails = null
+        return thumbnails?.let { VideoStoryboard(current.address, it, current.duration) }
+            ?.also { current.storyboard = it }
+    }
+
+    private fun storyboardRequest(current: Media, storyboard: VideoStoryboard, image: HttpUrl): Request {
+        val request = Request.Builder().url(image)
+        if (storyboard.sameOrigin(image)) {
+            current.headers.forEach { (name, value) ->
+                if (name.lowercase() in storyboardHeaders) runCatching { request.header(name, value) }
+            }
+        }
+        return request.build()
     }
 
     fun stopPrefetch() {
@@ -356,6 +416,9 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         load?.cancel()
         load = null
         refine?.cancel()
+        sourceIndex?.cancel()
+        sourceIndex = null
+        stopSheetRequest()
         target = null
         mutableState.value = VideoFramePreviewState()
     }
@@ -367,6 +430,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         media = null
         hls = null
         cache.evictAll()
+        sheets.evictAll()
     }
 
     private companion object {

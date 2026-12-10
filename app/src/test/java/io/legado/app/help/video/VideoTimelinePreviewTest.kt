@@ -8,17 +8,32 @@ import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser
 import io.legado.features.api.source.VideoThumbnail
 import io.legado.app.help.exoplayer.VideoCacheBudget
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.Request
 import kotlinx.coroutines.Job
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import splitties.init.injectAsAppCtx
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], manifest = Config.NONE, application = Application::class)
 class VideoTimelinePreviewTest {
+    @Before
+    fun setUp() {
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+    }
+
     @Test
     fun draggingOutOfCoveredBucketKeepsPreviousImageAndReturningRestoresExactImage() {
         // A cancelled worker scope isolates the synchronous memory lookup.
@@ -50,6 +65,90 @@ class VideoTimelinePreviewTest {
         preview.cancel(10)
         assertTrue(preview.state.value.visible)
         assertNull(preview.state.value.bitmap)
+    }
+
+    @Test
+    fun scrubLoadsUnbufferedSheetAndReusesItAcrossTiles() = runBlocking<Unit> {
+        val work = CoroutineScope(coroutineContext + Job())
+        val requests = Channel<Request>(Channel.UNLIMITED)
+        val sheet = CompletableDeferred<ByteArray>()
+        val first = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
+        val second = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
+        val preview = VideoFramePreview(work, { request ->
+            requests.send(request)
+            sheet.await()
+        }, { _, crop -> if (crop?.left == 0) first else second })
+        try {
+            preview.open("https://example.com/reuse.mp4", mapOf("Authorization" to "Bearer test"),
+                90_000, null, listOf(
+                    VideoThumbnail("sprite.jpg", 30_000, 40_000, 0, 0, 8, 4),
+                    VideoThumbnail("sprite.jpg", 40_000, 50_000, 8, 0, 8, 4),
+                ), null)
+            withTimeout(5_000) {
+                preview.begin(10, 32_000)
+                val request = requests.receive()
+                assertEquals("https://example.com/sprite.jpg", request.url.toString())
+                assertEquals("Bearer test", request.header("Authorization"))
+                preview.move(10, 42_000)
+                sheet.complete(byteArrayOf(1))
+                assertSame(second, preview.state.first { it.bitmap != null }.bitmap)
+                assertFalse(preview.state.value.nearby)
+                preview.move(10, 32_000)
+                preview.state.first { it.bitmap === first }
+                assertTrue(requests.tryReceive().isFailure)
+            }
+        } finally {
+            preview.clear()
+            work.cancel()
+        }
+    }
+
+    @Test
+    fun scrubLoadsLazyIndexForLatestPositionAndCancelsOldSheet() = runBlocking<Unit> {
+        val work = CoroutineScope(coroutineContext + Job())
+        val requests = Channel<Request>(Channel.UNLIMITED)
+        val index = CompletableDeferred<List<VideoThumbnail>>()
+        val indexStarted = CompletableDeferred<Unit>()
+        val oldCancelled = CompletableDeferred<Unit>()
+        val bitmap = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888)
+        val preview = VideoFramePreview(work, { request ->
+            requests.send(request)
+            if (request.url.encodedPath == "/old.jpg") {
+                try {
+                    CompletableDeferred<ByteArray>().await()
+                } finally {
+                    oldCancelled.complete(Unit)
+                }
+            } else byteArrayOf(2)
+        }, { _, _ -> bitmap })
+        try {
+            preview.open("https://example.com/lazy.mp4", mapOf("Cookie" to "session=test"),
+                90_000, null, null) {
+                indexStarted.complete(Unit)
+                index.await()
+            }
+            withTimeout(5_000) {
+                preview.begin(20, 0)
+                indexStarted.await()
+                preview.move(20, 32_000)
+                index.complete(listOf(
+                    VideoThumbnail("never.jpg", 0, 10_000, 0, 0, 0, 0),
+                    VideoThumbnail("old.jpg", 30_000, 40_000, 0, 0, 0, 0),
+                    VideoThumbnail("https://images.example.net/new.jpg", 60_000, 70_000, 0, 0, 0, 0),
+                ))
+                assertEquals("/old.jpg", requests.receive().url.encodedPath)
+                preview.move(20, 62_000)
+                val latest = requests.receive()
+                assertEquals("https://images.example.net/new.jpg", latest.url.toString())
+                assertNull(latest.header("Cookie"))
+                oldCancelled.await()
+                assertSame(bitmap, preview.state.first { it.bitmap != null }.bitmap)
+                assertFalse(preview.state.value.nearby)
+            }
+        } finally {
+            preview.clear()
+            work.cancel()
+        }
     }
 
     @Test

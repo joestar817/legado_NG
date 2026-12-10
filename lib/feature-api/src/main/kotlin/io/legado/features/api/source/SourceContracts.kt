@@ -18,7 +18,13 @@ data class ConvertedSourceDefinition(val json: String, val compatibility: Compat
 sealed interface ImportResult {
     data object NotHandled : ImportResult
     data class Converted(val sources: List<ConvertedSourceDefinition>) : ImportResult
-    data class Failed(val message: String, val cause: Throwable? = null) : ImportResult
+    data class Failed(
+        val message: String,
+        val cause: Throwable? = null,
+        val kind: Kind = Kind.OTHER,
+    ) : ImportResult {
+        enum class Kind { ENCRYPTED_RULE, OTHER }
+    }
 }
 
 interface SourceImportAdapter {
