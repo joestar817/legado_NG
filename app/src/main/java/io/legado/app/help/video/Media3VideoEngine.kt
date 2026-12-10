@@ -2,12 +2,13 @@ package io.legado.app.help.video
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.view.Surface
 import androidx.media3.common.*
 import androidx.media3.common.util.Size
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.*
 import androidx.media3.exoplayer.audio.AudioSink
@@ -16,7 +17,9 @@ import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.exoplayer.ExoPlayerHelper
+import io.legado.app.help.exoplayer.VideoDiskCache
+import io.legado.app.utils.MD5Utils
+import io.legado.features.adapter.WebVideoFeatures
 import io.legado.app.integration.video.NgVideoBridge
 import io.legado.app.integration.video.NgVideoDataSource
 import io.legado.app.integration.video.NgVideoLoadControl
@@ -82,6 +85,32 @@ internal class Media3VideoEngine {
         val captureTimeline = VideoPlay.framePreviewEnabled && standbyBudget?.standby == false
         val preview = if (enabled || captureTimeline) adPreviewMedia() else null
         adSegments?.configure(preview?.hlsSnapshot?.takeIf { preview.hasSegmentCache })
+    }
+
+    var diskCacheKey: String? = null
+        private set
+
+    var progressiveCacheUri: Uri? = null
+        private set
+
+    private var cacheNamespace: String? = null
+    @Volatile var hlsDiskCache: VideoHlsCache? = null
+        private set
+    private var cachedHlsPlaylist: HlsMediaPlaylist? = null
+
+    private fun refreshHlsDiskCache(uri: Uri) {
+        val current = player ?: return
+        val window = singlePeriodWindow(current)
+        val manifest = window?.manifest as? HlsManifest
+        val playlist = manifest?.mediaPlaylist
+        if (playlist === cachedHlsPlaylist) return
+        cachedHlsPlaylist = playlist
+        hlsDiskCache = null
+        val namespace = cacheNamespace ?: return
+        if (manifest == null || playlist == null || isLive || !canSeek || playlist.durationUs != window.durationUs) return
+        val master = manifest.multivariantPlaylist
+        if (master.variants.size != 1 || master.audios.isNotEmpty() || master.videos.isNotEmpty() || master.subtitles.isNotEmpty()) return
+        hlsDiskCache = VideoHlsCache.create(playlist, namespace, uri)
     }
 
     private var previewSupported = false
@@ -153,10 +182,31 @@ internal class Media3VideoEngine {
         return manifest?.mediaPlaylist?.takeIf { it.hasEndTag }
     }
 
-    val currentVideoWidth get() = player?.videoSize?.let { (it.width * it.pixelWidthHeightRatio).toInt() } ?: 0
-    val currentVideoHeight get() = player?.videoSize?.height ?: 0
-    val videoSarNum get() = 1
-    val videoSarDen get() = 1
+    private val renderedVideoSize get() = player?.videoSize?.takeIf { it.width > 0 && it.height > 0 }
+
+    private val selectedVideoFormat: Format?
+        get() {
+            val current = player ?: return null
+            current.videoFormat?.takeIf { it.width > 0 && it.height > 0 }?.let { return it }
+            for (group in current.currentTracks.groups) {
+                if (group.type != C.TRACK_TYPE_VIDEO || !group.isSelected) continue
+                for (index in 0 until group.length) {
+                    if (!group.isTrackSelected(index)) continue
+                    val format = group.getTrackFormat(index)
+                    if (format.width > 0 && format.height > 0) return format
+                }
+            }
+            return null
+        }
+
+    fun videoDimensions(): Triple<Int, Int, Int>? {
+        renderedVideoSize?.let {
+            return Triple((it.width * it.pixelWidthHeightRatio).toInt(), it.height, it.unappliedRotationDegrees)
+        }
+        val format = selectedVideoFormat ?: return null
+        val ratio = format.pixelWidthHeightRatio.takeIf { it > 0f } ?: 1f
+        return Triple((format.width * ratio).toInt(), format.height, format.rotationDegrees)
+    }
 
     @Suppress("UNUSED_PARAMETER")
     fun prepare(url: String, headers: Map<String, String>?, loop: Boolean, speed: Float, cache: Boolean, cachePath: File?,
@@ -178,9 +228,34 @@ internal class Media3VideoEngine {
                 previewEntity = AdPreviewEntityTag(uri).also(http::setTransferListener)
             }
         }
-        val cached = ExoPlayerHelper.createCacheDataSourceFactory(http)
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        val upstream = if (cache) DataSource.Factory { NgVideoDataSource(cached.createDataSource(), http.createDataSource()) } else http
+        val configuration = checkNotNull(item.localConfiguration)
+        val contentType = Util.inferContentTypeForUriAndMimeType(configuration.uri, configuration.mimeType)
+        val upstream = if (cache && WebVideoFeatures.isNetwork(url)) {
+            val namespace = MD5Utils.md5Encode(buildString {
+                if (contentType == C.CONTENT_TYPE_HLS) append(url.length).append(':').append(url)
+                headers.orEmpty().toSortedMap(String.CASE_INSENSITIVE_ORDER).forEach { (name, value) ->
+                    append(name.length).append(':').append(name)
+                    append(value.length).append(':').append(value)
+                }
+            })
+            cacheNamespace = namespace
+            if (contentType == C.CONTENT_TYPE_OTHER && !WebVideoFeatures.streamResource(url)) {
+                diskCacheKey = VideoDiskCache.keyFor(namespace, url)
+                if (configuration.drmConfiguration == null && request?.audio.isNullOrEmpty()) {
+                    progressiveCacheUri = configuration.uri
+                }
+            }
+            val cached = VideoDiskCache.playbackFactory(http, namespace)
+            DataSource.Factory {
+                NgVideoDataSource(cached.createDataSource(), http.createDataSource()) { spec ->
+                    when (contentType) {
+                        C.CONTENT_TYPE_HLS -> hlsDiskCache?.allows(spec) == true
+                        C.CONTENT_TYPE_OTHER -> spec.uri == configuration.uri && diskCacheKey != null
+                        else -> false
+                    }
+                }
+            }
+        } else http
         val segments = AdPreviewSegments().also { adSegments = it }
         val observed = DataSource.Factory { segments.observe(upstream.createDataSource()) }
         networkBytes = if (AppConfig.recordLog) VideoNetworkBytes() else null
@@ -224,11 +299,17 @@ internal class Media3VideoEngine {
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {
                 if (player !== created) return
                 refreshAdSampling()
+                refreshHlsDiskCache(configuration.uri)
                 if (discardLiveWarmup && standbyBudget?.standby == true && created.isCurrentMediaItemLive) {
                     releaseMediaPlayer()
                     return
                 }
                 listener?.onTimelineChanged()
+            }
+            override fun onTracksChanged(tracks: Tracks) {
+                if (player === created && renderedVideoSize == null) {
+                    listener?.onVideoSizeChanged()
+                }
             }
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (player === created) listener?.onVideoSizeChanged(videoSize.unappliedRotationDegrees)
@@ -329,6 +410,11 @@ internal class Media3VideoEngine {
         adSegments = null
         samplingPlaylist = null
         renderedFirstFrame = false
+        diskCacheKey = null
+        progressiveCacheUri = null
+        cacheNamespace = null
+        hlsDiskCache = null
+        cachedHlsPlaylist = null
         previewSupported = false
         previewItem = null
         previewData = null

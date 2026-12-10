@@ -161,7 +161,7 @@ internal fun VideoProgress(state: VideoPlaybackState, onTouch: () -> Unit, onScr
                             Image(image, contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         }
                         Text(
-                            videoTime(position),
+                            if (preview.nearby && bitmap != null) "${videoTime(position)} · 附近画面" else videoTime(position),
                             color = Color.White,
                             fontSize = 11.sp,
                             modifier = Modifier.background(Color.Black.copy(alpha = .7f), RoundedCornerShape(4.dp))

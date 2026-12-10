@@ -13,7 +13,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -24,6 +26,7 @@ import java.io.File
 internal data class VideoFramePreviewState(
     val revision: Int? = null,
     val bitmap: Bitmap? = null,
+    val nearby: Boolean = false,
 ) {
     val visible get() = revision != null
 }
@@ -38,7 +41,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
     private class Media(
         val key: String,
         val local: File?,
-        val cachedAddress: String?,
+        val cachedKey: String?,
         val coarseInterval: Long,
         var storyboard: VideoStoryboard?,
         var loadThumbnails: (suspend () -> List<VideoThumbnail>?)?,
@@ -55,7 +58,12 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
     }
 
     private var media: Media? = null
-    private var target: Pair<String, String?>? = null
+    private data class Target(val fine: String, val source: String?, val coarse: String)
+    private data class Image(val slot: String, val nearby: Boolean)
+
+    private var target: Target? = null
+    private var refine: Job? = null
+    private var hls: VideoHlsCache? = null
     private var load: Job? = null
     private var save: Job? = null
     private var generate: Job? = null
@@ -63,7 +71,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
     private val generationWorker = Dispatchers.IO.limitedParallelism(1)
     private val imageReader = Dispatchers.IO.limitedParallelism(1)
 
-    fun open(address: String, headers: Map<String, String>, duration: Long, diskCached: Boolean,
+    fun open(address: String, headers: Map<String, String>, duration: Long, diskCacheKey: String?,
              thumbnails: List<VideoThumbnail>?, loadThumbnails: (suspend () -> List<VideoThumbnail>?)?) {
         val uri = Uri.parse(address)
         val local = when (uri.scheme) {
@@ -80,11 +88,10 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
                 append('|').append(value.length).append(':').append(value)
             }
         })
-        val coarseInterval = maxOf(12_000, (duration / 240 + 2_999) / 3_000 * 3_000)
-        val cachedAddress = address.takeIf { diskCached && local == null && uri.scheme in setOf("http", "https") }
+        val coarseInterval = maxOf(9_000, (duration / 240 + 2_999) / 3_000 * 3_000)
         if (media?.key != key) {
             clear()
-            media = Media(key, local, cachedAddress, coarseInterval,
+            media = Media(key, local, diskCacheKey, coarseInterval,
                 thumbnails?.takeIf { it.isNotEmpty() }?.let { VideoStoryboard(address, it, duration) },
                 loadThumbnails, address, duration, headers)
         }
@@ -109,26 +116,85 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         }
         val fine = fineSlot(position)
         val source = current.storyboard?.at(position)?.slot
-        val requested = fine to source
+        val requested = Target(fine, source, coarseSlot(current, position))
         if (state.value.revision == revision && target == requested) return
         target = requested
-        val coarse = coarseSlot(current, position)
         load?.cancel()
-        val fineImage = cache[fine]
-        mutableState.value = VideoFramePreviewState(revision, fineImage ?: source?.let(cache::get) ?: cache[coarse])
-        if (fineImage != null) return
+        refine?.cancel()
+
+        val primary = listOfNotNull(Image(fine, false), source?.let { Image(it, false) })
+        val nearby = nearbySlots(current, position)
+        val candidates = primary + nearby
+        val memoryIndex = candidates.indexOfFirst { cache[it.slot] != null }
+        val cached = candidates.getOrNull(memoryIndex)
+        val previous = state.value.takeIf { it.revision == revision && it.bitmap != null }
+        val cachedBitmap = cached?.let { cache[it.slot] }
+        mutableState.value = VideoFramePreviewState(
+            revision,
+            cachedBitmap ?: previous?.bitmap,
+            cached?.nearby ?: (previous != null),
+        )
+        if (memoryIndex == 0) return
         load = scope.launch {
-            val result = withContext(imageReader) {
-                ensureActive()
-                VideoTimelineImages.read(current.key, fine)?.let { fine to it }
-                    ?: source?.let { VideoTimelineImages.read(current.key, it)?.let { bitmap -> it to bitmap } }
-                    ?: VideoTimelineImages.read(current.key, coarse)?.let { coarse to it }
-            } ?: return@launch
-            if (media === current && state.value.revision == revision && target == requested) {
-                cache.put(result.first, result.second)
-                mutableState.value = VideoFramePreviewState(revision, result.second)
+            val better = withContext(imageReader) {
+                val diskCandidates = if (memoryIndex < 0) candidates else candidates.take(memoryIndex)
+                for (candidate in diskCandidates) {
+                    ensureActive()
+                    val bitmap = VideoTimelineImages.read(current.key, candidate.slot) ?: continue
+                    return@withContext candidate to bitmap
+                }
+                null
+            }
+            if (better != null && media === current && state.value.revision == revision && target == requested) {
+                val (image, bitmap) = better
+                cache.put(image.slot, bitmap)
+                mutableState.value = VideoFramePreviewState(revision, bitmap, image.nearby)
             }
         }
+        if (cached?.nearby != false) {
+            val hlsFrame = hls?.frameAt(position)
+            refine = scope.launch {
+                delay(220)
+                if (state.value.bitmap != null && !state.value.nearby) return@launch
+                val bitmap = withContext(generationWorker) {
+                    ensureActive()
+                    val frame = current.local?.let { VideoTimelineFrames.fileFrame(it, position) }
+                        ?: current.cachedKey?.let { VideoTimelineFrames.cachedFrame(it, position) }
+                        ?: hlsFrame?.let { VideoTimelineFrames.diskFrame(it.init, it.segment, position - it.startMs) }
+                        ?: return@withContext null
+                    if (!isActive) {
+                        frame.recycle()
+                        ensureActive()
+                    }
+                    VideoTimelineImages.write(current.key, fine, frame)
+                    frame
+                } ?: return@launch
+                if (media === current && state.value.revision == revision && target == requested) {
+                    load?.cancel()
+                    cache.put(fine, bitmap)
+                    mutableState.value = VideoFramePreviewState(revision, bitmap)
+                }
+            }
+        }
+    }
+
+    private fun nearbySlots(media: Media, position: Long): List<Image> {
+        val candidates = mutableListOf<Pair<String, Long>>()
+        val fine = position / FINE_MS
+        for (bucket in (fine - 5).coerceAtLeast(0)..fine + 5) {
+            if (bucket == fine || bucket * FINE_MS >= media.duration) continue
+            val distance = kotlin.math.abs(position - (bucket * FINE_MS + FINE_MS / 2))
+            // Include the maximum within-bucket error when enforcing the distance limit.
+            if (distance + FINE_MS / 2 <= MAX_NEARBY_MS) candidates += "f$bucket" to distance
+        }
+        val coarse = position / media.coarseInterval
+        for (bucket in (coarse - 1).coerceAtLeast(0)..coarse + 1) {
+            val time = bucket * media.coarseInterval
+            if (time >= media.duration) continue
+            val distance = kotlin.math.abs(position - time)
+            if (distance <= MAX_NEARBY_MS) candidates += coarseSlot(media, time) to distance
+        }
+        return candidates.sortedBy { it.second }.map { Image(it.first, true) }
     }
 
     val hasMedia get() = media != null
@@ -147,16 +213,41 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         }
     }
 
-    fun fill(duration: Long, segments: Pair<AdPreviewSegments, HlsMediaPlaylist>?) {
+    fun fill(duration: Long, segments: Pair<AdPreviewSegments, HlsMediaPlaylist>?, diskHls: VideoHlsCache?) {
+        hls = diskHls
         val current = media ?: return
         if (state.value.visible || generate?.isActive == true ||
-            (current.consecutiveFailures >= 3 || current.local == null && current.cachedAddress == null) && segments == null) return
+            (current.consecutiveFailures >= 3 || current.local == null && current.cachedKey == null) && segments == null && diskHls == null) return
         val now = SystemClock.elapsedRealtime()
         if (now < current.nextGenerationAt) return
         current.nextGenerationAt = now + 1_500
         generate = scope.launch {
             val result = withContext(generationWorker) {
                 val interval = current.coarseInterval
+                if (diskHls != null) {
+                    val total = (duration - 1) / interval + 1
+                    val groups = minOf(12, total)
+                    val stride = (total + groups - 1) / groups
+                    val count = groups * stride
+                    repeat(count.toInt()) {
+                        ensureActive()
+                        val cursor = current.coarseCursor++ % count
+                        val at = ((cursor % groups) * stride + cursor / groups) * interval
+                        if (at >= duration || current.failedSegments.getOrDefault(at, 0) >= 2) return@repeat
+                        val slot = coarseSlot(current, at)
+                        if (VideoTimelineImages.contains(current.key, slot)) return@repeat
+                        val frame = diskHls.frameAt(at) ?: return@repeat
+                        if (!VideoTimelineFrames.canReadSegment(frame)) return@repeat
+                        val bitmap = VideoTimelineFrames.diskFrame(frame.init, frame.segment, at - frame.startMs)
+                        if (bitmap == null) {
+                            current.failedSegments[at] = current.failedSegments.getOrDefault(at, 0) + 1
+                            return@withContext null
+                        }
+                        ensureActive()
+                        VideoTimelineImages.write(current.key, slot, bitmap)
+                        return@withContext slot to bitmap
+                    }
+                }
                 val segment = segments?.let { (store, playlist) ->
                     store.frameSegment(playlist, 3_000) {
                         current.failedSegments.getOrDefault(it, 0) < 2 &&
@@ -175,7 +266,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
                     return@withContext slot to bitmap
                 }
                 if (segments != null || current.consecutiveFailures >= 3 || current.local == null &&
-                    (current.cachedAddress == null || !VideoTimelineFrames.canReadCache(current.cachedAddress))) return@withContext null
+                    (current.cachedKey == null || !VideoTimelineFrames.canReadCache(current.cachedKey))) return@withContext null
                 val total = (duration - 1) / interval + 1
                 val groups = minOf(12, total)
                 val stride = (total + groups - 1) / groups
@@ -193,7 +284,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
                         continue
                     }
                     val bitmap = current.local?.let { VideoTimelineFrames.fileFrame(it, at) }
-                        ?: current.cachedAddress?.let { VideoTimelineFrames.cachedFrame(it, at) }
+                        ?: current.cachedKey?.let { VideoTimelineFrames.cachedFrame(it, at) }
                     ensureActive()
                     current.coarseCursor++
                     if (bitmap == null) {
@@ -264,6 +355,7 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         if (revision != null && state.value.revision != revision) return
         load?.cancel()
         load = null
+        refine?.cancel()
         target = null
         mutableState.value = VideoFramePreviewState()
     }
@@ -273,13 +365,16 @@ internal class VideoFramePreview(private val scope: CoroutineScope) {
         generate?.cancel()
         stopPrefetch()
         media = null
+        hls = null
         cache.evictAll()
     }
 
     private companion object {
+        const val FINE_MS = 3_000L
+        const val MAX_NEARBY_MS = 15_000L
         val storyboardHeaders = setOf("authorization", "cookie", "origin", "referer", "user-agent")
     }
 
-    private fun fineSlot(position: Long) = "f${position / 3_000}"
-    private fun coarseSlot(media: Media, position: Long) = "c${position / media.coarseInterval}"
+    private fun fineSlot(position: Long) = "f${position / FINE_MS}"
+    private fun coarseSlot(media: Media, position: Long) = "c${media.coarseInterval}_${position / media.coarseInterval}"
 }

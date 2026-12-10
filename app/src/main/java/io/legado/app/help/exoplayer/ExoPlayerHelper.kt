@@ -81,15 +81,6 @@ object ExoPlayerHelper {
     }
 
 
-    internal fun completeCacheLength(key: String): Long? =
-        ContentMetadata.getContentLength(cache.getContentMetadata(key))
-            .takeIf { it > 0 && cache.isCached(key, 0, it) }
-
-    internal fun videoCacheReader(): CacheDataSource = CacheDataSource.Factory()
-        .setCache(cache)
-        .setCacheReadDataSourceFactory(FileDataSource.Factory())
-        .createDataSource()
-
     /**
      * 支持缓存的DataSource.Factory
      */
@@ -97,7 +88,6 @@ object ExoPlayerHelper {
         createCacheDataSourceFactory(okhttpDataFactory)
     }
 
-    /** Share the disk cache while letting video retain its own headers and network timeouts. */
     fun createCacheDataSourceFactory(upstream: DataSource.Factory): CacheDataSource.Factory =
         CacheDataSource.Factory()
             .setCache(cache)

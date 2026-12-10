@@ -6,16 +6,19 @@ import android.media.MediaMetadataRetriever
 import android.media.AudioManager
 import android.view.Surface
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.os.SystemClock
 import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.exoplayer.VideoDiskCache
+import io.legado.app.help.http.okHttpClient
 import io.legado.app.model.VideoPlay
 import io.legado.app.integration.video.NgVideoBridge
 import io.legado.app.integration.video.NgVideoPreload
 import io.legado.features.adapter.VideoFeatures
-import io.legado.features.adapter.WebVideoFeatures
 import io.legado.features.adskip.AdSegment
 import io.legado.features.adskip.AdSkipTimeline
 import io.legado.features.adskip.ContentAdDetector
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import splitties.init.appCtx
 import java.io.File
+import java.io.IOException
 import java.util.IdentityHashMap
 
 data class VideoPlaybackState(
@@ -119,6 +123,12 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     private var ticker: Job? = null
     private val framePreview = VideoFramePreview(scope)
     internal val framePreviewState = framePreview.state
+    private var cacheFillJob: Job? = null
+    private var cacheFillTransfer: VideoDiskCache.FillTransfer? = null
+    private var cacheFillNextAt = 0L
+    private var cacheFillFailures = 0
+    private var cacheFillHlsIndex = 0
+    private val cacheFillWorker = Dispatchers.IO.limitedParallelism(1)
     private var dimensionFallback: Job? = null
     private var hasPlaybackPosition = false
     private var dimensionsForEnhancementRestart: Triple<Int, Int, Int>? = null
@@ -270,6 +280,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
 
     override fun loadError(message: String) {
         finishAdPerformance()
+        stopCacheFill()
         cancelFramePreview()
         ticker?.cancel()
         networkRetry?.cancel()
@@ -300,17 +311,20 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         mutableState.value = VideoPlaybackState(title = title.orEmpty(), speed = selectedSpeed,
             position = seekOnStart, width = dimensions?.first ?: 0, height = dimensions?.second ?: 0,
             rotation = dimensions?.third ?: 0, mediaRevision = state.value.mediaRevision + 1, detectAds = detectionEnabled, previewAds = previewEnabled)
-        if (!url.isNullOrBlank()) fetchVideoDimensions(url, mapHeadData.orEmpty(), state.value.mediaRevision)
+        if (!url.isNullOrBlank() && (url.startsWith('/') || Uri.parse(url).scheme in setOf("file", "content"))) {
+            fetchLocalVideoDimensions(url, state.value.mediaRevision)
+        }
         return !url.isNullOrBlank()
     }
 
-    private fun fetchVideoDimensions(url: String, headers: Map<String, String>, revision: Int) {
+    private fun fetchLocalVideoDimensions(url: String, revision: Int) {
         dimensionFallback = scope.launch(Dispatchers.IO) {
             delay(1500)
             if (state.value.mediaRevision != revision || state.value.width > 0 && state.value.height > 0) return@launch
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(url, headers)
+                val uri = Uri.parse(url)
+                if (uri.scheme == null) retriever.setDataSource(url) else retriever.setDataSource(appCtx, uri)
                 val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                     ?.toIntOrNull() ?: 0
                 val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
@@ -409,7 +423,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         if (framePreview.hasMedia) return
         val address = url ?: return
         framePreview.open(address, mapHeadData.orEmpty(), duration,
-            diskCached = cache && !WebVideoFeatures.streamResource(address),
+            diskCacheKey = manager.diskCacheKey,
             thumbnails = NgVideoBridge.currentRequest()?.takeIf { it.url == address }?.thumbnails,
             loadThumbnails = NgVideoBridge.thumbnailLoader(address, duration))
     }
@@ -425,8 +439,10 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
                     inspectAdFrame()
                     inspectPlaybackSamples()
                     if (canStartBackground && !NgVideoPreload.hasBackgroundWork) {
-                        inspectUpcomingAds()
-                        if (!adScanBusy) NgVideoPreload.update()
+                        if (!adScanBusy && !updateCacheFill()) {
+                            inspectUpcomingAds()
+                            if (!adScanBusy) NgVideoPreload.update()
+                        }
                     }
                 }
                 // Reattaching a completed video seeks just before its end to paint the last frame.
@@ -434,6 +450,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
                 mutableState.update { if (it.ended || !it.prepared) it else it.copy(position = manager.currentPosition.coerceAtLeast(0),
                     duration = manager.duration.coerceAtLeast(0), buffered = manager.bufferedPercentage) }
                 val current = state.value
+                if (cacheFillJob?.isCompleted == false && !canFillCache()) stopCacheFill()
                 val capture = captureThumbnail
                 if (VideoPlay.framePreviewEnabled && firstFrameRendered && current.duration > 0 &&
                     current.prepared && !current.buffering && !current.resolvingEpisode &&
@@ -444,7 +461,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
                     if (capture != null && manager.isPlaying) {
                         framePreview.sample(current.position.coerceAtMost(current.duration - 1), capture)
                     }
-                    framePreview.fill(current.duration, manager.timelineSegments())
+                    framePreview.fill(current.duration, manager.timelineSegments(), manager.hlsDiskCache)
                     if (!playWhenReady && !manager.warming && !NgVideoPreload.hasBackgroundWork &&
                         previewJob?.isActive != true && adLearningJob?.isActive != true
                     ) framePreview.prefetchSource() else framePreview.stopPrefetch()
@@ -539,7 +556,84 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         adPerformance = null
     }
 
+    private fun canFillCache(): Boolean {
+        val current = state.value
+        val headroom = bufferAheadMs()
+        return isWifiConnected() && !connectivity.isActiveNetworkMetered &&
+            lease.output != null && VideoPlay.framePreviewEnabled &&
+            current.prepared && current.error == null && manager.canSeek && !manager.warming &&
+            !backgroundVideoBlocked(headroom) && headroom >= 30_000
+    }
+
+    private fun updateCacheFill(): Boolean {
+        if (cacheFillJob?.isCompleted == false) return true
+        val specs = manager.hlsDiskCache?.resources
+        val progressive = manager.progressiveCacheUri?.let { uri ->
+            manager.diskCacheKey?.let { key -> DataSpec.Builder().setUri(uri).setKey(key).build() }
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (progressive == null && (specs == null || cacheFillHlsIndex >= specs.size) ||
+            cacheFillFailures >= 3 || now < cacheFillNextAt || !canFillCache()
+        ) return false
+        cacheFillNextAt = now + 4_000
+        val transfer = VideoDiskCache.FillTransfer(okHttpClient, mapHeadData.orEmpty().toMap())
+        val startIndex = cacheFillHlsIndex
+        cacheFillTransfer = transfer
+        cacheFillJob = scope.launch {
+            try {
+                val (index, written) = withContext(cacheFillWorker) {
+                    var index = startIndex
+                    val range = if (progressive != null) VideoDiskCache.nextRange(progressive, false) else {
+                        val resources = checkNotNull(specs)
+                        var missing: DataSpec? = null
+                        while (index < resources.size && missing == null) {
+                            ensureActive()
+                            missing = VideoDiskCache.nextRange(resources[index], true)
+                            if (missing == null) index++
+                        }
+                        missing
+                    }
+                    ensureActive()
+                    val success = try {
+                        range?.let(transfer::write)
+                    } catch (_: IOException) {
+                        VideoDiskCache.FillResult.FAILED
+                    }
+                    index to success
+                }
+                if (cacheFillHlsIndex != index) cacheFillFailures = 0
+                cacheFillHlsIndex = index
+                when (written) {
+                    VideoDiskCache.FillResult.PROGRESSED -> cacheFillFailures = 0
+                    VideoDiskCache.FillResult.FAILED -> {
+                        cacheFillFailures++
+                        if (progressive == null && cacheFillFailures >= 3) {
+                            cacheFillHlsIndex++
+                            cacheFillFailures = 0
+                        }
+                        cacheFillNextAt = SystemClock.elapsedRealtime() + 15_000
+                    }
+                    VideoDiskCache.FillResult.DEFERRED, null -> {
+                        cacheFillNextAt = SystemClock.elapsedRealtime() + 15_000
+                    }
+                }
+            } finally {
+                if (cacheFillTransfer === transfer) cacheFillTransfer = null
+            }
+        }
+        return true
+    }
+
+    private fun stopCacheFill() {
+        cacheFillJob?.cancel()
+        cacheFillTransfer?.cancel()
+    }
+
     private fun resetAdTimeline() {
+        stopCacheFill()
+        cacheFillFailures = 0
+        cacheFillHlsIndex = 0
+        cacheFillNextAt = 0
         finishAdPerformance()
         adLearningJob?.cancel()
         framePreview.clear()
@@ -919,6 +1013,7 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     private fun interruptBackgroundVideo(coolDown: Boolean = false, cancelLearning: Boolean = true) {
+        stopCacheFill()
         stablePlaybackSince = null
         if (coolDown && previewJob?.isActive == true) {
             val retryAt = SystemClock.elapsedRealtime() + 15_000
@@ -1108,12 +1203,16 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
         AppLog.put("视频播放：$message")
     }
     override fun onLoadingChanged(isLoading: Boolean) {
-        if (isLoading) framePreview.stopPrefetch()
+        if (isLoading) {
+            stopCacheFill()
+            framePreview.stopPrefetch()
+        }
     }
 
     override fun onInfo(what: Int, extra: Int) {
         when (what) {
             701 -> {
+                stopCacheFill()
                 framePreview.stopPrefetch()
                 adPerformance?.buffering(true)
                 mutableState.update { it.copy(buffering = true) }
@@ -1134,12 +1233,9 @@ object VideoPlaybackBridge : VideoPlaybackTarget, VideoPlaybackListener {
     }
 
     override fun onVideoSizeChanged(rotationDegrees: Int) {
-        val sarNum = manager.videoSarNum.coerceAtLeast(1)
-        val sarDen = manager.videoSarDen.coerceAtLeast(1)
-        val width = (manager.currentVideoWidth.toLong() * sarNum / sarDen).toInt()
-        val height = manager.currentVideoHeight
+        val (width, height, rotation) = manager.videoDimensions() ?: return
         if (width <= 0 || height <= 0) return
-        mutableState.update { it.copy(width = width, height = height, rotation = rotationDegrees) }
+        mutableState.update { it.copy(width = width, height = height, rotation = rotation) }
         VideoPlay.isPortraitVideo = state.value.aspect < 1f / 1.2f
     }
     override fun onBackFullscreen() = Unit
