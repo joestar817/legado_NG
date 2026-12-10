@@ -118,6 +118,21 @@ class BookSourceImportReaderTest {
     }
 
     @Test
+    fun compressedCollectionLargerThanJsLimitIsDecompressedBeforeValidation() = runBlocking {
+        val bytes = ByteArray(1200 * 1024).also { java.util.Random(42).nextBytes(it) }
+        val payload = java.util.Base64.getEncoder().encodeToString(bytes)
+        val json = """[{"bookSourceUrl":"compressed","bookSourceComment":"$payload"}]"""
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(output).use { it.write(json.toByteArray()) }
+        val compressed = java.util.Base64.getEncoder().encodeToString(output.toByteArray())
+        assertTrue(compressed.length > 1024 * 1024)
+        var source: BookSource? = null
+        readBookSourceImport(compressed.reader(), false, { source = it }, { error("No links") })
+        assertEquals("compressed", source!!.bookSourceUrl)
+        assertEquals(payload, source!!.bookSourceComment)
+    }
+
+    @Test
     fun oversizedJsIsRejectedBeforeExecutingAnyScript() = runBlocking {
         val input = ChunkReader(sequence {
             yield("var x = '")
