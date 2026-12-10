@@ -344,6 +344,7 @@ class BookInfoActivity :
 
     override fun onResume() {
         super.onResume()
+        preloadVideoDetail(book)
         val current = uiState.book ?: return
         if (!current.menuCapabilities.textContent) return
         val style = characterSilhouetteStyle(current)
@@ -1753,11 +1754,6 @@ class BookInfoActivity :
         } else {
             NgVideoPreload.leaveDetail(videoDetailOwner)
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        preloadVideoDetail(book)
     }
 
     override fun onPause() {
