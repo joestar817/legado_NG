@@ -8,6 +8,7 @@ import com.google.gson.stream.JsonToken
 import io.legado.app.data.entities.BookSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.integration.source.NgSourceImportAdapter
+import io.legado.app.integration.source.SourceRuleImportException
 import io.legado.app.model.jsSource.JsSourceConfig
 import io.legado.app.model.jsSource.JsSourceUpsert
 import io.legado.app.utils.GSON
@@ -23,6 +24,7 @@ internal suspend fun readBookSourceImport(
     allowSourceUrls: Boolean,
     onSource: (BookSource) -> Unit,
     onSourceUrl: suspend (String) -> Unit,
+    onRejectedRule: (SourceRuleImportException) -> Unit = {},
 ): Int {
     val reader = input.buffered()
     var first: Int
@@ -57,7 +59,7 @@ internal suspend fun readBookSourceImport(
         val decompressed = NgSourceImportAdapter.decompress(script)
         if (decompressed != script) {
             return StringReader(decompressed).use {
-                readBookSourceImport(it, allowSourceUrls, onSource, onSourceUrl)
+                readBookSourceImport(it, allowSourceUrls, onSource, onSourceUrl, onRejectedRule)
             }
         }
         JsSourceUpsert.validatePayload(script)?.let {
@@ -78,11 +80,18 @@ internal suspend fun readBookSourceImport(
     if (json.peek() == JsonToken.BEGIN_ARRAY) {
         var accepted = 0
         var skipped = 0
+        var firstRejectedRule: SourceRuleImportException? = null
         json.beginArray()
         while (json.hasNext()) {
             currentCoroutineContext().ensureActive()
             val root = GSON.fromJson<JsonObject?>(json, JsonObject::class.java)
-            val source = root?.let(NgSourceImportAdapter::decode)
+            val source = try {
+                root?.let(NgSourceImportAdapter::decode)
+            } catch (error: SourceRuleImportException) {
+                if (firstRejectedRule == null) firstRejectedRule = error
+                onRejectedRule(error)
+                continue
+            }
             // 合集中的空地址记录不影响其它书源；语法、类型和 null 错误仍正常抛出。
             if (source != null && source.bookSourceUrl.isEmpty()) {
                 skipped++
@@ -93,7 +102,10 @@ internal suspend fun readBookSourceImport(
         }
         json.endArray()
         if (json.peek() != JsonToken.END_DOCUMENT) throw JsonSyntaxException("书源 JSON 尾部存在多余内容")
-        if (accepted == 0 && skipped > 0) throw NoStackTraceException("不是书源：所有记录的书源地址均为空")
+        if (accepted == 0) {
+            firstRejectedRule?.let { throw it }
+            if (skipped > 0) throw NoStackTraceException("不是书源：所有记录的书源地址均为空")
+        }
         return skipped
     } else if (allowSourceUrls) {
         // 此处最多一条源或一个链接包装对象，不构建整个书源数组的 JSON 树。

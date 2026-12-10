@@ -77,6 +77,14 @@ class YiciyuanIntegrationTest {
         assertEquals("@js:result", source.coverDecodeJs)
     }
 
+    @Test fun h006CatalogRuleFromYiciyuanSourcePackImports() = runBlocking {
+        val encrypted = input.replace("https://fixture.example", "http://m.pufei.cc")
+            .replace("$.chapters[*]", ":_H006_vZ6vjNIAK+4Hl5/BjRm+pAl1yxw4fQfTFCd2nCkRC6E=\\n")
+        val sources = arrayListOf<BookSource>()
+        readBookSourceImport("[$encrypted]".reader(), false, { sources.add(it) }, {})
+        assertEquals("-id.chapterList2@tag.ul@tag.li", sources.single().ruleToc!!.chapterList)
+    }
+
     @Test fun corruptEncryptedRuleReportsTheFieldAndSource() {
         val broken = input.replace("$.images[*]", ":_H006_")
         val failure = assertThrows(io.legado.app.exception.NoStackTraceException::class.java) {

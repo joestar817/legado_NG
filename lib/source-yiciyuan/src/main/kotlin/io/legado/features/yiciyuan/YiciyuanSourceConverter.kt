@@ -546,15 +546,13 @@ object YiciyuanSourceConverter {
             fun readRule(vararg fields: String): String? {
                 for (field in fields) {
                     val rule = doc.readNonBlankString(field) ?: continue
-                    val decoded = decryptHRule(rule, bookSourceUrl = bookSourceUrl)
-                    requireNotNull(decoded) {
+                    return decryptHRule(rule, bookSourceUrl = bookSourceUrl) ?: run {
                         val version = rule.substringAfter(":_").substringBefore('_')
                         val label = sourceName.ifBlank { bookSourceUrl }
                         val versionLabel = version.takeIf { encryptedVersionPattern.matches(it) }
                             ?.let { " ($it)" }.orEmpty()
-                        "《$label》的 $field$versionLabel 无法解密或版本不受支持"
+                        throw YiciyuanEncryptedRuleException("《$label》的 $field$versionLabel 无法解密或版本不受支持")
                     }
-                    return decoded
                 }
                 return null
             }
@@ -1315,8 +1313,8 @@ object YiciyuanSourceConverter {
                         b = (((idx and 7) shl 2) or (-62)).toByte()
                         sourceByte = b2
                     }
-                    // The APK sets the escape flag when bit 6 is clear.
-                    val i = if ((sourceByte.toInt() and 64) == 0) 1 else 0
+                    // The APK sets the escape flag only when bit 6 is set.
+                    val i = if ((sourceByte.toInt() and 64) != 0) 1 else 0
                     val bVal = ((sourceByte.toInt() and 63) or (-128)).toByte()
                     byteArrayOutputStream.write((b.toInt() or i))
                     byteArrayOutputStream.write(bVal.toInt())

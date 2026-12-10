@@ -8,6 +8,8 @@ import org.htmlunit.corejs.javascript.NativeArray
 import org.htmlunit.corejs.javascript.Scriptable
 import org.htmlunit.corejs.javascript.Wrapper
 
+internal class YiciyuanEncryptedRuleException(message: String) : IllegalArgumentException(message)
+
 object YiciyuanImportAdapter : SourceImportAdapter {
     override fun importSource(text: String): ImportResult {
         return try {
@@ -16,7 +18,12 @@ object YiciyuanImportAdapter : SourceImportAdapter {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            ImportResult.Failed("异次元源转换失败：${error.message}", error)
+            val kind = if (error is YiciyuanEncryptedRuleException) {
+                ImportResult.Failed.Kind.ENCRYPTED_RULE
+            } else {
+                ImportResult.Failed.Kind.OTHER
+            }
+            ImportResult.Failed("异次元源转换失败：${error.message}", error, kind)
         }
     }
 }

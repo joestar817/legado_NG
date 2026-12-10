@@ -34,6 +34,38 @@ class BookSourceImportReaderTest {
     }
 
     @Test
+    fun encryptedRuleFailuresDoNotDiscardOtherSourcesInCompressedCollections() = runBlocking {
+        val json = """[{"bookSourceUrl":"before"},$brokenEncryptedSource,{"bookSourceUrl":"after"}]"""
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.DeflaterOutputStream(output).use { it.write(json.toByteArray()) }
+        val compressed = java.util.Base64.getEncoder().encodeToString(output.toByteArray())
+        val urls = arrayListOf<String>()
+        val rejected = arrayListOf<String>()
+        val skipped = readBookSourceImport(compressed.reader(), false, { urls.add(it.bookSourceUrl) }, {}, {
+            rejected.add(it.message.orEmpty())
+        })
+        assertEquals(0, skipped)
+        assertEquals(listOf("before", "after"), urls)
+        assertTrue(rejected.single().contains("ruleChapterList (H006)"))
+    }
+
+    @Test
+    fun allRejectedOrStandaloneEncryptedSourceStillReportsRuleFailure() = runBlocking {
+        for (input in listOf(brokenEncryptedSource, "[$brokenEncryptedSource]")) {
+            val failure = runCatching {
+                readBookSourceImport(input.reader(), false, { error("No source expected") }, {})
+            }.exceptionOrNull()
+            assertTrue(failure?.message.orEmpty().contains("ruleChapterList (H006)"))
+        }
+    }
+
+    private val brokenEncryptedSource = """{
+        "bookSourceUrl":"https://broken.example","bookSourceName":"broken",
+        "ruleSearchUrl":"/search?q=searchKey","ruleSearchList":"tag.li",
+        "ruleChapterList":":_H006_invalid"
+    }"""
+
+    @Test
     fun arrayIsDeliveredIncrementallyWithoutReadingTheNextLargeItem() = runBlocking {
         val source = """{"bookSourceUrl":"one","ruleContent":{"content":"content"}}"""
         val input = ChunkReader(sequence {

@@ -19,6 +19,7 @@ import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.help.source.isEmptyConfiguration
 import io.legado.app.help.source.toSourceJson
+import io.legado.app.integration.source.SourceRuleImportException
 import io.legado.app.model.RuleUpdate
 import io.legado.app.utils.inputStream
 import io.legado.app.utils.isAbsUrl
@@ -26,6 +27,7 @@ import io.legado.app.utils.isUri
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.toastOnUi
 import java.io.File
+import java.io.Reader
 import java.io.StringReader
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers.IO
@@ -39,6 +41,7 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
     val errorLiveData = MutableLiveData<String>()
     val successLiveData = MutableLiveData<Int>()
     private var skippedSourceCount = 0
+    private var rejectedRuleCount = 0
 
     internal val allSources = arrayListOf<BookSourceImportItem>()
     private val sourceStore = lazy { BookSourceImportStore(app.cacheDir) }
@@ -142,6 +145,7 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
     fun importSource(text: String) {
         execute {
             skippedSourceCount = 0
+            rejectedRuleCount = 0
             importSourceText(text.trim(), allowSourceUrls = true)
         }.onError {
             allSources.clear()
@@ -161,12 +165,11 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
             allowSourceUrls && !content.startsWith("[") && !content.startsWith("{") && content.isUri() -> {
                 val uri = Uri.parse(content)
                 uri.inputStream(getApplication<Application>()).getOrThrow().bufferedReader().use {
-                    skippedSourceCount += readBookSourceImport(it, false, ::appendPreviewSource, ::importSourceUrl)
+                    readPreviewSources(it, allowSourceUrls = false)
                 }
             }
             else -> StringReader(content).use {
-                val skipped = readBookSourceImport(it, allowSourceUrls, ::appendPreviewSource, ::importSourceUrl)
-                skippedSourceCount += skipped
+                readPreviewSources(it, allowSourceUrls)
             }
         }
     }
@@ -187,8 +190,17 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
                 url(url)
             }
         }.decompressed().byteStream().bufferedReader().use {
-            skippedSourceCount += readBookSourceImport(it, false, ::appendPreviewSource, ::importSourceUrl)
+            readPreviewSources(it, allowSourceUrls = false)
         }
+    }
+
+    private suspend fun readPreviewSources(input: Reader, allowSourceUrls: Boolean) {
+        skippedSourceCount += readBookSourceImport(input, allowSourceUrls, ::appendPreviewSource, ::importSourceUrl, ::reportRejectedRule)
+    }
+
+    private fun reportRejectedRule(error: SourceRuleImportException) {
+        rejectedRuleCount++
+        AppLog.put("已跳过书源：${error.message}")
     }
 
     private fun comparisonSource() {
@@ -206,9 +218,11 @@ class ImportBookSourceViewModel(app: Application) : BaseViewModel(app) {
             }
             selectableIndices = selectable
             successLiveData.postValue(allSources.size)
-            if (skippedSourceCount > 0) {
-                context.toastOnUi("已跳过 $skippedSourceCount 条书源地址为空的记录")
+            val skipped = buildList {
+                if (skippedSourceCount > 0) add("$skippedSourceCount 条地址为空")
+                if (rejectedRuleCount > 0) add("$rejectedRuleCount 条规则无法解密（详见日志）")
             }
+            if (skipped.isNotEmpty()) context.toastOnUi("已跳过${skipped.joinToString("、")}")
         }
     }
 
