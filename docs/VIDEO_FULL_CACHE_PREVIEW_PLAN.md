@@ -42,6 +42,15 @@
 - 原始记录：`.gradle_home/video-full-cache-remote-device.log`、`.gradle_home/video-full-cache-remote-alternate-device.log`、`.gradle_home/video-full-cache-unlocked-device.log`。诊断程序仍位于 `.gradle_home/video-full-cache-probe`，未修改产品代码。
 - 尚未完成：可控限速弱网、真实剧集切换、连接中断后的自动恢复、写入中低空间降级、长时间播放与快速拖动内存峰值。阶段 5 仍为部分通过。
 
+#### 5.3 弱网、续传与压力检查（2026-12-10）
+
+- 小米 `2211133C` / `3.26.121013debug`，本机 HTTP MP4 服务按 8,192 字节每 32 ms 限速（约 250 KiB/s），首连接发送 256 KiB 后断开并停顿 2.5 秒。播放器第二次请求携带 `Range: bytes=262144-5583761`，偏移精确续接；播放位置推进到 6,294 ms，期间内存采样 PSS 峰值 564,487 KiB。此项验证真实播放器的慢速流与连接截断续传。
+- 组件压力测试进行 40 轮、4,000 次预览位置更新和 80 次媒体标识切换；未见旧集图片穿透。PSS 峰值 406,435 KiB，Java 堆使用 39,886,968 字节，native 堆 24,176,528 字节，抽样期间预览 Bitmap LRU 峰值 129,600 字节。该压力过程只操作预览组件，不包含活跃播放器解码，并非播放+预览并行的总内存峰值。
+- 整机离线恢复未完成：Android Shell 对 `AIRPLANE_MODE` 广播返回权限拒绝；关闭 Wi-Fi/蜂窝后 instrumentation 网络连接被系统终止，整个进程崩溃，未能在同一运行中恢复网络并继续验收。随后已执行 `svc wifi enable` 和 `svc data enable` 恢复连接。上一节的 Range 断流恢复属于服务端截断后的 HTTP 自动续传，不等同于整机断网恢复。
+- ENOSPC 写入故障注入未完成：缓存 Sink 接收具体 `SimpleCache`，不能用通用代理缓存对象；此轮未通过破坏系统存储来模拟写满，因此 guarded Sink 的写入异常降级仍需独立验证。
+- 原始记录：`.gradle_home/video-full-cache-throttle-recovery.log`、`.gradle_home/video-full-cache-stress-final.log`。真机切换到不同真实剧集尚未验收；压力测试覆盖的是不同 URL/时长的预览媒体 identity 切换。
+- 本轮没有产品代码变更；测试诊断器位于 `.gradle_home/video-full-cache-probe`。阶段 5 仍为部分通过。
+
 #### 5.1 未缓存位置保留附近图
 
 - 修复拖动切换到没有目标帧、且附近缓存也未覆盖的位置时清空小窗的问题：同一轮拖动保留上一张已显示图片，并标记“附近画面”；目标图从磁盘读取/本地抽帧成功后再替换。切换视频、结束/取消拖动仍清理图片，旧任务仍受 revision 和 target 校验，拖动期间不增加网络请求。
