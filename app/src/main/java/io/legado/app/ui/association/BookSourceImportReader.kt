@@ -34,7 +34,26 @@ internal suspend fun readBookSourceImport(
     if (first == -1) throw NoStackTraceException("书源内容为空")
     reader.reset()
     if (first != '['.code && first != '{'.code) {
-        val script = readBoundedSourceScript(reader)
+        reader.mark(4)
+        val prefix = buildString {
+            repeat(4) {
+                val char = reader.read()
+                if (char != -1) append(char.toChar())
+            }
+        }
+        reader.reset()
+        val header = runCatching {
+            cn.hutool.core.codec.Base64.decode(prefix)
+        }.getOrDefault(byteArrayOf())
+        val zlibHeader = if (header.size >= 2) {
+            ((header[0].toInt() and 0xff) shl 8) or (header[1].toInt() and 0xff)
+        } else -1
+        val compressed = header.firstOrNull() == 0x78.toByte() && zlibHeader % 31 == 0
+        val script = if (compressed) {
+            readBoundedSourceScript(reader, 12 * 1024 * 1024, "压缩书源不能超过 12 MiB")
+        } else {
+            readBoundedSourceScript(reader)
+        }
         val decompressed = NgSourceImportAdapter.decompress(script)
         if (decompressed != script) {
             return StringReader(decompressed).use {
@@ -97,8 +116,11 @@ internal suspend fun readBookSourceImport(
 }
 
 /** 保留原先 trim 后的 JS 大小规则；超长尾部空白不占据无限缓冲。 */
-private suspend fun readBoundedSourceScript(reader: Reader): String {
-    val limit = JsSourceUpsert.MAX_SOURCE_BYTES
+private suspend fun readBoundedSourceScript(
+    reader: Reader,
+    limit: Int = JsSourceUpsert.MAX_SOURCE_BYTES,
+    sizeError: String = "JS 书源不能超过 1 MiB",
+): String {
     val text = StringBuilder()
     val buffer = CharArray(8192)
     var position = 0L
@@ -111,7 +133,7 @@ private suspend fun readBoundedSourceScript(reader: Reader): String {
             val char = buffer[index]
             if (position < limit) text.append(char)
             if (!char.isWhitespace()) {
-                if (position >= limit) throw NoStackTraceException("JS 书源不能超过 1 MiB")
+                if (position >= limit) throw NoStackTraceException(sizeError)
                 end = text.length
             }
             position++
