@@ -16,6 +16,7 @@ internal object VideoTimelineImages {
     @Synchronized
     fun read(media: String, slot: String): Bitmap? {
         val file = file(media, slot)
+        if (!file.isFile) return null
         return BitmapFactory.decodeFile(file.path)?.also { file.setLastModified(System.currentTimeMillis()) }
     }
 
