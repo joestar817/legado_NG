@@ -1585,6 +1585,9 @@
     <string name="book_cover_local_image">本地图片</string>
     <string name="ps_default_read">未跳转时打开默认主页</string>
     <string name="pt_default_read">自动跳转最近阅读</string>
+    <string name="replace_scope_label">替换范围</string>
+    <string name="replace_exclude_scope_label">排除范围</string>
+    <string name="replace_scope_hint">选填书名或书源 URL</string>
     <string name="replace_scope">替换范围，选填书名或者书源 URL</string>
     <string name="menu_action_group">分组</string>
     <string name="download_path">内容缓存路径</string>

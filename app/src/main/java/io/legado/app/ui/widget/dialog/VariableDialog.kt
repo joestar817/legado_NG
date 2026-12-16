@@ -3,18 +3,14 @@ package io.legado.app.ui.widget.dialog
 import android.os.Bundle
 import android.view.View
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,13 +21,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgCompactEditorDialog
+import io.legado.app.ui.design.components.compose.NgCompactEditorLabel
+import io.legado.app.ui.design.components.compose.NgCompactEditorTextField
+import io.legado.app.ui.design.components.compose.NgEditorTool
 import io.legado.app.ui.design.components.compose.NgFormMultilineField
 import io.legado.app.ui.design.components.compose.NgFormMultilineFieldVariant
 import io.legado.app.ui.design.components.compose.NgInfoTooltipButton
@@ -57,7 +56,7 @@ class VariableDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = 16)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -116,18 +115,15 @@ private fun VariableDialogContent(
 ) {
     NgCompactEditorDialog(
         title = title,
-        titleAction = {
-            IconButton(
+        actions = null,
+        trailingTools = {
+            NgEditorTool(
+                icon = R.drawable.ic_save,
+                description = R.string.action_save,
+                size = 22.dp,
+                tint = Color(NgTheme.colors.primary),
                 onClick = onSave,
-                modifier = Modifier.size(48.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_save),
-                    contentDescription = stringResource(R.string.action_save),
-                    modifier = Modifier.size(22.dp),
-                    tint = Color(NgTheme.colors.primary),
-                )
-            }
+            )
         },
     ) {
         VariableEditorContent(variable, comment, onVariableChange)
@@ -147,7 +143,31 @@ internal fun VariableEditorContent(
     onVariableChange: (String) -> Unit,
     variant: VariableEditorContentVariant = VariableEditorContentVariant.DIALOG,
 ) {
-    val drawer = variant == VariableEditorContentVariant.DRAWER
+    if (variant == VariableEditorContentVariant.DIALOG) {
+        NgCompactEditorTextField(
+            label = stringResource(R.string.variable_value),
+            value = variable,
+            onValueChange = onVariableChange,
+            maxLines = 6,
+        )
+        Column(Modifier.fillMaxWidth()) {
+            NgCompactEditorLabel(stringResource(R.string.variable_comment))
+            SelectionContainer {
+                Text(
+                    text = comment,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .heightIn(max = 56.dp)
+                        .verticalScroll(rememberScrollState()),
+                    color = Color(NgTheme.colors.onSurfaceVariant),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+        return
+    }
     Text(
         text = stringResource(R.string.variable_value),
         modifier = Modifier.fillMaxWidth(),
@@ -158,46 +178,21 @@ internal fun VariableEditorContent(
     NgFormMultilineField(
         value = variable,
         onValueChange = onVariableChange,
-        minHeight = if (drawer) 72.dp else 32.dp,
-        maxHeight = if (drawer) 72.dp else 144.dp,
+        minHeight = 72.dp,
+        maxHeight = 72.dp,
         minLines = 1,
         maxLines = 6,
         variant = NgFormMultilineFieldVariant.COMPACT_UNDERLINE,
-        trailingContent = if (drawer) {
-            {
-                Box(
-                    modifier = Modifier.fillMaxHeight().padding(bottom = 2.dp),
-                    contentAlignment = Alignment.BottomEnd,
-                ) {
-                    NgInfoTooltipButton(
-                        text = comment,
-                        contentDescription = stringResource(R.string.variable_comment),
-                    )
-                }
+        trailingContent = {
+            Box(
+                modifier = Modifier.fillMaxHeight().padding(bottom = 2.dp),
+                contentAlignment = Alignment.BottomEnd,
+            ) {
+                NgInfoTooltipButton(
+                    text = comment,
+                    contentDescription = stringResource(R.string.variable_comment),
+                )
             }
-        } else null,
+        },
     )
-    if (!drawer) {
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.variable_comment),
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(NgTheme.colors.primary),
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-        )
-        Spacer(Modifier.height(4.dp))
-        SelectionContainer {
-            Text(
-                text = comment,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 56.dp)
-                    .verticalScroll(rememberScrollState()),
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-            )
-        }
-    }
 }

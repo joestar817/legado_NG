@@ -4,57 +4,41 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.DirectLinkUpload
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgActionListDialog
+import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgCompactEditorDialog
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogDivider
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgDialogValueRow
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
-import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormFieldVariant
-import io.legado.app.ui.design.components.compose.NgFormMultilineField
-import io.legado.app.ui.design.components.compose.NgFormMultilineFieldVariant
+import io.legado.app.ui.design.components.compose.NgCompactEditorTextField
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgEditorClipboardTools
+import io.legado.app.ui.design.components.compose.NgEditorSaveActions
+import io.legado.app.ui.design.components.compose.NgEditorTool
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
+import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRowVariant
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -74,7 +58,7 @@ class DirectLinkUploadConfig : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow()
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
         dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
@@ -187,119 +171,38 @@ private fun DirectLinkUploadEditorDialogContent(
 ) {
     NgCompactEditorDialog(
         title = stringResource(R.string.direct_link_upload_config),
-        titleFontSize = 20.sp,
-        titleLineHeight = 24.sp,
-        titleFontWeight = FontWeight.Medium,
-        titleAction = {
-            DirectLinkHeaderAction(
-                iconRes = R.drawable.ic_copy,
-                iconSize = 20.dp,
-                description = stringResource(R.string.copy_rule),
-                onClick = onCopy,
-            )
-            DirectLinkHeaderAction(
-                iconRes = R.drawable.ic_paste,
-                iconSize = 16.dp,
-                description = stringResource(R.string.paste_rule),
-                onClick = onPaste,
-            )
-            DirectLinkHeaderAction(
-                iconRes = R.drawable.ic_import,
-                iconSize = 19.dp,
-                description = stringResource(R.string.import_default_rule),
-                onClick = onImportDefault,
-            )
+        leadingTool = {
+            NgEditorTool(R.drawable.ic_import, R.string.import_default_rule, 19.dp, onClick = onImportDefault)
+        },
+        trailingTools = { NgEditorClipboardTools(onCopy, onPaste) },
+        actions = {
+            NgEditorSaveActions(onCancel, onSave, onTest = onTest, testEnabled = !testing)
         },
     ) {
-        val maxFormHeight = (LocalConfiguration.current.screenHeightDp.dp - 250.dp)
-            .coerceIn(320.dp, 500.dp)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxFormHeight)
-                .padding(start = 4.dp, top = 12.dp, end = 4.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            NgFormMultilineField(
-                value = rule.uploadUrl,
-                onValueChange = { onRuleChange(rule.copy(uploadUrl = it)) },
-                label = stringResource(R.string.upload_url),
-                minHeight = 82.dp,
-                maxHeight = 116.dp,
-                minLines = 3,
-                maxLines = 5,
-                variant = NgFormMultilineFieldVariant.DIALOG_UNDERLINE,
-            )
-            NgFormMultilineField(
-                value = rule.downloadUrlRule,
-                onValueChange = { onRuleChange(rule.copy(downloadUrlRule = it)) },
-                label = stringResource(R.string.download_url_rule),
-                minHeight = 98.dp,
-                maxHeight = 142.dp,
-                minLines = 4,
-                maxLines = 6,
-                variant = NgFormMultilineFieldVariant.DIALOG_UNDERLINE,
-            )
-            NgFormField(
-                label = stringResource(R.string.summary),
-                value = rule.summary,
-                onValueChange = { onRuleChange(rule.copy(summary = it)) },
-                variant = NgFormFieldVariant.LABELED_UNDERLINE,
-            )
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.is_compress),
-                checked = rule.compress,
-                onCheckedChange = { onRuleChange(rule.copy(compress = it)) },
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NgFormActionButton(
-                text = stringResource(R.string.test),
-                onClick = onTest,
-                enabled = !testing,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-            Spacer(Modifier.weight(1f))
-            NgFormActionButton(
-                text = stringResource(R.string.cancel),
-                onClick = onCancel,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-            Spacer(Modifier.size(10.dp))
-            NgFormActionButton(
-                text = stringResource(R.string.save),
-                onClick = onSave,
-                variant = NgButtonVariant.PRIMARY,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DirectLinkHeaderAction(
-    iconRes: Int,
-    iconSize: Dp,
-    description: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = description,
-            tint = Color(NgTheme.colors.onSurface),
-            modifier = Modifier.size(iconSize),
+        NgCompactEditorTextField(
+            label = stringResource(R.string.upload_url),
+            value = rule.uploadUrl,
+            onValueChange = { onRuleChange(rule.copy(uploadUrl = it)) },
+            minLines = 3,
+            maxLines = 5,
+        )
+        NgCompactEditorTextField(
+            label = stringResource(R.string.download_url_rule),
+            value = rule.downloadUrlRule,
+            onValueChange = { onRuleChange(rule.copy(downloadUrlRule = it)) },
+            minLines = 4,
+            maxLines = 6,
+        )
+        NgCompactEditorTextField(
+            label = stringResource(R.string.summary),
+            value = rule.summary,
+            onValueChange = { onRuleChange(rule.copy(summary = it)) },
+        )
+        NgFormSwitchSettingRow(
+            title = stringResource(R.string.is_compress),
+            checked = rule.compress,
+            variant = NgFormSwitchSettingRowVariant.COMPACT_EDITOR,
+            onCheckedChange = { onRuleChange(rule.copy(compress = it)) },
         )
     }
 }
@@ -310,37 +213,24 @@ private fun DirectLinkDefaultRuleDialog(
     onDismiss: () -> Unit,
     onSelect: (DirectLinkUpload.Rule) -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    NgActionListDialog(
+        title = stringResource(R.string.import_default_rule),
+        onDismiss = onDismiss,
+        showCancel = true,
     ) {
-        NgDialog(
-            title = stringResource(R.string.import_default_rule),
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.STANDARD,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    secondary = true,
-                )
-            },
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                rules.forEachIndexed { index, defaultRule ->
-                    NgDialogValueRow(
-                        title = defaultRule.summary,
-                        value = "",
-                        onClick = { onSelect(defaultRule) },
-                    )
-                    if (index < rules.lastIndex) NgDialogDivider()
-                }
-            }
+        itemsIndexed(rules, key = { index, rule -> "$index:${rule.summary}" }) { _, rule ->
+            val (name, detail) = defaultUploadRuleLabel(rule.summary)
+            NgActionListRow(name, detail) { onSelect(rule) }
         }
     }
+}
+
+// 只对内置规则提供分行展示，传回编辑器的仍是原始规则和摘要。
+internal fun defaultUploadRuleLabel(summary: String): Pair<String, String?> = when (summary) {
+    "喵公子网盘①(有效期30天·香港G口)" -> "喵公子网盘①" to "有效期 30 天 · 香港 G 口"
+    "喵公子网盘②(有效期7天)" -> "喵公子网盘②" to "有效期 7 天"
+    "橘涂书源网盘2.0 Beta(永久有效)" -> "橘涂书源网盘 2.0 Beta" to "永久有效"
+    else -> summary to null
 }
 
 @Composable
@@ -349,27 +239,14 @@ private fun DirectLinkTestResultDialog(
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.direct_link_upload_test_result),
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.LONG_CONTENT,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.copy_text),
-                    onClick = onCopy,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = onDismiss,
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.copy_text), onCopy),
+                NgPanelAction(stringResource(R.string.ok), onDismiss, variant = NgButtonVariant.PRIMARY),
+            ),
+            scrollBody = false,
         ) {
             SelectionContainer {
                 Text(

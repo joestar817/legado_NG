@@ -1559,6 +1559,9 @@
     <string name="book_cover_local_image">Local image</string>
     <string name="ps_default_read">Otherwise open the default homepage</string>
     <string name="pt_default_read">Auto jump to Recent list</string>
+    <string name="replace_scope_label">Apply to</string>
+    <string name="replace_exclude_scope_label">Exclude</string>
+    <string name="replace_scope_hint">Optional book name or source URL</string>
     <string name="replace_scope">Replacement object. Book name or source url is available</string>
     <string name="menu_action_group">Groups</string>
     <string name="download_path">Cache path</string>
