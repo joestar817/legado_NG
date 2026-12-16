@@ -1,7 +1,9 @@
 package io.legado.app.ui.design.components.compose
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.LocalTextStyle
@@ -10,20 +12,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,7 +43,14 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
+import io.legado.app.model.CheckSourceTaskState
+import io.legado.app.ui.book.searchContent.SearchChapterBubble
+import io.legado.app.ui.book.source.manage.BookSourceManageAction
+import io.legado.app.ui.book.source.manage.BookSourceManageScreen
 import io.legado.app.ui.book.source.manage.BookSourceNameAndTags
+import io.legado.app.ui.book.source.manage.BookSourceSort
+import io.legado.app.ui.book.source.manage.BookSourceViewMode
+import io.legado.app.ui.book.source.manage.rememberBookSourceNameWidths
 import io.legado.app.ui.config.AiChatSearchStatus
 import io.legado.app.ui.design.components.NgManagementListCardVariant
 import io.legado.app.ui.design.components.NgStatusTagSpec
@@ -45,6 +64,7 @@ import io.legado.app.ui.main.bookshelf.BookshelfDockGroup
 import io.legado.app.ui.main.bookshelf.BookshelfFloatingDock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -179,6 +199,65 @@ class NgContentTypographyTest {
     }
 
     @Test
+    fun enlargedGroupRowExtendsBothSideActionsToItsEdges() {
+        scale = 1.6f
+        var navigations = 0
+        mount {
+            NgReorderableSwitchRow(
+                title = "分组样例",
+                summary = "自定义分组",
+                checked = false,
+                onCheckedChange = { error("不应触发开关") },
+                onNavigate = { navigations++ },
+                dragHandleModifier = Modifier.testTag("handle"),
+                modifier = Modifier.testTag("row"),
+                showDivider = false,
+            )
+        }
+        val row = compose.onNodeWithTag("row")
+        val handle = compose.onNodeWithTag("handle").fetchSemanticsNode().boundsInRoot
+        val bounds = row.fetchSemanticsNode().boundsInRoot
+        assertEquals(bounds.top, handle.top, 0.5f)
+        assertEquals(bounds.bottom, handle.bottom, 0.5f)
+        row.performTouchInput { click(Offset(width - 38f, 10f)) }
+        row.performTouchInput { click(Offset(width - 38f, height - 10f)) }
+        compose.runOnIdle { assertEquals(2, navigations) }
+    }
+
+    @Test
+    fun groupedSourceActionsFollowNewObjectsWithTheSameUrl() {
+        val initial = BookSourcePart("local:a", "星海阅读", bookSourceGroup = "测试组", hasJs = false)
+        val updated = initial.copy(hasJs = true, hasSearchUrl = true)
+        var sources by mutableStateOf(listOf(initial), referentialEqualityPolicy())
+        var action: BookSourceManageAction? = null
+        mount {
+            BookSourceManageScreen(
+                sources = sources,
+                groups = listOf("测试组"),
+                query = "",
+                selectedUrls = emptySet(),
+                viewMode = BookSourceViewMode.GROUP,
+                sort = BookSourceSort.Default,
+                sortAscending = true,
+                expandedSections = setOf("group:测试组"),
+                checkTaskState = CheckSourceTaskState(),
+                onAction = { action = it },
+            )
+        }
+        val js = label(compose.activity.getString(R.string.book_source_format_js))
+        label(initial.bookSourceName).assertExists()
+        js.assertDoesNotExist()
+        compose.runOnIdle { sources = listOf(updated) }
+        js.assertExists()
+        compose.onNodeWithContentDescription(compose.activity.getString(R.string.book_source_switches)).performClick()
+        assertSame(updated, (action as BookSourceManageAction.ConfigureCapabilities).source)
+        compose.onAllNodesWithContentDescription(compose.activity.getString(R.string.menu)).onLast().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.search)).assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.edit)).performClick()
+        assertSame(updated, (action as BookSourceManageAction.Edit).source)
+    }
+
+    @Test
     fun sourceBadgesUseOneRowWhenPossibleAndWrapBeforeTheyCrowdOutTheName() {
         val name = "书源名称 ABC 2026 很长很长的名字"
         val source = BookSourcePart(
@@ -195,7 +274,10 @@ class NgContentTypographyTest {
         ).map { compose.activity.getString(it) }
         var available by mutableStateOf(240.dp)
         mount {
-            BookSourceNameAndTags(source, Color.Black, Modifier.width(available).heightIn(min = 52.dp))
+            BookSourceNameAndTags(
+                source, Color.Black, rememberBookSourceNameWidths(),
+                Modifier.width(available).heightIn(min = 52.dp),
+            )
         }
         fun bounds(text: String) = label(text).fetchSemanticsNode().boundsInRoot
         assertTrue(bounds(name).right <= bounds(tags.first()).left)
@@ -221,15 +303,36 @@ class NgContentTypographyTest {
     }
 
     @Test
+    fun sourcePrefixWidthsFollowFontScaleAndHostSpacing() {
+        var spacing by mutableStateOf(0.sp)
+        var width = 0
+        mount {
+            CompositionLocalProvider(LocalTextStyle provides LocalTextStyle.current.copy(letterSpacing = spacing)) {
+                val widths = rememberBookSourceNameWidths()
+                width = widths.minimumWidth("云端书库 · 精选")
+                assertEquals(width, widths.minimumWidth("云端书库 · 备份"))
+                assertTrue(width > widths.minimumWidth("云端书库"))
+            }
+        }
+        val initial = compose.runOnIdle { width }
+        compose.runOnIdle { scale = 1.6f }
+        val enlarged = compose.runOnIdle { width }
+        assertTrue(enlarged > initial)
+        compose.runOnIdle { spacing = 2.sp }
+        compose.runOnIdle { assertTrue(width > enlarged) }
+    }
+
+    @Test
     fun narrowSourceNamesRemainDistinctAtTheFourthCharacter() {
         val names = listOf("云端书库 · 精选", "云端书城 · 排行")
         mount {
+            val widths = rememberBookSourceNameWidths()
             Column(Modifier.width(178.dp)) {
                 names.forEach { name ->
                     val source = BookSourcePart(
                         bookSourceName = name, hasJs = true, hasSearchUrl = true, hasExploreUrl = true,
                     )
-                    BookSourceNameAndTags(source, Color.Black)
+                    BookSourceNameAndTags(source, Color.Black, widths)
                 }
             }
         }
@@ -237,6 +340,35 @@ class NgContentTypographyTest {
             val title = assertLine(name, 14, 18)
             assertTrue(name, title.getLineEnd(0, visibleEnd = true) >= 4)
         }
+    }
+
+    @Test
+    fun shortSearchViewportKeepsCountOnTheTitleLineUntilThereIsRoomToStack() {
+        scale = 1.6f
+        var height by mutableStateOf(81)
+        val title = "第五章 那天开始的故事和很长很长的标题 再次出发的一天"
+        val count = compose.activity.getString(R.string.search_chapter_result_count, 12)
+        mount {
+            Box(Modifier.width(320.dp).height(height.dp)) {
+                SearchChapterBubble(
+                    title = title,
+                    resultCount = 12,
+                    containerSize = IntSize(640, height * 2),
+                    pointerCenterYPx = height.toFloat(),
+                    textMeasurer = rememberTextMeasurer(),
+                    mutedColor = Color.Gray,
+                    accentColor = Color.Blue,
+                )
+            }
+        }
+        val line = assertLine(count, 13, 16)
+        val number = label(count).fetchSemanticsNode().boundsInRoot
+        val chapter = label(title).fetchSemanticsNode().boundsInRoot
+        assertFalse(line.isLineEllipsized(0))
+        assertTrue(number.height + 0.5f >= line.getLineBottom(0))
+        assertTrue(chapter.right <= number.left && chapter.center.y in number.top..number.bottom)
+        compose.runOnIdle { height = 220 }
+        assertTrue(label(title).fetchSemanticsNode().boundsInRoot.bottom <= label(count).fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test

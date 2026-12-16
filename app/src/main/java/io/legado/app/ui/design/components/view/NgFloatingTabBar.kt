@@ -156,6 +156,32 @@ class NgFloatingTabBar @JvmOverloads constructor(
         select(selectedIndex, notify = false)
     }
 
+    /** 仅更新已有图标角标。首次出现、消失或尚未装载时，交给宿主按完整菜单建立结构。 */
+    internal fun updateIconBadge(index: Int, count: Int?): Boolean {
+        val item = items.getOrNull(index) ?: return false
+        if (!item.text.isNullOrEmpty()) return false
+        if (item.count == count) return true
+        if (count == null) return false
+        val badge = (getChildAt(index)?.tag as? TabContent)?.badge ?: return false
+        items = items.toMutableList().apply { set(index, item.copy(count = count)) }
+        val text = badgeText(count)
+        if (badge.text.toString() != text) {
+            badge.text = text
+            sizeBadgeHost(badge.parent as View, badge, item.iconSizeDp.dp)
+        }
+        return true
+    }
+
+    private fun badgeText(count: Int): String = if (count > 99) "99+" else count.toString()
+
+    private fun sizeBadgeHost(host: View, badge: AppCompatTextView, iconSize: Int) {
+        // “99+”随系统字体增大时，借用当前标签内的留白，保留图标大小和水平中心。
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        badge.measure(free, free)
+        host.minimumWidth = maxOf(32.dp, iconSize + badge.measuredWidth)
+        host.minimumHeight = maxOf(32.dp, iconSize + badge.measuredHeight)
+    }
+
     fun select(index: Int, notify: Boolean = false) {
         if (items.isEmpty()) return
         selectedIndex = index.coerceIn(items.indices)
@@ -193,9 +219,7 @@ class NgFloatingTabBar @JvmOverloads constructor(
         val badge = if (item.text.isNullOrEmpty() && item.count != null && icon != null) {
             AppCompatTextView(context).apply {
                 NgThemeRuntimeAssets.applyAppTypeface(context, this)
-                text = item.count.coerceAtMost(99).let { count ->
-                    if (item.count > 99) "99+" else count.toString()
-                }
+                text = badgeText(item.count)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 minWidth = 16.dp
@@ -251,11 +275,7 @@ class NgFloatingTabBar @JvmOverloads constructor(
                 if (badge == null) {
                     addView(host, LayoutParams(iconSize, iconSize))
                 } else {
-                    // “99+”随系统字体增大时，借用当前标签内的留白，保留图标大小和水平中心。
-                    val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                    badge.measure(free, free)
-                    host.minimumWidth = maxOf(32.dp, iconSize + badge.measuredWidth)
-                    host.minimumHeight = maxOf(32.dp, iconSize + badge.measuredHeight)
+                    sizeBadgeHost(host, badge, iconSize)
                     addView(host, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
                 }
             }

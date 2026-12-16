@@ -267,7 +267,8 @@ class BookSourceActivity :
     }
 
     private fun handleAction(action: BookSourceManageAction) {
-        val selection = selectedSources()
+        // 仅批量操作需要把 URL 还原为按当前顺序排列的对象，单选和滑选不扫描整表。
+        val selection by lazy(LazyThreadSafetyMode.NONE) { selectedSources() }
         when (action) {
             BookSourceManageAction.Back -> finish()
             BookSourceManageAction.AddDeclarative -> startActivity<BookSourceEditActivity>()

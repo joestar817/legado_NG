@@ -737,7 +737,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 onUpBooksBadgeView = binding.bottomNavigationView.addBadgeView(1)
             }
             onUpBooksBadgeView!!.setBadgeCount(it)
-            updateFloatingBottomMenu()
+            val index = realPositions.indexOf(idBookshelf)
+            val count = bookshelfBadgeCount.takeIf { it > 0 }
+            if (!binding.floatingBottomNavigation.updateIconBadge(index, count)) {
+                updateFloatingBottomMenu()
+            }
         }
         observeEvent<String>(EventBus.RECREATE) {
             recreate()

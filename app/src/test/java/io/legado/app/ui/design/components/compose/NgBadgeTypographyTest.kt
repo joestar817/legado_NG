@@ -19,6 +19,8 @@ import io.legado.app.ui.design.components.view.NgFloatingTabBarVariant
 import io.legado.app.ui.design.components.view.NgFloatingTabItem
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +34,45 @@ import org.robolectric.annotation.GraphicsMode
 class NgBadgeTypographyTest {
 
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun iconCountUpdatesKeepViewsSelectionAndClickListener() {
+        compose.runOnIdle {
+            val bar = NgFloatingTabBar(ContextThemeWrapper(compose.activity, R.style.AppTheme_Light))
+            var selected = -1
+            val tabs = List(5) { index ->
+                NgFloatingTabItem(
+                    iconRes = R.drawable.ic_bottom_books_e,
+                    count = if (index == 1) 9 else null,
+                    contentDescription = "栏目$index",
+                )
+            }
+            assertFalse(bar.updateIconBadge(1, 9))
+            bar.setItems(tabs, 1) { selected = it }
+            val books = bar.getChildAt(1) as ViewGroup
+            val other = bar.getChildAt(0)
+            val badge = books.descendants.filterIsInstance<TextView>().single()
+            for (count in listOf(10, 99, 100, 101, 108, 8)) {
+                assertTrue(bar.updateIconBadge(1, count))
+                bar.measure(
+                    MeasureSpec.makeMeasureSpec(576, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(96, MeasureSpec.EXACTLY),
+                )
+                bar.layout(0, 0, 576, 96)
+                assertEquals(if (count > 99) "99+" else count.toString(), badge.text.toString())
+                assertEquals(0, badge.layout.getEllipsisCount(0))
+                assertSame(other, bar.getChildAt(0))
+                assertSame(books, bar.getChildAt(1))
+                assertTrue(books.isSelected)
+                assertEquals("栏目1", books.contentDescription)
+                assertEquals(-1, selected)
+            }
+            assertFalse(bar.updateIconBadge(1, null))
+            assertFalse(bar.updateIconBadge(0, 3))
+            other.performClick()
+            assertEquals(0, selected)
+        }
+    }
 
     @Test
     fun overflowBadgeKeepsThePlusAndLeavesTheCenteredIconRecognizable() {

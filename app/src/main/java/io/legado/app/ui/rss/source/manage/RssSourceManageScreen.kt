@@ -72,6 +72,7 @@ import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
+import io.legado.app.ui.design.components.compose.rememberNgOrderedItems
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 
@@ -462,8 +463,7 @@ private fun RssSourceManagePanel(
     onAction: (RssSourceManageAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sourceVersions = sources.map { System.identityHashCode(it) }
-    var orderedSources by remember(sourceVersions) { mutableStateOf(sources) }
+    var orderedSources by rememberNgOrderedItems(sources)
     val reorderState = rememberNgLazyReorderState(
         onMove = { from, to ->
             if (query.isBlank() && from in orderedSources.indices &&

@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.source.manage
 
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.StringRes
@@ -54,6 +55,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,11 +84,13 @@ import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.NgReferenceKey
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
+import io.legado.app.ui.design.components.compose.rememberNgOrderedItems
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.splitNotBlank
 import java.text.BreakIterator
@@ -223,7 +228,9 @@ internal fun BookSourceManageScreen(
         }
         BookSourceManageBottomDock(
             selectedCount = selectedUrls.size,
-            totalCount = sources.distinctBy(BookSourcePart::bookSourceUrl).size,
+            totalCount = remember(NgReferenceKey(sources)) {
+                sources.mapTo(hashSetOf(), BookSourcePart::bookSourceUrl).size
+            },
             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
             onAction = onAction,
         )
@@ -783,8 +790,8 @@ private fun BookSourceFlatList(
     canReorder: Boolean,
     onAction: (BookSourceManageAction) -> Unit,
 ) {
-    val sourceVersions = sources.map { System.identityHashCode(it) }
-    var orderedSources by remember(sourceVersions) { mutableStateOf(sources) }
+    val nameWidths = rememberBookSourceNameWidths()
+    var orderedSources by rememberNgOrderedItems(sources)
     val listState = rememberLazyListState()
     var isReordering by remember { mutableStateOf(false) }
     // Drag handles retain callbacks; source refreshes can replace the local list state.
@@ -834,6 +841,7 @@ private fun BookSourceFlatList(
                 val sortDescription = stringResource(R.string.sort)
                 BookSourceManageRow(
                     source = source,
+                    nameWidths = nameWidths,
                     selected = source.bookSourceUrl in selectedUrls,
                     showDivider = index < orderedSources.lastIndex,
                     manualSort = canReorder,
@@ -871,10 +879,9 @@ private fun BookSourceGroupedList(
     onAction: (BookSourceManageAction) -> Unit,
 ) {
     val noGroup = stringResource(R.string.no_group)
-    val sectionVersion = sources.map {
-        Triple(it.bookSourceUrl, it.bookSourceName, it.bookSourceGroup)
-    }
-    val sections = remember(sectionVersion, noGroup) {
+    val nameWidths = rememberBookSourceNameWidths()
+    // 分组还持有行数据和菜单回调所用的对象，同名同组的书源也可能切换了 JS 等能力。
+    val sections = remember(NgReferenceKey(sources), noGroup) {
         sources
             .flatMap { source ->
                 val sourceGroups = source.bookSourceGroup
@@ -909,7 +916,7 @@ private fun BookSourceGroupedList(
                 BookSourceSectionHeader(
                     section = section,
                     expanded = section.key in expandedSections,
-                    selected = section.sources.isNotEmpty() &&
+                    selected = section.sources.isNotEmpty() && section.sources.size <= selectedUrls.size &&
                         section.sources.all { it.bookSourceUrl in selectedUrls },
                     onAction = onAction,
                 )
@@ -921,6 +928,7 @@ private fun BookSourceGroupedList(
                 ) { source ->
                     BookSourceManageRow(
                         source = source,
+                        nameWidths = nameWidths,
                         selected = source.bookSourceUrl in selectedUrls,
                         showDivider = true,
                         manualSort = false,
@@ -1050,6 +1058,7 @@ private fun BookSourceSectionHeader(
 @Composable
 private fun BookSourceManageRow(
     source: BookSourcePart,
+    nameWidths: BookSourceNameWidths,
     selected: Boolean,
     showDivider: Boolean,
     manualSort: Boolean,
@@ -1079,6 +1088,7 @@ private fun BookSourceManageRow(
             )
             BookSourceNameAndTags(
                 source = source,
+                nameWidths = nameWidths,
                 titleColor = titleColor,
                 modifier = Modifier
                     .weight(1f)
@@ -1218,24 +1228,43 @@ private fun sourceMenuItems(
     )
 }
 
-/** 优先给书源名留出四个汉字的空间。窄屏或大字号下把能力标签移到下一行。 */
+/** 仅在当前列表内复用短前缀的像素宽度，不保留书源或文字排版结果。 */
+internal class BookSourceNameWidths(
+    val style: TextStyle,
+    private val measurer: TextMeasurer,
+) {
+    private val recent = LruCache<String, Int>(128)
+
+    fun minimumWidth(name: String): Int {
+        // 按字素截取，仅在还有后文时预留省略号。
+        val iterator = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(name) }
+        val end = iterator.next(4)
+        val sample = if (end == BreakIterator.DONE || end == name.length) name else name.take(end) + "…"
+        return recent.get(sample) ?: measurer.measure(
+            sample, style = style, maxLines = 1, softWrap = false,
+        ).size.width.also { recent.put(sample, it) }
+    }
+}
+
+@Composable
+internal fun rememberBookSourceNameWidths(): BookSourceNameWidths {
+    val style = NgContentTypography.denseListName
+    // 密度、字号缩放、布局方向或字体解析器改变时，Compose 会替换测量器。
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    return remember(style, measurer) { BookSourceNameWidths(style, measurer) }
+}
+
+/** 优先给书源名留出四个字的空间。窄屏或大字号下把能力标签移到下一行。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BookSourceNameAndTags(
     source: BookSourcePart,
     titleColor: Color,
+    nameWidths: BookSourceNameWidths,
     modifier: Modifier = Modifier,
 ) {
     val name = source.bookSourceName
-    val nameStyle = NgContentTypography.denseListName
-    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
-    // 只有略去后面的内容时才预留省略号，按实际字体和字距计算前四个字的宽度。
-    val minNameWidth = remember(name, nameStyle, textMeasurer) {
-        val iterator = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(name) }
-        val end = iterator.next(4)
-        val sample = if (end == BreakIterator.DONE || end == name.length) name else name.take(end) + "…"
-        textMeasurer.measure(sample, style = nameStyle, maxLines = 1, softWrap = false).size.width
-    }
+    val minNameWidth = remember(name, nameWidths) { nameWidths.minimumWidth(name) }
     Layout(
         modifier = modifier,
         content = {
@@ -1243,7 +1272,7 @@ internal fun BookSourceNameAndTags(
                 text = name,
                 modifier = Modifier.padding(start = 2.dp, end = 4.dp),
                 color = titleColor,
-                style = nameStyle,
+                style = nameWidths.style,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

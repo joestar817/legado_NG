@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -76,73 +78,82 @@ fun NgReorderableSwitchRow(
     showDivider: Boolean = true,
 ) {
     val colors = NgTheme.colors
+    val handleWidth = 42.dp
+    val actionWidth = 38.dp
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = dragHandleModifier
-                    .width(42.dp)
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = handleWidth, end = actionWidth)
                     .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight),
-                contentAlignment = Alignment.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_drag_handle),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Color(colors.onSurfaceVariant),
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(role = Role.Button, onClick = onNavigate)
+                        .padding(vertical = 9.dp),
+                ) {
+                    Text(
+                        text = title,
+                        color = Color(colors.onSurface),
+                        style = NgContentTypography.compactListName,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = summary,
+                        modifier = Modifier.padding(top = 2.dp),
+                        color = Color(colors.onSurfaceVariant),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
+                        lineHeight = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                NgSwitchControl(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    variant = NgSwitchControlVariant.COMPACT,
                 )
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(role = Role.Button, onClick = onNavigate)
-                    .padding(vertical = 9.dp),
-            ) {
-                Text(
-                    text = title,
-                    color = Color(colors.onSurface),
-                    style = NgContentTypography.compactListName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = summary,
-                    modifier = Modifier.padding(top = 2.dp),
-                    color = Color(colors.onSurfaceVariant),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    lineHeight = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            NgSwitchControl(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                variant = NgSwitchControlVariant.COMPACT,
-            )
-            Box(
-                modifier = Modifier
-                    .width(38.dp)
-                    .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight)
-                    .clickable(role = Role.Button, onClick = onNavigate),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right_20),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = Color(colors.onSurfaceVariant),
-                )
+            // 文字决定行高，两侧热区随整行伸展，不额外预测量文字。
+            Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = dragHandleModifier
+                        .width(handleWidth)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_drag_handle),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = Color(colors.onSurfaceVariant),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .width(actionWidth)
+                        .fillMaxHeight()
+                        .clickable(role = Role.Button, onClick = onNavigate),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right_20),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = Color(colors.onSurfaceVariant),
+                    )
+                }
             }
         }
         if (showDivider) {
             HorizontalDivider(
-                modifier = Modifier.padding(start = 42.dp, end = 12.dp),
+                modifier = Modifier.padding(start = handleWidth, end = 12.dp),
                 thickness = NgReorderableSwitchRowDefaults.dividerThickness,
                 color = Color(colors.outlineVariant).copy(alpha = 0.24f),
             )

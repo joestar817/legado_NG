@@ -16,6 +16,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -79,6 +80,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -1066,12 +1068,6 @@ private fun SearchChapterFastNavigator(
     var lastDraggedOrdinal by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val chapterTitleStyle = NgContentTypography.denseListName
-    val countStyle = LocalTextStyle.current.copy(
-        fontSize = 13.sp,
-        lineHeight = 16.sp,
-        fontWeight = FontWeight.Normal,
-    )
     val trackInsetPx = with(density) { 12.dp.toPx() }
     val latestTargets by rememberUpdatedState(targets)
     val latestOnDraggedOrdinalChange by rememberUpdatedState(onDraggedOrdinalChange)
@@ -1199,131 +1195,183 @@ private fun SearchChapterFastNavigator(
 
         draggedOrdinal?.let { ordinal ->
             val target = targets.getOrNull(ordinal) ?: return@let
-            val measuredTitleWidthPx = remember(textMeasurer, target.chapterTitle, chapterTitleStyle) {
-                textMeasurer.measure(
-                    text = AnnotatedString(target.chapterTitle),
+            if (containerSize.width > 0 && containerSize.height > 0) {
+                SearchChapterBubble(
+                    title = target.chapterTitle,
+                    resultCount = target.resultCount,
+                    containerSize = containerSize,
+                    pointerCenterYPx = pointerCenterYPx,
+                    textMeasurer = textMeasurer,
+                    mutedColor = mutedColor,
+                    accentColor = accentColor,
+                )
+            }
+        }
+    }
+}
+
+private data class SearchBubbleTitleLayout(
+    val bubbleWidthPx: Float,
+    val maxLines: Int,
+    val heightPx: Int,
+    val firstLineHeightPx: Float,
+)
+
+@Composable
+internal fun BoxScope.SearchChapterBubble(
+    title: String,
+    resultCount: Int,
+    containerSize: IntSize,
+    pointerCenterYPx: Float,
+    textMeasurer: TextMeasurer,
+    mutedColor: Color,
+    accentColor: Color,
+) {
+    val density = LocalDensity.current
+    val chapterTitleStyle = NgContentTypography.denseListName
+    val hostStyle = LocalTextStyle.current
+    val countStyle = remember(hostStyle) {
+        hostStyle.copy(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
+    }
+    val startPadding = 14.dp
+    val endPadding = 20.dp
+    val dotSize = 6.dp
+    val dotGap = 8.dp
+    val countGap = 2.dp
+    val count = stringResource(R.string.search_chapter_result_count, resultCount)
+    val maxWidthPx = with(density) {
+        (containerSize.width - 56.dp.toPx()).coerceIn(1f, 280.dp.toPx())
+    }
+    val insets = with(density) {
+        startPadding.roundToPx() + endPadding.roundToPx() + dotSize.roundToPx() + dotGap.roundToPx()
+    }
+    val titleLayout = remember(title, textMeasurer, chapterTitleStyle, maxWidthPx) {
+        with(density) {
+            fun measure(width: Float, lines: Int) = textMeasurer.measure(
+                title, style = chapterTitleStyle, maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+                constraints = Constraints(maxWidth = (width.roundToInt() - insets).coerceAtLeast(1)),
+            )
+
+            // 普通章名在可用宽度内一次取齐宽高。显式换行仍沿用原先的单行定宽再按最终宽度测高。
+            val explicitBreak = title.any { it == '\n' || it == '\r' || it == '\u2028' || it == '\u2029' }
+            val layout = if (explicitBreak) {
+                textMeasurer.measure(title, style = chapterTitleStyle, maxLines = 1, softWrap = false)
+            } else {
+                measure(maxWidthPx, 2)
+            }
+            val desired = layout.size.width + 58.dp.toPx()
+            val width = desired.coerceIn(minOf(156.dp.toPx(), maxWidthPx), maxWidthPx)
+            val lines = if (desired > maxWidthPx) 2 else 1
+            val actual = if (explicitBreak) measure(width, lines) else layout
+            SearchBubbleTitleLayout(width, lines, actual.size.height, actual.getLineBottom(0))
+        }
+    }
+    val countSize = remember(textMeasurer, count, countStyle) {
+        textMeasurer.measure(count, style = countStyle, maxLines = 1, softWrap = false).size
+    }
+    val titleWraps = titleLayout.maxLines > 1
+    val contentHeight = titleLayout.heightPx + countSize.height + with(density) { countGap.roundToPx() }
+    val margin = with(density) { 8.dp.toPx() }
+    val normalHeight = with(density) {
+        val minimum = if (titleWraps) 80.dp else 64.dp
+        maxOf(minimum.roundToPx(), contentHeight + 16.dp.roundToPx()).toFloat()
+    }
+    // 高度受限时气泡仍从上边距开始居中排字。只有数量行会被下沿裁切时才改成并排。
+    val availableHeight = containerSize.height.toFloat()
+    val visibleHeight = minOf(normalHeight, availableHeight)
+    val compact = contentHeight > visibleHeight ||
+        margin + (visibleHeight + contentHeight) / 2 > availableHeight + 0.5f
+    val lineHeight = maxOf(titleLayout.firstLineHeightPx, countSize.height.toFloat())
+    val bubbleMarginPx = if (compact) {
+        ((availableHeight - lineHeight) / 2).coerceIn(0f, margin)
+    } else {
+        margin
+    }
+    val bubbleHeightPx = if (compact) {
+        minOf(lineHeight + 2 * margin, availableHeight - 2 * bubbleMarginPx)
+    } else {
+        normalHeight
+    }
+    val bubbleWidthPx = if (compact) {
+        minOf(maxWidthPx, titleLayout.bubbleWidthPx + countSize.width + margin)
+    } else {
+        minOf(maxWidthPx, maxOf(titleLayout.bubbleWidthPx, (countSize.width + insets).toFloat()))
+    }
+    val bubbleHeight = with(density) { bubbleHeightPx.toDp() }
+    val preferredTailCenterPx = bubbleHeightPx * 0.72f
+    val bubbleTopPx = (pointerCenterYPx - preferredTailCenterPx).coerceIn(
+        bubbleMarginPx,
+        (containerSize.height - bubbleHeightPx - bubbleMarginPx)
+            .coerceAtLeast(bubbleMarginPx),
+    )
+    val tailCenterFraction = (
+        (pointerCenterYPx - bubbleTopPx) / bubbleHeightPx
+        ).coerceIn(0.24f, 0.76f)
+    val bubbleTop = with(density) { bubbleTopPx.toDp() }
+    val bubbleWidth = with(density) { bubbleWidthPx.toDp() }
+    val bubbleShape = remember(tailCenterFraction) {
+        SearchChapterBubbleShape(tailCenterFraction = tailCenterFraction)
+    }
+    NgGlassSurface(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(end = 44.dp)
+            .offset(y = bubbleTop)
+            .width(bubbleWidth)
+            .height(bubbleHeight),
+        shape = bubbleShape,
+        style = NgGlassDefaults.style(
+            containerAlpha = maxOf(NgTheme.effects.dialogAlpha, 0.94f),
+        ).copy(
+            borderColor = accentColor.copy(alpha = 0.24f),
+            borderWidth = 0.75.dp,
+            shadowElevation = 3.dp,
+            depthEdge = Color.Transparent,
+        ),
+        contentPadding = PaddingValues(start = startPadding, end = endPadding),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            val multiline = titleWraps && !compact
+            Row(verticalAlignment = if (multiline) Alignment.Top else Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .then(if (multiline) Modifier.offset(y = 6.dp) else Modifier)
+                        .size(dotSize)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+                Spacer(Modifier.width(dotGap))
+                Text(
+                    text = title,
+                    modifier = if (compact) Modifier.weight(1f) else Modifier,
+                    color = Color(NgTheme.colors.onSurface),
                     style = chapterTitleStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                ).size.width.toFloat()
-            }
-            val bubbleChromeWidthPx = with(density) { 58.dp.toPx() }
-            val minBubbleWidthPx = with(density) { 156.dp.toPx() }
-            val configuredMaxBubbleWidthPx = with(density) { 280.dp.toPx() }
-            val availableBubbleWidthPx = (
-                containerSize.width - with(density) { 56.dp.toPx() }
-                ).coerceAtLeast(minBubbleWidthPx)
-            val maxBubbleWidthPx = minOf(
-                configuredMaxBubbleWidthPx,
-                availableBubbleWidthPx,
-            ).coerceAtLeast(minBubbleWidthPx)
-            val desiredBubbleWidthPx = measuredTitleWidthPx + bubbleChromeWidthPx
-            val titleWraps = desiredBubbleWidthPx > maxBubbleWidthPx
-            val bubbleWidthPx = desiredBubbleWidthPx.coerceIn(
-                minBubbleWidthPx,
-                maxBubbleWidthPx,
-            )
-            val count = stringResource(R.string.search_chapter_result_count, target.resultCount)
-            val titleLines = if (titleWraps) 2 else 1
-            val startPadding = 14.dp
-            val endPadding = 20.dp
-            val dotSize = 6.dp
-            val dotGap = 8.dp
-            val countGap = 2.dp
-            // 章名和命中数共用文字起点。按实际行框计算高度，再决定指针与气泡位置。
-            val bubbleHeightPx = remember(
-                textMeasurer, density, target.chapterTitle, count, chapterTitleStyle, countStyle, bubbleWidthPx, titleLines,
-            ) {
-                with(density) {
-                    val textWidth = bubbleWidthPx.roundToInt() - startPadding.roundToPx() - endPadding.roundToPx() -
-                        dotSize.roundToPx() - dotGap.roundToPx()
-                    val textBounds = Constraints(maxWidth = textWidth.coerceAtLeast(1))
-                    val titleHeight = textMeasurer.measure(
-                        target.chapterTitle, style = chapterTitleStyle, maxLines = titleLines,
-                        overflow = TextOverflow.Ellipsis, constraints = textBounds,
-                    ).size.height
-                    val countHeight = textMeasurer.measure(
-                        count, style = countStyle, maxLines = 1, constraints = textBounds,
-                    ).size.height
-                    val minHeight = if (titleWraps) 80.dp else 64.dp
-                    maxOf(
-                        minHeight.roundToPx(),
-                        titleHeight + countGap.roundToPx() + countHeight + 16.dp.roundToPx(),
-                    ).toFloat()
-                }
-            }
-            val bubbleHeight = with(density) { bubbleHeightPx.toDp() }
-            val bubbleMarginPx = with(density) { 8.dp.toPx() }
-            val preferredTailCenterPx = bubbleHeightPx * 0.72f
-            val bubbleTopPx = (pointerCenterYPx - preferredTailCenterPx).coerceIn(
-                bubbleMarginPx,
-                (containerSize.height - bubbleHeightPx - bubbleMarginPx)
-                    .coerceAtLeast(bubbleMarginPx),
-            )
-            val tailCenterFraction = (
-                (pointerCenterYPx - bubbleTopPx) / bubbleHeightPx
-                ).coerceIn(0.24f, 0.76f)
-            val bubbleTop = with(density) { bubbleTopPx.toDp() }
-            val bubbleWidth = with(density) { bubbleWidthPx.toDp() }
-            val bubbleShape = remember(tailCenterFraction) {
-                SearchChapterBubbleShape(tailCenterFraction = tailCenterFraction)
-            }
-            NgGlassSurface(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 44.dp)
-                    .offset(y = bubbleTop)
-                    .width(bubbleWidth)
-                    .height(bubbleHeight),
-                shape = bubbleShape,
-                style = NgGlassDefaults.style(
-                    containerAlpha = maxOf(NgTheme.effects.dialogAlpha, 0.94f),
-                ).copy(
-                    borderColor = accentColor.copy(alpha = 0.24f),
-                    borderWidth = 0.75.dp,
-                    shadowElevation = 3.dp,
-                    depthEdge = Color.Transparent,
-                ),
-                contentPadding = PaddingValues(start = startPadding, end = endPadding),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Row(
-                        verticalAlignment = if (titleWraps) {
-                            Alignment.Top
-                        } else {
-                            Alignment.CenterVertically
-                        },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .then(
-                                    if (titleWraps) Modifier.offset(y = 6.dp) else Modifier
-                                )
-                                .size(dotSize)
-                                .clip(CircleShape)
-                                .background(accentColor),
-                        )
-                        Spacer(Modifier.width(dotGap))
-                        Text(
-                            text = target.chapterTitle,
-                            color = Color(NgTheme.colors.onSurface),
-                            style = chapterTitleStyle,
-                            maxLines = titleLines,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    maxLines = if (compact) 1 else titleLayout.maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (compact) {
                     Text(
                         text = count,
                         color = mutedColor.copy(alpha = 0.82f),
                         style = countStyle,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = dotSize + dotGap, top = countGap),
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
+            }
+            if (!compact) {
+                Text(
+                    text = count,
+                    color = mutedColor.copy(alpha = 0.82f),
+                    style = countStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = dotSize + dotGap, top = countGap),
+                )
             }
         }
     }

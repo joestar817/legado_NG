@@ -22,6 +22,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +50,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+
+/** 管理页以新实例发布快照。仅比较 URL 的 equals 无法识别同地址的内容更新。 */
+internal class NgReferenceKey(private val value: Any) {
+    override fun equals(other: Any?): Boolean = other is NgReferenceKey && value === other.value
+    override fun hashCode(): Int = System.identityHashCode(value)
+}
+
+@Composable
+internal fun <T : Any> rememberNgOrderedItems(items: List<T>): MutableState<List<T>> {
+    // 只在宿主发出新列表时核对元素。相同对象以相同顺序重新装入列表时保留本地拖动结果。
+    val itemKeys = remember(NgReferenceKey(items)) { items.map(::NgReferenceKey) }
+    return remember(itemKeys) { mutableStateOf(items) }
+}
 
 /**
  * NG 管理列表共用的长按拖拽状态。
@@ -103,14 +117,19 @@ class NgLazyReorderState internal constructor(
 
         if (target != null && target.index != lastTargetIndex) {
             lastTargetIndex = target.index
+            // 换位跨过首个可见项时固定视口，避免 LazyColumn 跟着原首项的 key 一起滚走。
+            val first = listState.firstVisibleItemIndex
+            if (first in min(dragged.index, target.index)..max(dragged.index, target.index)) {
+                listState.requestScrollToItem(first, listState.firstVisibleItemScrollOffset)
+            }
             onMove(dragged.index, target.index)
         }
 
         val top = draggedTop
         val bottom = top + dragged.size
         val overscroll = when {
-            top < layoutInfo.viewportStartOffset -> top - layoutInfo.viewportStartOffset
-            bottom > layoutInfo.viewportEndOffset -> bottom - layoutInfo.viewportEndOffset
+            deltaY < 0f && top < layoutInfo.viewportStartOffset -> top - layoutInfo.viewportStartOffset
+            deltaY > 0f && bottom > layoutInfo.viewportEndOffset -> bottom - layoutInfo.viewportEndOffset
             else -> 0f
         }.coerceIn(-32f, 32f)
 
