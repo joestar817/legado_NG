@@ -97,7 +97,7 @@ internal fun BgmOnlineLibraryScreen(
     val listBottomSpacing = when {
         listening -> 0.dp
         showSelectionActions -> 8.dp
-        state.previewKey != null -> BgmPreviewBottomSpace
+        state.previewKey != null -> 0.dp
         else -> 16.dp
     }
     val groups = remember(state.playlists, state.query, playlistSortIndex) {
@@ -358,11 +358,7 @@ internal fun BgmOnlineLibraryScreen(
             }
         }
         if (showSelectionActions) {
-            Column(Modifier.padding(bottom = when {
-                listening -> 0.dp
-                state.previewKey != null -> BgmPreviewBottomSpace
-                else -> 8.dp
-            })) {
+            Column(Modifier.padding(bottom = if (listening || state.previewKey != null) 0.dp else 8.dp)) {
                 if (addingSongs && (addSongsError.isNotBlank() || state.existingTracksError.isNotBlank())) {
                     NgFormPanel(Modifier.padding(bottom = 8.dp)) {
                         Column(Modifier.fillMaxWidth()) {

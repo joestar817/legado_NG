@@ -42,8 +42,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.help.bgm.BgmPlaybackStatus
+import io.legado.app.help.bgm.BgmPreviewController
+import io.legado.app.help.bgm.BgmPreviewProgress
+import io.legado.app.help.bgm.MusicPlatform
+import io.legado.app.help.bgm.MusicTrack
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.model.CheckSourceTaskState
+import io.legado.app.ui.book.bgm.BgmPreviewControls
 import io.legado.app.ui.book.searchContent.SearchChapterBubble
 import io.legado.app.ui.book.source.manage.BookSourceManageAction
 import io.legado.app.ui.book.source.manage.BookSourceManageScreen
@@ -369,6 +375,41 @@ class NgContentTypographyTest {
         assertTrue(chapter.right <= number.left && chapter.center.y in number.top..number.bottom)
         compose.runOnIdle { height = 220 }
         assertTrue(label(title).fetchSemanticsNode().boundsInRoot.bottom <= label(count).fetchSemanticsNode().boundsInRoot.top)
+    }
+
+    @Test
+    fun narrowPreviewLeavesTheArtistAndCutoffReadableWithoutShrinkingControls() {
+        scale = 2f
+        val controller = compose.runOnUiThread { BgmPreviewController(compose.activity) }
+        try {
+            val track = MusicTrack("one", MusicPlatform.NETEASE, "风吹麦浪 · 现场版", "歌手")
+            var width by mutableStateOf(296.dp)
+            val progress = mutableStateOf(
+                BgmPreviewProgress(18_000L, 30_000L, 3_711_000L, isPreview = true, canSeek = true)
+            )
+            val volume = mutableStateOf(1f)
+            mount {
+                BgmPreviewControls(
+                    track, BgmPlaybackStatus.PAUSED, progress, volume, controller, Modifier.width(width),
+                )
+            }
+            fun button(name: String) = compose.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot
+            fun assertVisible() {
+                assertFalse(assertLine("歌手", 12, 16).isLineEllipsized(0))
+                assertFalse(assertLine("试听截止", 11, 13).isLineEllipsized(0))
+                assertFalse(assertLine("1:01:51", 11, 14).isLineEllipsized(0))
+                assertFalse(assertLine("100%", 11, 16).isLineEllipsized(0))
+                assertTrue(button("试听音量").height >= 88f)
+                assertTrue(button("继续试听").width >= 88f && button("关闭试听").width >= 88f)
+            }
+            assertVisible()
+            assertTrue(button("试听音量").bottom <= label("试听截止").fetchSemanticsNode().boundsInRoot.top)
+            compose.runOnIdle { width = 351.dp }
+            assertVisible()
+            assertTrue(button("试听音量").top < label("试听截止").fetchSemanticsNode().boundsInRoot.bottom)
+        } finally {
+            compose.runOnUiThread { controller.release() }
+        }
     }
 
     @Test

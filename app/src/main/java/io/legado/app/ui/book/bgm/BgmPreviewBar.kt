@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import io.legado.app.R
 import io.legado.app.help.bgm.BgmPlaybackState
 import io.legado.app.help.bgm.BgmPlaybackStatus
 import io.legado.app.help.bgm.BgmPreviewController
+import io.legado.app.help.bgm.BgmPreviewProgress
 import io.legado.app.help.bgm.MusicTrack
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -55,26 +57,48 @@ private val previewTrackHeight: Dp
         maxOf(44.dp, (NgContentTypography.compactLabel.lineHeight.toDp() + 9.dp) * 2)
     }
 
-/** 默认占位 120dp。大字号时列表和底部操作栏都要避开增高的试听条。 */
-internal val BgmPreviewBottomSpace: Dp
-    @Composable get() {
-        val measurer = rememberTextMeasurer()
-        val title = NgContentTypography.compactCardName.copy(fontFamily = NgTheme.fontFamily)
-        val artist = LocalTextStyle.current.copy(fontSize = 12.sp, lineHeight = 16.sp)
-        val badge = NgContentTypography.compactLabel
-        val density = LocalDensity.current
-        // 只随字体或密度变化重算。播放进度在试听条内部更新，不触发列表重新测量。
-        val infoHeight = remember(measurer, density, title, artist, badge) {
-            with(density) {
-                val titleHeight = measurer.measure("歌名", title, maxLines = 1).size.height.toDp()
-                val artistHeight = measurer.measure("歌手", artist, maxLines = 1).size.height.toDp()
-                val badgeHeight = measurer.measure("片段试听", badge, maxLines = 1).size.height.toDp() + 2.dp
-                titleHeight + 2.dp + maxOf(artistHeight, badgeHeight)
-            }
+/** 先让试听条按实际内容占位，曲库和导入列表只使用剩余高度，包含底部的批量操作栏。 */
+@Composable
+internal fun BgmPreviewLayout(
+    track: MusicTrack?,
+    state: BgmPlaybackState,
+    controller: BgmPreviewController,
+    content: @Composable () -> Unit,
+) {
+    val insets = if (track == null) Modifier else Modifier.navigationBarsPadding().imePadding()
+    Column(Modifier.fillMaxSize().then(insets)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        if (track != null) {
+            BgmPreviewBar(track, state, controller, Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         }
-        // 播放器内边距 10 + 2，外边距 8 + 8。
-        return 28.dp + maxOf(48.dp, infoHeight) + previewTrackHeight
     }
+}
+
+/** 按两字歌手名、片段标记和完整时间预留宽度。进度与音量变化时不重测，也不来回换行。 */
+@Composable
+private fun previewInlineMinWidth(duration: Long, scale: Long): Dp {
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    val artist = LocalTextStyle.current.copy(fontSize = 12.sp, lineHeight = 16.sp)
+    val volume = LocalTextStyle.current.copy(fontSize = 11.sp, lineHeight = 16.sp)
+    val badge = NgContentTypography.compactLabel
+    val time = NgContentTypography.smallSummary
+    return remember(measurer, artist, volume, badge, time, duration, scale) {
+        with(density) {
+            fun width(text: String, style: TextStyle) =
+                measurer.measure(text, style, maxLines = 1, softWrap = false).size.width.toDp()
+
+            // 封面、间隔、两个操作按钮、歌手与标记的间隔和标记内边距。
+            val infoWidth = 46.dp + 12.dp + 44.dp * 2 + 5.dp + 10.dp +
+                width("歌手", artist) + width("片段试听", badge)
+            val volumeWidth = maxOf(48.dp, 20.dp + 3.dp + 4.dp + width("100%", volume))
+            val trackWidth = maxOf(48.dp, 4.dp + width("试听截止", badge))
+            val rowWidth = width(previewTime(duration), time) + width(previewTime(scale), time) +
+                trackWidth + volumeWidth + 2.dp * 3
+            maxOf(infoWidth, rowWidth)
+        }
+    }
+}
 
 /** Frequent position/volume updates are collected here, outside the catalogue composition. */
 @Composable
@@ -84,73 +108,155 @@ internal fun BgmPreviewBar(
     controller: BgmPreviewController,
     modifier: Modifier = Modifier,
 ) {
-    val progress by controller.progress.collectAsState()
-    val volume by controller.volume.collectAsState()
+    val progress = controller.progress.collectAsState()
+    val volume = controller.volume.collectAsState()
+    BgmPreviewControls(track, state.status, progress, volume, controller, modifier)
+}
+
+@Composable
+internal fun BgmPreviewControls(
+    track: MusicTrack,
+    status: BgmPlaybackStatus,
+    progress: State<BgmPreviewProgress>,
+    volume: State<Float>,
+    controller: BgmPreviewController,
+    modifier: Modifier = Modifier,
+) {
     var volumeOpen by remember(track.key) { mutableStateOf(false) }
-    var seekPosition by remember(track.key) { mutableStateOf<Long?>(null) }
     val primary = Color(NgTheme.colors.primary)
-    val secondary = Color(NgTheme.colors.onSurfaceVariant)
-    val duration = progress.durationMs.coerceAtLeast(0)
-    val scale = if (progress.isPreview) maxOf(duration, progress.fullDurationMs) else duration
-    val position = (seekPosition ?: progress.positionMs).coerceIn(0, duration)
-    val seekEnabled = duration > 0 && progress.canSeek && state.status != BgmPlaybackStatus.LOADING
-    LaunchedEffect(seekEnabled) { if (!seekEnabled) seekPosition = null }
+    // 整条仅依赖片段范围。高频的播放位置和音量分别在进度行、音量按钮中读取。
+    val range by remember(progress) {
+        derivedStateOf {
+            val value = progress.value
+            val duration = value.durationMs.coerceAtLeast(0)
+            val scale = if (value.isPreview) maxOf(duration, value.fullDurationMs) else duration
+            PreviewRange(duration, scale, value.isPreview)
+        }
+    }
 
     Box(modifier.fillMaxWidth()) {
         NgFormPanel {
-            Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 2.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BgmCover(track.coverUrl, Modifier.size(46.dp), cornerRadius = 8.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(track.title, color = Color(NgTheme.colors.onSurface),
-                            style = NgContentTypography.compactCardName,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontFamily = NgTheme.fontFamily)
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(if (state.status == BgmPlaybackStatus.LOADING) "加载中…" else track.artist,
-                                Modifier.weight(1f, fill = false), color = secondary, fontSize = 12.sp, lineHeight = 16.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (progress.isPreview) Text("片段试听", color = primary, style = NgContentTypography.compactLabel,
-                                maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(5.dp))
-                                    .background(primary.copy(alpha = .1f)).padding(horizontal = 5.dp, vertical = 1.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 2.dp)) {
+                val stacked = range.fragment && maxWidth < previewInlineMinWidth(range.duration, range.scale)
+                val artist = if (status == BgmPlaybackStatus.LOADING) "加载中…" else track.artist
+                val toggleVolume = { volumeOpen = !volumeOpen }
+                Column {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BgmCover(track.coverUrl, Modifier.size(46.dp), cornerRadius = 8.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(track.title, color = Color(NgTheme.colors.onSurface),
+                                style = NgContentTypography.compactCardName,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontFamily = NgTheme.fontFamily)
+                            if (!stacked) PreviewArtist(artist, range.fragment)
+                        }
+                        PreviewActionButton(
+                            if (status == BgmPlaybackStatus.PAUSED) R.drawable.ic_play_24dp else R.drawable.ic_pause_24dp,
+                            if (status == BgmPlaybackStatus.PAUSED) "继续试听" else "暂停试听",
+                            controller::togglePause, primary,
+                            enabled = status == BgmPlaybackStatus.PLAYING || status == BgmPlaybackStatus.PAUSED,
+                        )
+                        PreviewActionButton(R.drawable.ic_baseline_close, "关闭试听", controller::stop,
+                            Color(NgTheme.colors.onSurface))
+                    }
+                    if (stacked) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PreviewArtist(artist, fragment = true, modifier = Modifier.weight(1f))
+                            PreviewVolumeButton(volume, toggleVolume)
                         }
                     }
-                    PreviewActionButton(
-                        if (state.status == BgmPlaybackStatus.PAUSED) R.drawable.ic_play_24dp else R.drawable.ic_pause_24dp,
-                        if (state.status == BgmPlaybackStatus.PAUSED) "继续试听" else "暂停试听",
-                        controller::togglePause, primary,
-                        enabled = state.status == BgmPlaybackStatus.PLAYING || state.status == BgmPlaybackStatus.PAUSED,
-                    )
-                    PreviewActionButton(R.drawable.ic_baseline_close, "关闭试听", controller::stop,
-                        Color(NgTheme.colors.onSurface))
-                }
-                Row(Modifier.fillMaxWidth().height(previewTrackHeight), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    PreviewTime(previewTime(position))
-                    PreviewProgressTrack(track.key, position, duration, scale, progress.isPreview, seekEnabled,
-                        onChange = { seekPosition = it }, onFinished = {
-                            seekPosition?.let { controller.seekTo(it, track.key) }
-                            seekPosition = null
-                        }, onCancel = { seekPosition = null }, modifier = Modifier.weight(1f))
-                    PreviewTime(if (scale > 0) previewTime(scale) else "--:--")
-                    Row(Modifier.height(44.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = "试听音量"
-                            stateDescription = "${(volume * 100).roundToInt()}%"
-                        }.clickable(role = Role.Button) { volumeOpen = !volumeOpen }
-                        .padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        PreviewVolumeIcon(volume == 0f, Color(NgTheme.colors.onSurface))
-                        Text("${(volume * 100).roundToInt()}%", color = secondary, fontSize = 11.sp, lineHeight = 16.sp,
-                            maxLines = 1)
-                    }
+                    PreviewTimeline(track.key, status, range, progress, controller, stacked, volume, toggleVolume)
                 }
             }
         }
-        if (volumeOpen) PreviewVolumePopover(volume, controller::setVolume, controller::toggleMute,
+        if (volumeOpen) PreviewVolumePopover(volume.value, controller::setVolume, controller::toggleMute,
             onDismiss = { volumeOpen = false })
+    }
+}
+
+private data class PreviewRange(val duration: Long, val scale: Long, val fragment: Boolean)
+
+@Composable
+private fun PreviewTimeline(
+    trackKey: String,
+    status: BgmPlaybackStatus,
+    range: PreviewRange,
+    progress: State<BgmPreviewProgress>,
+    controller: BgmPreviewController,
+    stacked: Boolean,
+    volume: State<Float>,
+    toggleVolume: () -> Unit,
+) {
+    var seekPosition by remember(trackKey) { mutableStateOf<Long?>(null) }
+    val current = progress.value
+    val position = (seekPosition ?: current.positionMs).coerceIn(0, range.duration)
+    val seekEnabled = range.duration > 0 && current.canSeek && status != BgmPlaybackStatus.LOADING
+    LaunchedEffect(seekEnabled) { if (!seekEnabled) seekPosition = null }
+    Row(
+        Modifier.fillMaxWidth().height(previewTrackHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        PreviewTime(previewTime(position))
+        PreviewProgressTrack(
+            trackKey, position, range.duration, range.scale, range.fragment, seekEnabled,
+            onChange = { seekPosition = it },
+            onFinished = {
+                seekPosition?.let { controller.seekTo(it, trackKey) }
+                seekPosition = null
+            },
+            onCancel = { seekPosition = null },
+            modifier = Modifier.weight(1f),
+        )
+        PreviewTime(if (range.scale > 0) previewTime(range.scale) else "--:--")
+        if (!stacked) PreviewVolumeButton(volume, toggleVolume)
+    }
+}
+
+@Composable
+private fun PreviewArtist(artist: String, fragment: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            artist, Modifier.weight(1f, fill = false), color = Color(NgTheme.colors.onSurfaceVariant),
+            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (fragment) {
+            val primary = Color(NgTheme.colors.primary)
+            Text(
+                "片段试听", color = primary, style = NgContentTypography.compactLabel, maxLines = 1,
+                modifier = Modifier.clip(RoundedCornerShape(5.dp))
+                    .background(primary.copy(alpha = .1f)).padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewVolumeButton(level: State<Float>, onClick: () -> Unit) {
+    val volume = level.value
+    val percent = "${(volume * 100).roundToInt()}%"
+    Row(
+        Modifier.height(44.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .semantics(mergeDescendants = true) {
+                contentDescription = "试听音量"
+                stateDescription = percent
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        PreviewVolumeIcon(volume == 0f, Color(NgTheme.colors.onSurface))
+        Text(percent, color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1)
     }
 }
 
@@ -281,6 +387,15 @@ private fun PreviewVolumePopover(volume: Float, onChange: (Float) -> Unit, onMut
     val margin = with(LocalDensity.current) { 12.dp.roundToPx() }
     val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
     val position = remember(margin, gap) { PreviewPopoverPosition(margin, gap) }
+    val percentStyle = LocalTextStyle.current.copy(fontSize = 11.sp, lineHeight = 16.sp)
+    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val density = LocalDensity.current
+    // 滑动期间固定百分比占位，避免数位变化时滑轨和触摸映射跟着变。
+    val percentWidth = remember(measurer, percentStyle) {
+        with(density) {
+            maxOf(32.dp, measurer.measure("100%", percentStyle, maxLines = 1, softWrap = false).size.width.toDp())
+        }
+    }
     val width = (LocalConfiguration.current.screenWidthDp - 24).coerceIn(0, 212).dp
     val surface = ngDrawerContentCardColor()
     Popup(position, onDismissRequest = onDismiss,
@@ -299,8 +414,8 @@ private fun PreviewVolumePopover(volume: Float, onChange: (Float) -> Unit, onMut
                         NgSlider(volume, onChange, 0f..1f,
                             modifier = Modifier.weight(1f).height(44.dp).semantics { contentDescription = "试听音量滑块" },
                             variant = NgSliderVariant.AUDIO_PREVIEW)
-                        Text("${(volume * 100).roundToInt()}%", Modifier.width(32.dp),
-                            color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 11.sp, lineHeight = 16.sp,
+                        Text("${(volume * 100).roundToInt()}%", Modifier.width(percentWidth),
+                            color = Color(NgTheme.colors.onSurfaceVariant), style = percentStyle,
                             maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                     }
                 }

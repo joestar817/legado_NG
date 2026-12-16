@@ -79,7 +79,6 @@ internal fun BgmLocalImportScreen(
     val secondary = Color(NgTheme.colors.onSurfaceVariant)
     val primary = Color(NgTheme.colors.primary)
     val listState = rememberLazyListState()
-    val previewActive = preview.status in listOf(BgmPlaybackStatus.LOADING, BgmPlaybackStatus.PLAYING, BgmPlaybackStatus.PAUSED)
     LaunchedEffect(listState, state.root, state.path, state.recursive) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }.toSet() }
             .distinctUntilChanged().collect(model::visible)
@@ -165,7 +164,6 @@ internal fun BgmLocalImportScreen(
                     selectedCountText = "已选 ${state.selectedKeys.size} 首", enabled = !state.adding)
             }
         }
-        if (previewActive) Spacer(Modifier.height(BgmPreviewBottomSpace))
     }
     state.result?.let { report ->
         NgActionDialogWindow(onDismiss = model::dismissResult) {

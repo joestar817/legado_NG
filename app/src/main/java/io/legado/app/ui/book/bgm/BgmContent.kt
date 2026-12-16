@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -195,16 +194,8 @@ internal fun BgmContent(
                         Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) }
                 },
                 content = pageContent)
-        } else Box(Modifier.fillMaxSize()) {
-            pageContent()
-            previewTrack?.takeIf {
-                previewState.trackKey == it.key &&
-                    previewState.status in listOf(BgmPlaybackStatus.PLAYING, BgmPlaybackStatus.LOADING, BgmPlaybackStatus.PAUSED)
-            }?.let { track ->
-                BgmPreviewBar(track, previewState, preview,
-                    Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp))
-            }
+        } else {
+            BgmPreviewLayout(currentPreview, previewState, preview, pageContent)
         }
         playlistDialog?.takeUnless { it.isDirectAddition }?.let { dialog ->
             BgmPlaylistDialog(dialog, model::changePlaylistName, model::changePlaylistDescription,

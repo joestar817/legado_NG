@@ -221,7 +221,7 @@ internal fun BgmLocalLibraryContent(state: BgmLibraryUiState, onBack: () -> Unit
         val listBottomSpacing = when {
             listening -> 0.dp
             selectable -> 8.dp
-            state.previewKey != null -> BgmPreviewBottomSpace
+            state.previewKey != null -> 0.dp
             else -> 16.dp
         }
         Box(Modifier.weight(1f).padding(top = if (listening) 0.dp else 10.dp, bottom = listBottomSpacing)) {
@@ -284,11 +284,9 @@ internal fun BgmLocalLibraryContent(state: BgmLibraryUiState, onBack: () -> Unit
                         add(BgmSelectionAction("移出曲库", R.drawable.ic_menu_tabler_playlist_x, onRemoveSelected,
                             enabled = selection > 0, danger = true))
                     }
-                }, enabled = !busy, modifier = Modifier.padding(bottom = when {
-                    listening -> 0.dp
-                    state.previewKey != null -> BgmPreviewBottomSpace
-                    else -> 8.dp
-                }))
+                }, enabled = !busy, modifier = Modifier.padding(
+                    bottom = if (listening || state.previewKey != null) 0.dp else 8.dp
+                ))
         }
     }
 }

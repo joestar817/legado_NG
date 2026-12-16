@@ -8,13 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.dp
 import io.legado.app.base.BaseActivity
 import io.legado.app.help.bgm.*
 import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
@@ -66,7 +62,12 @@ class BgmLocalImportActivity : BaseActivity<NgActionMenuHostBinding>() {
                     previewState.message, Toast.LENGTH_SHORT).show()
             }
             LaunchedEffect(state.path, state.recursive) { preview.stop() }
-            Box(Modifier.fillMaxSize()) {
+            val currentPreview = previewTrack?.takeIf {
+                it.key == previewState.trackKey && previewState.status in listOf(
+                    BgmPlaybackStatus.LOADING, BgmPlaybackStatus.PLAYING, BgmPlaybackStatus.PAUSED
+                )
+            }
+            BgmPreviewLayout(currentPreview, previewState, preview) {
                 BgmLocalImportScreen(state, previewState, model, back,
                     onChooseDirectory = {
                         if (state.selectedKeys.isNotEmpty()) confirmFolder = true else pickFolder()
@@ -78,11 +79,6 @@ class BgmLocalImportActivity : BaseActivity<NgActionMenuHostBinding>() {
                     } },
                     onAdd = { preview.stop(); model.addSelected() },
                     onExit = { preview.stop(); setResult(RESULT_OK); finish() })
-                previewTrack?.takeIf { it.key == previewState.trackKey && previewState.status in listOf(
-                    BgmPlaybackStatus.LOADING, BgmPlaybackStatus.PLAYING, BgmPlaybackStatus.PAUSED) }?.let { track ->
-                    BgmPreviewBar(track, previewState, preview,
-                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 12.dp, vertical = 8.dp))
-                }
             }
             if (confirmFolder) BgmConfirmDialog("更换目录", "更换目录将清空当前选择。", "更换",
                 onConfirm = { confirmFolder = false; pickFolder() }, onDismiss = { confirmFolder = false })
