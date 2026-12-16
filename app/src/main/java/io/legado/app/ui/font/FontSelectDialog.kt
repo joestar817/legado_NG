@@ -59,7 +59,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.bundleOf
@@ -86,6 +85,7 @@ import io.legado.app.ui.book.read.config.ReadSettingsBackButton
 import io.legado.app.ui.book.read.config.returnToReadStyleAdjustOnDismiss
 import io.legado.app.ui.book.read.config.ReadConfigDock
 import io.legado.app.ui.config.NgThemeSheetActionButton
+import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogColorMode
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
@@ -333,10 +333,10 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         ReadConfigDialogSurface(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 18.dp,
-                top = 18.dp,
-                end = 18.dp,
-                bottom = 12.dp,
+                start = 16.dp,
+                top = 10.dp,
+                end = 16.dp,
+                bottom = 16.dp,
             ),
         ) {
             Row(
@@ -350,7 +350,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                         ReadSettingsBackButton(onClick = exitDeletionMode, enabled = !deletionBusy)
                     } else {
                         FontHeaderAction(
-                            iconRes = R.drawable.ic_arrow_back,
+                            iconRes = R.drawable.ic_chevron_left_search,
                             description = stringResource(R.string.back),
                             enabled = !deletionBusy,
                             onClick = exitDeletionMode,
@@ -427,7 +427,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                         }
                     }
                 } else if (visibleFonts.isEmpty()) {
-                    Text(
+                    NgDialogBody(
                         text = stringResource(
                             when {
                                 !deletionMode -> R.string.font_folder_empty
@@ -435,12 +435,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                                 else -> R.string.font_delete_mode_empty
                             },
                         ),
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        color = Color(NgTheme.colors.onSurfaceVariant),
-                        fontSize = 15.sp,
-                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(20.dp),
                     )
                 } else {
                     LazyColumn(
@@ -477,6 +472,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         }
         pendingDeletion?.let { deletion ->
             FontDeletionConfirmDialog(
+                fileName = deletion.file.name,
                 usages = deletion.usages,
                 busy = deletionBusy,
                 style = FontDeletionConfirmStyle.READER,

@@ -347,8 +347,12 @@ class TitleBar @JvmOverloads constructor(
     private fun attachToActivity() {
         if (attachToActivity) {
             activity?.let {
+                val useDefaultBack = displayHomeAsUp && toolbar.navigationIcon == null
                 it.setSupportActionBar(toolbar)
-                it.supportActionBar?.setDisplayHomeAsUpEnabled(displayHomeAsUp)
+                it.supportActionBar?.apply {
+                    setDisplayHomeAsUpEnabled(displayHomeAsUp)
+                    if (useDefaultBack) setHomeAsUpIndicator(R.drawable.ic_chevron_left_search)
+                }
                 toolbar.contentInsetStartWithNavigation = 0
                 toolbar.titleMarginStart = 0
             }

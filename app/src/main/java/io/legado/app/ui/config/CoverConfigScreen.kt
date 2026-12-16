@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,19 +29,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.help.config.NgCoverAlbum
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.NgSettingsTrailing
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgCompactSettingsDivider
 import io.legado.app.ui.design.components.compose.NgCompactSettingsGroup
 import io.legado.app.ui.design.components.compose.NgCompactSettingsItem
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgSettingsGroup
 import io.legado.app.ui.design.components.compose.NgSettingsItem
 import io.legado.app.ui.design.components.compose.NgSettingsItemAppearance
@@ -311,37 +305,11 @@ private fun NgCoverAlbumDeleteConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
-            title = stringResource(R.string.delete),
-            modifier = Modifier
-                .padding(horizontal = 10.dp)
-                .widthIn(max = 520.dp)
-                .heightIn(min = 156.dp),
-            variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            titleFontWeight = FontWeight.Normal,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    secondary = true,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.delete),
-                    onClick = onConfirm,
-                    danger = true,
-                )
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.ng_cover_album_delete_message, album.name),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 17.sp,
-                lineHeight = 23.sp,
-            )
-        }
-    }
+    NgConfirmationDialog(
+        title = stringResource(R.string.ng_delete_cover_album),
+        message = stringResource(R.string.ng_cover_album_delete_message, album.name),
+        confirmText = stringResource(R.string.delete),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
 }

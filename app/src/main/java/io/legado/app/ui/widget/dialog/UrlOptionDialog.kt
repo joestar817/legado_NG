@@ -35,14 +35,14 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.model.analyzeRule.AnalyzeUrl
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgFormDensity
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormSelectField
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
 import io.legado.app.ui.design.components.compose.NgFormSwitchRow
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.GSON
 import io.legado.app.utils.setLayout
@@ -140,20 +140,17 @@ private fun UrlOptionDialogContent(
             .padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        NgDialog(
+        NgDialogPanel(
             title = stringResource(R.string.url_option),
             modifier = Modifier.clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {},
             ),
-            variant = NgDialogVariant.FORM_EDITOR,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = { onConfirm(input) },
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.ok), { onConfirm(input) }, variant = NgButtonVariant.PRIMARY),
+            ),
+            scrollBody = false,
         ) {
             Column(
                 modifier = Modifier

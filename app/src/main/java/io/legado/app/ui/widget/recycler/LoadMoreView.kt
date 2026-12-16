@@ -8,7 +8,7 @@ import android.widget.FrameLayout
 import androidx.annotation.ColorRes
 import io.legado.app.R
 import io.legado.app.databinding.ViewLoadMoreBinding
-import io.legado.app.lib.dialogs.alert
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.utils.getCompatColor
 import io.legado.app.utils.invisible
 import io.legado.app.utils.visible
@@ -93,14 +93,13 @@ class LoadMoreView(context: Context, attrs: AttributeSet? = null) : FrameLayout(
         if (errorMsg.isBlank()) {
             return false
         }
-        context.alert(R.string.error) {
-            setMessage(errorMsg)
-            if (onClickListener != null) {
-                neutralButton(R.string.retry) {
-                    onClickListener?.onClick(view)
-                }
-            }
-        }
+        context.showNgMessageDialog(
+            title = context.getString(R.string.error),
+            message = errorMsg,
+            centered = false,
+            confirmText = if (onClickListener != null) context.getString(R.string.retry) else null,
+            onConfirm = { onClickListener?.onClick(view) },
+        )
         return true
     }
 

@@ -48,7 +48,10 @@ import io.legado.app.help.tts.packages.MicrosoftTtsBundleSummary
 import io.legado.app.help.tts.packages.MicrosoftOfflineSupport
 import io.legado.app.help.tts.generateTtsRandomNumber
 import io.legado.app.help.tts.styleOptions
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgConfirmationContent
 import io.legado.app.ui.design.components.compose.NgListState
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.TitleBar
 import io.legado.app.ui.widget.code.CodeView
@@ -841,7 +844,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun commitOfflineBundle(candidate: MicrosoftTtsBundleManager.Candidate) {
@@ -882,7 +885,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         dialog.setOnDismissListener { if (modalDialog === dialog) modalDialog = null }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun confirmRemoveOfflineBundle() {
@@ -893,9 +896,10 @@ class TtsEngineConfigFragment : BaseFragment(0),
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 NgAppTheme(updateSystemBars = false) {
-                    TtsConfirmDialogContent(
-                        title = getString(R.string.delete),
-                        message = "删除微软离线语音及其已导入的声音？",
+                    NgConfirmationContent(
+                        title = getString(R.string.ng_delete_engine),
+                        message = getString(R.string.ng_delete_offline_voices),
+                        confirmText = getString(R.string.delete),
                         onCancel = { dialog.dismiss(); applyEngineSnapshot(engineSettingsSnapshot) },
                         onConfirm = {
                             dialog.dismiss()
@@ -931,7 +935,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = 20)
     }
 
     private fun importExternalTtsEngineIfRequested() {
@@ -969,7 +973,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun importTtsEngineFromUrl(url: String) {
@@ -1068,7 +1072,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         importConflictDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun bindSystemEngineDetail(engine: TtsEngineSetting) {
@@ -1928,7 +1932,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun savedPreviewStyleId(
@@ -2043,9 +2047,10 @@ class TtsEngineConfigFragment : BaseFragment(0),
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 NgAppTheme(updateSystemBars = false) {
-                    TtsConfirmDialogContent(
-                        title = getString(R.string.delete),
-                        message = getString(R.string.sure_del_any, engine.name),
+                    NgConfirmationContent(
+                        title = getString(R.string.ng_delete_engine),
+                        message = requireContext().ngDeleteMessage(engine.name),
+                        confirmText = getString(R.string.delete),
                         onCancel = {
                             dialog.dismiss()
                             onCancel()
@@ -2071,7 +2076,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         modalDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = 20)
     }
 
 }

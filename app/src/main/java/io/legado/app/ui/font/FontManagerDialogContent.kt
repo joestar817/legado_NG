@@ -31,11 +31,10 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.NgInterfaceFontStore
 import io.legado.app.help.font.FontFileEntry
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgCheckboxVariant
+import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.NgDotsLoadingIndicator
-import io.legado.app.ui.design.components.compose.LocalNgDialogColorMode
-import io.legado.app.ui.design.components.compose.NgDialogColorMode
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckboxVariant
 import io.legado.app.ui.design.components.compose.ngDialogContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.CancellationException
@@ -222,12 +221,11 @@ private fun FontManagerDialogRow(
                     Modifier.size(21.dp), tint = Color(colors.onSurfaceVariant).copy(alpha = .65f),
                 )
             } else {
-                NgFileSelectionCheckbox(
+                NgCheckbox(
                     checked = selected,
                     onCheckedChange = null,
                     enabled = enabled && selectable,
-                    variant = NgFileSelectionCheckboxVariant.COMPACT,
-                    checkmarkColor = fontManagerCheckmarkColor(),
+                    variant = NgCheckboxVariant.COMPACT,
                 )
             }
         }
@@ -277,19 +275,10 @@ private fun FontManagerSelectionFooter(
             ).padding(end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TriStateCheckbox(
+            NgCircularSelectionIndicator(
                 state = selectionState,
-                onClick = null,
                 enabled = selectEnabled,
                 modifier = Modifier.size(32.dp),
-                colors = CheckboxDefaults.colors(
-                    checkedColor = Color(colors.primary),
-                    checkmarkColor = fontManagerCheckmarkColor(),
-                    uncheckedColor = Color(colors.onSurfaceVariant).copy(alpha = .62f),
-                    disabledUncheckedColor = Color(colors.onSurfaceVariant).copy(alpha = .28f),
-                    disabledCheckedColor = Color(colors.primary).copy(alpha = .38f),
-                    disabledIndeterminateColor = Color(colors.primary).copy(alpha = .38f),
-                ),
             )
             Text("全选", color = Color(colors.onSurface).copy(alpha = if (selectEnabled) 1f else .38f),
                 fontSize = 14.sp, maxLines = 1)
@@ -315,13 +304,6 @@ private fun FontManagerSelectionFooter(
             Text("删除", fontSize = 15.sp, maxLines = 1)
         }
     }
-}
-
-@Composable
-private fun fontManagerCheckmarkColor(): Color = if (LocalNgDialogColorMode.current == NgDialogColorMode.INHERIT_HOST) {
-    Color(NgTheme.colors.onPrimary)
-} else {
-    Color.White
 }
 
 @Composable

@@ -77,8 +77,6 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.JS_URL
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameUrl
 import io.legado.app.help.webView.WebViewPool.BLANK_HTML
 import io.legado.app.help.webView.WebViewPool.DATA_HTML
-import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.lib.dialogs.selector
 import io.legado.app.model.Download
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.ACache
@@ -770,17 +768,10 @@ class BottomWebViewDialog() : BottomSheetDialogFragment(R.layout.dialog_web_view
             if (hitTestResult.type == WebView.HitTestResult.IMAGE_TYPE ||
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
                 hitTestResult.extra?.let { webPic ->
-                    requireContext().selector(
-                        arrayListOf(
-                            SelectItem(getString(R.string.action_save), "save"),
-                            SelectItem(getString(R.string.select_folder), "selectFolder")
-                        )
-                    ) { _, charSequence, _ ->
-                        when (charSequence.value) {
-                            "save" -> saveImage(webPic)
-                            "selectFolder" -> selectSaveFolder(null)
-                        }
-                    }
+                    requireContext().showWebImageActions(
+                        onSave = { saveImage(webPic) },
+                        onSelectFolder = { selectSaveFolder(null) },
+                    )
                     return@setOnLongClickListener true
                 }
             }

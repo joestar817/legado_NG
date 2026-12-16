@@ -15,6 +15,7 @@ import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.update.AppUpdate
 import io.legado.app.model.Download
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.MarkdownTextDialogContent
 import io.legado.app.ui.widget.dialog.PhotoDialog
@@ -45,7 +46,7 @@ class UpdateDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(UPDATE_DIALOG_HEIGHT_RATIO))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(UPDATE_DIALOG_HEIGHT_RATIO))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

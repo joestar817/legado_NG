@@ -6,44 +6,25 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -51,7 +32,12 @@ import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.R
 import io.legado.app.help.IntentData
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgCodeHighlightMode
+import io.legado.app.ui.design.components.compose.NgDialogDocument
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.rememberNgCodeVisualTransformation
 import io.legado.app.ui.design.components.compose.rememberNgHighlightedCode
 import io.legado.app.ui.design.theme.NgAppTheme
@@ -131,7 +117,7 @@ class CodeDialog() : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight())
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight())
     }
 
     private fun isReadOnly(): Boolean = arguments?.getBoolean("disableEdit") == true
@@ -207,100 +193,53 @@ private fun CodeDialogContent(
     onSave: () -> Unit,
     onExport: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val accentColor = Color(context.accentColor)
-    val dialogShape = RoundedCornerShape(
-        dimensionResource(R.dimen.ng_dialog_radius) + 2.dp
-    )
-    Surface(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(dialogShape),
-        color = colorResource(R.color.ng_surface),
-        shape = dialogShape,
+    val accentColor = Color(NgTheme.colors.primary)
+    NgDialogPanel(
+        title = title,
+        modifier = Modifier.fillMaxSize(),
+        actions = listOf(
+            NgPanelAction(
+                stringResource(if (readOnly) R.string.export_content else R.string.action_save),
+                if (readOnly) onExport else onSave,
+                variant = NgButtonVariant.PRIMARY,
+            ),
+        ),
+        scrollBody = false,
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(start = 16.dp, end = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.weight(1f),
-                    color = colorResource(R.color.ng_on_surface),
-                    fontSize = 20.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        NgDialogDocument {
+            if (readOnly) {
+                val vertical = rememberScrollState()
+                val highlighted = rememberNgHighlightedCode(
+                    text = value.text,
+                    mode = highlightMode.toNgMode(),
                 )
-                if (readOnly) {
-                    TextButton(onClick = onExport) {
-                        Text(
-                            text = stringResource(R.string.export_content),
-                            color = accentColor,
-                            fontSize = 14.sp,
-                        )
-                    }
-                } else {
-                    IconButton(onClick = onSave) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_save),
-                            contentDescription = stringResource(R.string.action_save),
-                            tint = colorResource(R.color.ng_on_surface),
-                        )
-                    }
-                }
-            }
-            val sectionShape = RoundedCornerShape(dimensionResource(R.dimen.ng_radius_l))
-            val dialogPadding = dimensionResource(R.dimen.ng_dialog_padding)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(
-                        start = dialogPadding,
-                        end = dialogPadding,
-                        bottom = dialogPadding,
+                SelectionContainer {
+                    Text(
+                        text = highlighted,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(vertical),
+                        color = Color(NgTheme.colors.onSurface),
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
                     )
-                    .background(colorResource(R.color.ng_surface_panel), sectionShape)
-                    .padding(8.dp),
-            ) {
-                if (readOnly) {
-                    val vertical = rememberScrollState()
-                    val highlighted = rememberNgHighlightedCode(
-                        text = value.text,
+                }
+            } else {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxSize(),
+                    textStyle = TextStyle(
+                        fontFamily = NgTheme.fontFamily,
+                        color = Color(NgTheme.colors.onSurface),
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp,
+                    ),
+                    cursorBrush = SolidColor(accentColor),
+                    visualTransformation = rememberNgCodeVisualTransformation(
                         mode = highlightMode.toNgMode(),
-                    )
-                    SelectionContainer {
-                        Text(
-                            text = highlighted,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(vertical),
-                            color = colorResource(R.color.ng_on_surface),
-                            fontSize = 16.sp,
-                            lineHeight = 22.sp,
-                        )
-                    }
-                } else {
-                    BasicTextField(
-                        value = value,
-                        onValueChange = onValueChange,
-                        modifier = Modifier.fillMaxSize(),
-                        textStyle = TextStyle(
-                            fontFamily = NgTheme.fontFamily,
-                            color = colorResource(R.color.ng_on_surface),
-                            fontSize = 16.sp,
-                            lineHeight = 22.sp,
-                        ),
-                        cursorBrush = SolidColor(accentColor),
-                        visualTransformation = rememberNgCodeVisualTransformation(
-                            mode = highlightMode.toNgMode(),
-                        ),
-                    )
-                }
+                    ),
+                )
             }
         }
     }

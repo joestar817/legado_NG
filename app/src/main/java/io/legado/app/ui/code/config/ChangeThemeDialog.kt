@@ -3,29 +3,46 @@ package io.legado.app.ui.code.config
 import android.content.Context
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
+import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.PreferKey
-import io.legado.app.databinding.DialogEditChangeThemeBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
-import io.legado.app.utils.checkByIndex
-import io.legado.app.utils.getIndexById
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgChoiceDialogRow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgFormDensity
+import io.legado.app.ui.design.components.compose.NgFormSwitchRow
+import io.legado.app.ui.design.components.compose.ngActionDialogStyle
+import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.setNgPanelContent
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefInt
-import io.legado.app.utils.setLayout
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 
 
-class ChangeThemeDialog() : BaseDialogFragment(R.layout.dialog_edit_change_theme) {
-    private val binding by viewBinding(DialogEditChangeThemeBinding::bind)
+class ChangeThemeDialog() : BaseComposeDialogFragment() {
     private var callBack: CallBack? = null
-    private var isClick = false
-    private var editTemeAuto = AppConfig.editTemeAuto
+    private var editTemeAuto by mutableStateOf(AppConfig.editTemeAuto)
     private val isDark
         get() = editTemeAuto && ThemeConfig.isDarkTheme(requireContext())
-    private var themeIndex = -1
+    private var themeIndex by mutableIntStateOf(-1)
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -36,67 +53,65 @@ class ChangeThemeDialog() : BaseDialogFragment(R.layout.dialog_edit_change_theme
 
     override fun onStart() {
         super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        initData()
-        initView()
-    }
-
-    private fun initData() {
-        binding.run {
-            themeIndex = if (isDark) {
-                AppConfig.editThemeDark
-            } else {
-                AppConfig.editTheme
+        loadTheme()
+        (view as ComposeView).setNgPanelContent {
+            val style = ngActionDialogStyle()
+            NgDialogPanel(title = stringResource(R.string.change_theme), style = style) {
+                NgFormSwitchRow(
+                    density = NgFormDensity.COMPACT,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    title = stringResource(R.string.system_auto),
+                    checked = editTemeAuto,
+                    onCheckedChange = {
+                        putPrefBoolean(PreferKey.editTemeAuto, it)
+                        editTemeAuto = it
+                        loadTheme()
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // 偏好按行交替保存原先左右两列的索引。
+                    listOf(
+                        R.string.edit_theme_monokai_dimmed, R.string.edit_theme_monokai,
+                        R.string.edit_theme_modern_dark, R.string.edit_theme_modern_light,
+                        R.string.edit_theme_solarized_dark, R.string.edit_theme_solarized_light,
+                        R.string.edit_theme_abyss, R.string.edit_theme_quiet_light,
+                    ).chunked(2).forEachIndexed { row, pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEachIndexed { column, label ->
+                                val index = row * 2 + column
+                                Box(Modifier.weight(1f)) {
+                                    NgChoiceDialogRow(
+                                        label = stringResource(label),
+                                        summary = null,
+                                        selected = index == themeIndex,
+                                        multiSelect = false,
+                                        style = style,
+                                        onClick = { selectTheme(index) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            if (themeIndex % 2 == 0) {
-                chThemeL.checkByIndex(themeIndex / 2)
-            } else {
-                chThemeR.checkByIndex(themeIndex / 2)
-            }
-            switchSystemAuto.isChecked = editTemeAuto
-            callBack?.upTheme(themeIndex)
         }
     }
 
-    private fun initView() {
-        binding.run {
-            chThemeL.setOnCheckedChangeListener { _, checkedId ->
-                if (!isClick) {
-                    isClick = true
-                    chThemeR.clearCheck()
-                    val int = chThemeL.getIndexById(checkedId) * 2
-                    if (isDark) {
-                        putPrefInt(PreferKey.editThemeDark, int)
-                    } else {
-                        putPrefInt(PreferKey.editTheme, int)
-                    }
-                    callBack?.upTheme(int)
-                    isClick = false
-                }
-            }
-            chThemeR.setOnCheckedChangeListener { _, checkedId ->
-                if (!isClick) {
-                    isClick = true
-                    chThemeL.clearCheck()
-                    val int = chThemeR.getIndexById(checkedId) * 2 + 1
-                    if (isDark) {
-                        putPrefInt(PreferKey.editThemeDark, int)
-                    } else {
-                        putPrefInt(PreferKey.editTheme, int)
-                    }
-                    callBack?.upTheme(int)
-                    isClick = false
-                }
-            }
-            switchSystemAuto.setOnCheckedChangeListener { _, isChecked ->
-                putPrefBoolean(PreferKey.editTemeAuto, isChecked)
-                editTemeAuto = isChecked
-                initData()
-            }
-        }
+    private fun loadTheme() {
+        themeIndex = if (isDark) AppConfig.editThemeDark else AppConfig.editTheme
+        callBack?.upTheme(themeIndex)
+    }
+
+    private fun selectTheme(index: Int) {
+        if (themeIndex == index) return
+        themeIndex = index
+        putPrefInt(if (isDark) PreferKey.editThemeDark else PreferKey.editTheme, index)
+        callBack?.upTheme(index)
     }
 
     interface CallBack {

@@ -14,7 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -24,8 +23,10 @@ import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.CacheManager
 import io.legado.app.help.IntentData
-import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.code.CodeEditActivity
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.ui.widget.dialog.ngDialogMaxHeight
@@ -43,7 +44,7 @@ class AppLogThrowableDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight())
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight())
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -55,7 +56,7 @@ class AppLogThrowableDialog() : BaseComposeDialogFragment() {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = ViewGroup.LayoutParams.MATCH_PARENT
             }
-            setBackgroundResource(R.drawable.ng_bg_dialog)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             clipToOutline = true
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -97,22 +98,12 @@ private fun AppLogThrowableContent(
     onFullscreen: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
     LegacyLogDialogLayout(
         title = "Log",
-        actions = {
-            LegacyLogToolbarIconAction(
-                iconRes = R.drawable.ic_code,
-                contentDescription = stringResource(R.string.edit_content),
-                color = colorResource(R.color.ng_on_surface),
-                onClick = onFullscreen,
-            )
-            LegacyLogToolbarAction(
-                text = stringResource(R.string.close),
-                color = Color(context.accentColor),
-                onClick = onClose,
-            )
-        },
+        actions = listOf(
+            NgPanelAction(stringResource(R.string.edit_content), onFullscreen),
+            NgPanelAction(stringResource(R.string.close), onClose, variant = NgButtonVariant.PRIMARY),
+        ),
     ) {
         Box(
             modifier = Modifier

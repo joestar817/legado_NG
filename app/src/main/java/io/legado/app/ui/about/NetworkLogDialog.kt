@@ -51,8 +51,11 @@ import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.http.NetworkLog
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgLazyListFastScroller
 import io.legado.app.ui.design.components.compose.NgLazyListFastScrollerVariant
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.CodeDialog
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -75,7 +78,7 @@ class NetworkLogDialog : BaseComposeDialogFragment(), CodeDialog.ExportCallback 
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.86f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.86f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -85,7 +88,7 @@ class NetworkLogDialog : BaseComposeDialogFragment(), CodeDialog.ExportCallback 
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = ViewGroup.LayoutParams.MATCH_PARENT
             }
-            setBackgroundResource(R.drawable.ng_bg_dialog)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             clipToOutline = true
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -287,13 +290,9 @@ private fun NetworkLogDialogContent(
     val accentColor = Color(LocalContext.current.accentColor)
     LegacyLogDialogLayout(
         title = stringResource(R.string.network_request_log),
-        actions = {
-            LegacyLogToolbarAction(
-                text = stringResource(R.string.clear),
-                color = accentColor,
-                onClick = onClear,
-            )
-        },
+        actions = listOf(
+            NgPanelAction(stringResource(R.string.clear), onClear, variant = NgButtonVariant.DANGER),
+        ),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),

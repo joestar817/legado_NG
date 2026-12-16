@@ -50,8 +50,11 @@ import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgLazyListFastScroller
 import io.legado.app.ui.design.components.compose.NgLazyListFastScrollerVariant
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.ui.widget.dialog.ngDialogMaxHeight
@@ -67,7 +70,7 @@ class AppLogDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.82f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.82f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -77,7 +80,7 @@ class AppLogDialog : BaseComposeDialogFragment() {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = ViewGroup.LayoutParams.MATCH_PARENT
             }
-            setBackgroundResource(R.drawable.ng_bg_dialog)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             clipToOutline = true
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -138,19 +141,9 @@ private fun AppLogDialogContent(
     val accentColor = Color(LocalContext.current.accentColor)
     LegacyLogDialogLayout(
         title = stringResource(R.string.log),
-        actions = {
-            if (logs.isNotEmpty()) {
-                LegacyLogToolbarAction(
-                    text = stringResource(R.string.export_content),
-                    color = accentColor,
-                    onClick = onExport,
-                )
-            }
-            LegacyLogToolbarAction(
-                text = stringResource(R.string.clear),
-                color = accentColor,
-                onClick = onClear,
-            )
+        actions = buildList {
+            if (logs.isNotEmpty()) add(NgPanelAction(stringResource(R.string.export_content), onExport))
+            add(NgPanelAction(stringResource(R.string.clear), onClear, variant = NgButtonVariant.DANGER))
         },
     ) {
         Box(

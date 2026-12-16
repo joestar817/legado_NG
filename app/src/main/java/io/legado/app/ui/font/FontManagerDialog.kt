@@ -10,23 +10,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.legado.app.R
 import io.legado.app.help.font.FontBatchDeletion
 import io.legado.app.help.font.FontDirectoryCatalog
 import io.legado.app.help.font.FontFileEntry
 import io.legado.app.help.font.FontLibraryStore
 import io.legado.app.help.font.FontUsageInspector
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.LocalNgDialogColorMode
 import io.legado.app.ui.design.components.compose.LocalNgDialogContainerColor
 import io.legado.app.ui.design.components.compose.NgDialogColorMode
 import io.legado.app.ui.design.components.compose.NgDialogSurface
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
@@ -175,50 +177,44 @@ private fun FontManagerDialogBody(onDismissRequest: () -> Unit, onChanged: () ->
     }
 
     pendingDelete?.let { entries ->
-        Dialog(
-            onDismissRequest = { if (!busy) pendingDelete = null },
-            properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
-        ) {
-            NgDialog(
-                title = "确认删除 ${entries.size} 个字体",
-                modifier = Modifier.widthIn(max = 300.dp),
-                variant = NgDialogVariant.SIMPLE_CONFIRMATION,
-                titleFontWeight = FontWeight.Medium,
-                actions = {
-                    NgDialogTextActionButton("取消", { pendingDelete = null }, enabled = !busy,
-                        secondary = true, modifier = Modifier.weight(1f))
-                    NgDialogTextActionButton(if (busy) "删除中" else "确认", {
-                        if (!busy) {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val result = FontBatchDeletion.delete(entries, onDeleted = { deleted ->
-                                        selected = selected - deleted.id
-                                        assets = assets.filterNot { it.id == deleted.id }
-                                    })
-                                    pendingDelete = null
-                                    if (result.failures.isEmpty()) {
-                                        context.toastOnUi("已删除 ${result.deleted.size} 个字体")
-                                    } else {
-                                        val summary = if (result.deleted.isEmpty()) "未能删除" else
-                                            "已删除 ${result.deleted.size} 个，${result.failures.size} 个未删除"
-                                        information = summary to result.failures.joinToString("\n\n") {
-                                            "${it.entry.name}\n${it.reason}\n${it.entry.id}"
-                                        }
-                                    }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } finally {
-                                    busy = false
-                                    refresh++
-                                    onChanged()
+        NgConfirmationDialog(
+            title = stringResource(R.string.ng_delete_font),
+            message = entries.singleOrNull()?.let { LocalContext.current.ngDeleteMessage(it.name) }
+                ?: stringResource(R.string.ng_delete_fonts, entries.size),
+            confirmText = stringResource(if (busy) R.string.ng_delete_in_progress else R.string.delete),
+            enabled = !busy,
+            dismissible = !busy,
+            onDismiss = { if (!busy) pendingDelete = null },
+            onConfirm = {
+                if (!busy) {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val result = FontBatchDeletion.delete(entries, onDeleted = { deleted ->
+                                selected = selected - deleted.id
+                                assets = assets.filterNot { it.id == deleted.id }
+                            })
+                            pendingDelete = null
+                            if (result.failures.isEmpty()) {
+                                context.toastOnUi("已删除 ${result.deleted.size} 个字体")
+                            } else {
+                                val summary = if (result.deleted.isEmpty()) "未能删除" else
+                                    "已删除 ${result.deleted.size} 个，${result.failures.size} 个未删除"
+                                information = summary to result.failures.joinToString("\n\n") {
+                                    "${it.entry.name}\n${it.reason}\n${it.entry.id}"
                                 }
                             }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } finally {
+                            busy = false
+                            refresh++
+                            onChanged()
                         }
-                    }, danger = true, enabled = !busy, modifier = Modifier.weight(1f))
-                },
-            ) {}
-        }
+                    }
+                }
+            },
+        )
     }
     information?.let { (title, message) ->
         Dialog(onDismissRequest = { information = null }) {

@@ -7,14 +7,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.activity.ComponentDialog
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.utils.registerForActivityResult
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.launch
@@ -23,7 +24,7 @@ import androidx.core.net.toUri
 
 class PermissionActivity : AppCompatActivity() {
 
-    private var rationaleDialog: AlertDialog? = null
+    private var rationaleDialog: ComponentDialog? = null
 
     private val settingActivityResult =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -218,27 +219,20 @@ class PermissionActivity : AppCompatActivity() {
                 return
             }
         }
-        rationaleDialog = AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_title)
-            .setMessage(rationale)
-            .setPositiveButton(R.string.dialog_setting) { _, _ ->
-                onOk.invoke()
-            }
-            .setNegativeButton(R.string.dialog_cancel) { _, _ ->
-                RequestPlugins.sRequestCallback?.onRequestPermissionsResult(
-                    permissions,
-                    IntArray(0)
-                )
-                permissions.forEach { incrementDenyCount(it) }
-                finish()
-            }.setOnCancelListener {
-                RequestPlugins.sRequestCallback?.onRequestPermissionsResult(
-                    permissions,
-                    IntArray(0)
-                )
-                finish()
-            }
-            .show()
+        fun decline(countDenial: Boolean) {
+            RequestPlugins.sRequestCallback?.onRequestPermissionsResult(permissions, IntArray(0))
+            if (countDenial) permissions.forEach { incrementDenyCount(it) }
+            finish()
+        }
+        rationaleDialog = showNgMessageDialog(
+            title = getString(R.string.dialog_title),
+            message = rationale.toString(),
+            confirmText = getString(R.string.dialog_setting),
+            onConfirm = onOk,
+            cancelText = getString(R.string.dialog_cancel),
+            onCancel = { decline(true) },
+            onOutside = { decline(false) },
+        )
     }
 
     private fun incrementDenyCount(permission: String): Int {

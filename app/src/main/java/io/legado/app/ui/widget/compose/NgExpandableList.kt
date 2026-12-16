@@ -16,13 +16,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -38,6 +36,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
@@ -97,25 +96,17 @@ fun NgExpandableSectionHeader(
                 .padding(start = 8.dp, end = if (isFormRow) 8.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (isFormRow) {
-                NgCircularSelectionIndicator(
-                    state = selectionState,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .triStateToggleable(
-                            state = selectionState,
-                            role = Role.Checkbox,
-                            onClick = onToggleSelection,
-                        )
-                        .semantics { contentDescription = title },
-                )
-            } else {
-                TriStateCheckbox(
-                    state = selectionState,
-                    onClick = onToggleSelection,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
+            NgCircularSelectionIndicator(
+                state = selectionState,
+                modifier = Modifier
+                    .size(36.dp)
+                    .triStateToggleable(
+                        state = selectionState,
+                        role = Role.Checkbox,
+                        onClick = onToggleSelection,
+                    )
+                    .semantics { contentDescription = title },
+            )
             if (statusColor != null) {
                 Box(
                     modifier = Modifier
@@ -187,18 +178,11 @@ fun NgExpandableChildRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isFormRow) {
-            NgCircularSelectionIndicator(
-                state = if (selected) ToggleableState.On else ToggleableState.Off,
-                modifier = Modifier.size(36.dp),
-            )
-        } else {
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { onToggle() },
-                modifier = Modifier.size(36.dp)
-            )
-        }
+        NgCheckbox(
+            checked = selected,
+            onCheckedChange = if (isFormRow) null else { _ -> onToggle() },
+            modifier = Modifier.size(36.dp),
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)

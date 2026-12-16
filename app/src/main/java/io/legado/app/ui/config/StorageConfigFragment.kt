@@ -13,6 +13,7 @@ import io.legado.app.base.BaseFragment
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ImageProvider
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.getPrefBoolean
@@ -98,35 +99,31 @@ class StorageConfigFragment : BaseFragment(R.layout.fragment_storage_config) {
                             onDismissRequest = { activeDialog = null },
                             onValueSelected = ::setPreDownloadNum,
                         )
-                        StorageConfigDialog.CLEAR_CACHE -> ConfigConfirmationDialog(
+                        StorageConfigDialog.CLEAR_CACHE -> NgConfirmationDialog(
                             title = getString(R.string.clear_cache),
-                            message = getString(R.string.sure_del),
-                            cancelText = getString(R.string.no),
-                            confirmText = getString(R.string.ok),
-                            danger = true,
-                            onDismissRequest = { activeDialog = null },
+                            message = getString(R.string.ng_clear_cache),
+                            confirmText = getString(R.string.clear),
+                            onDismiss = { activeDialog = null },
                             onConfirm = {
                                 activeDialog = null
                                 viewModel.clearCache()
                             },
                         )
-                        StorageConfigDialog.CLEAR_WEBVIEW -> ConfigConfirmationDialog(
+                        StorageConfigDialog.CLEAR_WEBVIEW -> NgConfirmationDialog(
                             title = getString(R.string.clear_webview_data),
-                            message = getString(R.string.sure_del),
-                            cancelText = getString(R.string.no),
-                            confirmText = getString(R.string.ok),
-                            danger = true,
-                            onDismissRequest = { activeDialog = null },
+                            message = getString(R.string.ng_clear_webview),
+                            confirmText = getString(R.string.clear),
+                            onDismiss = { activeDialog = null },
                             onConfirm = {
                                 activeDialog = null
                                 viewModel.clearWebViewData()
                             },
                         )
                         StorageConfigDialog.SHRINK_DATABASE -> ConfigConfirmationDialog(
-                            title = getString(R.string.sure),
-                            message = getString(R.string.shrink_database),
-                            cancelText = getString(R.string.no),
-                            confirmText = getString(R.string.ok),
+                            title = getString(R.string.shrink_database),
+                            message = getString(R.string.shrink_database_summary),
+                            cancelText = getString(R.string.cancel),
+                            confirmText = getString(R.string.ng_shrink),
                             onDismissRequest = { activeDialog = null },
                             onConfirm = {
                                 activeDialog = null

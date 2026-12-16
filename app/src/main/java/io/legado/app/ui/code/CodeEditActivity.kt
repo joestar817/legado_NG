@@ -29,11 +29,11 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.NgThemeRuntimeAssets
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.code.config.ChangeThemeDialog
 import io.legado.app.ui.code.config.SettingsDialog
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
 import io.legado.app.ui.widget.keyboard.KeyboardToolPop
 import io.legado.app.utils.imeHeight
 import io.legado.app.utils.printOnDebug
@@ -194,18 +194,19 @@ class CodeEditActivity :
                 }
             }
             check -> {
-                alert(R.string.exit) {
-                    setMessage(R.string.exit_no_save)
-                    positiveButton(R.string.yes)
-                    negativeButton(R.string.no) {
-                        if (!isSourceFieldSession && cursorPos > 0) {
-                            val result = Intent().apply {
-                                putExtra("cursorPosition", cursorPos)
-                            }
-                            setResult(RESULT_OK, result)
+                showNgConfirmationDialog(
+                    title = getString(R.string.ng_exit_editing),
+                    message = getString(R.string.ng_unsaved_changes),
+                    cancelText = getString(R.string.continue_editing),
+                    confirmText = getString(R.string.ng_discard_and_exit),
+                ) {
+                    if (!isSourceFieldSession && cursorPos > 0) {
+                        val result = Intent().apply {
+                            putExtra("cursorPosition", cursorPos)
                         }
-                        finishWithoutPrompt()
+                        setResult(RESULT_OK, result)
                     }
+                    finishWithoutPrompt()
                 }
             }
             else -> {

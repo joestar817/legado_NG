@@ -18,10 +18,11 @@ import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsVoice
 import io.legado.app.help.tts.TtsVoicePlaybackParams
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPaneDialogContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgWindow
 
@@ -68,7 +69,7 @@ internal fun showTtsVoiceParamsDialog(
                         content = content,
                     )
                     SideEffect {
-                        if (paneBounds.value == null) dialog.applyNgWindow()
+                        if (paneBounds.value == null) dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
                     }
                 }
             }
@@ -76,9 +77,9 @@ internal fun showTtsVoiceParamsDialog(
     }
     dialog.setContentView(composeView)
     dialog.setOnDismissListener { onDismissed() }
-    if (paneBounds != null) dialog.applyNgWindow()
+    if (paneBounds != null) dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     dialog.show()
-    if (paneBounds == null) dialog.applyNgWindow()
+    if (paneBounds == null) dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     return dialog
 }
 
@@ -97,20 +98,13 @@ private fun TtsVoiceParamsDialogContent(
         customized = !params.isNeutral()
         onParamsChanged(params)
     }
-    NgDialog(
+    NgDialogPanel(
         title = stringResource(R.string.tts_voice_params_title, voiceName),
-        variant = NgDialogVariant.STANDARD,
-        actions = {
+        actions = buildList {
             if (customized) {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.tts_voice_follow_engine),
-                    onClick = onFollowEngine,
-                )
+                add(NgPanelAction(stringResource(R.string.tts_voice_follow_engine), onFollowEngine))
             }
-            NgDialogTextActionButton(
-                text = stringResource(R.string.complete),
-                onClick = onDismiss,
-            )
+            add(NgPanelAction(stringResource(R.string.complete), onDismiss, variant = NgButtonVariant.PRIMARY))
         },
     ) {
         TtsVoicePlaybackParamsSliderPanel(

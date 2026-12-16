@@ -285,6 +285,7 @@ internal fun ThemeInterfaceFontEditorSheet(
     }
     pendingDeletion?.let { deletion ->
         FontDeletionConfirmDialog(
+            fileName = deletion.file.name,
             usages = deletion.usages,
             busy = deletionBusy,
             onDismissRequest = { pendingDeletion = null },

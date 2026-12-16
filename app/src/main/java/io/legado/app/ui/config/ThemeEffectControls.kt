@@ -2,7 +2,6 @@ package io.legado.app.ui.config
 
 import android.text.format.Formatter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,23 +15,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.help.config.NgManagedTheme
 import io.legado.app.help.config.NgPreparedThemeImport
 import io.legado.app.help.config.NgThemeImportAction
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgFormDensity
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 private fun NgManagedTheme.packageVersionLabel(): String = publication?.versionName
@@ -55,31 +53,14 @@ internal fun ThemePackageImportDialog(
         NgThemeImportAction.DOWNGRADE -> R.string.effect_theme_downgrade
         NgThemeImportAction.NO_OP -> R.string.effect_theme_installed
     })
-    ThemePackageImportWindow(
-        onDismissRequest = { if (!installing) onDismiss() },
-    ) { dialogModifier ->
-        NgDialog(
+    NgActionDialogWindow(onDismiss = { if (!installing) onDismiss() }) {
+        NgDialogPanel(
             title = action,
-            modifier = dialogModifier,
-            titleFontSize = 18.sp,
-            titleFontWeight = FontWeight.Normal,
-            actions = {
-                EffectThemeButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    variant = NgButtonVariant.TONAL,
-                    enabled = !installing,
-                    buttonHeight = 42.dp,
-                )
-                EffectThemeButton(
-                    text = action,
-                    onClick = { onConfirm(keepCustomizations) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !installing,
-                    buttonHeight = 42.dp,
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss, enabled = !installing),
+                NgPanelAction(action, { onConfirm(keepCustomizations) }, enabled = !installing, variant = NgButtonVariant.PRIMARY),
+            ),
+            scrollBody = false,
         ) {
             Column(
                 modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -95,7 +76,10 @@ internal fun ThemePackageImportDialog(
                     Text("${previous.packageVersionLabel()} → ${theme.packageVersionLabel()}", color = Color(NgTheme.colors.onSurface))
                 }
                 if (candidate.hasCustomizations) {
-                    NgFormSwitchRow(title = stringResource(R.string.effect_theme_keep_customizations),
+                    NgFormSwitchRow(
+                        density = NgFormDensity.COMPACT,
+                        modifier = Modifier.heightIn(min = 44.dp),
+                        title = stringResource(R.string.effect_theme_keep_customizations),
                         checked = keepCustomizations, enabled = !installing && candidate.incompatibleParameters.isEmpty(),
                         onCheckedChange = { keepCustomizations = it })
                     if (candidate.incompatibleParameters.isNotEmpty()) {
@@ -121,32 +105,6 @@ internal fun ThemePackageImportDialog(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ThemePackageImportWindow(
-    onDismissRequest: () -> Unit,
-    content: @Composable (Modifier) -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        val sideMargin = dimensionResource(R.dimen.ng_dialog_margin)
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val dialogWidth = (maxWidth - sideMargin * 2).coerceIn(1.dp, 520.dp)
-            val dismissArea = Modifier.fillMaxHeight().pointerInput(onDismissRequest) {
-                detectTapGestures { onDismissRequest() }
-            }
-            // The wide window includes the side margins, so handle taps there explicitly.
-            Row(Modifier.matchParentSize()) {
-                Spacer(dismissArea.weight(1f))
-                Spacer(Modifier.width(dialogWidth))
-                Spacer(dismissArea.weight(1f))
-            }
-            content(Modifier.width(dialogWidth))
         }
     }
 }
@@ -224,47 +182,4 @@ private fun AppThemePackageImportSummary(theme: NgManagedTheme, author: String?,
             }
         }
     }
-}
-
-@Composable
-internal fun EffectThemeDeleteDialog(themeName: String, inUse: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        val title = stringResource(R.string.delete)
-        NgDialog(title = title, actions = {
-            EffectThemeButton(stringResource(R.string.cancel), onDismiss, Modifier.weight(1f), variant = NgButtonVariant.OUTLINE)
-            EffectThemeButton(title, onConfirm, Modifier.weight(1f))
-        }) {
-            Text(
-                stringResource(
-                    R.string.ng_theme_delete_message,
-                    themeName,
-                ),
-                color = Color(NgTheme.colors.onSurface),
-            )
-            if (inUse) Text(stringResource(R.string.effect_theme_uninstall_current),
-                Modifier.padding(top = 8.dp), color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun EffectThemeButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    variant: NgButtonVariant = NgButtonVariant.PRIMARY_LIGHT_CONTENT,
-    enabled: Boolean = true,
-    buttonHeight: Dp = 44.dp,
-) {
-    NgFormActionButton(
-        text = text,
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        variant = variant,
-        appearance = NgFormActionButtonAppearance.SURFACE_CARD_BORDERLESS,
-        buttonHeight = buttonHeight,
-        minimumWidth = 76.dp,
-        textSize = 14.sp,
-    )
 }

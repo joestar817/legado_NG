@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -85,12 +84,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -692,23 +687,17 @@ private fun NgPickerSavedColors(state: NgColorPickerState, change: (() -> Unit) 
         }
     }
     deletingColor?.let { color ->
-        Dialog(onDismissRequest = { deletingColor = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            NgDialog(
-                title = stringResource(R.string.ng_color_picker_delete_saved),
-                modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 420.dp),
-                variant = NgDialogVariant.COMPACT_CONFIRMATION,
-                actions = {
-                    NgDialogTextActionButton(stringResource(R.string.cancel), onClick = { deletingColor = null }, secondary = true)
-                    NgDialogTextActionButton(stringResource(R.string.delete), onClick = {
-                        savedColors = NgSavedColors.remove(context, color)
-                        deletingColor = null
-                        context.toastOnUi(R.string.ng_color_picker_saved_deleted)
-                    }, danger = true)
-                },
-            ) {
-                Text(NgColorPickerColors.format(color), color = Color(colors.onSurface), fontSize = 16.sp)
-            }
-        }
+        NgConfirmationDialog(
+            title = stringResource(R.string.ng_color_picker_delete_saved),
+            message = stringResource(R.string.ng_delete_named, NgColorPickerColors.format(color)),
+            confirmText = stringResource(R.string.delete),
+            onDismiss = { deletingColor = null },
+            onConfirm = {
+                savedColors = NgSavedColors.remove(context, color)
+                deletingColor = null
+                context.toastOnUi(R.string.ng_color_picker_saved_deleted)
+            },
+        )
     }
 }
 

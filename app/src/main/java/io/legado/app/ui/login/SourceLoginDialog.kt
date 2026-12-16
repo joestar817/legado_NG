@@ -7,22 +7,15 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -37,11 +30,9 @@ import io.legado.app.model.login.evalLoginUiV2
 import io.legado.app.model.login.isLoginUiV2
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.isAbsUrl
@@ -558,29 +549,16 @@ private fun SourceLoginHeaderDialog(
     onDismiss: () -> Unit,
     onCopy: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgMessageContent(
             title = stringResource(R.string.login_header),
-            variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.copy_text),
-                    onClick = onCopy,
-                    enabled = header.isNotEmpty(),
-                )
-            },
-        ) {
-            Text(
-                text = header,
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-        }
+            message = header,
+            confirmText = stringResource(R.string.copy_text),
+            onConfirm = onCopy,
+            cancelText = stringResource(R.string.cancel),
+            onCancel = onDismiss,
+            centered = false,
+            confirmEnabled = header.isNotEmpty(),
+        )
     }
 }

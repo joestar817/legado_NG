@@ -5,8 +5,10 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +18,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,11 +35,9 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
@@ -47,11 +46,18 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.KeyboardAssist
 import io.legado.app.help.config.AppConfig
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgChoiceDialogHeader
+import io.legado.app.ui.design.components.compose.NgChoiceDialogRow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgFormDensity
 import io.legado.app.ui.design.components.compose.NgFormField
+import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -77,10 +83,11 @@ class KeyboardAssistsConfig(
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.9f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.9f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         observeItems()
         (view as ComposeView).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -182,66 +189,46 @@ private fun KeyboardAssistsConfigContent(
     onDelete: (KeyboardAssist) -> Unit,
     onReorder: (List<KeyboardAssist>) -> Unit,
 ) {
-    Surface(
+    NgActionDialogSurface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(NgTheme.colors.dialogContainer),
-        shape = RoundedCornerShape(NgTheme.shapes.dialogDp.dp),
-        shadowElevation = NgTheme.effects.overlayElevationDp.dp,
+        contentPadding = PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.assists_key_config),
-                        color = Color(NgTheme.colors.onSurface),
-                        fontSize = 20.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.show_line_number, rowCount),
-                        modifier = Modifier.clickable(onClick = onRowCountClick),
-                        color = Color(NgTheme.colors.primary),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                    )
-                }
-                IconButton(onClick = onAdd) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = stringResource(R.string.add),
-                        tint = Color(NgTheme.colors.onSurface),
-                    )
-                }
-            }
-            val panelShape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                    .background(Color(NgTheme.colors.inputContainer), panelShape)
-                    .border(
-                        0.6.dp,
-                        Color(NgTheme.colors.outlineVariant).copy(alpha = 0.22f),
-                        panelShape,
-                    ),
-            ) {
-                KeyboardAssistReorderList(
-                    items = items,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    onReorder = onReorder,
+        NgChoiceDialogHeader(stringResource(R.string.assists_key_config)) {
+            IconButton(onClick = onAdd) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.add),
+                    tint = Color(NgTheme.colors.onSurface),
                 )
             }
+        }
+        Text(
+            text = stringResource(R.string.show_line_number, rowCount),
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+                .clickable(onClick = onRowCountClick).padding(horizontal = 12.dp, vertical = 6.dp),
+            color = Color(NgTheme.colors.primary),
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+        val panelShape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .background(Color(NgTheme.colors.inputContainer), panelShape)
+                .border(
+                    0.6.dp,
+                    Color(NgTheme.colors.outlineVariant).copy(alpha = 0.22f),
+                    panelShape,
+                ),
+        ) {
+            KeyboardAssistReorderList(
+                items = items,
+                onEdit = onEdit,
+                onDelete = onDelete,
+                onReorder = onReorder,
+            )
         }
     }
 }
@@ -265,7 +252,7 @@ private fun KeyboardAssistReorderList(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 6.dp),
+        contentPadding = PaddingValues(vertical = 6.dp),
     ) {
         items(
             items = ordered,
@@ -324,26 +311,20 @@ private fun KeyboardAssistEditorDialog(
 ) {
     var key by remember(item) { mutableStateOf(item?.key.orEmpty()) }
     var value by remember(item) { mutableStateOf(item?.value.orEmpty()) }
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = "辅助按键",
-            variant = NgDialogVariant.FORM_EDITOR,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = { onSave(key, value) },
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(stringResource(R.string.ok), { onSave(key, value) }, variant = NgButtonVariant.PRIMARY),
+            ),
         ) {
             NgFormField(
                 label = "key",
                 value = key,
                 onValueChange = { key = it },
                 density = NgFormDensity.COMPACT,
+                variant = NgFormFieldVariant.LABELED_UNDERLINE,
             )
             NgFormField(
                 label = "value",
@@ -351,6 +332,7 @@ private fun KeyboardAssistEditorDialog(
                 onValueChange = { value = it },
                 modifier = Modifier.padding(top = 10.dp),
                 density = NgFormDensity.COMPACT,
+                variant = NgFormFieldVariant.LABELED_UNDERLINE,
             )
         }
     }
@@ -362,30 +344,23 @@ private fun KeyboardAssistRowCountDialog(
     onDismiss: () -> Unit,
     onSelected: (Int) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.setting_show_line_number),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+            ),
         ) {
-            (1..5).forEach { count ->
-                TextButton(
-                    onClick = { onSelected(count) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.show_line_number, count),
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Color(
-                            if (count == selected) NgTheme.colors.primary
-                            else NgTheme.colors.onSurface
-                        ),
-                        fontSize = 16.sp,
+            val style = ngActionDialogStyle()
+            Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                (1..5).forEach { count ->
+                    NgChoiceDialogRow(
+                        label = stringResource(R.string.show_line_number, count),
+                        summary = null,
+                        selected = count == selected,
+                        multiSelect = false,
+                        style = style,
+                        onClick = { onSelected(count) },
                     )
                 }
             }

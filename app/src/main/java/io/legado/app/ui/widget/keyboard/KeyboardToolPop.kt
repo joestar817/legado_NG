@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.Window
 import android.widget.PopupWindow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.R
@@ -23,7 +24,9 @@ import io.legado.app.databinding.ItemFilletTextBinding
 import io.legado.app.databinding.PopupKeyboardToolBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.lib.dialogs.selector
+import io.legado.app.ui.design.components.compose.NgActionListContent
+import io.legado.app.ui.design.components.compose.NgActionListRow
+import io.legado.app.ui.design.components.compose.showNgActionDialog
 import io.legado.app.utils.activity
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.windowSize
@@ -145,10 +148,17 @@ class KeyboardToolPop(
             SelectItem(context.getString(R.string.assists_key_config), "keyConfig")
         )
         items.addAll(callBack.helpActions())
-        context.selector(context.getString(R.string.help), items) { _, selectItem, _ ->
-            when (selectItem.value) {
-                "keyConfig" -> config()
-                else -> callBack.onHelpActionSelect(selectItem.value)
+        context.showNgActionDialog { dismiss ->
+            NgActionListContent(title = context.getString(R.string.help)) {
+                itemsIndexed(items, key = { index, item -> "$index:${item.value}" }) { _, item ->
+                    NgActionListRow(item.title) {
+                        when (item.value) {
+                            "keyConfig" -> config()
+                            else -> callBack.onHelpActionSelect(item.value)
+                        }
+                        dismiss()
+                    }
+                }
             }
         }
     }

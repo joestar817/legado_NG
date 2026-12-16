@@ -2602,6 +2602,7 @@
     <string name="ng_server_account">Account</string>
     <string name="ng_server_password">Password</string>
     <string name="ng_subscription_url">Subscription URL</string>
+    <string name="ng_shrink">Shrink</string>
     <string name="ng_server_type">Type</string>
     <string name="server_config">Server Configuration</string>
     <string name="sure_upload">Remote webDav url exists, Continue?</string>
@@ -2624,6 +2625,7 @@
     <string name="select_new_source">Select new source</string>
     <string name="select_update_source">Select update source</string>
     <string name="set_local_password">Setting the local password</string>
+    <string name="local_password_input_message">This password encrypts and decrypts sensitive backup data. Use the same password on every device you sync.</string>
     <string name="set_local_password_summary">The local password is used to encrypt and decrypt the sensitive information of the backup, if you need to synchronize between different devices, the local password should be the same.</string>
     <string name="only_latest_backup_t">Keep only the latest backup</string>
     <string name="only_latest_backup_s">Local backup keeps only the latest backup file</string>
@@ -2957,7 +2959,7 @@
     <string name="ng_cover_album_delete_message">Delete “%1$s” and its local images? Linked themes will no longer switch to this album.</string>
     <string name="ng_theme_name_conflict">A theme with this name already exists</string>
     <string name="ng_theme_no_results">No matching themes</string>
-    <string name="ng_theme_delete_message">Delete “%1$s”? Cover albums owned only by this theme will also be deleted.</string>
+    <string name="ng_theme_delete_message">Delete “%1$s”? Its exclusive cover albums will also be deleted.</string>
     <string name="ng_theme_edit">Edit theme</string>
     <string name="ng_theme_details">Theme content</string>
     <string name="ng_theme_colors">Theme colors</string>
@@ -2986,7 +2988,7 @@
     <string name="font_delete_mode_title">Delete fonts</string>
     <string name="font_delete_mode_empty">No custom fonts</string>
     <string name="font_delete_confirmation_title">Delete font?</string>
-    <string name="font_delete_switch_summary">This font is used by %1$s. Deleting it will switch those settings to the system default font.</string>
+    <string name="font_delete_switch_summary">%1$s will switch to the default system font.</string>
     <string name="font_delete_usage_separator">", "</string>
     <string name="font_delete_and_switch">Delete and switch</string>
     <string name="reading_padding">Reading margins</string>

@@ -32,6 +32,7 @@ import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.ui.widget.dialog.applyNgWindow
@@ -288,7 +289,7 @@ class BackupConfigFragment : BaseFragment(R.layout.fragment_backup_config),
             initialValue = "",
             placeholder = "password",
             password = true,
-            message = getString(R.string.set_local_password_summary),
+            message = getString(R.string.local_password_input_message),
             keyboardType = KeyboardType.Password,
         ) { LocalConfig.password = it }
     }
@@ -335,7 +336,7 @@ class BackupConfigFragment : BaseFragment(R.layout.fragment_backup_config),
         }
         inputDialog = dialog
         dialog.show()
-        dialog.applyNgWindow()
+        dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private fun backupIgnore() {

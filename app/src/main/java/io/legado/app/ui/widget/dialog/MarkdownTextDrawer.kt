@@ -40,9 +40,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -56,8 +53,11 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.help.IntentData
 import io.legado.app.help.config.NgThemeRuntimeAssets
+import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.components.compose.NgButton
@@ -188,22 +188,20 @@ internal fun MarkdownTextDialogContent(
     bottomActionText: String,
     onBottomAction: () -> Unit,
 ) {
-    Surface(
+    NgDialogPanel(
+        title = title,
         modifier = Modifier.fillMaxSize(),
-        color = colorResource(R.color.ng_surface),
-        contentColor = colorResource(R.color.ng_on_surface),
-        shape = RoundedCornerShape(NgTheme.shapes.dialogDp.dp),
+        actions = listOf(NgPanelAction(bottomActionText, onBottomAction, variant = NgButtonVariant.PRIMARY)),
+        scrollBody = false,
     ) {
         MarkdownTextContentLayout(
             title = title,
             renderedMarkdown = renderedMarkdown,
             onImageLongClick = onImageLongClick,
-            bottomActionText = bottomActionText,
-            onBottomAction = onBottomAction,
+            bottomActionText = null,
+            onBottomAction = null,
             showDrawerHandle = false,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -241,27 +239,8 @@ private fun MarkdownTextContentLayout(
     Column(modifier = modifier) {
         if (showDrawerHandle) {
             NgLongDrawerHeader(title = title, centerTitle = true)
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Color(NgTheme.colors.onSurface),
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Spacer(Modifier.height(4.dp))
         }
-        Spacer(Modifier.height(4.dp))
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
