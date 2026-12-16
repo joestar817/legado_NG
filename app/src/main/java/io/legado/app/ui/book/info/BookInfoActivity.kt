@@ -28,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgInterfaceFontMarkwonPlugin
 import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
@@ -68,7 +69,6 @@ import io.legado.app.help.webView.WebJsExtensions.Companion.nameCache
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameJava
 import io.legado.app.help.webView.WebJsExtensions.Companion.nameSource
 import io.legado.app.help.webView.WebViewPool
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.model.CacheBook
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
@@ -575,10 +575,12 @@ class BookInfoActivity :
     private fun uploadBookFromMenu() {
         viewModel.getBook()?.let { current ->
             current.getRemoteUrl()?.let {
-                alert(R.string.draw, R.string.sure_upload) {
-                    okButton { upLoadBook(current) }
-                    cancelButton()
-                }
+                showNgMessageDialog(
+                    title = getString(R.string.draw),
+                    message = getString(R.string.sure_upload),
+                    onConfirm = { upLoadBook(current) },
+                    cancelText = getString(android.R.string.cancel),
+                )
             } ?: upLoadBook(current)
         }
     }

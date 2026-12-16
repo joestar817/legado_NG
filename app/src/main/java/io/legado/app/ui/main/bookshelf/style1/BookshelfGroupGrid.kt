@@ -56,6 +56,7 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.isType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.BookshelfLayoutMode
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgCoverMosaic
 import io.legado.app.ui.design.components.compose.NgCoverMosaicPresentationVariant
@@ -257,22 +258,13 @@ private fun BookshelfGroupFolderDialog(
     NgVisualOverlayDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier
-            .fillMaxWidth(0.92f)
+            .fillMaxWidth()
             .height(dialogHeight),
     ) {
-        Text(
-            text = folder.group.groupName,
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+        NgActionDialogTitle(
+            title = folder.group.groupName,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(
-                start = 20.dp,
-                top = 18.dp,
-                end = 20.dp,
-                bottom = 8.dp,
-            ),
+            modifier = Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 10.dp),
         )
         if (folder.books.isEmpty()) {
             BookshelfFolderEmptyState(

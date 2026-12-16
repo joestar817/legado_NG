@@ -50,12 +50,10 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,8 +93,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -113,14 +109,16 @@ import io.legado.app.ui.book.character.BookCharacterPortraitImage
 import io.legado.app.ui.book.character.BookCharacterPortraits
 import io.legado.app.ui.book.character.BookCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.forRole
+import io.legado.app.ui.book.manage.BookRemovalConfirmation
 import io.legado.app.ui.book.search.SearchResultCard
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.compose.NgActionBarButton
 import io.legado.app.ui.design.components.compose.NgActionBarButtonSurfaceVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgActionListDialog
+import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgBookCover
-import io.legado.app.ui.design.components.compose.NgButton
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -128,6 +126,7 @@ import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVar
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
 import io.legado.app.ui.design.components.compose.NgVisualIconButton
 import io.legado.app.ui.design.components.compose.NgWindowLiquidGlassBackdropHost
@@ -1600,61 +1599,32 @@ private fun BookInfoDeleteDialog(
     state: BookInfoUiState,
     onEvent: (BookInfoUiEvent) -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = { onEvent(BookInfoUiEvent.DeleteDialogDismiss) },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
-            title = stringResource(R.string.draw),
-            modifier = Modifier.padding(horizontal = 24.dp),
-            variant = NgDialogVariant.COMPACT_CONFIRMATION,
-            actions = {
-                NgButton(
-                    onClick = { onEvent(BookInfoUiEvent.DeleteDialogDismiss) },
-                    modifier = Modifier.width(92.dp).height(42.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
-                NgButton(
-                    onClick = { onEvent(BookInfoUiEvent.DeleteConfirm) },
-                    modifier = Modifier.width(92.dp).height(42.dp),
-                    variant = NgButtonVariant.DANGER,
-                ) {
-                    Text(stringResource(R.string.delete), color = Color.White, fontSize = 14.sp)
-                }
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.sure_del),
-                color = colorResource(R.color.primaryText),
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
+    val book = state.book
+    val dismiss = { onEvent(BookInfoUiEvent.DeleteDialogDismiss) }
+    val confirm = { onEvent(BookInfoUiEvent.DeleteConfirm) }
+    val message = if (book == null) {
+        stringResource(R.string.sure_del)
+    } else {
+        stringResource(R.string.ng_remove_book, book.name)
+    }
+    if (book?.isLocal == true) {
+        NgActionDialogWindow(onDismiss = dismiss) {
+            BookRemovalConfirmation(
+                message = message,
+                deleteOriginal = state.deleteOriginal,
+                onDeleteOriginalChange = { onEvent(BookInfoUiEvent.DeleteOriginalChange(it)) },
+                onDismiss = dismiss,
+                onConfirm = confirm,
             )
-            if (state.book?.isLocal == true) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onEvent(BookInfoUiEvent.DeleteOriginalChange(!state.deleteOriginal))
-                        }
-                        .padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = state.deleteOriginal,
-                        onCheckedChange = {
-                            onEvent(BookInfoUiEvent.DeleteOriginalChange(it))
-                        },
-                    )
-                    Text(
-                        text = stringResource(R.string.delete_book_file),
-                        color = colorResource(R.color.primaryText),
-                        fontSize = 14.sp,
-                    )
-                }
-            }
         }
+    } else {
+        NgConfirmationDialog(
+            title = stringResource(if (book == null) R.string.draw else R.string.ng_remove_from_shelf),
+            message = message,
+            confirmText = stringResource(if (book == null) R.string.delete else R.string.ng_remove),
+            onDismiss = dismiss,
+            onConfirm = confirm,
+        )
     }
 }
 
@@ -1672,56 +1642,13 @@ private fun BookInfoFileDialog(
         is BookInfoFileDialogState.ArchiveFiles -> R.string.import_select_book
         is BookInfoFileDialogState.UnsupportedFile -> return
     }
-    Dialog(
-        onDismissRequest = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    NgActionListDialog(
+        title = stringResource(titleRes),
+        onDismiss = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
+        showCancel = true,
     ) {
-        NgDialog(
-            title = stringResource(titleRes),
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .heightIn(max = 620.dp),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgButton(
-                    onClick = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
-                    modifier = Modifier.width(92.dp).height(42.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
-            },
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp),
-            ) {
-                itemsIndexed(state.items) { index, label ->
-                    Text(
-                        text = label,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onEvent(BookInfoUiEvent.FileDialogItemClick(index))
-                            }
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        color = Color(NgTheme.colors.onSurface),
-                        fontSize = 15.sp,
-                        lineHeight = 20.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (index != state.items.lastIndex) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(
-                                    Color(NgTheme.colors.outlineVariant).copy(alpha = 0.22f),
-                                ),
-                        )
-                    }
-                }
-            }
+        itemsIndexed(state.items, key = { index, label -> "$index:$label" }) { index, label ->
+            NgActionListRow(label) { onEvent(BookInfoUiEvent.FileDialogItemClick(index)) }
         }
     }
 }
@@ -1731,44 +1658,15 @@ private fun BookInfoUnsupportedFileDialog(
     state: BookInfoFileDialogState.UnsupportedFile,
     onEvent: (BookInfoUiEvent) -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = { onEvent(BookInfoUiEvent.FileDialogDismiss) }) {
+        NgMessageContent(
             title = stringResource(R.string.draw),
-            modifier = Modifier.padding(horizontal = 24.dp),
-            variant = NgDialogVariant.CONFIRMATION,
-            actions = {
-                NgButton(
-                    onClick = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
-                    modifier = Modifier.width(92.dp).height(42.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
-                NgButton(
-                    onClick = { onEvent(BookInfoUiEvent.UnsupportedFileOpen) },
-                    modifier = Modifier.width(92.dp).height(42.dp),
-                    variant = NgButtonVariant.PRIMARY_LIGHT_CONTENT,
-                ) {
-                    Text(
-                        stringResource(R.string.open_fun),
-                        color = if (NgTheme.snapshot.isDark && !NgTheme.snapshot.isEInk) {
-                            LocalContentColor.current
-                        } else Color.White,
-                        fontSize = 14.sp,
-                    )
-                }
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.file_not_supported, state.fileName),
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-        }
+            message = stringResource(R.string.file_not_supported, state.fileName),
+            confirmText = stringResource(R.string.open_fun),
+            onConfirm = { onEvent(BookInfoUiEvent.UnsupportedFileOpen) },
+            cancelText = stringResource(R.string.cancel),
+            onCancel = { onEvent(BookInfoUiEvent.FileDialogDismiss) },
+        )
     }
 }
 

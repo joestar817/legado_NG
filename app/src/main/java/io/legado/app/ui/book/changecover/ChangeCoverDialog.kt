@@ -18,6 +18,7 @@ import io.legado.app.constant.BookSourceType
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.changesource.ChangeSourceFilter
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.ui.widget.dialog.ngDialogMaxHeight
@@ -52,7 +53,7 @@ class ChangeCoverDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.92f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.92f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

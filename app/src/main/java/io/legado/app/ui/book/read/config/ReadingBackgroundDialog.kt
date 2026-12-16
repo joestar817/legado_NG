@@ -14,8 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -42,6 +40,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,8 +49,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.background.BackgroundDeletionTarget
@@ -63,10 +60,12 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.config.NgThemeSheetActionButton
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.BitmapUtils
 import io.legado.app.utils.toastOnUi
@@ -352,34 +351,41 @@ private fun ReadingBackgroundScreen(
     }
     CompositionLocalProvider(LocalNgDialogColorMode provides NgDialogColorMode.INHERIT_HOST) {
         pendingDelete?.let { targets ->
-            Dialog(onDismissRequest = { if (!busy) pendingDelete = null },
-                properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy)) {
-                NgDialog("删除 ${targets.size} 张背景？", variant = NgDialogVariant.SIMPLE_CONFIRMATION, actions = {
-                    NgDialogTextActionButton("取消", { pendingDelete = null }, enabled = !busy, secondary = true, modifier = Modifier.weight(1f))
-                    NgDialogTextActionButton(if (busy) "删除中" else "删除", {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val result = ResourceRepository.deleteReadingBackgrounds(targets)
-                                selected = selected.filterNot { it in result.deleted }
-                                pendingDelete = null
-                                if (result.failures.isNotEmpty()) information = result.failures.joinToString("\n")
-                                else context.toastOnUi("已删除 ${result.deleted.size} 张背景")
-                            } catch (failure: Exception) {
-                                if (failure is CancellationException) throw failure
-                                pendingDelete = null
-                                information = failure.localizedMessage
-                            } finally { busy = false; refresh++ }
-                        }
-                    }, enabled = !busy, danger = true, modifier = Modifier.weight(1f))
-                }) {}
-            }
+            NgConfirmationDialog(
+                title = stringResource(R.string.ng_delete_background),
+                message = stringResource(R.string.ng_delete_background_count, targets.size),
+                confirmText = stringResource(if (busy) R.string.ng_delete_in_progress else R.string.delete),
+                enabled = !busy,
+                dismissible = !busy,
+                style = readFloatingGlassStyle(),
+                onDismiss = { if (!busy) pendingDelete = null },
+                onConfirm = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            val result = ResourceRepository.deleteReadingBackgrounds(targets)
+                            selected = selected.filterNot { it in result.deleted }
+                            pendingDelete = null
+                            if (result.failures.isNotEmpty()) information = result.failures.joinToString("\n")
+                            else context.toastOnUi("已删除 ${result.deleted.size} 张背景")
+                        } catch (failure: Exception) {
+                            if (failure is CancellationException) throw failure
+                            pendingDelete = null
+                            information = failure.localizedMessage
+                        } finally { busy = false; refresh++ }
+                    }
+                },
+            )
         }
         information?.let { message ->
-            Dialog(onDismissRequest = { information = null }) {
-                NgDialog("未能删除", actions = { NgDialogTextActionButton("知道了", { information = null }) }) {
-                    Text(message, Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()), color = contentColor, fontSize = 14.sp)
-                }
+            NgActionDialogWindow(onDismiss = { information = null }) {
+                NgMessageContent(
+                    title = "未能删除",
+                    message = message,
+                    confirmText = "知道了",
+                    onConfirm = { information = null },
+                    style = readFloatingGlassStyle(),
+                )
             }
         }
     }
@@ -444,11 +450,14 @@ private fun BackgroundCard(
     }
     if (showFullName) {
         CompositionLocalProvider(LocalNgDialogColorMode provides NgDialogColorMode.INHERIT_HOST) {
-            Dialog(onDismissRequest = { showFullName = false }) {
-                NgDialog("背景名称", actions = { NgDialogTextActionButton("知道了", { showFullName = false }) }) {
-                    Text(entry.name, Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
-                        color = color, fontSize = 14.sp)
-                }
+            NgActionDialogWindow(onDismiss = { showFullName = false }) {
+                NgMessageContent(
+                    title = "背景名称",
+                    message = entry.name,
+                    confirmText = "知道了",
+                    onConfirm = { showFullName = false },
+                    style = readFloatingGlassStyle(),
+                )
             }
         }
     }

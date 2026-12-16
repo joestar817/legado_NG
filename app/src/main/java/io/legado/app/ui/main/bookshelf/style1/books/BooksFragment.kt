@@ -4,14 +4,13 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ComposeView
@@ -39,7 +38,6 @@ import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.BookshelfLayoutMode
 import io.legado.app.help.config.LocalConfig
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.model.CacheBook
 import io.legado.app.model.BookCacheManager
 import io.legado.app.model.ReadBook
@@ -48,6 +46,8 @@ import io.legado.app.model.SourceCallBack
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.remote.WebDavBookLocation
 import io.legado.app.ui.book.import.remote.RemoteBookActivity
+import io.legado.app.ui.design.components.compose.showNgActionDialog
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
 import io.legado.app.utils.longSnackbar
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.service.ExportBookService
@@ -60,6 +60,7 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceDrawer
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.ui.book.info.BookAiAssistantLauncher
 import io.legado.app.ui.book.info.BookInfoActivity
+import io.legado.app.ui.book.manage.BookRemovalConfirmation
 import io.legado.app.ui.book.manage.ExportSettingsDialog
 import io.legado.app.ui.book.manage.ExportSettingsResult
 import io.legado.app.ui.book.read.aloud.ReadAloudLauncher
@@ -72,7 +73,6 @@ import io.legado.app.ui.main.bookshelf.SimulatedReadingDialog
 import io.legado.app.ui.main.MainViewModel
 import io.legado.app.utils.ACache
 import io.legado.app.utils.cnCompare
-import io.legado.app.utils.dpToPx
 import io.legado.app.utils.flowWithLifecycleAndDatabaseChangeFirst
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.observeEvent
@@ -529,30 +529,29 @@ class BooksFragment() : BaseFragment(0),
     }
 
     override fun onDelete(book: Book) {
-        alert(
-            titleResource = R.string.draw,
-            messageResource = R.string.sure_del
-        ) {
-            var checkBox: CheckBox? = null
-            if (book.isLocal) {
-                checkBox = CheckBox(requireContext()).apply {
-                    setText(R.string.delete_book_file)
-                    isChecked = LocalConfig.deleteBookOriginal
-                }
-                customView {
-                    LinearLayout(requireContext()).apply {
-                        setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                        addView(checkBox)
-                    }
-                }
-            }
-            yesButton {
-                checkBox?.let {
-                    LocalConfig.deleteBookOriginal = it.isChecked
-                }
-                deleteBook(book, checkBox?.isChecked == true)
-            }
-            noButton()
+        if (!book.isLocal) {
+            requireContext().showNgConfirmationDialog(
+                title = getString(R.string.ng_remove_from_shelf),
+                message = getString(R.string.ng_remove_book, book.name),
+                confirmText = getString(R.string.ng_remove),
+            ) { deleteBook(book, false) }
+            return
+        }
+        val message = getString(R.string.ng_remove_book, book.name)
+        val initial = LocalConfig.deleteBookOriginal
+        requireContext().showNgActionDialog { dismiss ->
+            var deleteOriginal by remember { mutableStateOf(initial) }
+            BookRemovalConfirmation(
+                message = message,
+                deleteOriginal = deleteOriginal,
+                onDeleteOriginalChange = { deleteOriginal = it },
+                onDismiss = dismiss,
+                onConfirm = {
+                    LocalConfig.deleteBookOriginal = deleteOriginal
+                    deleteBook(book, deleteOriginal)
+                    dismiss()
+                },
+            )
         }
     }
 

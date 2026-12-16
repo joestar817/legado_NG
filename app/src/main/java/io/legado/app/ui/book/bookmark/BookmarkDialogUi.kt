@@ -1,21 +1,14 @@
 package io.legado.app.ui.book.bookmark
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +24,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,8 +33,8 @@ import io.legado.app.R
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.compose.NgGlassDefaults
-import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 @Composable
@@ -58,43 +50,23 @@ internal fun BookmarkDialogContent(
 ) {
     var bookmarkText by rememberSaveable { mutableStateOf(initialBookmarkText) }
     var note by rememberSaveable { mutableStateOf(initialNote) }
-    val glassStyle = if (useReadPreset) {
-        readFloatingGlassStyle()
-    } else {
-        NgGlassDefaults.style(
-            containerAlpha = NgTheme.effects.dialogAlpha,
-        ).copy(depthEdge = Color.Transparent)
-    }
-
-    NgGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        style = glassStyle,
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            top = 14.dp,
-            end = 20.dp,
-            bottom = 14.dp,
-        ),
+    NgDialogPanel(
+        title = stringResource(R.string.bookmark),
+        style = if (useReadPreset) readFloatingGlassStyle() else null,
+        actions = buildList {
+            if (showDelete) {
+                add(NgPanelAction(stringResource(R.string.delete), onDelete, variant = NgButtonVariant.DANGER))
+            }
+            add(NgPanelAction(stringResource(R.string.cancel), onCancel))
+            add(NgPanelAction(
+                stringResource(R.string.ok), { onConfirm(bookmarkText, note) },
+                variant = NgButtonVariant.PRIMARY,
+            ))
+        },
     ) {
         Text(
-            text = stringResource(R.string.bookmark),
-            modifier = Modifier.fillMaxWidth(),
-            color = Color(NgTheme.colors.onSurface),
-            style = TextStyle(
-                fontFamily = NgTheme.fontFamily,
-                fontSize = 20.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Bold,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-            textAlign = TextAlign.Center,
-        )
-        Text(
             text = chapterName,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             color = Color(NgTheme.colors.onSurfaceVariant),
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -119,33 +91,6 @@ internal fun BookmarkDialogContent(
             maxLines = 2,
             modifier = Modifier.padding(top = 10.dp),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showDelete) {
-                BookmarkActionButton(
-                    text = stringResource(R.string.delete),
-                    onClick = onDelete,
-                    modifier = Modifier.weight(1f),
-                    variant = NgButtonVariant.DANGER,
-                )
-            }
-            BookmarkActionButton(
-                text = stringResource(R.string.cancel),
-                onClick = onCancel,
-                modifier = Modifier.weight(1f),
-            )
-            BookmarkActionButton(
-                text = stringResource(R.string.ok),
-                onClick = { onConfirm(bookmarkText, note) },
-                modifier = Modifier.weight(1f),
-                variant = NgButtonVariant.PRIMARY,
-            )
-        }
     }
 }
 
@@ -226,55 +171,6 @@ private fun BookmarkFlatTextField(
         HorizontalDivider(
             thickness = if (focused) 1.25.dp else 0.8.dp,
             color = dividerColor,
-        )
-    }
-}
-
-@Composable
-private fun BookmarkActionButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    variant: NgButtonVariant = NgButtonVariant.OUTLINE,
-) {
-    val colors = NgTheme.colors
-    val primary = Color(colors.primary)
-    val accent = if (variant == NgButtonVariant.DANGER) {
-        Color(colors.error)
-    } else {
-        primary
-    }
-    val isPrimary = variant == NgButtonVariant.PRIMARY
-    val containerColor = if (isPrimary) {
-        primary
-    } else {
-        Color.Transparent
-    }
-    val contentColor = if (isPrimary) Color.White else accent
-
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = containerColor,
-            contentColor = contentColor,
-        ),
-        border = if (isPrimary) null else BorderStroke(1.dp, accent),
-        elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = 0.dp,
-            pressedElevation = 0.dp,
-            focusedElevation = 0.dp,
-            hoveredElevation = 0.dp,
-        ),
-        contentPadding = PaddingValues(horizontal = 8.dp),
-    ) {
-        Text(
-            text = text,
-            fontSize = 16.sp,
-            lineHeight = 20.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

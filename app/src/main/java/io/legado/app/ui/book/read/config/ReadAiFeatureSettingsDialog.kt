@@ -23,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
@@ -39,15 +38,17 @@ import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReaderSceneSizeSelectRow
 import io.legado.app.ui.book.read.ReaderSceneStyleSelectRow
+import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.config.AiConfigFragment
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.LocalNgDialogColorMode
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogColorMode
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgFormGroup
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.Dispatchers.IO
@@ -274,17 +275,21 @@ private fun ReaderSceneLibrary(
     }
     unavailable?.let { saved ->
         CompositionLocalProvider(LocalNgDialogColorMode provides NgDialogColorMode.INHERIT_HOST) {
-            Dialog(onDismissRequest = { unavailable = null }) {
-                NgDialog(
-                    stringResource(R.string.read_scene_location_unavailable),
-                    variant = NgDialogVariant.SIMPLE_CONFIRMATION,
-                    actions = {
-                        NgDialogTextActionButton(stringResource(R.string.close), { unavailable = null }, secondary = true)
-                        NgDialogTextActionButton(stringResource(R.string.read_scene_view_original), {
-                            unavailable = null
-                            onScenePreview(saved) { revision++ }
-                        })
-                    },
+            NgActionDialogWindow(onDismiss = { unavailable = null }) {
+                NgDialogPanel(
+                    title = stringResource(R.string.read_scene_location_unavailable),
+                    actions = listOf(
+                        NgPanelAction(stringResource(R.string.close), { unavailable = null }),
+                        NgPanelAction(
+                            stringResource(R.string.read_scene_view_original),
+                            {
+                                unavailable = null
+                                onScenePreview(saved) { revision++ }
+                            },
+                            variant = NgButtonVariant.PRIMARY,
+                        ),
+                    ),
+                    style = readFloatingGlassStyle(),
                 ) {}
             }
         }

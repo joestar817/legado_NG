@@ -6,10 +6,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,6 +33,7 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerContentTheme
 import io.legado.app.ui.book.read.ReadDrawerStyle
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgFormGroup
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.theme.NgTheme
@@ -40,7 +45,7 @@ class PaddingConfigDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = 12, dimAmount = 0.4f)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, dimAmount = 0.4f)
         dialog?.window?.apply {
             setGravity(Gravity.CENTER)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -60,11 +65,13 @@ class PaddingConfigDialog : BaseComposeDialogFragment() {
             setContent {
                 ReadDrawerContentTheme(snapshot = ReadDrawerStyle.themeSnapshot(requireContext())) {
                     ReadConfigDialogSurface(
-                        contentPadding = PaddingValues(start = 8.dp, top = 22.dp, end = 8.dp, bottom = 18.dp),
+                        contentPadding = PaddingValues(start = 8.dp, top = 20.dp, end = 8.dp, bottom = 16.dp),
                     ) {
-                        ReadConfigDialogTitle(stringResource(R.string.read_style_body_margins))
-                        Spacer(Modifier.height(18.dp))
-                        ReadAreaPaddingControls(ReadPaddingArea.BODY)
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                            ReadConfigDialogTitle(stringResource(R.string.read_style_body_margins))
+                            Spacer(Modifier.height(16.dp))
+                            ReadAreaPaddingControls(ReadPaddingArea.BODY)
+                        }
                     }
                 }
             }

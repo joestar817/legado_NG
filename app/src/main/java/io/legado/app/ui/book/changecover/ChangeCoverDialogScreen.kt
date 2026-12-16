@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,7 +33,6 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +45,8 @@ import io.legado.app.ui.book.changesource.ChangeBookSourceLoadingIndicator
 import io.legado.app.ui.book.changesource.ChangeChapterSourceSettingsUi
 import io.legado.app.ui.book.changesource.ChangeSourceMoreMenu
 import io.legado.app.ui.book.changesource.ChangeSourceSettingsContent
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.widget.image.CoverImageView
 
 @Composable
@@ -65,11 +66,7 @@ internal fun ChangeCoverDialogContent(
 ) {
     var settingsActive by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = settingsActive) { settingsActive = false }
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = colorResource(R.color.ng_surface),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.ng_dialog_radius)),
-    ) {
+    NgActionDialogSurface(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(0.dp)) {
         if (settingsActive) {
             ChangeSourceSettingsContent(
                 settings = ChangeChapterSourceSettingsUi(
@@ -90,6 +87,7 @@ internal fun ChangeCoverDialogContent(
                 onToggleLoadInfo = {},
                 onToggleLoadToc = {},
                 showAdditionalSettings = false,
+                dialogHeader = true,
             )
         } else Column(Modifier.fillMaxSize()) {
             ChangeCoverHeader(
@@ -112,7 +110,7 @@ internal fun ChangeCoverDialogContent(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    contentPadding = PaddingValues(
                         top = 12.dp,
                         bottom = 12.dp,
                     ),
@@ -170,20 +168,10 @@ private fun ChangeCoverHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
-            .padding(start = 16.dp, end = 8.dp),
+            .height(64.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = stringResource(R.string.change_cover_source),
-            modifier = Modifier.weight(1f),
-            color = colorResource(R.color.ng_on_surface),
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
         IconButton(
             onClick = onRefreshToggle,
             modifier = Modifier.size(48.dp),
@@ -195,7 +183,13 @@ private fun ChangeCoverHeader(
                 tint = colorResource(R.color.ng_on_surface),
             )
         }
+        NgActionDialogTitle(
+            title = stringResource(R.string.change_cover_source),
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+        )
         ChangeSourceMoreMenu(
+            dialogHeader = true,
             selectedGroup = selectedGroup,
             groups = groups,
             onOpenSettings = onOpenSettings,

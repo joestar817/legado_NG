@@ -44,12 +44,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.manga.config.MangaReadingStyle
 import io.legado.app.ui.book.manga.config.MangaFooterContent
@@ -152,7 +150,7 @@ private fun MangaTopMenu(state: MangaReaderState, onAction: (MangaAction) -> Uni
         .fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         style = NgGlassDefaults.mangaPanelStyle(), role = NgMaterialRole.MANGA_PANEL) {
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            MangaIcon(R.drawable.ic_manga_menu_back, "返回") { onAction(MangaAction.BACK) }
+            MangaIcon(R.drawable.ic_chevron_left_search, "返回") { onAction(MangaAction.BACK) }
             Text(state.bookName, Modifier.weight(1f).padding(start = 6.dp).clickable { onAction(MangaAction.INFO) },
                 fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = Color(NgTheme.colors.onSurface))
@@ -260,7 +258,7 @@ private fun MangaModule(state: MangaReaderState, onSetting: (MangaSetting, Int) 
         Row(Modifier.fillMaxWidth().height(48.dp)
             .padding(start = if (parent != MangaPanel.NONE) 0.dp else 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (parent != MangaPanel.NONE) MangaIcon(R.drawable.ic_arrow_back, "返回") { onPanel(parent) }
+            if (parent != MangaPanel.NONE) MangaIcon(R.drawable.ic_chevron_left_search, "返回") { onPanel(parent) }
             Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Medium,
                 color = Color(NgTheme.colors.onSurface))
             if (panel == MangaPanel.READING) {
@@ -561,15 +559,22 @@ private fun MangaNumber(title: String, value: Int, unit: String, min: Int, max: 
             }
         }
     }
-    if (editing) Dialog(onDismissRequest = { editing = false }) {
-        val number = input.toIntOrNull()?.takeIf { it in min..max }
-        NgDialog(title, variant = NgDialogVariant.FORM_EDITOR, actions = {
-            NgDialogTextActionButton("取消", { editing = false }, secondary = true)
-            NgDialogTextActionButton("确定", { number?.let(onChange); editing = false }, enabled = number != null)
-        }) {
-            NgFormField(label = "", value = input, onValueChange = { input = it.filter(Char::isDigit).take(4) },
-                variant = NgFormFieldVariant.DIALOG_UNDERLINE, autoFocus = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+    if (editing) {
+        val dismiss = { editing = false }
+        NgActionDialogWindow(dismiss) {
+            val number = input.toIntOrNull()?.takeIf { it in min..max }
+            NgInputDialogContent(
+                title = title,
+                value = input,
+                onValueChange = { input = it.filter(Char::isDigit).take(4) },
+                confirmText = "确定",
+                cancelText = "取消",
+                confirmEnabled = number != null,
+                onCancel = dismiss,
+                onConfirm = { number?.let(onChange); editing = false },
+                autoFocus = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
         }
     }
 }

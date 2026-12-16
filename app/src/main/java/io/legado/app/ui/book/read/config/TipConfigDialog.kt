@@ -53,6 +53,7 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
 import io.legado.app.ui.config.NgInlineColorPicker
 import io.legado.app.ui.book.read.ReadDrawerContentTheme
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.font.FontSelectDialog
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.utils.observeEvent
@@ -133,7 +134,7 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = 20, dimAmount = 0.22f)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, dimAmount = 0.22f)
         dialog?.window?.apply {
             setGravity(Gravity.CENTER)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -233,7 +234,7 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
                 start = 12.dp,
                 top = 20.dp,
                 end = 12.dp,
-                bottom = 12.dp,
+                bottom = 16.dp,
             ),
         ) {
             if (activePicker == null) {
@@ -242,7 +243,7 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
                     SECTION_FOOTER -> R.string.footer
                     else -> R.string.title
                 }))
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(16.dp))
             }
             if (activePicker != null) {
                 val target = requireNotNull(activePicker)
@@ -260,6 +261,7 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
                         forceOpaque = true,
                         resetInContent = true,
                         compactResetAction = true,
+                        dialogTitle = true,
                         onBack = { if (directPicker) dismissAllowingStateLoss() else activePicker = null },
                         backButton = { onClick -> ReadSettingsBackButton(onClick) },
                         onColorChanged = { selected ->

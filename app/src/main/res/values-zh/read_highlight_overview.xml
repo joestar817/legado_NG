@@ -14,6 +14,6 @@
     <string name="read_highlight_selected_count">已选 %1$d 条</string>
     <string name="read_highlight_rule_more">%1$s 更多操作</string>
     <string name="read_highlight_copy_action">复制</string>
-    <string name="read_highlight_restore_one_confirm">将「%1$s」恢复默认设置？</string>
+    <string name="read_highlight_restore_one_confirm">将「%1$s」恢复为默认设置？</string>
     <string name="read_highlight_restore_one_done">已恢复默认规则</string>
 </resources>

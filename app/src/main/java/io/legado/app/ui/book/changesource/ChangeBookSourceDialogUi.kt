@@ -29,14 +29,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +65,8 @@ import io.legado.app.R
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.NgSurfaceVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
@@ -162,6 +162,7 @@ internal fun ChangeBookSourceDialogContent(
             if (settingsActive) {
                 ChangeSourceSettingsContent(
                     settings = settings,
+                    dialogHeader = presentation != ChangeBookSourcePresentation.DRAWER,
                     blockSourceDialogs = blockSourceDialogs,
                     onBack = { settingsActive = false },
                     onToggleSameTypeOnly = onToggleSameTypeOnly,
@@ -173,6 +174,7 @@ internal fun ChangeBookSourceDialogContent(
                 )
             } else {
                 ChangeBookSourceTopBar(
+                    dialogHeader = presentation != ChangeBookSourcePresentation.DRAWER,
                     searching = searching,
                     query = query,
                     searchActive = searchActive,
@@ -285,22 +287,17 @@ internal fun ChangeBookSourceDialogContent(
         }
     }
     when (presentation) {
-        ChangeBookSourcePresentation.DIALOG -> Surface(
+        ChangeBookSourcePresentation.DIALOG,
+        ChangeBookSourcePresentation.READING_DIALOG -> NgActionDialogSurface(
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(22.dp),
-            color = Color(NgTheme.colors.surface),
-            content = content,
-        )
-
-        ChangeBookSourcePresentation.READING_DIALOG -> NgGlassSurface(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(22.dp),
-            style = readFloatingGlassStyle(),
+            style = if (presentation == ChangeBookSourcePresentation.READING_DIALOG) readFloatingGlassStyle() else null,
+            contentPadding = PaddingValues(0.dp),
         ) { content() }
 
         ChangeBookSourcePresentation.MANGA_DIALOG -> NgGlassSurface(
             modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(24.dp),
+            liquidCornerRadius = 24.dp,
             style = NgGlassDefaults.mangaPanelStyle(),
             role = NgMaterialRole.MANGA_PANEL,
         ) { content() }
@@ -314,6 +311,7 @@ internal fun ChangeBookSourceDialogContent(
 
 @Composable
 private fun ChangeBookSourceTopBar(
+    dialogHeader: Boolean,
     searching: Boolean,
     query: String,
     searchActive: Boolean,
@@ -334,7 +332,7 @@ private fun ChangeBookSourceTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(72.dp)
+            .height(if (dialogHeader) 64.dp else 72.dp)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -344,7 +342,7 @@ private fun ChangeBookSourceTopBar(
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    painter = painterResource(R.drawable.ic_chevron_left_search),
                     contentDescription = stringResource(R.string.back),
                     tint = contentColor,
                     modifier = Modifier.size(24.dp),
@@ -369,13 +367,13 @@ private fun ChangeBookSourceTopBar(
             modifier = Modifier.size(48.dp),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                painter = painterResource(R.drawable.ic_chevron_left_search),
                 contentDescription = stringResource(R.string.back),
                 tint = contentColor,
                 modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.weight(1f))
+        if (!dialogHeader) Spacer(Modifier.weight(1f))
         IconButton(
             onClick = onSearchOpen,
             modifier = Modifier.size(48.dp),
@@ -385,6 +383,13 @@ private fun ChangeBookSourceTopBar(
                 contentDescription = stringResource(R.string.search),
                 tint = contentColor,
                 modifier = Modifier.size(20.dp),
+            )
+        }
+        if (dialogHeader) {
+            NgActionDialogTitle(
+                title = stringResource(R.string.book_change_source),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
             )
         }
         IconButton(
@@ -401,6 +406,7 @@ private fun ChangeBookSourceTopBar(
             )
         }
         ChangeSourceMoreMenu(
+            dialogHeader = dialogHeader,
             settings = settings,
             onOpenSourceManage = onOpenSourceManage,
             onRefreshList = onRefreshList,

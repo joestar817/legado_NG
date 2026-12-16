@@ -52,8 +52,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image as OutlinedImage
 import androidx.compose.material.icons.outlined.Opacity
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -107,6 +105,7 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
@@ -117,6 +116,7 @@ import io.legado.app.ui.design.components.compose.NgFormPanelVariant
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.NgSegmentedChoiceRow
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderStepButton
 import io.legado.app.ui.design.components.compose.NgSliderVariant
@@ -805,32 +805,17 @@ internal fun ReadStyleModeSelector(
         ReadStyleModeSelectorVariant.DEFAULT -> Color(NgTheme.colors.primaryContainer)
         ReadStyleModeSelectorVariant.PRIMARY_SELECTION -> Color(NgTheme.colors.primary)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().height(42.dp)
-            .clip(RoundedCornerShape(12.dp)).background(ngDrawerContentCardColor()).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { index, label ->
-            val selected = selectedIndex == index
-            Box(
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp))
-                    .background(if (selected) selectedContainerColor else Color.Transparent)
-                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onSelected(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                val labelColor = if (selected) selectionColor else contentColor
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    icons.getOrNull(index)?.let { icon ->
-                        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = labelColor)
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    Text(label, color = labelColor,
-                        fontSize = 13.sp, fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
+    NgSegmentedChoiceRow(
+        labels = labels,
+        selectedIndex = selectedIndex,
+        containerColor = ngDrawerContentCardColor(),
+        contentColor = contentColor,
+        selectedContainerColor = selectedContainerColor,
+        selectedContentColor = selectionColor,
+        enabled = enabled,
+        icons = icons,
+        onSelected = onSelected,
+    )
 }
 
 @Composable
@@ -1517,8 +1502,7 @@ internal fun HighlightAssociationPage(
                         ) {
                             Text(rule.name.ifBlank { rule.pattern }, Modifier.weight(1f),
                                 color = contentColor, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Checkbox(checked = checked, onCheckedChange = null, colors = CheckboxDefaults.colors(
-                                checkedColor = accentColor, uncheckedColor = contentColor.copy(alpha = 0.65f)))
+                            NgCheckbox(checked = checked, onCheckedChange = null)
                         }
                         if (index != rules.lastIndex) NgFormGroupDivider()
                     }

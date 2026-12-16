@@ -433,7 +433,7 @@ private fun ColumnScope.GroupEditorContent(
         title = stringResource(
             if (group == null) R.string.group_create else R.string.group_edit
         ),
-        navigationIconRes = R.drawable.ic_arrow_back,
+        navigationIconRes = R.drawable.ic_chevron_left_search,
         navigationContentDescription = stringResource(R.string.back),
         onNavigationClick = onBack,
         centerTitle = true,

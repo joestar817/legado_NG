@@ -14,7 +14,6 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,6 +47,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,10 +86,11 @@ import io.github.rosemoe.sora.widget.schemes.SchemeDarcula
 import io.legado.app.model.ReadBook
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.read.config.ReadConfigDialogSurface
-import io.legado.app.ui.book.read.config.ReadConfigDialogTitle
 import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
+import io.legado.app.ui.design.components.compose.NgFormFieldVariant
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.sendToClip
@@ -488,7 +490,7 @@ private fun ContentEditorTopBar(
         ) {
             IconButton(onClick = onBack) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
+                    painter = painterResource(R.drawable.ic_chevron_left_search),
                     contentDescription = stringResource(R.string.back),
                     modifier = Modifier.size(24.dp),
                     tint = contentColor,
@@ -706,25 +708,24 @@ private fun TitleEditorDialog(
         ReadConfigDialogSurface(
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
         ) {
-            ReadConfigDialogTitle(stringResource(R.string.edit))
+            NgActionDialogTitle(stringResource(R.string.edit_chapter_title), maxLines = 1)
+            val titleLabel = stringResource(R.string.title)
             NgFormField(
-                label = stringResource(R.string.title),
+                label = titleLabel,
                 value = state.title,
                 onValueChange = onValueChange,
-                modifier = Modifier.padding(top = 18.dp),
-            )
-            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 18.dp),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                NgFormActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = { onConfirm(state) },
-                    variant = NgButtonVariant.PRIMARY,
-                )
-            }
+                    .padding(top = 16.dp)
+                    .semantics { contentDescription = titleLabel },
+                placeholder = titleLabel,
+                variant = NgFormFieldVariant.DIALOG_UNDERLINE,
+            )
+            NgFormActionButton(
+                text = stringResource(R.string.ok),
+                onClick = { onConfirm(state) },
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp),
+                variant = NgButtonVariant.PRIMARY,
+            )
         }
     }
 }

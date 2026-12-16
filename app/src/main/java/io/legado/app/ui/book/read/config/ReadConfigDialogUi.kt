@@ -53,6 +53,7 @@ import io.legado.app.R
 import io.legado.app.utils.applyTint
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgSliderStepButton
 import io.legado.app.ui.design.components.compose.NgSwitchControl
@@ -79,14 +80,7 @@ internal fun ReadConfigDialogTitle(
     title: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = title,
-        modifier = modifier.fillMaxWidth(),
-        color = Color(NgTheme.colors.onSurface),
-        fontSize = 20.sp,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-    )
+    NgActionDialogTitle(title = title, modifier = modifier)
 }
 
 @Composable

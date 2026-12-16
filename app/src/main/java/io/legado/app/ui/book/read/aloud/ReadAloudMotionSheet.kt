@@ -126,7 +126,7 @@ internal fun ReadAloudMotionSheetContent(
                         touchSize = 40.dp,
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
+                            painter = painterResource(R.drawable.ic_chevron_left_search),
                             contentDescription = null,
                             modifier = Modifier.size(22.dp),
                             tint = Color(NgTheme.colors.onSurfaceVariant),

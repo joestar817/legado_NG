@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +45,8 @@ import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgFloatingTabBar
 import io.legado.app.ui.design.components.compose.NgFloatingTabBarVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTabSpec
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
 import io.legado.app.ui.design.components.compose.NgFormMultilineField
@@ -100,9 +101,9 @@ internal fun BookInfoEditScreen(
                 .navigationBarsPadding()
                 .imePadding(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 10.dp,
+                start = 16.dp,
                 top = 4.dp,
-                end = 10.dp,
+                end = 16.dp,
                 bottom = 10.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,65 +127,16 @@ private fun BookInfoEditTopBar(
     onBack: () -> Unit,
     onSave: () -> Unit,
 ) {
-    NgGlassSurface(
-        modifier = Modifier
-            .statusBarsPadding()
-            .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 4.dp)
-            .fillMaxWidth()
-            .height(56.dp),
-        role = NgMaterialRole.CONTROL,
-        shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_surface_card),
-        ),
+    NgFloatingTitleToolbar(
+        title = stringResource(R.string.book_edit_title),
+        onBack = onBack,
+        modifier = Modifier.padding(horizontal = 16.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BookInfoEditToolbarIcon(
-                iconRes = R.drawable.ic_arrow_back,
-                contentDescription = stringResource(R.string.back),
-                onClick = onBack,
-            )
-            Text(
-                text = stringResource(R.string.book_edit_title),
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            BookInfoEditToolbarIcon(
-                iconRes = R.drawable.ic_save,
-                contentDescription = stringResource(R.string.action_save),
-                enabled = saveEnabled,
-                onClick = onSave,
-            )
-        }
-    }
-}
-
-@Composable
-private fun BookInfoEditToolbarIcon(
-    iconRes: Int,
-    contentDescription: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(48.dp),
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            modifier = Modifier.size(24.dp),
-            tint = Color(NgTheme.colors.onSurface).copy(alpha = if (enabled) 1f else 0.38f),
+        NgFloatingToolbarActionButton(
+            iconRes = R.drawable.ic_save,
+            contentDescription = stringResource(R.string.action_save),
+            enabled = saveEnabled,
+            onClick = onSave,
         )
     }
 }

@@ -27,8 +27,10 @@ import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.base.BaseViewModel
 import io.legado.app.help.DirectLinkUpload
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -41,7 +43,7 @@ class BookSourceUploadDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow()
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -56,7 +58,7 @@ class BookSourceUploadDialog : BaseComposeDialogFragment() {
                 NgAppTheme(updateSystemBars = false) {
                     val url = viewModel.url
                     val error = viewModel.error
-                    NgDialog(
+                    NgDialogPanel(
                         title = stringResource(
                             when {
                                 url != null -> R.string.export_success
@@ -64,15 +66,17 @@ class BookSourceUploadDialog : BaseComposeDialogFragment() {
                                 else -> R.string.exporting
                             }
                         ),
-                        actions = {
-                            NgDialogTextActionButton(
-                                text = stringResource(if (url != null) R.string.export_book_source_copy_link else R.string.cancel),
-                                onClick = {
+                        actions = listOf(
+                            NgPanelAction(
+                                stringResource(if (url != null) R.string.export_book_source_copy_link else R.string.cancel),
+                                {
                                     if (url != null) requireContext().sendToClip(url)
                                     dismiss()
                                 },
-                            )
-                        },
+                                variant = NgButtonVariant.PRIMARY,
+                            ),
+                        ),
+                        scrollBody = false,
                     ) {
                         Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                             Text(viewModel.summary, color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 14.sp)

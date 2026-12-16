@@ -15,24 +15,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
@@ -48,23 +42,21 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.book.isUserBookGroup
 import io.legado.app.help.book.joinedBookCount
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgCompactDrawerHeader
 import io.legado.app.ui.design.components.compose.NgCompactDrawerSelectionItem
 import io.legado.app.ui.design.components.compose.NgCompactDrawerSelectionIndicator
 import io.legado.app.ui.design.components.compose.NgCompactDrawerSelectionPanel
-import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
-import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormFieldVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTabBar
 import io.legado.app.ui.design.components.compose.NgFloatingTabBarVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTabSpec
+import io.legado.app.ui.design.components.compose.NgInputDialogContent
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.showWithAppNavigationBarVisibility
@@ -404,9 +396,6 @@ private fun BookshelfCreateGroupDialog(
     var errorText by rememberSaveable { mutableStateOf<String?>(null) }
     val groupNameEmpty = stringResource(R.string.group_name_empty)
     val groupNameHint = stringResource(R.string.bookshelf_new_group_hint)
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
     fun confirm() {
         val normalizedName = groupName.trim()
         errorText = when {
@@ -420,44 +409,22 @@ private fun BookshelfCreateGroupDialog(
         }
     }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss) {
+        NgInputDialogContent(
             title = stringResource(R.string.bookshelf_new_group),
-            variant = NgDialogVariant.STANDARD,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = ::confirm,
-                    variant = NgButtonVariant.PRIMARY,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
+            value = groupName,
+            onValueChange = {
+                groupName = it
+                errorText = null
             },
-        ) {
-            NgFormField(
-                label = stringResource(R.string.group_name),
-                value = groupName,
-                onValueChange = {
-                    groupName = it
-                    errorText = null
-                },
-                modifier = Modifier.focusRequester(focusRequester),
-                placeholder = stringResource(R.string.group_name),
-                isError = errorText != null,
-                supportingText = errorText,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { confirm() }),
-                variant = NgFormFieldVariant.PLAIN_UNDERLINE,
-            )
-        }
+            onCancel = onDismiss,
+            onConfirm = ::confirm,
+            placeholder = stringResource(R.string.group_name),
+            isError = errorText != null,
+            supportingText = errorText,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { confirm() }),
+            autoFocus = true,
+        )
     }
 }

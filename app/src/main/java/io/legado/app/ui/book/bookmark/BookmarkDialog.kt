@@ -13,6 +13,7 @@ import io.legado.app.data.entities.Bookmark
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -33,7 +34,7 @@ class BookmarkDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = 24, dimAmount = 0.42f)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, dimAmount = 0.42f)
         dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 

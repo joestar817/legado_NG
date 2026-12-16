@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,12 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -53,6 +54,7 @@ internal fun ChangeSourceSettingsContent(
     onToggleLoadInfo: () -> Unit,
     onToggleLoadToc: () -> Unit,
     showAdditionalSettings: Boolean = true,
+    dialogHeader: Boolean = false,
 ) {
     NgDrawerThemeProvider(
         snapshot = NgTheme.snapshot,
@@ -63,7 +65,7 @@ internal fun ChangeSourceSettingsContent(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
+                    .height(if (dialogHeader) 64.dp else 72.dp)
                     .padding(horizontal = 8.dp),
             ) {
                 IconButton(
@@ -71,13 +73,19 @@ internal fun ChangeSourceSettingsContent(
                     modifier = Modifier.align(Alignment.CenterStart).size(48.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        painter = painterResource(R.drawable.ic_chevron_left_search),
                         contentDescription = stringResource(R.string.back),
                         modifier = Modifier.size(24.dp),
                         tint = Color(NgTheme.colors.onSurface),
                     )
                 }
-                Text(
+                if (dialogHeader) {
+                    NgActionDialogTitle(
+                        title = stringResource(R.string.change_source_settings),
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
+                        maxLines = 1,
+                    )
+                } else Text(
                     text = stringResource(R.string.change_source_settings),
                     modifier = Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
                     color = Color(NgTheme.colors.onSurface),
@@ -172,8 +180,10 @@ internal fun ChangeSourceMoreMenu(
     onGroupSelected: (String) -> Unit,
     onClose: () -> Unit,
     onRefreshList: (() -> Unit)? = null,
+    dialogHeader: Boolean = false,
 ) {
     ChangeSourceMoreMenu(
+        dialogHeader = dialogHeader,
         selectedGroup = settings.selectedGroup,
         groups = settings.groups,
         onOpenSettings = onOpenSettings,
@@ -194,6 +204,7 @@ internal fun ChangeSourceMoreMenu(
     onOpenSourceManage: (() -> Unit)? = null,
     onRefreshList: (() -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    dialogHeader: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val groupTitle = if (selectedGroup.isBlank()) {
@@ -275,7 +286,14 @@ internal fun ChangeSourceMoreMenu(
             onClick = { expanded = true },
             modifier = Modifier.size(48.dp),
         ) {
-            Icon(
+            if (dialogHeader) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_grid_menu),
+                    contentDescription = stringResource(R.string.menu),
+                    tint = Color(NgTheme.colors.onSurface),
+                    modifier = Modifier.size(22.dp),
+                )
+            } else Icon(
                 imageVector = Icons.Rounded.MoreVert,
                 contentDescription = stringResource(R.string.menu),
                 tint = Color(NgTheme.colors.onSurface),

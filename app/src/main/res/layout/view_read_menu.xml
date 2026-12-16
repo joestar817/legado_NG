@@ -62,7 +62,7 @@
                     android:paddingTop="6dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="6dp"
-                    android:src="@drawable/ic_arrow_back"
+                    android:src="@drawable/ic_chevron_left_search"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
 

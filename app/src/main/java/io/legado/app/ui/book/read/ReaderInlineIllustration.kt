@@ -22,6 +22,7 @@ import io.legado.app.help.book.ReaderSceneIllustrations
 import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.SceneDraftAction
 import io.legado.app.model.ReadBook
+import io.legado.app.ui.book.read.config.showReadActionConfirmation
 import io.legado.app.ui.book.read.config.showReadComposeDialog
 import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.book.read.page.api.IllustrationParagraph
@@ -141,11 +142,10 @@ internal class ReaderInlineIllustration(
     fun previewSaved(saved: ReaderSceneIllustrations.Saved, onDeleted: () -> Unit) {
         if (ReadBook.book?.bookUrl != saved.chapter.bookUrl) return
         showPreview(saved.image.file) {
-            showReadConfirmDialog(
-                activity,
+            showReadActionConfirmation(
+                context = activity,
                 title = activity.getString(R.string.read_scene_delete),
-                confirmLabel = activity.getString(R.string.delete),
-                cancelLabel = activity.getString(R.string.cancel),
+                message = activity.getString(R.string.ng_delete_picture),
                 onConfirm = {
                     activity.lifecycleScope.launch {
                         if (withContext(IO) { ReaderSceneIllustrations.remove(saved) }) {

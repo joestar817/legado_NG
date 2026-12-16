@@ -1,22 +1,24 @@
 package io.legado.app.ui.main.bookshelf
 
-import android.app.DatePickerDialog
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
+import android.widget.DatePicker
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
@@ -28,19 +30,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogDivider
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgDialogValueRow
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.ui.design.components.compose.NgFormDensity
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
 import io.legado.app.ui.design.components.compose.NgFormSwitchRow
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import java.time.LocalDate
@@ -66,7 +70,7 @@ class SimulatedReadingDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow()
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
         dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
@@ -143,21 +147,16 @@ private fun SimulatedReadingDialogContent(
     var startDate by rememberSaveable { mutableStateOf(initialStartDate) }
     var startChapter by rememberSaveable { mutableStateOf(initialStartChapter) }
     var dailyChapters by rememberSaveable { mutableStateOf(initialDailyChapters) }
-    val context = LocalContext.current
+    var showDate by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    NgDialog(
+    NgDialogPanel(
         title = stringResource(R.string.simulated_reading),
-        variant = NgDialogVariant.EDITOR,
-        actions = {
-            NgFormActionButton(
-                text = stringResource(R.string.cancel),
-                onClick = onCancel,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-            NgFormActionButton(
-                text = stringResource(R.string.ok),
-                onClick = {
+        actions = listOf(
+            NgPanelAction(stringResource(R.string.cancel), onCancel),
+            NgPanelAction(
+                stringResource(R.string.ok),
+                {
                     onConfirm(
                         enabled,
                         parseDate(startDate),
@@ -166,45 +165,30 @@ private fun SimulatedReadingDialogContent(
                     )
                 },
                 variant = NgButtonVariant.PRIMARY,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-        },
+            ),
+        ),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             NgFormSwitchRow(
                 title = stringResource(R.string.enable),
                 checked = enabled,
                 onCheckedChange = { enabled = it },
-                modifier = Modifier.height(56.dp),
+                modifier = Modifier.height(48.dp),
+                density = NgFormDensity.COMPACT,
             )
             NgDialogDivider()
             NgDialogValueRow(
                 title = stringResource(R.string.start_from),
                 value = startDate,
-                onClick = {
-                    val currentDate = parseDate(startDate)
-                    DatePickerDialog(
-                        context,
-                        { _, year, month, dayOfMonth ->
-                            startDate = LocalDate.of(year, month + 1, dayOfMonth)
-                                .format(DATE_FORMATTER)
-                        },
-                        currentDate.year,
-                        currentDate.monthValue - 1,
-                        currentDate.dayOfMonth,
-                    ).show()
-                },
+                onClick = { showDate = true },
+                density = NgFormDensity.COMPACT,
             )
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             NgFormField(
@@ -232,6 +216,35 @@ private fun SimulatedReadingDialogContent(
                 ),
                 variant = NgFormFieldVariant.INLINE_UNDERLINE,
             )
+        }
+    }
+    if (showDate) {
+        val context = LocalContext.current
+        val picker = remember(context) {
+            val date = parseDate(startDate)
+            (LayoutInflater.from(context).inflate(R.layout.dialog_simulated_date, null) as DatePicker).apply {
+                init(date.year, date.monthValue - 1, date.dayOfMonth, null)
+            }
+        }
+        NgActionDialogWindow(onDismiss = { showDate = false }) {
+            NgDialogPanel(
+                title = stringResource(R.string.start_from),
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.cancel), { showDate = false }),
+                    NgPanelAction(
+                        stringResource(R.string.ok),
+                        {
+                            picker.clearFocus()
+                            startDate = LocalDate.of(picker.year, picker.month + 1, picker.dayOfMonth)
+                                .format(DATE_FORMATTER)
+                            showDate = false
+                        },
+                        variant = NgButtonVariant.PRIMARY,
+                    ),
+                ),
+            ) {
+                AndroidView(factory = { picker }, modifier = Modifier.align(Alignment.CenterHorizontally))
+            }
         }
     }
 }

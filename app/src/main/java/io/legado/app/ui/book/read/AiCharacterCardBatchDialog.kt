@@ -40,8 +40,8 @@ import io.legado.app.ui.book.character.BookCharacterSilhouetteSettings
 import io.legado.app.ui.book.character.BookCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.info.BookAiAssistantLauncher
+import io.legado.app.ui.book.read.config.showReadActionConfirmation
 import io.legado.app.ui.book.read.config.showReadComposeDialog
-import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.design.components.compose.NgFormNavigationRow
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
@@ -259,12 +259,12 @@ internal fun ReadBookActivity.showAiCharacterCardCandidates(
     }
 
     fun confirmDiscard(onConfirm: () -> Unit) {
-        showReadConfirmDialog(
+        showReadActionConfirmation(
             context = this,
-            title = getString(R.string.ai_character_card_discard_draft),
-            message = getString(R.string.ai_character_card_discard_draft_body),
-            confirmLabel = getString(R.string.ai_character_card_discard),
-            cancelLabel = getString(R.string.ai_character_card_keep_draft),
+            title = getString(R.string.ng_exit_editing),
+            message = getString(R.string.ng_unsaved_changes),
+            confirmLabel = getString(R.string.ng_discard_and_exit),
+            cancelLabel = getString(R.string.continue_editing),
             onConfirm = onConfirm,
         )
     }

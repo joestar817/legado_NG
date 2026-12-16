@@ -1,7 +1,6 @@
 package io.legado.app.ui.book.read.config
 
 import android.content.Context
-import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
@@ -13,9 +12,10 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.PageKeyBindings
 import io.legado.app.help.config.savePageKeyBindings
 import io.legado.app.ui.book.read.ReadDrawerStyle
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
+import io.legado.app.ui.widget.dialog.applyNgWindow
 import io.legado.app.utils.getPrefString
-import io.legado.app.utils.setLayout
 
 class PageKeyDialog(context: Context) : ComponentDialog(context) {
     private var bindings by mutableStateOf(
@@ -39,7 +39,7 @@ class PageKeyDialog(context: Context) : ComponentDialog(context) {
             setBackgroundDrawableResource(android.R.color.transparent)
             decorView.setPadding(0, 0, 0, 0)
         }
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     init {

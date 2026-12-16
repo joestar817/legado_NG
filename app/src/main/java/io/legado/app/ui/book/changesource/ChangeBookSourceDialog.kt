@@ -29,9 +29,12 @@ import io.legado.app.ui.book.audio.AudioPlayActivity
 import io.legado.app.ui.book.manga.ReadMangaActivity
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
+import io.legado.app.ui.book.read.config.showReadActionConfirmation
 import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.design.theme.NgThemeSnapshot
@@ -121,7 +124,7 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
     }
 
     protected open fun applyPresentationWindow() {
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.92f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.92f))
     }
 
     protected open fun themeSnapshot(): NgThemeSnapshot =
@@ -312,12 +315,10 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
     }
 
     private fun confirmDeleteSource(searchBook: SearchBook) {
-        showReadConfirmDialog(
+        showReadActionConfirmation(
             context = requireContext(),
-            title = getString(R.string.draw),
-            message = getString(R.string.sure_del) + "\n" + searchBook.originName,
-            confirmLabel = getString(R.string.yes),
-            cancelLabel = getString(R.string.no),
+            title = getString(R.string.ng_delete_book_source),
+            message = requireContext().ngDeleteMessage(searchBook.originName),
             onConfirm = { deleteSource(searchBook) },
             themeSnapshot = themeSnapshot(),
         )

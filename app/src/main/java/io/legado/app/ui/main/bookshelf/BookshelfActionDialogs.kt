@@ -5,14 +5,9 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -29,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,12 +31,14 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.widget.dialog.NgDialogProgress
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgEditorDialog
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgInputDialogContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -54,7 +49,11 @@ class BookshelfActionDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow()
+        if (arguments?.getInt(ARG_MODE, MODE_INVALID) == MODE_IMPORT_BOOKSHELF) {
+            applyNgDialogWindow()
+        } else {
+            applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        }
         dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
@@ -148,75 +147,60 @@ private fun BookshelfActionDialogContent(
         }
     }
 
-    val title = when (mode) {
-        BookshelfActionDialog.MODE_ADD_URL -> stringResource(R.string.add_book_url)
-        BookshelfActionDialog.MODE_IMPORT_BOOKSHELF -> {
-            stringResource(R.string.import_bookshelf)
-        }
-        else -> stringResource(R.string.export_success)
+    if (mode == BookshelfActionDialog.MODE_ADD_URL) {
+        NgInputDialogContent(
+            title = stringResource(R.string.add_book_url),
+            value = value,
+            onValueChange = { value = it },
+            fieldModifier = Modifier.focusRequester(focusRequester),
+            placeholder = "url",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            onCancel = onCancel,
+            onConfirm = { onConfirm(value) },
+        )
+        return
     }
-
-    NgDialog(
-        title = title,
-        variant = NgDialogVariant.STANDARD,
-        actions = {
-            if (mode == BookshelfActionDialog.MODE_IMPORT_BOOKSHELF) {
-                NgFormActionButton(
-                    text = stringResource(R.string.select_file),
-                    onClick = onSelectFile,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-            }
-            if (inputMode) {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onCancel,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-            }
-            NgFormActionButton(
-                text = stringResource(R.string.ok),
-                onClick = { onConfirm(value) },
-                variant = NgButtonVariant.PRIMARY,
-                appearance = NgFormActionButtonAppearance.DIALOG,
-            )
-        },
-    ) {
-        if (inputMode) {
+    if (mode == BookshelfActionDialog.MODE_IMPORT_BOOKSHELF) {
+        NgEditorDialog(
+            title = stringResource(R.string.import_bookshelf),
+            onCancel = onCancel,
+            onConfirm = { onConfirm(value) },
+            leadingAction = stringResource(R.string.bookshelf_browse_file) to onSelectFile,
+        ) {
             NgFormField(
-                label = if (mode == BookshelfActionDialog.MODE_ADD_URL) {
-                    "URL"
-                } else {
-                    "URL / JSON"
-                },
+                label = "URL / JSON",
                 value = value,
                 onValueChange = { value = it },
                 modifier = Modifier.focusRequester(focusRequester),
-                placeholder = if (mode == BookshelfActionDialog.MODE_ADD_URL) {
-                    "url"
-                } else {
-                    "url/json"
-                },
+                placeholder = "url/json",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 variant = NgFormFieldVariant.PLAIN_UNDERLINE,
             )
-        } else {
+        }
+        return
+    }
+
+    NgDialogPanel(
+        title = stringResource(R.string.export_success),
+        actions = listOf(
+            NgPanelAction(stringResource(R.string.ok), { onConfirm(value) }, variant = NgButtonVariant.PRIMARY),
+        ),
+    ) {
+        Text(
+            text = stringResource(R.string.path),
+            color = Color(NgTheme.colors.onSurfaceVariant),
+            fontSize = 13.sp,
+        )
+        SelectionContainer {
             Text(
-                text = stringResource(R.string.path),
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 13.sp,
+                text = value,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                color = Color(NgTheme.colors.onSurface),
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
             )
-            SelectionContainer {
-                Text(
-                    text = value,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    color = Color(NgTheme.colors.onSurface),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                )
-            }
         }
     }
 }
@@ -264,31 +248,8 @@ class BookshelfAddProgressDialog : BaseComposeDialogFragment() {
 
 @Composable
 private fun BookshelfAddProgressContent(progressCount: Int?) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = colorResource(R.color.ng_surface_card),
-        shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp),
-        shadowElevation = NgTheme.effects.overlayElevationDp.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(30.dp),
-                color = Color(NgTheme.colors.primary),
-                strokeWidth = 3.dp,
-            )
-            Text(
-                text = if (progressCount == null) {
-                    stringResource(R.string.bookshelf_adding)
-                } else {
-                    stringResource(R.string.bookshelf_adding_progress, progressCount)
-                },
-                modifier = Modifier.padding(start = 12.dp),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 15.sp,
-            )
-        }
-    }
+    NgDialogProgress(
+        if (progressCount == null) stringResource(R.string.bookshelf_adding)
+        else stringResource(R.string.bookshelf_adding_progress, progressCount),
+    )
 }

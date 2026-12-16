@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,22 +17,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,8 +38,11 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.data.entities.RssReadRecord
-import io.legado.app.lib.theme.accentColor
-import io.legado.app.ui.about.LegacyLogToolbarAction
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
@@ -98,7 +95,7 @@ class ReadRecordDialog(private val origin: String? = null) : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.82f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.82f))
     }
 }
 
@@ -109,72 +106,53 @@ private fun ReadRecordPanel(
     onClear: () -> Unit
 ) {
     var confirmClear by remember { mutableStateOf(false) }
-    Surface(
+    NgDialogPanel(
+        title = stringResource(R.string.read_record),
         modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(dimensionResource(R.dimen.ng_dialog_radius)),
-        color = Color(NgTheme.colors.surface)
+        actions = listOf(
+            NgPanelAction(
+                stringResource(R.string.clear), { confirmClear = true },
+                enabled = records.isNotEmpty(), variant = NgButtonVariant.DANGER,
+            ),
+        ),
+        scrollBody = false,
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(58.dp)
-                    .padding(start = 16.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+        if (records.isEmpty()) {
+            RssEmptyState(
+                stringResource(R.string.empty),
+                Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.read_record),
-                    modifier = Modifier.weight(1f),
-                    color = Color(NgTheme.colors.onSurface),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                LegacyLogToolbarAction(
-                    text = stringResource(R.string.clear),
-                    color = Color(LocalContext.current.accentColor),
-                    enabled = records.isNotEmpty(),
-                    onClick = { confirmClear = true },
-                )
-            }
-            if (records.isEmpty()) {
-                RssEmptyState(
-                    stringResource(R.string.empty),
-                    Modifier.weight(1f)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(records, key = { it.origin + '\u0000' + it.record }) { record ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onOpen(record) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(NgTheme.colors.surfaceContainerLow)
-                        ) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(
-                                    text = record.title.orEmpty().ifBlank { record.record },
-                                    color = Color(NgTheme.colors.onSurface),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = record.record,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                    color = Color(NgTheme.colors.onSurfaceVariant),
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                items(records, key = { it.origin + '\u0000' + it.record }) { record ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpen(record) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(NgTheme.colors.surfaceContainerLow)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                text = record.title.orEmpty().ifBlank { record.record },
+                                color = Color(NgTheme.colors.onSurface),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = record.record,
+                                modifier = Modifier.padding(top = 4.dp),
+                                color = Color(NgTheme.colors.onSurfaceVariant),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -182,23 +160,15 @@ private fun ReadRecordPanel(
         }
     }
     if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.read_record)) },
-            text = {
-                Text("${stringResource(R.string.sure_del)}\n${records.size} ${stringResource(R.string.read_record)}")
+        NgConfirmationDialog(
+            title = stringResource(R.string.read_record),
+            message = stringResource(R.string.ng_clear_read_records, records.size),
+            confirmText = stringResource(R.string.clear),
+            onDismiss = { confirmClear = false },
+            onConfirm = {
+                confirmClear = false
+                onClear()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    onClear()
-                }) { Text(stringResource(R.string.ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
         )
     }
 }

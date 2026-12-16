@@ -44,6 +44,7 @@ import io.legado.app.ui.book.character.BookCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.initialCharacterFormValue
 import io.legado.app.ui.book.info.BookAiAssistantLauncher
+import io.legado.app.ui.book.read.config.showReadActionConfirmation
 import io.legado.app.ui.book.read.config.showReadComposeDialog
 import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.config.AiConfigFragment
@@ -181,12 +182,12 @@ internal fun ReadBookActivity.showAiCharacterCardSelection(
             dialog.dismiss()
             return
         }
-        showReadConfirmDialog(
+        showReadActionConfirmation(
             context = this,
-            title = getString(R.string.ai_character_card_discard_draft),
-            message = getString(R.string.ai_character_card_discard_draft_body),
-            confirmLabel = getString(R.string.ai_character_card_discard),
-            cancelLabel = getString(R.string.ai_character_card_keep_draft),
+            title = getString(R.string.ng_exit_editing),
+            message = getString(R.string.ng_unsaved_changes),
+            confirmLabel = getString(R.string.ng_discard_and_exit),
+            cancelLabel = getString(R.string.continue_editing),
             onConfirm = dialog::dismiss,
         )
     }

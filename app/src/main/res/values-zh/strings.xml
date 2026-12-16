@@ -2196,8 +2196,8 @@
     <string name="read_record_all">全部记录</string>
     <string name="read_record_selected_count">已选 %1$d 项</string>
     <string name="read_record_delete_selected">删除 (%1$d)</string>
-    <string name="read_record_delete_selected_confirm">删除所选的 %1$d 条单本记录？总时长和日历会保留。</string>
-    <string name="read_record_clear_books_confirm">清空所有单本记录？总时长和日历会保留。</string>
+    <string name="read_record_delete_selected_confirm">删除 %1$d 条记录？保留总时长和日历。</string>
+    <string name="read_record_clear_books_confirm">清空单本记录？保留总时长和日历。</string>
     <string name="read_record_delete_failed">删除阅读记录失败</string>
     <string name="read_record_books_unit">本书</string>
     <string name="read_record_recorded">已记录</string>
@@ -2273,6 +2273,7 @@
     <string name="create_bookmark_error">创建书签失败</string>
     <string name="single_url">单 URL</string>
     <string name="export_bookshelf">导出书单</string>
+    <string name="bookshelf_browse_file">@string/select_file</string>
     <string name="import_bookshelf">导入书单</string>
     <string name="pre_download">预下载</string>
     <string name="pre_download_m">预下载%s页</string>
@@ -2477,6 +2478,7 @@
     <string name="menu_refresh_after">刷新之后章节</string>
     <string name="menu_refresh_all">刷新全部章节</string>
     <string name="edit_content">编辑内容</string>
+    <string name="edit_chapter_title">编辑章节标题</string>
     <string name="chapter_change_source">单章换源</string>
     <string name="book_change_source">整书换源</string>
     <string name="sort_by_time">时间排序</string>
@@ -2936,7 +2938,7 @@
     <string name="read_style_restore_current_confirm">将恢复当前预设的默认配置。</string>
     <string name="read_style_restore_current_done">已恢复当前预设</string>
     <string name="read_style_restore_all">清空并恢复预设</string>
-    <string name="read_style_restore_all_confirm">将清空自建和导入的预设，并恢复内置预设。</string>
+    <string name="read_style_restore_all_confirm">恢复内置预设，删除自建和导入的预设。</string>
     <string name="read_style_restore_all_done">已恢复全部默认预设</string>
     <string name="read_style_keep_one_preset">至少保留一个预设</string>
     <string name="read_style_section_colors">配色</string>
@@ -3000,9 +3002,9 @@
     <string name="read_highlight_summary">%1$d/%2$d 启用</string>
     <string name="read_highlight_select_rules">选择规则</string>
     <string name="read_highlight_selected_summary">已选 %1$d/%2$d</string>
-    <string name="read_highlight_delete_selected_confirm">确定删除选中的 %1$d 条高亮规则吗？</string>
+    <string name="read_highlight_delete_selected_confirm">删除选中的 %1$d 条高亮规则？</string>
     <string name="read_highlight_restore_built_in">恢复内置规则</string>
-    <string name="read_highlight_restore_built_in_confirm">将重置或补回内置规则，自定义和导入的规则会保留。</string>
+    <string name="read_highlight_restore_built_in_confirm">重置并补齐内置规则，其他规则不变。</string>
     <string name="read_highlight_restore_built_in_done">内置规则已恢复：新增 %1$d 条，重置 %2$d 条</string>
     <string name="read_highlight_restore_built_in_unchanged">内置规则已是默认状态</string>
     <string name="highlight_rule_name">规则名称</string>
@@ -3271,5 +3273,5 @@
     <string name="paragraph_icon_importing">导入中…</string>
     <string name="paragraph_icon_import_action">导入</string>
     <string name="paragraph_icon_delete_confirm">删除「%1$s」？</string>
-    <string name="paragraph_icon_restore_confirm">清除所有新建和导入的气泡，并还原内置气泡的原始样式？</string>
+    <string name="paragraph_icon_restore_confirm">删除新建和导入的气泡，还原内置样式。</string>
 </resources>
