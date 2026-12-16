@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,17 +17,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,37 +38,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.constant.AppConst
-import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
-import io.legado.app.ui.design.components.compose.NgButton
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgActionDialogButtons
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgChoiceDialogItem
+import io.legado.app.ui.design.components.compose.NgChoiceDialogList
+import io.legado.app.ui.design.components.compose.NgDialogSelectAllRow
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgFileEntryIcon
 import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgGlassDefaults
-import io.legado.app.ui.design.components.compose.NgGlassSurface
-import io.legado.app.ui.design.components.compose.NgMaterialRole
-import io.legado.app.ui.design.components.compose.NgSearchBar
-import io.legado.app.ui.design.components.compose.NgSearchBarVariant
+import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgStatusTag
+import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.book.import.ImportBrowserPathRow
 import io.legado.app.ui.book.import.ImportSelectionDock
@@ -161,7 +166,7 @@ internal fun ImportBookScreen(
             modifier = Modifier
                 .weight(1f)
                 .navigationBarsPadding()
-                .padding(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 10.dp),
+                .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 10.dp),
         )
     }
 
@@ -189,125 +194,65 @@ private fun ImportBookTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val cardColor = colorResource(R.color.ng_surface_card)
-    val contentColor = Color(NgTheme.colors.onSurface)
-    Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 4.dp),
-    ) {
-        NgGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            role = NgMaterialRole.CONTROL,
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(
-                containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
-            ),
+    val barModifier = Modifier.padding(horizontal = 16.dp)
+    if (searchExpanded) {
+        NgFloatingSearchToolbar(
+            query = query,
+            onQueryChange = onQueryChange,
+            hint = stringResource(R.string.screen) + " · " + stringResource(R.string.local_book),
+            onBack = onBack,
+            modifier = barModifier,
+            hideHintOnFocus = false,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = stringResource(R.string.back),
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp),
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_baseline_close,
+                contentDescription = stringResource(R.string.close),
+                onClick = { onSearchExpandedChange(false) },
+            )
+        }
+    } else {
+        NgFloatingTitleToolbar(
+            title = stringResource(R.string.add_local_book),
+            onBack = onBack,
+            modifier = barModifier,
+        ) {
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_search,
+                contentDescription = stringResource(R.string.search),
+                onClick = { onSearchExpandedChange(true) },
+            )
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_folder_open,
+                contentDescription = stringResource(R.string.select_folder),
+                onClick = onSelectFolder,
+            )
+            if (selectedCount > 0) {
+                Box {
+                    NgFloatingToolbarActionButton(
+                        iconRes = R.drawable.ic_grid_menu,
+                        contentDescription = stringResource(R.string.menu),
+                        onClick = { menuExpanded = true },
                     )
-                }
-                if (searchExpanded) {
-                    NgSearchBar(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        hint = stringResource(R.string.screen) + " · " +
-                            stringResource(R.string.local_book),
-                        modifier = Modifier.weight(1f),
-                        variant = NgSearchBarVariant.TOOLBAR,
-                        containerColor = Color.Transparent,
-                        hideHintOnFocus = false,
+                    NgExpandableActionMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        items = listOf(
+                            NgExpandableActionMenuItem(
+                                itemId = R.id.menu_del_selection,
+                                titleRes = R.string.delete,
+                                iconRes = R.drawable.ic_book_info_delete,
+                                danger = true,
+                            ),
+                        ),
+                        onItemClick = {
+                            menuExpanded = false
+                            onDeleteSelected()
+                        },
+                        width = 148.dp,
+                        rowMinHeight = 40.dp,
+                        menuContainerColor = cardColor,
+                        offset = DpOffset(x = (-104).dp, y = 0.dp),
                     )
-                    IconButton(
-                        onClick = { onSearchExpandedChange(false) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_baseline_close),
-                            contentDescription = stringResource(R.string.close),
-                            tint = Color(NgTheme.colors.onSurfaceVariant),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.add_local_book),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
-                        color = contentColor,
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(
-                        onClick = { onSearchExpandedChange(true) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = stringResource(R.string.search),
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    IconButton(onClick = onSelectFolder, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_folder_open),
-                            contentDescription = stringResource(R.string.select_folder),
-                            tint = contentColor,
-                            modifier = Modifier.size(23.dp),
-                        )
-                    }
-                    if (selectedCount > 0) {
-                        Box {
-                            IconButton(
-                                onClick = { menuExpanded = true },
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_grid_menu),
-                                    contentDescription = stringResource(R.string.menu),
-                                    tint = contentColor,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            NgExpandableActionMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false },
-                                items = listOf(
-                                    NgExpandableActionMenuItem(
-                                        itemId = R.id.menu_del_selection,
-                                        titleRes = R.string.delete,
-                                        iconRes = R.drawable.ic_book_info_delete,
-                                        danger = true,
-                                    ),
-                                ),
-                                onItemClick = {
-                                    menuExpanded = false
-                                    onDeleteSelected()
-                                },
-                                width = 148.dp,
-                                rowMinHeight = 40.dp,
-                                menuContainerColor = cardColor,
-                                offset = DpOffset(x = (-104).dp, y = 0.dp),
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -554,7 +499,7 @@ private fun ImportBookDirectoryRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (item.isSelectableForImport) {
-            NgFileSelectionCheckbox(
+            NgCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggle() },
                 modifier = Modifier.size(48.dp),
@@ -653,192 +598,140 @@ private fun ArchiveEntryPickerDialog(
         is ArchivePickerState.Ready -> state.archive
     }
     val ready = state as? ArchivePickerState.Ready
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
-            title = stringResource(R.string.local_import_archive_contents),
-            modifier = Modifier
-                .padding(horizontal = 24.dp)
-                .heightIn(max = 620.dp),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .width(80.dp)
-                        .height(36.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    enabled = ready?.importing != true,
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp, lineHeight = 20.sp)
-                }
-                NgButton(
-                    onClick = onImport,
-                    modifier = Modifier.height(36.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                    enabled = ready?.selectedEntryNames?.isNotEmpty() == true && !ready.importing,
-                    variant = NgButtonVariant.PRIMARY_LIGHT_CONTENT,
-                ) {
-                    Text(
-                        text = if (ready?.importing == true) {
-                            stringResource(R.string.importing)
-                        } else {
-                            stringResource(R.string.nb_file_add_shelf)
-                        },
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        maxLines = 1,
-                    )
-                }
-            },
-        ) {
-            Text(
-                text = archive.name,
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        val style = ngActionDialogStyle()
+        NgActionDialogSurface(style = style) {
+            NgActionDialogTitle(stringResource(R.string.local_import_archive_contents))
+            ArchiveFileName(
+                name = archive.name,
+                color = style.contentColor.copy(alpha = 0.76f),
+                modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 14.dp),
+                subtitle = true,
             )
-            Spacer(Modifier.height(10.dp))
-            when (state) {
-                is ArchivePickerState.Loading -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(96.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            color = Color(NgTheme.colors.primary),
-                            strokeWidth = 2.5.dp,
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.loading),
-                            color = Color(NgTheme.colors.onSurfaceVariant),
-                            fontSize = 14.sp,
-                        )
-                    }
+            if (ready == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(112.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = Color(NgTheme.colors.primary),
+                        strokeWidth = 2.5.dp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.loading), fontSize = 14.sp)
                 }
-
-                is ArchivePickerState.Ready -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 390.dp)
-                            .clip(RoundedCornerShape(NgTheme.shapes.mediumDp.dp))
-                            .background(colorResource(R.color.ng_surface_card)),
-                    ) {
-                        itemsIndexed(
-                            items = state.entries,
-                            key = { _, entry -> entry.entryName },
-                        ) { index, entry ->
-                            ArchiveEntryRow(
-                                entry = entry,
-                                selected = entry.entryName in state.selectedEntryNames,
-                                enabled = !state.importing,
-                                onClick = { onEntryClick(entry) },
-                            )
-                            if (index < state.entries.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 48.dp),
-                                    thickness = 0.6.dp,
-                                    color = Color(NgTheme.colors.outlineVariant)
-                                        .copy(alpha = 0.2f),
-                                )
+            } else {
+                NgChoiceDialogList(maxRows = 6, modifier = Modifier.weight(1f, fill = false)) {
+                    items(ready.entries, key = { it.entryName }) { entry ->
+                        val onClick = { onEntryClick(entry) }
+                        if (entry.isOnBookShelf) {
+                            ArchiveShelfEntry(entry.displayName, !ready.importing, onClick)
+                        } else {
+                            NgChoiceDialogItem(
+                                selected = entry.entryName in ready.selectedEntryNames,
+                                style = style,
+                                enabled = !ready.importing,
+                                onClick = onClick,
+                            ) { labelColor ->
+                                ArchiveFileName(entry.displayName, labelColor, Modifier.weight(1f))
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.local_import_archive_selected_count,
-                                state.selectedEntryNames.size),
-                            color = Color(NgTheme.colors.onSurfaceVariant),
-                            fontSize = 12.sp,
-                        )
-                        TextButton(
-                            onClick = onToggleAll,
-                            enabled = !state.importing && state.selectableEntryNames.isNotEmpty(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            colors = ButtonDefaults.textButtonColors(contentColor = Color(NgTheme.colors.primary)),
-                        ) {
-                            Text(if (state.allSelected) "取消全选" else "全选", fontSize = 13.sp)
-                        }
-                    }
                 }
-
-                ArchivePickerState.Hidden -> Unit
+                NgDialogSelectAllRow(
+                    style = style,
+                    selectedCount = ready.selectedEntryNames.size,
+                    allSelected = ready.allSelected,
+                    countText = stringResource(R.string.local_import_archive_selected_count, ready.selectedEntryNames.size),
+                    enabled = !ready.importing && ready.entries.any { !it.isOnBookShelf },
+                    onToggleAll = onToggleAll,
+                )
             }
+            NgActionDialogButtons(
+                modifier = Modifier.padding(top = 14.dp),
+                onCancel = onDismiss,
+                cancelEnabled = ready?.importing != true,
+                onConfirm = onImport,
+                confirmText = stringResource(
+                    if (ready?.importing == true) R.string.importing else R.string.nb_file_add_shelf
+                ),
+                confirmEnabled = ready?.selectedEntryNames?.isNotEmpty() == true && !ready.importing,
+            )
         }
     }
 }
 
+/** 点已入架条目打开原书，保留独立的操作语义。 */
 @Composable
-private fun ArchiveEntryRow(
-    entry: ArchiveBookEntry,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
+private fun ArchiveShelfEntry(name: String, enabled: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .background(
-                if (selected) Color(NgTheme.colors.primary).copy(alpha = 0.08f)
-                else Color.Transparent,
-            )
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(enabled = enabled, onClickLabel = stringResource(R.string.open), onClick = onClick)
+            .padding(start = 7.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (entry.isOnBookShelf) {
-            Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                NgFileEntryIcon(
-                    kind = NgFileEntryIconKind.ON_BOOKSHELF,
-                    contentDescription = null,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-        } else {
-            NgFileSelectionCheckbox(
-                checked = selected,
-                onCheckedChange = { onClick() },
-                enabled = enabled,
-                modifier = Modifier.size(40.dp),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = entry.displayName,
-            modifier = Modifier.weight(1f),
+        NgFileEntryIcon(kind = NgFileEntryIconKind.ON_BOOKSHELF, modifier = Modifier.size(34.dp))
+        ArchiveFileName(
+            name = name,
             color = Color(NgTheme.colors.onSurface),
-            fontSize = 14.sp,
-            maxLines = 1,
+            modifier = Modifier.weight(1f).padding(start = 3.dp, end = 8.dp),
+        )
+        NgStatusTag(
+            text = stringResource(R.string.local_import_on_bookshelf),
+            variant = NgStatusTagVariant.SUCCESS,
+            style = NgStatusTagStyle.INLINE,
+            highContrastText = true,
+        )
+    }
+}
+
+/** 只裁剪显示文本。完整路径始终留给选择与导入。 */
+@Composable
+private fun ArchiveFileName(name: String, color: Color, modifier: Modifier, subtitle: Boolean = false) {
+    val lines = if (subtitle) 1 else 2
+    val style = LocalTextStyle.current.copy(
+        fontSize = if (subtitle) 13.sp else 16.sp,
+        lineHeight = if (subtitle) 18.sp else 22.sp,
+        fontWeight = FontWeight.Normal,
+    )
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val width = constraints.maxWidth
+        val displayed = remember(name, width, style, measurer, lines) {
+            archiveDisplayName(name) { candidate ->
+                !measurer.measure(
+                    text = candidate,
+                    style = style,
+                    constraints = Constraints(maxWidth = width),
+                    maxLines = lines,
+                ).hasVisualOverflow
+            }
+        }
+        Text(
+            text = displayed,
+            style = style,
+            color = color,
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = name },
+            textAlign = if (subtitle) TextAlign.Center else TextAlign.Start,
+            maxLines = lines,
             overflow = TextOverflow.Ellipsis,
         )
-        if (entry.isOnBookShelf) {
-            NgStatusTag(
-                text = stringResource(R.string.local_import_on_bookshelf),
-                variant = NgStatusTagVariant.SUCCESS,
-                style = NgStatusTagStyle.INLINE,
-            )
-        }
     }
+}
+
+internal fun archiveDisplayName(name: String, fits: (String) -> Boolean): String {
+    val dot = name.lastIndexOf('.')
+    if (dot <= 0 || fits(name)) return name
+    val suffix = "…" + name.substring(dot)
+    if (!fits(suffix)) return name
+    var low = 0
+    var high = name.codePointCount(0, dot)
+    while (low < high) {
+        val mid = (low + high + 1) / 2
+        val prefix = name.substring(0, name.offsetByCodePoints(0, mid))
+        if (fits(prefix + suffix)) low = mid else high = mid - 1
+    }
+    return name.substring(0, name.offsetByCodePoints(0, low)).trimEnd() + suffix
 }

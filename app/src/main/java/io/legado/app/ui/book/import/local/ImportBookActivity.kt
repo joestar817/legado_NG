@@ -21,10 +21,10 @@ import io.legado.app.constant.AppPattern
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.help.config.AppConfig
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.model.localBook.LocalBook
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.AlphanumComparator
 import io.legado.app.utils.ArchiveUtils
@@ -174,17 +174,19 @@ class ImportBookActivity :
             return@suspendCancellableCoroutine
         }
         val storageHelp = String(assets.open("storageHelp.md").readBytes())
-        alert(getString(R.string.select_book_folder), storageHelp) {
-            okButton { localBookTreeSelect.launch(null) }
-            cancelButton {
-                localBookTreeSelectListener = null
-                if (continuation.isActive) continuation.resume(false)
-            }
-            onCancelled {
-                localBookTreeSelectListener = null
-                if (continuation.isActive) continuation.resume(false)
-            }
+        val cancel: () -> Unit = {
+            localBookTreeSelectListener = null
+            if (continuation.isActive) continuation.resume(false)
         }
+        showNgMessageDialog(
+            title = getString(R.string.select_book_folder),
+            message = storageHelp,
+            centered = false,
+            onConfirm = { localBookTreeSelect.launch(null) },
+            cancelText = getString(android.R.string.cancel),
+            onCancel = cancel,
+            onOutside = cancel,
+        )
     }
 
     private fun initRootDoc(changedFolder: Boolean = false) {

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,7 +45,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.model.remote.RemoteBook
@@ -56,20 +53,21 @@ import io.legado.app.model.remote.WebDavBookConflict
 import io.legado.app.model.remote.WebDavBookChange
 import io.legado.app.ui.book.import.ImportBrowserPathRow
 import io.legado.app.ui.book.import.ImportSelectionDock
+import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgFileEntryIcon
 import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgGlassDefaults
-import io.legado.app.ui.design.components.compose.NgGlassSurface
-import io.legado.app.ui.design.components.compose.NgMaterialRole
-import io.legado.app.ui.design.components.compose.NgSearchBar
-import io.legado.app.ui.design.components.compose.NgSearchBarVariant
+import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.ArchiveUtils
@@ -149,59 +147,69 @@ internal fun RemoteBookScreen(
             modifier = Modifier
                 .weight(1f)
                 .navigationBarsPadding()
-                .padding(start = 10.dp, top = 4.dp, end = 10.dp, bottom = 10.dp),
+                .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 10.dp),
         )
     }
     conflict?.let { value ->
-        Dialog(onDismissRequest = { onResolveConflict(WebDavBookChoice.KEEP_LOCAL) }) {
-            NgDialog(
+        NgActionDialogWindow(onDismiss = { onResolveConflict(WebDavBookChoice.KEEP_LOCAL) }) {
+            NgDialogPanel(
                 title = stringResource(R.string.webdav_update_title),
-                titleFontSize = 20.sp,
-                titleFontWeight = FontWeight.Normal,
-                actions = {
-                    NgDialogTextActionButton(stringResource(R.string.webdav_keep_local),
-                        { onResolveConflict(WebDavBookChoice.KEEP_LOCAL) }, secondary = true)
-                    NgDialogTextActionButton(stringResource(R.string.webdav_use_cloud),
-                        { onResolveConflict(WebDavBookChoice.USE_CLOUD) })
+                actions = buildList {
+                    add(NgPanelAction(stringResource(R.string.webdav_keep_local), { onResolveConflict(WebDavBookChoice.KEEP_LOCAL) }))
+                    if (value.allowCopy) {
+                        add(NgPanelAction(stringResource(R.string.webdav_save_copy_action), { onResolveConflict(WebDavBookChoice.SAVE_COPY) }))
+                    }
+                    add(NgPanelAction(
+                        stringResource(R.string.webdav_use_cloud),
+                        { onResolveConflict(WebDavBookChoice.USE_CLOUD) },
+                        variant = NgButtonVariant.PRIMARY,
+                    ))
                 },
             ) {
-                Text(value.fileName, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                NgDialogBody(value.fileName)
                 Spacer(Modifier.height(12.dp))
-                Text(stringResource(when {
+                NgDialogBody(stringResource(when {
                     value.sameWork -> R.string.webdav_same_work
                     value.change == WebDavBookChange.CONFLICT -> R.string.webdav_both_changed
                     value.change == WebDavBookChange.LOCAL_CHANGED -> R.string.webdav_local_changed_confirm
                     value.change == WebDavBookChange.REMOTE_CHANGED -> R.string.webdav_remote_changed_confirm
                     else -> R.string.webdav_untracked_confirm
-                }), fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.webdav_keep_original), fontSize = 12.sp,
-                    color = Color(NgTheme.colors.onSurfaceVariant))
-                if (value.allowCopy) TextButton(onClick = { onResolveConflict(WebDavBookChoice.SAVE_COPY) }) {
-                    Text(stringResource(R.string.webdav_save_copy))
+                }))
+                NgDialogBody(stringResource(R.string.webdav_keep_original), Modifier.padding(top = 8.dp))
+                if (value.allowCopy) {
+                    NgDialogBody(stringResource(R.string.webdav_save_copy), Modifier.padding(top = 6.dp))
                 }
             }
         }
     }
     actionItem?.let { item ->
-        Dialog(onDismissRequest = onDismissAction) {
-            NgDialog(title = stringResource(R.string.remote_book), titleFontSize = 20.sp,
-                titleFontWeight = FontWeight.Normal, actions = {
-                    NgDialogTextActionButton(stringResource(R.string.cancel), onDismissAction, secondary = true)
-                    NgDialogTextActionButton(stringResource(R.string.webdav_download_only), { onDownloadItem(item, false) })
-                    NgDialogTextActionButton(stringResource(R.string.webdav_add_update), { onDownloadItem(item, true) })
-                }) {
-                Text(item.filename, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        NgActionDialogWindow(onDismiss = onDismissAction) {
+            NgDialogPanel(
+                title = stringResource(R.string.remote_book),
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.cancel), onDismissAction),
+                    NgPanelAction(stringResource(R.string.webdav_download_only), { onDownloadItem(item, false) }),
+                    NgPanelAction(
+                        stringResource(R.string.webdav_add_update),
+                        { onDownloadItem(item, true) },
+                        variant = NgButtonVariant.PRIMARY,
+                    ),
+                ),
+            ) {
+                NgDialogBody(item.filename)
             }
         }
     }
     batchResult?.let { result ->
-        Dialog(onDismissRequest = onDismissResult) {
-            NgDialog(title = stringResource(if (result.cancelled) R.string.webdav_cancelled else R.string.webdav_transfer_result),
-                titleFontSize = 20.sp, titleFontWeight = FontWeight.Normal, actions = {
-                    NgDialogTextActionButton(stringResource(R.string.ok), onDismissResult)
-                }) {
-                Text(stringResource(R.string.webdav_result_counts, result.completed, result.skipped, result.failures.size), fontSize = 14.sp)
+        NgActionDialogWindow(onDismiss = onDismissResult) {
+            NgDialogPanel(
+                title = stringResource(if (result.cancelled) R.string.webdav_cancelled else R.string.webdav_transfer_result),
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.ok), onDismissResult, variant = NgButtonVariant.PRIMARY),
+                ),
+                scrollBody = false,
+            ) {
+                NgDialogBody(stringResource(R.string.webdav_result_counts, result.completed, result.skipped, result.failures.size))
                 if (result.failures.isNotEmpty()) LazyColumn(Modifier.height(180.dp)) {
                     itemsIndexed(result.failures) { _, failure ->
                         Text(failure, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
@@ -223,131 +231,74 @@ private fun RemoteBookTopBar(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val cardColor = colorResource(R.color.ng_surface_card)
-    val contentColor = Color(NgTheme.colors.onSurface)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 10.dp, top = 8.dp, end = 10.dp, bottom = 4.dp),
-    ) {
-        NgGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            role = NgMaterialRole.CONTROL,
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(
-                containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
-            ),
+    val barModifier = Modifier.padding(horizontal = 16.dp)
+    if (searchExpanded) {
+        NgFloatingSearchToolbar(
+            query = query,
+            onQueryChange = onQueryChange,
+            hint = stringResource(R.string.screen) + " · " + stringResource(R.string.remote_book),
+            onBack = onBack,
+            modifier = barModifier,
+            hideHintOnFocus = false,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = stringResource(R.string.back),
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                if (searchExpanded) {
-                    NgSearchBar(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        hint = stringResource(R.string.screen) + " · " +
-                            stringResource(R.string.remote_book),
-                        modifier = Modifier.weight(1f),
-                        variant = NgSearchBarVariant.TOOLBAR,
-                        containerColor = Color.Transparent,
-                        hideHintOnFocus = false,
-                    )
-                    IconButton(
-                        onClick = { onSearchExpandedChange(false) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_baseline_close),
-                            contentDescription = stringResource(R.string.close),
-                            tint = Color(NgTheme.colors.onSurfaceVariant),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.add_remote_book),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 12.dp),
-                        color = contentColor,
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(
-                        onClick = { onSearchExpandedChange(true) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_search),
-                            contentDescription = stringResource(R.string.search),
-                            tint = contentColor,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_grid_menu),
-                                contentDescription = stringResource(R.string.menu),
-                                tint = contentColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        NgExpandableActionMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                            items = listOf(
-                                NgExpandableActionMenuItem(
-                                    itemId = R.id.menu_server_config,
-                                    titleRes = R.string.server_config,
-                                    iconRes = R.drawable.ic_settings,
-                                ),
-                                NgExpandableActionMenuItem(
-                                    itemId = R.id.menu_help,
-                                    titleRes = R.string.help,
-                                    iconRes = R.drawable.ic_help,
-                                ),
-                                NgExpandableActionMenuItem(
-                                    itemId = R.id.menu_log,
-                                    titleRes = R.string.log,
-                                    iconRes = R.drawable.ic_bug_report,
-                                    dividerBefore = true,
-                                ),
-                                NgExpandableActionMenuItem(
-                                    itemId = R.id.menu_network_log,
-                                    titleRes = R.string.network_request_log,
-                                    iconRes = R.drawable.ic_web_outline,
-                                ),
-                            ),
-                            onItemClick = { item ->
-                                menuExpanded = false
-                                onMenuAction(item.itemId)
-                            },
-                            width = 188.dp,
-                            rowMinHeight = 40.dp,
-                            menuContainerColor = cardColor,
-                            offset = DpOffset(x = (-144).dp, y = 0.dp),
-                        )
-                    }
-                }
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_baseline_close,
+                contentDescription = stringResource(R.string.close),
+                onClick = { onSearchExpandedChange(false) },
+            )
+        }
+    } else {
+        NgFloatingTitleToolbar(
+            title = stringResource(R.string.add_remote_book),
+            onBack = onBack,
+            modifier = barModifier,
+        ) {
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_search,
+                contentDescription = stringResource(R.string.search),
+                onClick = { onSearchExpandedChange(true) },
+            )
+            Box {
+                NgFloatingToolbarActionButton(
+                    iconRes = R.drawable.ic_grid_menu,
+                    contentDescription = stringResource(R.string.menu),
+                    onClick = { menuExpanded = true },
+                )
+                NgExpandableActionMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    items = listOf(
+                        NgExpandableActionMenuItem(
+                            itemId = R.id.menu_server_config,
+                            titleRes = R.string.server_config,
+                            iconRes = R.drawable.ic_settings,
+                        ),
+                        NgExpandableActionMenuItem(
+                            itemId = R.id.menu_help,
+                            titleRes = R.string.help,
+                            iconRes = R.drawable.ic_help,
+                        ),
+                        NgExpandableActionMenuItem(
+                            itemId = R.id.menu_log,
+                            titleRes = R.string.log,
+                            iconRes = R.drawable.ic_bug_report,
+                            dividerBefore = true,
+                        ),
+                        NgExpandableActionMenuItem(
+                            itemId = R.id.menu_network_log,
+                            titleRes = R.string.network_request_log,
+                            iconRes = R.drawable.ic_web_outline,
+                        ),
+                    ),
+                    onItemClick = { item ->
+                        menuExpanded = false
+                        onMenuAction(item.itemId)
+                    },
+                    width = 188.dp,
+                    rowMinHeight = 40.dp,
+                    menuContainerColor = cardColor,
+                    offset = DpOffset(x = (-144).dp, y = 0.dp),
+                )
             }
         }
     }
@@ -623,7 +574,7 @@ private fun RemoteBookDirectoryRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!item.isDir) {
-            NgFileSelectionCheckbox(
+            NgCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggle() },
                 modifier = Modifier.size(48.dp),

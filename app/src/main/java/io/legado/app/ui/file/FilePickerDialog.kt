@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.viewModels
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.file.BuiltInFilePickerActivity.Companion.FILE
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
@@ -58,7 +59,7 @@ class FilePickerDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(height = ngDialogMaxHeight(0.8f))
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, height = ngDialogMaxHeight(0.8f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

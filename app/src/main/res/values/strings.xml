@@ -2588,6 +2588,11 @@
     <string name="config_txt_toc_rule">Configure txt catalog rules</string>
     <string name="import_dict_rule">Import dict rule</string>
     <string name="keep_group">Keep group</string>
+    <string name="ng_no_custom_servers">No custom servers</string>
+    <string name="ng_server_address">Server address</string>
+    <string name="ng_server_account">Account</string>
+    <string name="ng_server_password">Password</string>
+    <string name="ng_server_type">Type</string>
     <string name="server_config">Server Configuration</string>
     <string name="sure_upload">Remote webDav url exists, Continue?</string>
     <string name="unsupport_archivefile_entry">Cannot find supported files in archive</string>
@@ -3219,6 +3224,7 @@
     <string name="webdav_update_title">Update book</string>
     <string name="webdav_keep_local">Keep local</string>
     <string name="webdav_use_cloud">Use cloud</string>
+    <string name="webdav_save_copy_action">Save copy</string>
     <string name="webdav_save_copy">Save a local copy, keep bookshelf unchanged</string>
     <string name="webdav_same_work">This title and author are already on the bookshelf. Use the cloud file for that entry?</string>
     <string name="webdav_both_changed">Both the local file and cloud file have changed.</string>

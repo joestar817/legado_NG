@@ -17,12 +17,12 @@ import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.model.remote.RemoteBook
 import io.legado.app.model.remote.WebDavBookLocation
 import io.legado.app.model.remote.webDavBookKey
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.find
@@ -176,17 +176,19 @@ class RemoteBookActivity :
             return@suspendCancellableCoroutine
         }
         val storageHelp = String(assets.open("storageHelp.md").readBytes())
-        alert(getString(R.string.select_book_folder), storageHelp) {
-            okButton { localBookTreeSelect.launch(null) }
-            cancelButton {
-                localBookTreeSelectListener = null
-                if (continuation.isActive) continuation.resume(false)
-            }
-            onCancelled {
-                localBookTreeSelectListener = null
-                if (continuation.isActive) continuation.resume(false)
-            }
+        val cancel: () -> Unit = {
+            localBookTreeSelectListener = null
+            if (continuation.isActive) continuation.resume(false)
         }
+        showNgMessageDialog(
+            title = getString(R.string.select_book_folder),
+            message = storageHelp,
+            centered = false,
+            onConfirm = { localBookTreeSelect.launch(null) },
+            cancelText = getString(android.R.string.cancel),
+            onCancel = cancel,
+            onOutside = cancel,
+        )
     }
 
     private fun updateQuery(value: String) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,9 +56,9 @@ import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.model.localBook.BookImportPhase
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgButton
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -92,43 +91,27 @@ internal fun BookImportProgressDialog(
             dismissOnClickOutside = false,
         ),
     ) {
-        NgDialog(
+        NgDialogPanel(
             title = when {
                 batch.running -> "导入书籍"
                 batch.stopped > 0 -> "导入已停止"
                 else -> "导入完成"
             },
-            modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 560.dp).heightIn(max = maxHeight),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
+            modifier = Modifier.padding(horizontal = NG_ACTION_DIALOG_MARGIN_DP.dp).widthIn(max = 520.dp).heightIn(max = maxHeight),
+            actions = buildList {
                 if (batch.running) {
-                    NgButton(
-                        onClick = onStop, enabled = !batch.stopRequested,
-                        modifier = Modifier.fillMaxWidth().height(44.dp),
-                        variant = NgButtonVariant.PRIMARY_LIGHT_CONTENT,
-                    ) {
-                        Text(if (batch.stopRequested) "正在停止…" else "停止导入", fontSize = 16.sp)
-                    }
+                    add(NgPanelAction(
+                        if (batch.stopRequested) "正在停止…" else "停止导入",
+                        onStop, enabled = !batch.stopRequested, variant = NgButtonVariant.PRIMARY,
+                    ))
                 } else {
                     if (batch.items.any { it.canRetry }) {
-                        NgButton(
-                            onClick = onRetry,
-                            modifier = Modifier.height(36.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                            variant = NgButtonVariant.OUTLINE,
-                        ) {
-                            Text(if (batch.stopped > 0) "重试未完成项" else "重试失败项",
-                                fontSize = 14.sp, lineHeight = 20.sp, maxLines = 1)
-                        }
+                        add(NgPanelAction(if (batch.stopped > 0) "重试未完成项" else "重试失败项", onRetry))
                     }
-                    NgButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.width(80.dp).height(36.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-                        variant = NgButtonVariant.PRIMARY_LIGHT_CONTENT,
-                    ) { Text("完成", fontSize = 14.sp, lineHeight = 20.sp) }
+                    add(NgPanelAction("完成", onDismiss, variant = NgButtonVariant.PRIMARY))
                 }
             },
+            scrollBody = false,
         ) {
             Text(batch.title, color = foreground, fontSize = 15.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)

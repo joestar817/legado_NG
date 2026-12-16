@@ -2610,6 +2610,11 @@
     <string name="config_txt_toc_rule">配置 TXT 目录规则</string>
     <string name="import_dict_rule">导入字典规则</string>
     <string name="keep_group">保留分组</string>
+    <string name="ng_no_custom_servers">暂无自定义服务器</string>
+    <string name="ng_server_address">服务器地址</string>
+    <string name="ng_server_account">账号</string>
+    <string name="ng_server_password">密码</string>
+    <string name="ng_server_type">类型</string>
     <string name="server_config">服务器配置</string>
     <string name="sure_upload">远程webDav链接已存在，是否继续</string>
     <string name="unsupport_archivefile_entry">压缩文件内没有支持的文件</string>
@@ -3151,6 +3156,7 @@
     <string name="webdav_update_title">更新书籍</string>
     <string name="webdav_keep_local">保留本地</string>
     <string name="webdav_use_cloud">采用云端</string>
+    <string name="webdav_save_copy_action">另存副本</string>
     <string name="webdav_save_copy">另存本地副本，不改书架</string>
     <string name="webdav_same_work">书架已有同名同作者作品，是否改用这份云端文件？</string>
     <string name="webdav_both_changed">本地和云端文件都已修改。</string>

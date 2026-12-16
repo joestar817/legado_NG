@@ -14,14 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -35,7 +33,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,21 +40,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.getPrimaryDisabledTextColor
 import io.legado.app.lib.theme.getPrimaryTextColor
-import io.legado.app.ui.design.components.NgButtonShapeVariant
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgButton
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgChoiceDialogHeader
 import io.legado.app.ui.design.components.compose.NgIconButton
+import io.legado.app.ui.design.components.compose.NgInputDialogContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.NgPanelButtons
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.file.utils.FilePickerIcon
 import io.legado.app.utils.ConvertUtils
@@ -87,67 +81,66 @@ internal fun FilePickerScreen(
     val disabledText = remember(context, lightText) {
         Color(context.getPrimaryDisabledTextColor(lightText))
     }
-    val surface = colorResource(R.color.ng_surface)
     val listSurface = colorResource(R.color.background_card)
     val dividerColor = colorResource(R.color.bg_divider_line)
     val dividerThickness = with(LocalDensity.current) { 1.toDp() }
 
-    Surface(
+    NgActionDialogSurface(
         modifier = Modifier.fillMaxSize(),
-        color = surface,
-        shape = RoundedCornerShape(dimensionResource(R.dimen.ng_dialog_radius)),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            FilePickerHeader(
-                title = title,
-                onCreateFolderClick = onCreateFolderClick,
-            )
-            FilePickerBreadcrumbs(
-                breadcrumbs = breadcrumbs,
-                arrow = icons.arrow,
-                background = listSurface,
-                onRootClick = onRootClick,
-                onBreadcrumbClick = onBreadcrumbClick,
-            )
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(listSurface),
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                items(
-                    items = entries,
-                    key = { entry -> entry.file.absolutePath },
-                ) { entry ->
-                    val kind = when {
-                        breadcrumbs.isNotEmpty() && entry.file == currentDirectory -> {
-                            FilePickerEntryKind.UP
-                        }
-                        entry.isDirectory -> FilePickerEntryKind.DIRECTORY
-                        else -> FilePickerEntryKind.FILE
+        FilePickerHeader(
+            title = title,
+            onCreateFolderClick = onCreateFolderClick,
+        )
+        FilePickerBreadcrumbs(
+            breadcrumbs = breadcrumbs,
+            arrow = icons.arrow,
+            background = listSurface,
+            onRootClick = onRootClick,
+            onBreadcrumbClick = onBreadcrumbClick,
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(listSurface),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            items(
+                items = entries,
+                key = { entry -> entry.file.absolutePath },
+            ) { entry ->
+                val kind = when {
+                    breadcrumbs.isNotEmpty() && entry.file == currentDirectory -> {
+                        FilePickerEntryKind.UP
                     }
-                    val enabled = kind != FilePickerEntryKind.FILE ||
-                        (!directoryMode && isFileAllowed(entry))
-                    FilePickerEntryRow(
-                        label = if (kind == FilePickerEntryKind.UP) ".." else entry.name,
-                        icon = when (kind) {
-                            FilePickerEntryKind.UP -> icons.up
-                            FilePickerEntryKind.DIRECTORY -> icons.folder
-                            FilePickerEntryKind.FILE -> icons.file
-                        },
-                        selected = entry.file == selectedFile,
-                        enabled = enabled,
-                        primaryText = primaryText,
-                        disabledText = disabledText,
-                        dividerColor = dividerColor,
-                        dividerThickness = dividerThickness,
-                        onClick = { onEntryClick(entry) },
-                    )
+                    entry.isDirectory -> FilePickerEntryKind.DIRECTORY
+                    else -> FilePickerEntryKind.FILE
                 }
+                val enabled = kind != FilePickerEntryKind.FILE ||
+                    (!directoryMode && isFileAllowed(entry))
+                FilePickerEntryRow(
+                    label = if (kind == FilePickerEntryKind.UP) ".." else entry.name,
+                    icon = when (kind) {
+                        FilePickerEntryKind.UP -> icons.up
+                        FilePickerEntryKind.DIRECTORY -> icons.folder
+                        FilePickerEntryKind.FILE -> icons.file
+                    },
+                    selected = entry.file == selectedFile,
+                    enabled = enabled,
+                    primaryText = primaryText,
+                    disabledText = disabledText,
+                    dividerColor = dividerColor,
+                    dividerThickness = dividerThickness,
+                    onClick = { onEntryClick(entry) },
+                )
             }
-            FilePickerConfirmBar(onConfirmClick = onConfirmClick)
         }
+        NgPanelButtons(
+            actions = listOf(NgPanelAction(stringResource(R.string.ok), onConfirmClick, variant = NgButtonVariant.PRIMARY)),
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+        )
     }
 }
 
@@ -156,33 +149,16 @@ private fun FilePickerHeader(
     title: String,
     onCreateFolderClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            modifier = Modifier.weight(1f),
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        NgIconButton(
-            onClick = onCreateFolderClick,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_create_folder_outline),
-                contentDescription = stringResource(R.string.create_folder),
-                modifier = Modifier.size(24.dp),
-                tint = Color(NgTheme.colors.onSurface),
-            )
+    Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        NgChoiceDialogHeader(title) {
+            NgIconButton(onClick = onCreateFolderClick, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_create_folder_outline),
+                    contentDescription = stringResource(R.string.create_folder),
+                    modifier = Modifier.size(24.dp),
+                    tint = Color(NgTheme.colors.onSurface),
+                )
+            }
         }
     }
 }
@@ -314,72 +290,22 @@ private fun FilePickerEntryRow(
 }
 
 @Composable
-private fun FilePickerConfirmBar(onConfirmClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colorResource(R.color.ng_surface))
-            .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 16.dp),
-    ) {
-        NgButton(
-            onClick = onConfirmClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            variant = NgButtonVariant.PRIMARY,
-            shapeVariant = NgButtonShapeVariant.ROUNDED,
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.ok),
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun FilePickerCreateFolderDialog(
     value: String,
     onValueChange: (String) -> Unit,
     onDismissRequest: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val placeholder = "文件夹名"
-    Dialog(
-        onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismissRequest) {
+        NgInputDialogContent(
             title = stringResource(R.string.create_folder),
-            modifier = Modifier
-                .padding(horizontal = 10.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            titleFontWeight = FontWeight.Normal,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismissRequest,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = onConfirm,
-                )
-            },
-        ) {
-            NgFormField(
-                label = placeholder,
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = placeholder,
-                variant = NgFormFieldVariant.DIALOG_UNDERLINE,
-                autoFocus = true,
-            )
-        }
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = "文件夹名",
+            onCancel = onDismissRequest,
+            onConfirm = onConfirm,
+            autoFocus = true,
+        )
     }
 }
 
