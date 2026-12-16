@@ -82,16 +82,8 @@ import androidx.compose.runtime.*
 import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.gsyVideo.VideoPlaybackBridge
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import androidx.compose.material3.Text
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.theme.NgTheme
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 
@@ -179,22 +171,22 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
             NgAppTheme(updateSystemBars = false) {
                 VideoPlayerScreen(this, presentation, revision, introContainer, ::changePresentation,
                     { onBackPressedDispatcher.onBackPressed() }, ::handleAction, ::selectEpisode)
-                if (showShelfConfirm) Dialog({ showShelfConfirm = false }) {
-                    NgDialog(getString(R.string.add_to_bookshelf), variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-                        titleFontSize = 18.sp, titleFontWeight = FontWeight.Medium, actions = {
-                        NgDialogTextActionButton(getString(R.string.video_shelf_decline), {
-                            showShelfConfirm = false; callBackBookEnd()
-                            viewModel.removeFromBookshelf { super.finish() }
-                        }, secondary = true)
-                        NgDialogTextActionButton(getString(R.string.add), {
+                if (showShelfConfirm) NgActionDialogWindow(onDismiss = { showShelfConfirm = false }) {
+                    NgMessageContent(
+                        title = getString(R.string.add_to_bookshelf),
+                        message = VideoPlay.book?.name.orEmpty(),
+                        confirmText = getString(R.string.add),
+                        onConfirm = {
                             VideoPlay.book?.removeType(BookType.notShelf)
                             VideoPlay.book?.save(); VideoPlay.inBookshelf = true
                             setResult(RESULT_OK); showShelfConfirm = false
-                        })
-                    }) {
-                        Text(VideoPlay.book?.name.orEmpty(), color = Color(NgTheme.colors.onSurface),
-                            fontSize = 14.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+                        },
+                        cancelText = getString(R.string.video_shelf_decline),
+                        onCancel = {
+                            showShelfConfirm = false; callBackBookEnd()
+                            viewModel.removeFromBookshelf { super.finish() }
+                        },
+                    )
                 }
             }
         }

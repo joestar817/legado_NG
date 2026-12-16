@@ -5,8 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -41,6 +39,8 @@ import io.legado.app.R
 import io.legado.app.help.bgm.*
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Display-only state. Catalogue, selection and account jobs belong to the screen owner. */
@@ -439,12 +439,15 @@ internal fun BgmQueueContent(settings: BgmSettings, onBack: () -> Unit,
 @Composable
 internal fun BgmConfirmDialog(title: String, message: String, confirmText: String,
     onConfirm: () -> Unit, onDismiss: () -> Unit, cancelText: String? = "取消") {
-    NgPaneDialog(onDismissRequest = onDismiss) {
-        NgDialog(title, actions = {
-            if (cancelText != null) NgDialogTextActionButton(cancelText, onDismiss, secondary = true)
-            NgDialogTextActionButton(confirmText, onConfirm)
-        }) {
-            BgmText(message, Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()), maxLines = Int.MAX_VALUE)
-        }
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgMessageContent(
+            title = title,
+            message = message,
+            confirmText = confirmText,
+            onConfirm = onConfirm,
+            cancelText = cancelText,
+            onCancel = onDismiss,
+            centered = !message.contains('\n'),
+        )
     }
 }

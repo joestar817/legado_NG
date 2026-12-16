@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.ai.AiChatEntryStyle
@@ -45,6 +44,10 @@ import io.legado.app.help.pet.*
 import io.legado.app.help.resource.PetManagementActions
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgMessageContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.main.AiChatButtonView
 import kotlinx.coroutines.CancellationException
@@ -216,14 +219,18 @@ internal fun PetManagerScreen(
         )
     }
     state.records.firstOrNull { it.id == uninstallId }?.let { pet ->
-        Dialog(onDismissRequest = { if (!state.busy) uninstallId = null }) {
-            NgDialog(title = "卸载宠物", actions = {
-                PetButton("取消", { uninstallId = null }, Modifier.weight(1f), primary = false, enabled = !state.busy)
-                PetButton("卸载", { onUninstall(pet.id); uninstallId = null }, Modifier.weight(1f), enabled = !state.busy)
-            }) {
-                Text("卸载${pet.displayName()}？", color = Color(NgTheme.colors.onSurface))
-                if (state.selectedId == pet.id) Text("将切回悬浮按钮，保留入口开关状态。", color = Color(NgTheme.colors.onSurfaceVariant), modifier = Modifier.padding(top = 8.dp))
-            }
+        NgActionDialogWindow(onDismiss = { if (!state.busy) uninstallId = null }) {
+            NgMessageContent(
+                title = "卸载宠物",
+                message = "卸载${pet.displayName()}？",
+                confirmText = "卸载",
+                onConfirm = { onUninstall(pet.id); uninstallId = null },
+                cancelText = "取消",
+                onCancel = { uninstallId = null },
+                cancelEnabled = !state.busy,
+                confirmEnabled = !state.busy,
+                danger = true,
+            )
         }
     }
 }
@@ -361,11 +368,15 @@ private fun ImportDialog(candidate: PetImportCandidate, state: PetManagerState, 
     }
     val version = candidate.info?.versionName ?: candidate.manifest.versionCode.toString()
     val current = state.records.firstOrNull { it.id == state.selectedId }
-    Dialog(onDismissRequest = { if (!state.busy) dismiss() }) {
-        NgDialog(title = "${action}宠物", actions = {
-            PetButton("取消", dismiss, Modifier.weight(1f), primary = false, enabled = !state.busy)
-            PetButton(action, confirm, Modifier.weight(1f), enabled = !state.busy)
-        }) {
+    NgActionDialogWindow(onDismiss = { if (!state.busy) dismiss() }) {
+        NgDialogPanel(
+            title = "${action}宠物",
+            actions = listOf(
+                NgPanelAction("取消", dismiss, enabled = !state.busy),
+                NgPanelAction(action, confirm, enabled = !state.busy, variant = NgButtonVariant.PRIMARY),
+            ),
+            scrollBody = false,
+        ) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (previous == null) {
                     PetPreview(candidate, 0, Modifier.fillMaxWidth().height(150.dp), load = candidate::readPreview)
@@ -425,12 +436,20 @@ private fun PetDetailDialog(
         if (state.successfulUseRequestId == useRequestId) dismiss()
     }
     var technical by rememberSaveable(pet.id) { mutableStateOf(false) }
-    Dialog(onDismissRequest = dismiss) {
-        NgDialog(title = pet.displayName(), actions = {
-            PetButton("卸载", uninstall, Modifier.weight(1f), primary = false, enabled = !state.busy)
-            PetButton("使用", { use(useRequestId) }, Modifier.weight(1f),
-                enabled = state.canUseFromDetail(pet.status))
-        }) {
+    NgActionDialogWindow(onDismiss = dismiss) {
+        NgDialogPanel(
+            title = pet.displayName(),
+            actions = listOf(
+                NgPanelAction("卸载", uninstall, enabled = !state.busy),
+                NgPanelAction(
+                    "使用",
+                    { use(useRequestId) },
+                    enabled = state.canUseFromDetail(pet.status),
+                    variant = NgButtonVariant.PRIMARY,
+                ),
+            ),
+            scrollBody = false,
+        ) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 key(pet.id, pet.sha256) {
                     PetPreview(

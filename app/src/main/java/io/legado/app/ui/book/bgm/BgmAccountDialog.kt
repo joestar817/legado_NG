@@ -33,31 +33,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.bgm.MusicPlatform
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgPaneDialog
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgIconButton
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Credentials are owned by the transient ViewModel state, never saved by the dialog. */
@@ -86,60 +83,30 @@ internal fun BgmAccountDialog(
     val showProfile = loggedIn && profileState != null
     val canSubmit = !busy && phoneState.codeSent && phoneState.phone.isNotBlank() &&
         phoneState.countryCode.isNotBlank() && phoneState.code.isNotBlank()
-    NgPaneDialog(onDismissRequest = onDismiss) {
+    NgActionDialogWindow(onDismiss = onDismiss) {
         BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
             // Keep the primary action reachable when the keyboard reduces the dialog height.
             val bodyHeight = if (showProfile) (maxHeight - 128.dp).coerceIn(0.dp, 440.dp)
                 else if (loggedIn) (maxHeight - 160.dp).coerceIn(100.dp, 420.dp)
                 else (maxHeight - 92.dp).coerceIn(0.dp, 520.dp)
-            NgDialog(
+            NgDialogPanel(
                 title = if (loggedIn && !showProfile) platform.bgmTitle() else null,
-                variant = NgDialogVariant.STANDARD,
-                actions = {
-                    if (showProfile) {
-                        NgFormActionButton(
-                            text = if (accountBusy) "正在退出…" else "退出登录",
-                            onClick = onLogout,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !accountBusy,
-                            appearance = NgFormActionButtonAppearance.DIALOG,
-                            buttonHeight = 44.dp,
-                            textSize = 15.sp,
-                            textLineHeight = 20.sp,
-                        )
-                    } else if (loggedIn) {
-                        NgDialogTextActionButton("关闭", onDismiss, secondary = true)
-                        NgDialogTextActionButton(if (accountBusy) "处理中…" else "退出登录", onLogout,
-                            enabled = !accountBusy)
-                    } else if (method == BgmLoginMethod.PHONE) {
-                        NgFormActionButton(
-                            text = if (busy) "处理中…" else "登录",
-                            onClick = onSubmitCode,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = canSubmit,
-                            variant = NgButtonVariant.PRIMARY,
-                            appearance = NgFormActionButtonAppearance.DIALOG,
-                            buttonHeight = 48.dp,
-                            textSize = 17.sp,
-                            textLineHeight = 22.sp,
-                        )
-                    } else {
-                        NgFormActionButton(
-                            text = "刷新二维码",
-                            onClick = onRefreshQr,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !accountBusy && status != "正在获取二维码…",
-                            appearance = NgFormActionButtonAppearance.SURFACE_CARD_BORDERLESS,
-                            buttonHeight = 48.dp,
-                            textSize = 15.sp,
-                            textLineHeight = 20.sp,
-                            leadingIcon = {
-                                Icon(painterResource(R.drawable.ic_refresh_black_24dp), null,
-                                    Modifier.size(20.dp))
-                            },
-                        )
-                    }
+                actions = when {
+                    showProfile -> listOf(
+                        NgPanelAction(if (accountBusy) "正在退出…" else "退出登录", onLogout, !accountBusy, NgButtonVariant.PRIMARY),
+                    )
+                    loggedIn -> listOf(
+                        NgPanelAction("关闭", onDismiss),
+                        NgPanelAction(if (accountBusy) "处理中…" else "退出登录", onLogout, !accountBusy, NgButtonVariant.PRIMARY),
+                    )
+                    method == BgmLoginMethod.PHONE -> listOf(
+                        NgPanelAction(if (busy) "处理中…" else "登录", onSubmitCode, canSubmit, NgButtonVariant.PRIMARY),
+                    )
+                    else -> listOf(
+                        NgPanelAction("刷新二维码", onRefreshQr, !accountBusy && status != "正在获取二维码…", NgButtonVariant.PRIMARY),
+                    )
                 },
+                scrollBody = false,
             ) {
                 Column(
                     Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState()),
@@ -239,18 +206,10 @@ internal fun BgmAccountDialog(
 @Composable
 private fun BgmLoginHeader(platform: MusicPlatform, onDismiss: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BgmPlatformIcon(platform, Modifier.size(32.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = platform.bgmTitle(),
-            modifier = Modifier.weight(1f),
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            BgmPlatformIcon(platform, Modifier.size(28.dp))
+        }
+        NgActionDialogTitle(platform.bgmTitle(), modifier = Modifier.weight(1f))
         NgIconButton(onDismiss, Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_baseline_close), "关闭",
                 Modifier.size(22.dp), tint = Color(NgTheme.colors.onSurfaceVariant))

@@ -20,8 +20,9 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssSource
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.transparentNavBar
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.MainActivity
@@ -211,11 +212,11 @@ class RssFragment() : Fragment(), MainFragmentInterface {
     }
 
     private fun deleteSource(rssSource: RssSource) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + rssSource.sourceName)
-            noButton()
-            yesButton { viewModel.del(rssSource) }
-        }
+        requireContext().showNgConfirmationDialog(
+            title = getString(R.string.ng_delete_rss_source),
+            message = requireContext().ngDeleteMessage(rssSource.sourceName),
+            confirmText = getString(R.string.delete),
+        ) { viewModel.del(rssSource) }
     }
 
     override fun onResume() {

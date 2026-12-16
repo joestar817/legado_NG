@@ -11,14 +11,15 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import kotlin.math.roundToInt
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,12 +34,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.model.VideoPlay
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 @Composable
@@ -48,12 +47,11 @@ internal fun VideoSettings(onDismiss: () -> Unit) {
     var progress by remember { mutableStateOf(VideoPlay.fullBottomProgressBar) }
     var speed by remember { mutableIntStateOf(VideoPlay.longPressSpeed) }
     var picker by rememberSaveable { mutableStateOf(false) }
-    Dialog({ if (picker) picker = false else onDismiss() }) {
+    NgActionDialogWindow(onDismiss = { if (picker) picker = false else onDismiss() }) {
         if (picker) VideoHoldSpeedPicker(speed, { picker = false }) {
             speed = it; VideoPlay.longPressSpeed = it; picker = false
         } else {
-            NgDialog(stringResource(R.string.config_settings), variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-                titleFontSize = 18.sp, titleFontWeight = FontWeight.Medium, actions = {}) {
+            NgDialogPanel(title = stringResource(R.string.config_settings), scrollBody = false) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     VideoSettingCheck(stringResource(R.string.auto_play), auto) { auto = it; VideoPlay.autoPlay = it }
                     if (auto) VideoSettingCheck(stringResource(R.string.start_full), full) { full = it; VideoPlay.startFull = it }
@@ -81,16 +79,27 @@ private fun VideoHoldSpeedPicker(speed: Int, onCancel: () -> Unit, onConfirm: (I
         previousSelection = selected
     }
     val entered = input.toFloatOrNull()?.takeIf { it.isFinite() && it in .5f..6f }?.times(10)?.roundToInt()
-    NgDialog(stringResource(R.string.press_speed), variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-        titleFontSize = 18.sp, titleFontWeight = FontWeight.Medium, actions = {
-        NgDialogTextActionButton(stringResource(R.string.btn_default_s), {
-            focus.clearFocus(); onConfirm(30)
-        })
-        NgDialogTextActionButton(stringResource(R.string.cancel), { focus.clearFocus(); onCancel() })
-        NgDialogTextActionButton(stringResource(R.string.ok), {
-            entered?.let { focus.clearFocus(); onConfirm(it) }
-        }, enabled = entered != null)
-    }) {
+    NgDialogPanel(
+        title = stringResource(R.string.press_speed),
+        actions = listOf(
+            NgPanelAction(
+                stringResource(R.string.btn_default_s),
+                {
+                    focus.clearFocus(); onConfirm(30)
+                },
+            ),
+            NgPanelAction(stringResource(R.string.cancel), { focus.clearFocus(); onCancel() }),
+            NgPanelAction(
+                stringResource(R.string.ok),
+                {
+                    entered?.let { focus.clearFocus(); onConfirm(it) }
+                },
+                enabled = entered != null,
+                variant = NgButtonVariant.PRIMARY,
+            ),
+        ),
+        scrollBody = false,
+    ) {
         // The dialog measures actions before this flexible viewport, including with the IME open.
         BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 144.dp)) {
             val wheelHeight = maxHeight
@@ -122,8 +131,10 @@ private fun VideoSettingCheck(title: String, checked: Boolean, onChecked: (Boole
         .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChecked).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), color = Color(NgTheme.colors.onSurface), fontSize = 16.sp)
-        Checkbox(checked, onCheckedChange = null, modifier = Modifier.size(48.dp),
-            colors = CheckboxDefaults.colors(checkedColor = colors.selectedContainer, uncheckedColor = colors.muted,
-                checkmarkColor = colors.onAccent))
+        NgCircularSelectionIndicator(
+            state = ToggleableState(checked),
+            modifier = Modifier.size(48.dp),
+            checkedColor = colors.selectedContainer,
+        )
     }
 }

@@ -66,16 +66,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.help.home.InstalledHomeWidgetSkin
 import io.legado.app.BuildConfig
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgButton
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgFloatingIconToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingIconToolbarAction
 import io.legado.app.ui.design.components.compose.NgIconButton
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgThemeContextProvider
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.rememberNgThemeContext
@@ -382,22 +381,18 @@ internal fun HomeScreen(
         }
     }
     if (showReset) {
-        Dialog(onDismissRequest = { showReset = false }) {
-            NgDialog(
+        NgActionDialogWindow(onDismiss = { showReset = false }) {
+            NgMessageContent(
                 title = stringResource(R.string.home_reset_layout),
-                actions = {
-                    NgDialogTextActionButton(stringResource(R.string.home_cancel), { showReset = false })
-                    NgDialogTextActionButton(stringResource(R.string.home_reset), {
-                        onReset()
-                        showReset = false
-                    })
+                message = stringResource(R.string.home_reset_message),
+                confirmText = stringResource(R.string.home_reset),
+                onConfirm = {
+                    onReset()
+                    showReset = false
                 },
-            ) {
-                Text(
-                    stringResource(R.string.home_reset_message),
-                    color = Color(NgTheme.colors.onSurfaceVariant),
-                )
-            }
+                cancelText = stringResource(R.string.home_cancel),
+                onCancel = { showReset = false },
+            )
         }
     }
 }

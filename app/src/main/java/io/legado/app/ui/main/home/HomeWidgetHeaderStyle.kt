@@ -17,7 +17,7 @@ internal fun homeWidgetHeaderIconGap(small: Boolean) = if (small) 4.dp else 8.dp
 internal fun homeWidgetHeaderTitleStyle(small: Boolean): TextStyle = LocalTextStyle.current.copy(
     fontSize = if (small) 16.sp else 18.sp,
     lineHeight = if (small) 22.sp else 24.sp,
-    fontWeight = FontWeight.SemiBold,
+    fontWeight = FontWeight.Normal,
 )
 
 @DrawableRes

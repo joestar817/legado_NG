@@ -21,15 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import io.legado.app.ui.design.components.compose.NgDialogDivider
-import io.legado.app.ui.design.components.compose.NgDialogSurface
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 internal enum class ResourceFontDestination(val label: String) {
@@ -79,66 +77,48 @@ internal fun ResourceFontUseDialog(
     onDismiss: () -> Unit,
     onSelect: (ResourceFontDestination) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialogSurface {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Text(
-                    text = "字体用途",
-                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 24.dp),
-                    color = Color(NgTheme.colors.onSurface),
-                    fontSize = 18.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ResourceFontDestination.entries.forEachIndexed { index, destination ->
-                        if (index > 0) {
-                            VerticalDivider(
-                                modifier = Modifier.height(64.dp),
-                                thickness = 0.6.dp,
-                                color = Color(NgTheme.colors.outlineVariant).copy(alpha = 0.26f),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f)
-                                .clickable(role = Role.Button) { onSelect(destination) }
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = when (destination) {
-                                    ResourceFontDestination.INTERFACE -> Icons.Outlined.WebAsset
-                                    ResourceFontDestination.BODY -> Icons.AutoMirrored.Outlined.Subject
-                                    ResourceFontDestination.TITLE -> Icons.Outlined.TextFields
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(32.dp),
-                                tint = Color(NgTheme.colors.primary),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = destination.label,
-                                color = Color(NgTheme.colors.onSurface),
-                                fontSize = 14.sp,
-                                lineHeight = 20.sp,
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
+            title = "字体用途",
+            actions = listOf(NgPanelAction("取消", onDismiss)),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ResourceFontDestination.entries.forEachIndexed { index, destination ->
+                    if (index > 0) {
+                        VerticalDivider(
+                            modifier = Modifier.height(64.dp),
+                            thickness = 0.6.dp,
+                            color = Color(NgTheme.colors.outlineVariant).copy(alpha = 0.26f),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f)
+                            .clickable(role = Role.Button) { onSelect(destination) }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            imageVector = when (destination) {
+                                ResourceFontDestination.INTERFACE -> Icons.Outlined.WebAsset
+                                ResourceFontDestination.BODY -> Icons.AutoMirrored.Outlined.Subject
+                                ResourceFontDestination.TITLE -> Icons.Outlined.TextFields
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                            tint = Color(NgTheme.colors.primary),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = destination.label,
+                            color = Color(NgTheme.colors.onSurface),
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
-                Spacer(Modifier.height(20.dp))
-                NgDialogDivider()
-                NgDialogTextActionButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    secondary = true,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                )
             }
         }
     }

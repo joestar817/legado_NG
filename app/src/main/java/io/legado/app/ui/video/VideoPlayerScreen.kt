@@ -33,7 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
@@ -42,8 +41,8 @@ import io.legado.app.help.gsyVideo.VideoPlaybackBridge
 import io.legado.app.help.gsyVideo.VideoPlaybackState
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.design.components.compose.*
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.theme.NgTheme
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgMessageContent
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -112,7 +111,7 @@ fun VideoPlayerScreen(
                             listOf(Color.Black.copy(alpha = .55f), Color.Transparent))))
                         Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            if (!locked) VideoIcon(R.drawable.ic_arrow_back, "返回", onBack)
+                            if (!locked) VideoIcon(R.drawable.ic_chevron_left_search, "返回", onBack)
                             if (mode == VideoPresentation.FULLSCREEN && !locked) Text(state.title.ifBlank { title.orEmpty() },
                                 Modifier.weight(1f), color = Color.White, fontSize = 16.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -248,12 +247,15 @@ fun VideoPlayerScreen(
             }
         }
     }
-    if (state.networkConfirmation) Dialog({ VideoPlaybackBridge.confirmNetwork(false) }) {
-        NgDialog("提示", variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            titleFontSize = 18.sp, titleFontWeight = FontWeight.Medium, actions = {
-            NgDialogTextActionButton("取消", { VideoPlaybackBridge.confirmNetwork(false) })
-            NgDialogTextActionButton("继续播放", { VideoPlaybackBridge.confirmNetwork(true) })
-        }) { Text("当前非 Wi-Fi 网络，是否继续播放？", color = Color(NgTheme.colors.onSurface), fontSize = 14.sp, lineHeight = 20.sp) }
+    if (state.networkConfirmation) NgActionDialogWindow(onDismiss = { VideoPlaybackBridge.confirmNetwork(false) }) {
+        NgMessageContent(
+            title = "提示",
+            message = "当前非 Wi-Fi 网络，是否继续播放？",
+            confirmText = "继续播放",
+            onConfirm = { VideoPlaybackBridge.confirmNetwork(true) },
+            cancelText = "取消",
+            onCancel = { VideoPlaybackBridge.confirmNetwork(false) },
+        )
     }
     when (panel) {
         "speed" -> VideoSpeedSheet(state.speed,

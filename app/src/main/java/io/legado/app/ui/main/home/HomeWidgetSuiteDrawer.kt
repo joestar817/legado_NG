@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,20 +49,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.home.InstalledHomeWidgetSkin
 import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.ui.config.NgThemeSheetActionButton
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.components.compose.NgIconButton
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 
@@ -180,17 +180,16 @@ internal fun HomeWidgetSuiteDrawer(
         }
     }
     deleting?.let { skin ->
-        Dialog(onDismissRequest = { deleting = null }) {
-            NgDialog(title = stringResource(R.string.home_skin_delete), actions = {
-                NgDialogTextActionButton(stringResource(R.string.cancel), { deleting = null })
-                NgDialogTextActionButton(stringResource(R.string.delete), {
-                    deleting = null
-                    onDelete(skin)
-                })
-            }) {
-                Text(skin.name, color = Color(NgTheme.colors.onSurface))
-            }
-        }
+        NgConfirmationDialog(
+            title = stringResource(R.string.home_skin_delete),
+            message = LocalContext.current.ngDeleteMessage(skin.name),
+            confirmText = stringResource(R.string.delete),
+            onDismiss = { deleting = null },
+            onConfirm = {
+                deleting = null
+                onDelete(skin)
+            },
+        )
     }
 }
 

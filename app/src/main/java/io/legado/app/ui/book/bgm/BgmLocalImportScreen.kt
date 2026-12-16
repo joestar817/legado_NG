@@ -23,14 +23,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.bgm.*
 import io.legado.app.ui.book.import.ImportBrowserPathRow
 import io.legado.app.ui.book.import.ImportSelectionDock
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -160,17 +163,20 @@ internal fun BgmLocalImportScreen(
         if (previewActive) Spacer(Modifier.height(BgmPreviewBottomSpace))
     }
     state.result?.let { report ->
-        Dialog(onDismissRequest = model::dismissResult) {
-            NgDialog(if (state.relocating) "定位结果" else "添加结果", variant = NgDialogVariant.COMPACT_CONFIRMATION,
-                actions = {
-                    if (report.failed > 0) NgDialogTextActionButton("重试失败", model::retry)
-                    NgDialogTextActionButton("继续选择", model::dismissResult)
-                    NgDialogTextActionButton("返回曲库", onExit)
-                }) {
-                Text(buildString {
+        NgActionDialogWindow(onDismiss = model::dismissResult) {
+            NgDialogPanel(
+                title = if (state.relocating) "定位结果" else "添加结果",
+                actions = buildList {
+                    if (report.failed > 0) add(NgPanelAction("重试失败", model::retry))
+                    add(NgPanelAction("继续选择", model::dismissResult))
+                    add(NgPanelAction("返回曲库", onExit, variant = NgButtonVariant.PRIMARY))
+                },
+                scrollBody = false,
+            ) {
+                NgDialogBody(buildString {
                     append(if (state.relocating) "已定位 ${report.imported} 首" else "新增 ${report.imported} 首 · 重复 ${report.duplicates} 首")
                     if (report.stopped) append("\n已停止，未处理 ${report.skipped} 首")
-                }, color = Color(NgTheme.colors.onSurface), fontSize = 14.sp)
+                })
                 if (report.failures.isNotEmpty()) LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(top = 10.dp)) {
                     items(report.failures) { failure ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -202,8 +208,8 @@ private fun LocalAudioRow(entry: LocalAudioEntry, checked: Boolean, added: Boole
                 Spacer(Modifier.width(6.dp))
                 NgFileEntryIcon(NgFileEntryIconKind.DIRECTORY)
             } else {
-                NgFileSelectionCheckbox(checked || added, { onClick() }, enabled = selectable && !busy,
-                    variant = NgFileSelectionCheckboxVariant.COMPACT)
+                NgCheckbox(checked || added, { onClick() }, enabled = selectable && !busy,
+                    variant = NgCheckboxVariant.COMPACT)
                 BgmCover(entry.metadata?.coverUrl.orEmpty(), Modifier.size(36.dp), cornerRadius = 7.dp)
             }
             Spacer(Modifier.width(10.dp))

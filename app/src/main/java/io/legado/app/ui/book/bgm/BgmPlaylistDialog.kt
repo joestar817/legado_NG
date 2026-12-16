@@ -7,22 +7,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.legado.app.R
 import io.legado.app.help.bgm.MusicPlaylist
 import io.legado.app.help.bgm.MusicTrack
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 internal enum class BgmPlaylistAction { CREATE, EDIT, PICK, DELETE, UNSUBSCRIBE, REMOVE_TRACKS }
@@ -60,7 +58,6 @@ internal fun BgmPlaylistDialog(
         return
     }
     val editing = state.action == BgmPlaylistAction.CREATE || state.action == BgmPlaylistAction.EDIT
-    val confirming = !editing
     val deleting = state.action == BgmPlaylistAction.DELETE
     val removing = state.action == BgmPlaylistAction.REMOVE_TRACKS
     val title = when (state.action) {
@@ -71,56 +68,70 @@ internal fun BgmPlaylistDialog(
         BgmPlaylistAction.UNSUBSCRIBE -> "取消收藏"
         BgmPlaylistAction.REMOVE_TRACKS -> "移出歌单"
     }
+    if (editing) {
+        NgActionDialogWindow(onDismiss) {
+            Box(Modifier.fillMaxWidth().imePadding()) {
+                NgInputDialogContent(
+                    title = title,
+                    value = state.name,
+                    onValueChange = onName,
+                    placeholder = "歌单名称",
+                    fieldEnabled = !state.busy,
+                    cancelText = "取消",
+                    confirmText = if (state.busy) "处理中…" else "保存",
+                    cancelEnabled = !state.busy,
+                    confirmEnabled = !state.busy && state.name.isNotBlank(),
+                    onCancel = onDismiss,
+                    onConfirm = onSubmit,
+                ) {
+                    if (state.action == BgmPlaylistAction.EDIT) {
+                        NgFormField(
+                            label = "简介",
+                            value = state.description,
+                            onValueChange = onDescription,
+                            modifier = Modifier.padding(top = 12.dp),
+                            placeholder = "简介",
+                            enabled = !state.busy,
+                            variant = NgFormFieldVariant.DIALOG_UNDERLINE,
+                        )
+                    }
+                    if (state.error.isNotBlank()) {
+                        Spacer(Modifier.height(12.dp))
+                        DialogMessage(state.error)
+                    }
+                }
+            }
+        }
+        return
+    }
     val confirmLabel = when {
         deleting -> "删除"
         removing -> "移出"
         else -> title
     }
-    NgPaneDialog(onDismissRequest = onDismiss) {
+    NgActionDialogWindow(onDismiss = onDismiss) {
         BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
-            val bodyHeight = if (confirming) (maxHeight - 128.dp).coerceIn(0.dp, 400.dp)
-                else (maxHeight - 144.dp).coerceIn(80.dp, 400.dp)
-            NgDialog(
+            val bodyHeight = (maxHeight - 128.dp).coerceIn(0.dp, 400.dp)
+            NgDialogPanel(
                 title = title,
-                variant = if (confirming) NgDialogVariant.COMPACT_CONFIRMATION else NgDialogVariant.STANDARD,
-                titleFontWeight = if (confirming) FontWeight.SemiBold else FontWeight.Bold,
-                actions = {
-                    if (confirming) {
-                        NgFormActionButton("取消", onDismiss, modifier = Modifier.weight(1f),
-                            enabled = !state.busy, variant = NgButtonVariant.NEUTRAL,
-                            appearance = NgFormActionButtonAppearance.DIALOG,
-                            buttonHeight = 44.dp, textSize = 15.sp, textLineHeight = 20.sp)
-                        NgFormActionButton(if (state.busy) when {
+                actions = listOf(
+                    NgPanelAction("取消", onDismiss, enabled = !state.busy),
+                    NgPanelAction(
+                        if (state.busy) when {
                             deleting -> "删除中…"
                             removing -> "移出中…"
                             else -> "处理中…"
-                        } else confirmLabel, onSubmit,
-                            modifier = Modifier.weight(1f), enabled = !state.busy,
-                            variant = if (deleting || removing) NgButtonVariant.DANGER else NgButtonVariant.PRIMARY,
-                            appearance = NgFormActionButtonAppearance.DIALOG,
-                            buttonHeight = 44.dp, textSize = 15.sp, textLineHeight = 20.sp,
-                            leadingIcon = { BgmIcon(if (deleting || removing) R.drawable.ic_book_info_delete else R.drawable.ic_star_border,
-                                modifier = Modifier.size(18.dp), tint = LocalContentColor.current) })
-                    } else {
-                        NgDialogTextActionButton("取消", onDismiss, secondary = true, enabled = !state.busy)
-                        NgDialogTextActionButton(if (state.busy) "处理中…" else "保存",
-                            onSubmit, enabled = !state.busy && state.name.isNotBlank())
-                    }
-                },
+                        } else confirmLabel,
+                        onSubmit,
+                        enabled = !state.busy,
+                        variant = if (deleting || removing) NgButtonVariant.DANGER else NgButtonVariant.PRIMARY,
+                    ),
+                ),
+                scrollBody = false,
             ) {
                 Column(Modifier.fillMaxWidth().heightIn(max = bodyHeight)
                     .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (confirming) {
-                        PlaylistConfirmationPreview(state)
-                    } else {
-                        NgFormField(label = "歌单名称", value = state.name, onValueChange = onName, placeholder = "歌单名称",
-                            enabled = !state.busy, variant = NgFormFieldVariant.DIALOG_UNDERLINE)
-                        if (state.action == BgmPlaylistAction.EDIT) {
-                            NgFormField(label = "简介", value = state.description, onValueChange = onDescription, placeholder = "简介",
-                                enabled = !state.busy,
-                                variant = NgFormFieldVariant.DIALOG_UNDERLINE)
-                        }
-                    }
+                    PlaylistConfirmationPreview(state)
                     if (state.error.isNotBlank()) DialogMessage(state.error)
                 }
             }

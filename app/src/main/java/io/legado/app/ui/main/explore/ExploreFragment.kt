@@ -26,13 +26,14 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.help.source.isOpenableExploreCategory
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.transparentNavBar
 import io.legado.app.ui.book.explore.ExploreShowActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.search.SearchGroupVisibility
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.main.MainActivity
@@ -329,11 +330,11 @@ class ExploreFragment() : Fragment(), MainFragmentInterface {
     }
 
     private fun deleteSource(source: BookSourcePart) {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + source.bookSourceName)
-            noButton()
-            yesButton { viewModel.deleteSource(source) }
-        }
+        requireContext().showNgConfirmationDialog(
+            title = getString(R.string.ng_delete_book_source),
+            message = requireContext().ngDeleteMessage(source.bookSourceName),
+            confirmText = getString(R.string.delete),
+        ) { viewModel.deleteSource(source) }
     }
 
     override fun onResume() {

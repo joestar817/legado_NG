@@ -30,11 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.help.bgm.qq.QqPhoneVerification
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgPaneDialog
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 import java.io.ByteArrayInputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -55,23 +55,29 @@ internal fun BgmPhoneVerificationDialog(
     val currentPage = remember(verification.id) { AtomicReference<String?>(null) }
     val verified by rememberUpdatedState(onVerified)
 
-    NgPaneDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp).imePadding()) {
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        BoxWithConstraints(Modifier.fillMaxWidth().imePadding()) {
             val bodyHeight = (maxHeight - 172.dp).coerceIn(0.dp, 440.dp)
-            NgDialog(title = "安全验证", actions = {
-                NgDialogTextActionButton("取消", onDismiss, secondary = true)
-                if (message.isNotBlank()) NgDialogTextActionButton("重试", {
-                    message = ""
-                    currentPage.set(null)
-                    currentView?.loadUrl(verification.startUrl)
-                })
-            }) {
+            NgDialogPanel(
+                title = "安全验证",
+                actions = buildList {
+                    add(NgPanelAction("取消", onDismiss))
+                    if (message.isNotBlank()) {
+                        add(NgPanelAction("重试", {
+                            message = ""
+                            currentPage.set(null)
+                            currentView?.loadUrl(verification.startUrl)
+                        }, variant = NgButtonVariant.PRIMARY))
+                    }
+                },
+                scrollBody = false,
+            ) {
                 LinearProgressIndicator(progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth().height(1.dp),
                     color = if (progress < 100) Color(NgTheme.colors.primary) else Color.Transparent,
                     trackColor = Color.Transparent)
                 AndroidView(
-                    modifier = Modifier.fillMaxWidth().height(bodyHeight),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).height(bodyHeight),
                     factory = { context ->
                         WebView(context).apply {
                             currentView = this

@@ -4,37 +4,31 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.help.home.HomeWidgetSkinImport
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.theme.NgTheme
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 
 @Composable
 internal fun HomeWidgetSkinImportDialog(draft: HomeWidgetSkinImport, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val replacing = draft.previous != null
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(title = if (replacing) "替换皮肤" else "导入皮肤", actions = {
-            NgDialogTextActionButton("取消", onClick = onDismiss)
-            NgDialogTextActionButton(if (replacing) "替换" else "导入", onClick = onConfirm)
-        }) {
-            Text(
-                draft.prepared.record.name,
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 16.sp,
-                textAlign = TextAlign.Center,
-            )
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
+            title = if (replacing) "替换皮肤" else "导入皮肤",
+            actions = listOf(
+                NgPanelAction("取消", onDismiss),
+                NgPanelAction(if (replacing) "替换" else "导入", onConfirm, variant = NgButtonVariant.PRIMARY),
+            ),
+        ) {
+            NgDialogBody(draft.prepared.record.name)
             draft.preview?.let { bitmap ->
                 Image(
                     remember(bitmap) { bitmap.asImageBitmap() }, contentDescription = null,

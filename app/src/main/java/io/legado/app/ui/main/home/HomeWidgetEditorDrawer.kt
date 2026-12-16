@@ -156,7 +156,7 @@ internal fun HomeWidgetDrawerShell(
                                 if (onNavigateBack != null) {
                                     NgIconButton(onClick = onNavigateBack, modifier = Modifier.size(48.dp)) {
                                         Icon(
-                                            painterResource(R.drawable.ic_arrow_back),
+                                            painterResource(R.drawable.ic_chevron_left_search),
                                             contentDescription = stringResource(R.string.back),
                                             tint = Color(NgTheme.colors.onSurface),
                                             modifier = Modifier.size(24.dp),

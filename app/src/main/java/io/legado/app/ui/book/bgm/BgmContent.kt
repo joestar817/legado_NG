@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.legado.app.help.bgm.*
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import kotlinx.coroutines.flow.collect
 import java.util.Locale
 
@@ -241,11 +242,14 @@ internal fun BgmContent(
                 onVerified = { model.completePhoneVerification(verification.id) })
         }
         when (confirmation) {
-            "remove" -> BgmConfirmDialog(
-                "移除本地音乐",
-                "移除所选 ${removalKeys.size} 首音乐，原文件保留。" +
-                    if (settings.queue.any { it.key in removalKeys }) "\n这些音乐也会移出当前列表。" else "",
-                "移除",
+            "remove" -> NgConfirmationDialog(
+                title = "移除本地音乐",
+                message = if (settings.queue.any { it.key in removalKeys }) {
+                    "移除 ${removalKeys.size} 首音乐并移出当前列表？原文件保留。"
+                } else {
+                    "移除 ${removalKeys.size} 首音乐？原文件保留。"
+                },
+                confirmText = "移除",
                 onConfirm = {
                     preview.stop()
                     model.removeLocal(settings.localTracks.filter { it.key in removalKeys })
@@ -253,12 +257,26 @@ internal fun BgmContent(
                 },
                 onDismiss = { confirmation = null },
             )
-            "clear" -> BgmConfirmDialog("清空当前列表", "清空后停止背景音乐，曲库中的音乐保留。", "清空",
-                onConfirm = { BgmRepository.clearQueue(); confirmation = null },
-                onDismiss = { confirmation = null })
-            "logout" -> BgmConfirmDialog("退出登录", "退出当前平台账号？", "退出",
-                onConfirm = { model.logout(); confirmation = null },
-                onDismiss = { confirmation = null })
+            "clear" -> NgConfirmationDialog(
+                title = "清空当前列表",
+                message = "背景音乐将停止，曲库保留。",
+                confirmText = "清空",
+                onConfirm = {
+                    BgmRepository.clearQueue()
+                    confirmation = null
+                },
+                onDismiss = { confirmation = null },
+            )
+            "logout" -> NgConfirmationDialog(
+                title = "退出登录",
+                message = "退出当前平台账号？",
+                confirmText = "退出",
+                onConfirm = {
+                    model.logout()
+                    confirmation = null
+                },
+                onDismiss = { confirmation = null },
+            )
         }
         importReport?.let { report ->
             BgmConfirmDialog("添加结果", report, "知道了",

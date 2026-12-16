@@ -60,11 +60,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.core.os.ConfigurationCompat
 import io.legado.app.R
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 import java.time.LocalDate
 import java.time.YearMonth
@@ -349,11 +350,19 @@ private fun HomeCalendarMonthDialog(month: YearMonth, onDismiss: () -> Unit, onC
     var year by rememberSaveable(month) { mutableIntStateOf(month.year) }
     var monthValue by rememberSaveable(month) { mutableIntStateOf(month.monthValue) }
     val maximumContentHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).dp
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(title = stringResource(R.string.home_calendar_choose_month), actions = {
-            NgDialogTextActionButton(stringResource(R.string.home_cancel), onDismiss)
-            NgDialogTextActionButton(stringResource(R.string.confirm), { onChoose(YearMonth.of(year, monthValue)) })
-        }) {
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
+            title = stringResource(R.string.home_calendar_choose_month),
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.home_cancel), onDismiss),
+                NgPanelAction(
+                    stringResource(R.string.confirm),
+                    { onChoose(YearMonth.of(year, monthValue)) },
+                    variant = NgButtonVariant.PRIMARY,
+                ),
+            ),
+            scrollBody = false,
+        ) {
             Column(Modifier.fillMaxWidth().heightIn(max = maximumContentHeight).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     HomeCalendarArrow(false, stringResource(R.string.home_calendar_previous_year), year > 1) { year-- }

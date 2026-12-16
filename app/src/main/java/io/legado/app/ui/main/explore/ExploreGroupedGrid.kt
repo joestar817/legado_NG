@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.BookSourcePart
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgVisualOverlayDialog
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.ngBackdropPrimaryTextStyle
@@ -252,17 +253,13 @@ private fun ExploreSourceFolderDialog(
     NgVisualOverlayDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier
-            .fillMaxWidth(0.92f)
+            .fillMaxWidth()
             .height(dialogHeight),
     ) {
-        Text(
-            text = folder.title,
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
+        NgActionDialogTitle(
+            title = folder.title,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 20.dp, top = 18.dp, end = 20.dp, bottom = 4.dp)
+            modifier = Modifier.padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = 10.dp),
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(4),
