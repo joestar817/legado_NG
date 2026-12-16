@@ -36,6 +36,7 @@ import androidx.activity.compose.BackHandler
 import com.github.liuyueyi.quick.transfer.constants.TransType
 import io.legado.app.R
 import io.legado.app.constant.EventBus
+import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ParagraphCommentIconSettings
@@ -54,6 +55,7 @@ import io.legado.app.utils.postEvent
 internal data class ReadContentSettingsState(
     val chineseConverterType: Int,
     val bookAvailable: Boolean,
+    val isLocalTxt: Boolean,
     val replaceEnabled: Boolean,
     val removeSameTitle: Boolean,
     val reSegment: Boolean,
@@ -94,6 +96,7 @@ class ReadContentSettingsDialog : ReadSettingsDialogFragment() {
                         refreshUi()
                     },
                     onOpenReplaceRules = { readActivity?.openReplaceRule() },
+                    onOpenTocRules = { readActivity?.openTocRules() },
                     onRemoveSameTitleChanged = { enabled ->
                         readActivity?.setReadContentRemoveSameTitle(enabled)
                         refreshUi()
@@ -128,6 +131,7 @@ class ReadContentSettingsDialog : ReadSettingsDialogFragment() {
         screenState = ReadContentSettingsState(
             chineseConverterType = AppConfig.chineseConverterType,
             bookAvailable = book != null,
+            isLocalTxt = book?.isLocalTxt == true,
             replaceEnabled = book?.getUseReplaceRule() == true,
             removeSameTitle = book?.getRemoveSameTitle() == true,
             reSegment = book?.getReSegment() == true,
@@ -141,6 +145,7 @@ internal fun ReadContentSettingsScreen(
     onChineseConverterChanged: (Int) -> Unit,
     onReplaceChanged: (Boolean) -> Unit,
     onOpenReplaceRules: () -> Unit,
+    onOpenTocRules: () -> Unit,
     onRemoveSameTitleChanged: (Boolean) -> Unit,
     onReSegmentChanged: (Boolean) -> Unit,
     onParagraphIcons: () -> Unit,
@@ -213,6 +218,15 @@ internal fun ReadContentSettingsScreen(
                             title = stringResource(R.string.read_content_replace_rules),
                             onClick = onOpenReplaceRules,
                         )
+                    }
+                    if (state.isLocalTxt) {
+                        NgFormGroupDivider()
+                        Box(Modifier.padding(horizontal = 14.dp)) {
+                            ActionSettingRow(
+                                title = stringResource(R.string.txt_toc_rule),
+                                onClick = onOpenTocRules,
+                            )
+                        }
                     }
                     NgFormGroupDivider()
                     Box(Modifier.padding(horizontal = 14.dp)) {

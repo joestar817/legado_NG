@@ -29,7 +29,7 @@ import io.legado.app.model.ReadBook
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.book.bookmark.BookmarkDialog
-import io.legado.app.ui.book.toc.rule.TxtTocRuleDialog
+import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.utils.SelectDirectoryContract
@@ -55,13 +55,20 @@ internal fun TocUiState.withBookSnapshot(book: Book): TocUiState = copy(
 /** 目录／书签。页面渲染使用 Compose，业务协议沿用原实现。 */
 class TocActivity : VMBaseActivity<ComposeActivityBinding, TocViewModel>(
     toolBarTheme = Theme.Dark,
-), TxtTocRuleDialog.CallBack {
+) {
 
     override val binding by viewBinding(ComposeActivityBinding::inflate)
     override val viewModel by viewModels<TocViewModel>()
     override val bindNgToolbarMenu: Boolean = false
 
     private val waitDialog by lazy { WaitDialog(this) }
+    private val tocRuleActivity = registerForActivityResult(TxtTocRuleResult()) { selection ->
+        val book = viewModel.bookData.value ?: return@registerForActivityResult
+        if (selection != null && selection.matches(book)) {
+            book.tocUrl = selection.regex
+            upBookAndToc(book)
+        }
+    }
     private val exportDir = registerForActivityResult(SelectDirectoryContract()) {
         it.uri?.let { uri ->
             when (it.requestCode) {
@@ -269,9 +276,7 @@ class TocActivity : VMBaseActivity<ComposeActivityBinding, TocViewModel>(
 
     private fun handleMenuAction(action: TocMenuAction) {
         when (action) {
-            TocMenuAction.TocRegex -> showDialogFragment(
-                TxtTocRuleDialog(viewModel.bookData.value?.tocUrl),
-            )
+            TocMenuAction.TocRegex -> viewModel.bookData.value?.let { tocRuleActivity.launch(it) }
             TocMenuAction.SplitLongChapter -> toggleSplitLongChapter()
             TocMenuAction.ReverseToc -> reverseToc()
             TocMenuAction.UseReplace -> {
@@ -307,13 +312,6 @@ class TocActivity : VMBaseActivity<ComposeActivityBinding, TocViewModel>(
 
     private fun reverseToc() {
         viewModel.reverseToc()
-    }
-
-    override fun onTocRegexDialogResult(tocRegex: String) {
-        viewModel.bookData.value?.let { book ->
-            book.tocUrl = tocRegex
-            upBookAndToc(book)
-        }
     }
 
     private fun upBookAndToc(book: Book) {

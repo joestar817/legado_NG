@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.toc.rule
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,10 +48,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.TxtTocRule
+import io.legado.app.ui.design.components.compose.NgActionDialogButtons
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -86,6 +93,8 @@ private const val BATCH_ACTION_DELETE = 0x57200204
 @Composable
 internal fun TxtTocRuleScreen(
     rules: List<TxtTocRule>,
+    currentRule: String?,
+    onApply: (TxtTocRule) -> Unit,
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onImportLocal: () -> Unit,
@@ -106,6 +115,14 @@ internal fun TxtTocRuleScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val choosing = currentRule != null
+    var chosenId by rememberSaveable(currentRule) { mutableStateOf<Long?>(null) }
+    // 沿用 TXT 的规则串匹配本书当前项。编辑、重命名和拖排之后跟随同一条规则。
+    LaunchedEffect(currentRule, rules) {
+        if (currentRule != null && chosenId == null) {
+            chosenId = rules.firstOrNull { it.tocRegex() == currentRule }?.id
+        }
+    }
     val normalizedQuery = query.trim()
     val visibleRules = rules.filter { rule ->
         normalizedQuery.isEmpty() || listOf(
@@ -138,10 +155,15 @@ internal fun TxtTocRuleScreen(
         )
         TxtTocRulePanel(
             rules = visibleRules,
-            selectedIds = selectedIds,
+            singleChoice = choosing,
+            selectedIds = if (choosing) setOfNotNull(chosenId) else selectedIds,
             reorderEnabled = normalizedQuery.isEmpty(),
             onSelectionChange = { rule, selected ->
-                selectedIds = if (selected) selectedIds + rule.id else selectedIds - rule.id
+                if (choosing) {
+                    chosenId = rule.id
+                } else {
+                    selectedIds = if (selected) selectedIds + rule.id else selectedIds - rule.id
+                }
             },
             onEdit = onEdit,
             onToggleEnabled = onToggleEnabled,
@@ -154,18 +176,37 @@ internal fun TxtTocRuleScreen(
             onReorder = onReorder,
             modifier = Modifier.weight(1f),
         )
-        val selectedRules = visibleRules.filter { it.id in selectedIds }
-        TxtTocRuleBottomDock(
-            selectedCount = selectedRules.size,
-            totalCount = visibleRules.size,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
-            onSelectAll = { selectedIds = visibleIds },
-            onInvertSelection = { selectedIds = visibleIds - selectedIds },
-            onEnableSelection = { onEnableSelection(selectedRules) },
-            onDisableSelection = { onDisableSelection(selectedRules) },
-            onExportSelection = { onExportSelection(selectedRules) },
-            onDeleteSelection = { onDeleteSelection(selectedRules) },
-        )
+        NgGlassSurface(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+            role = NgMaterialRole.CONTROL,
+            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
+            style = NgGlassDefaults.bookDetailStyle(
+                containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
+            ),
+        ) {
+            if (choosing) {
+                val chosen = visibleRules.firstOrNull { it.id == chosenId }
+                NgActionDialogButtons(
+                    modifier = Modifier.padding(8.dp),
+                    onCancel = onBack,
+                    onConfirm = { chosen?.let(onApply) },
+                    confirmEnabled = chosen != null,
+                    confirmText = stringResource(R.string.txt_toc_apply_to_book),
+                )
+            } else {
+                val selectedRules = visibleRules.filter { it.id in selectedIds }
+                TxtTocRuleBatchActions(
+                    selectedCount = selectedRules.size,
+                    totalCount = visibleRules.size,
+                    onSelectAll = { selectedIds = visibleIds },
+                    onInvertSelection = { selectedIds = visibleIds - selectedIds },
+                    onEnableSelection = { onEnableSelection(selectedRules) },
+                    onDisableSelection = { onDisableSelection(selectedRules) },
+                    onExportSelection = { onExportSelection(selectedRules) },
+                    onDeleteSelection = { onDeleteSelection(selectedRules) },
+                )
+            }
+        }
     }
 }
 
@@ -270,7 +311,6 @@ private fun TxtTocRuleTopBar(
                         items = menuItems,
                         variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                         sideSlideEndMargin = 14.dp,
-                        menuContainerColor = colorResource(R.color.ng_surface_card),
                         properties = PopupProperties(
                             focusable = true,
                             clippingEnabled = false,
@@ -296,6 +336,7 @@ private fun TxtTocRuleTopBar(
 @Composable
 private fun TxtTocRulePanel(
     rules: List<TxtTocRule>,
+    singleChoice: Boolean,
     selectedIds: Set<Long>,
     reorderEnabled: Boolean,
     onSelectionChange: (TxtTocRule, Boolean) -> Unit,
@@ -363,7 +404,7 @@ private fun TxtTocRulePanel(
                         .fillMaxSize()
                         .ngSlideSelect(
                             state = slideSelectState,
-                            enabled = !reorderState.isDragging,
+                            enabled = !singleChoice && !reorderState.isDragging,
                             slideAreaStart = 0.dp,
                             slideAreaEnd = 48.dp,
                         ),
@@ -375,6 +416,7 @@ private fun TxtTocRulePanel(
                     ) { index, rule ->
                         TxtTocRuleRow(
                             rule = rule,
+                            singleChoice = singleChoice,
                             selected = rule.id in selectedIds,
                             showDivider = index < orderedRules.lastIndex,
                             onSelectionChange = { onSelectionChange(rule, it) },
@@ -405,6 +447,7 @@ private fun TxtTocRulePanel(
 @Composable
 private fun TxtTocRuleRow(
     rule: TxtTocRule,
+    singleChoice: Boolean,
     selected: Boolean,
     showDivider: Boolean,
     onSelectionChange: (Boolean) -> Unit,
@@ -431,10 +474,27 @@ private fun TxtTocRuleRow(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NgFileSelectionCheckbox(
-                checked = selected,
-                onCheckedChange = onSelectionChange,
-            )
+            if (singleChoice) {
+                Box(
+                    modifier = Modifier.width(48.dp).fillMaxHeight()
+                        .selectable(selected, role = Role.RadioButton) { onSelectionChange(true) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val color = Color(if (selected) NgTheme.colors.primary else NgTheme.colors.outline)
+                    Box(
+                        Modifier.size(20.dp).border(1.5.dp, color, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) Box(Modifier.size(10.dp).background(color, CircleShape))
+                    }
+                }
+            } else {
+                NgCheckbox(
+                    checked = selected,
+                    onCheckedChange = onSelectionChange,
+                    variant = NgCheckboxVariant.RULE_LIST,
+                )
+            }
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -556,10 +616,9 @@ private fun TxtTocRuleRow(
 }
 
 @Composable
-private fun TxtTocRuleBottomDock(
+private fun TxtTocRuleBatchActions(
     selectedCount: Int,
     totalCount: Int,
-    modifier: Modifier = Modifier,
     onSelectAll: () -> Unit,
     onInvertSelection: () -> Unit,
     onEnableSelection: () -> Unit,
@@ -596,85 +655,75 @@ private fun TxtTocRuleBottomDock(
     }
     val menuWidth = rememberNgExpandableActionMenuContentWidth(menuItems)
     val moreSegmentWidth = 220.dp / 3f
-    NgGlassSurface(
-        modifier = modifier.fillMaxWidth(),
-        role = NgMaterialRole.CONTROL,
-        shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
-        ),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.txt_toc_rule_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(modifier = Modifier.width(220.dp)) {
-                NgFlatActionRail(
-                    items = listOf(
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_select_all,
-                            label = stringResource(R.string.select_all),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_refresh_black_24dp,
-                            label = stringResource(R.string.revert_selection),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_more_horiz,
-                            label = stringResource(R.string.more),
-                            enabled = selectedCount > 0,
-                            emphasized = menuState.expanded,
-                        ),
+        Text(
+            text = stringResource(R.string.txt_toc_rule_selected_count, selectedCount),
+            modifier = Modifier.weight(1f),
+            color = Color(NgTheme.colors.onSurface),
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(modifier = Modifier.width(220.dp)) {
+            NgFlatActionRail(
+                items = listOf(
+                    NgFlatActionRailItem(
+                        iconRes = R.drawable.ic_select_all,
+                        label = stringResource(R.string.select_all),
+                        enabled = totalCount > 0,
                     ),
-                    onItemClick = { index ->
-                        when (index) {
-                            0 -> onSelectAll()
-                            1 -> onInvertSelection()
-                            else -> menuState.onAnchorClick()
-                        }
-                    },
-                    variant = NgFlatActionRailVariant.INLINE_DIVIDED,
-                    trailingOverlay = {
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = menuItems,
-                            onItemClick = { item ->
-                                menuState.close()
-                                when (item.itemId) {
-                                    BATCH_ACTION_ENABLE -> onEnableSelection()
-                                    BATCH_ACTION_DISABLE -> onDisableSelection()
-                                    BATCH_ACTION_EXPORT -> onExportSelection()
-                                    BATCH_ACTION_DELETE -> onDeleteSelection()
-                                }
-                            },
-                            width = menuWidth,
-                            rowMinHeight = 36.dp,
-                            bottomPointerHeight = 8.dp,
-                            bottomPointerWidth = 18.dp,
-                            bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(
-                                x = 12.dp + moreSegmentWidth - menuWidth,
-                                y = (-8).dp,
-                            ),
-                        )
-                    },
-                )
-            }
+                    NgFlatActionRailItem(
+                        iconRes = R.drawable.ic_refresh_black_24dp,
+                        label = stringResource(R.string.revert_selection),
+                        enabled = totalCount > 0,
+                    ),
+                    NgFlatActionRailItem(
+                        iconRes = R.drawable.ic_more_horiz,
+                        label = stringResource(R.string.more),
+                        enabled = selectedCount > 0,
+                        emphasized = menuState.expanded,
+                    ),
+                ),
+                onItemClick = { index ->
+                    when (index) {
+                        0 -> onSelectAll()
+                        1 -> onInvertSelection()
+                        else -> menuState.onAnchorClick()
+                    }
+                },
+                variant = NgFlatActionRailVariant.INLINE_DIVIDED,
+                trailingOverlay = {
+                    NgExpandableActionMenu(
+                        expanded = menuState.expanded,
+                        onDismissRequest = menuState::onDismissRequest,
+                        items = menuItems,
+                        onItemClick = { item ->
+                            menuState.close()
+                            when (item.itemId) {
+                                BATCH_ACTION_ENABLE -> onEnableSelection()
+                                BATCH_ACTION_DISABLE -> onDisableSelection()
+                                BATCH_ACTION_EXPORT -> onExportSelection()
+                                BATCH_ACTION_DELETE -> onDeleteSelection()
+                            }
+                        },
+                        width = menuWidth,
+                        rowMinHeight = 36.dp,
+                        bottomPointerHeight = 8.dp,
+                        bottomPointerWidth = 18.dp,
+                        bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
+                        offset = DpOffset(
+                            x = 12.dp + moreSegmentWidth - menuWidth,
+                            y = (-8).dp,
+                        ),
+                    )
+                },
+            )
         }
     }
 }

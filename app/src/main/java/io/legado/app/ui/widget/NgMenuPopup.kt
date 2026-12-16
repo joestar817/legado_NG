@@ -430,7 +430,6 @@ object NgMenuPopup {
             R.id.menu_share_qr,
             R.id.menu_share_str -> R.drawable.ic_share
 
-            R.id.menu_toc_regex,
             R.id.menu_update_toc,
             R.id.menu_catalog -> R.drawable.ic_toc
             R.id.menu_split_long_chapter,

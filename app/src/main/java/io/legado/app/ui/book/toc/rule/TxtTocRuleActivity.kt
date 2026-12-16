@@ -75,6 +75,8 @@ class TxtTocRuleActivity :
             NgAppTheme {
                 TxtTocRuleScreen(
                     rules = rules,
+                    currentRule = TxtTocRuleResult.currentRule(intent),
+                    onApply = ::applyRule,
                     onBack = ::finish,
                     onAdd = { showDialogFragment(TxtTocRuleEditDialog()) },
                     onImportLocal = {
@@ -112,6 +114,7 @@ class TxtTocRuleActivity :
                 pendingDelete?.let { request ->
                     RuleDeleteConfirmDialog(
                         itemName = request.itemName,
+                        count = request.rules.size,
                         onDismiss = { pendingDelete = null },
                         onConfirm = {
                             pendingDelete = null
@@ -121,6 +124,12 @@ class TxtTocRuleActivity :
                 }
             }
         }
+    }
+
+    private fun applyRule(rule: TxtTocRule) {
+        val data = TxtTocRuleResult.result(intent, rule) ?: return
+        setResult(RESULT_OK, data)
+        finish()
     }
 
     private fun initData() {

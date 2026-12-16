@@ -465,7 +465,7 @@ private fun tocMenuItems(state: TocUiState): List<NgExpandableActionMenuItem> = 
         add(TocMenuAction.ExportMarkdown.item(R.string.export_md, R.drawable.ic_code))
     } else {
         if (state.isLocalTxt) {
-            add(TocMenuAction.TocRegex.item(R.string.txt_toc_rule, R.drawable.ic_code))
+            add(TocMenuAction.TocRegex.item(R.string.book_toc_rule, R.drawable.ic_code))
             add(
                 TocMenuAction.SplitLongChapter.item(
                     R.string.split_long_chapter,

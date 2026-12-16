@@ -4,15 +4,6 @@
     tools:context=".ui.main.MainActivity"
     tools:ignore="AlwaysShowAction">
 
-    <group android:id="@+id/menu_group_text">
-        <item
-            android:id="@+id/menu_toc_regex"
-            android:icon="@drawable/ic_exchange"
-            android:title="@string/txt_toc_rule"
-            android:visible="false"
-            app:showAsAction="always" />
-    </group>
-
     <group android:id="@+id/menu_group_local">
 
         <item

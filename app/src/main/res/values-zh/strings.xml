@@ -1603,6 +1603,8 @@
     <string name="ps_show_all_find">关闭则只显示勾选源的发现</string>
     <string name="update_toc">更新目录</string>
     <string name="txt_toc_rule">TXT 目录规则</string>
+    <string name="txt_toc_apply_to_book">应用到本书</string>
+    <string name="book_toc_rule">本书目录规则</string>
     <string name="search_txt_toc_rule">搜索目录规则</string>
     <string name="txt_toc_rule_selected_count">已选 %1$d</string>
     <string name="continue_editing">继续编辑</string>
@@ -2950,7 +2952,7 @@
     <string name="read_menu_floating">浮窗</string>
     <string name="read_menu_scroll">滚动</string>
     <string name="read_content_settings_title">内容处理</string>
-    <string name="read_content_only_current_book">仅当前书</string>
+    <string name="read_content_only_current_book">开关只影响本书</string>
     <string name="read_content_chinese_conversion">简繁转换</string>
     <string name="read_content_replace_rules">净化规则</string>
     <string name="read_floating_appearance">浮窗外观</string>

@@ -112,12 +112,14 @@ import io.legado.app.data.entities.CatalogOutlineEntry
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.bookmark.AllBookmarkFilter
 import io.legado.app.ui.book.bookmark.BookmarkNoteFilter
 import io.legado.app.ui.book.bookmark.buildAllBookmarkCollection
 import io.legado.app.ui.book.toc.TocViewModel
+import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
 import io.legado.app.ui.design.components.compose.LocalNgPaneBounds
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
@@ -171,6 +173,8 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
     protected open fun useDirectChapterControls(): Boolean = false
 
     protected open fun showReadingChapterActions(): Boolean = false
+
+    protected open fun bookTocRuleAction(book: Book): (() -> Unit)? = null
 
     protected open fun showCacheState(): Boolean = false
 
@@ -280,6 +284,7 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
                     refreshing = refreshing,
                     reversed = reversed,
                     reversing = tocViewModel?.isReversing == true,
+                    onChooseTocRule = bookTocRuleAction(book),
                     onReverseToc = tocViewModel?.let { model ->
                         { if (!loading && !refreshing) model.reverseToc(catalogBook()) }
                     },
@@ -565,6 +570,20 @@ internal open class ReadCatalogDialog : CatalogDrawerDialog() {
     }
 
     private var bottomDialogRegistered = false
+    private val tocRuleActivity = registerForActivityResult(TxtTocRuleResult()) { selection ->
+        val book = catalogBook() ?: return@registerForActivityResult
+        val reader = activity as? ReadBookActivity ?: return@registerForActivityResult
+        if (selection != null && selection.matches(book)) {
+            book.tocUrl = selection.regex
+            reader.loadChapterList(book)
+            dismissAfterNavigation()
+        }
+    }
+
+    override fun bookTocRuleAction(book: Book): (() -> Unit)? {
+        if (!book.isLocalTxt) return null
+        return { tocRuleActivity.launch(book) }
+    }
 
     override fun refreshCatalog(book: Book, complete: (Boolean) -> Unit) {
         ViewModelProvider(requireActivity())[ReadBookViewModel::class.java]
@@ -690,6 +709,7 @@ private fun ReadCatalogPanel(
     reversed: Boolean,
     reversing: Boolean,
     onReverseToc: (() -> Unit)?,
+    onChooseTocRule: (() -> Unit)?,
     dataVersion: Int,
     isCatalogDataCurrent: (String, Int) -> Boolean,
     outline: List<CatalogOutlineEntry>?,
@@ -1010,6 +1030,15 @@ private fun ReadCatalogPanel(
                             if (allVolumesCollapsed) R.drawable.ic_expand_more else R.drawable.ic_expand_less,
                             modifier = Modifier.weight(1f),
                             onClick = toggleAllVolumes)
+                    }
+                    if (onChooseTocRule != null) {
+                        CatalogToolAction(
+                            label = stringResource(R.string.book_toc_rule),
+                            icon = R.drawable.ic_code,
+                            busy = !chapterActionsEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = onChooseTocRule,
+                        )
                     }
                 }
             }
@@ -1630,7 +1659,7 @@ private fun CatalogBookmarkSummaryRow(
         if (showAutoExpand) {
             Spacer(Modifier.width(8.dp))
             CatalogToolSwitch(stringResource(R.string.bookmark_auto_expand_notes), autoExpandNotes,
-                compact = true, indicatorShape = CircleShape, onCheckedChange = onAutoExpandNotesChanged)
+                compact = true, onCheckedChange = onAutoExpandNotesChanged)
         }
     }
 }

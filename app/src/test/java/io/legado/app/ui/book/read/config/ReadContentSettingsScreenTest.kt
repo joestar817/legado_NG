@@ -47,10 +47,11 @@ class ReadContentSettingsScreenTest {
         showDrawer {
             ReadContentSettingsScreen(
                 state = ReadContentSettingsState(
-                    chineseConverterType = 1, bookAvailable = true, replaceEnabled = true,
+                    chineseConverterType = 1, bookAvailable = true, isLocalTxt = true, replaceEnabled = true,
                     removeSameTitle = true, reSegment = false,
                 ),
                 onChineseConverterChanged = {}, onReplaceChanged = {}, onOpenReplaceRules = {},
+                onOpenTocRules = {},
                 onRemoveSameTitleChanged = {}, onReSegmentChanged = {}, onParagraphIcons = {},
             )
         }
@@ -65,6 +66,7 @@ class ReadContentSettingsScreenTest {
             composeRule.assertDrawerTextStyle(context.getString(it), 14)
         }
         composeRule.assertDrawerTextStyle(context.getString(R.string.read_content_replace_rules), 15)
+        composeRule.assertDrawerTextStyle(context.getString(R.string.txt_toc_rule), 15)
         composeRule.assertDrawerTextStyle(context.getString(R.string.paragraph_icon_title), 15)
         composeRule.onNodeWithText(context.getString(R.string.ai_purify_settings)).assertDoesNotExist()
     }
@@ -77,6 +79,7 @@ class ReadContentSettingsScreenTest {
             ReadContentSettingsState(
                 chineseConverterType = 0,
                 bookAvailable = true,
+                isLocalTxt = true,
                 replaceEnabled = true,
                 removeSameTitle = false,
                 reSegment = false,
@@ -94,6 +97,7 @@ class ReadContentSettingsScreenTest {
                     state = state.copy(replaceEnabled = it)
                 },
                 onOpenReplaceRules = { events += "rules" to "open" },
+                onOpenTocRules = { events += "toc" to "open" },
                 onRemoveSameTitleChanged = {
                     events += "title" to it
                     state = state.copy(removeSameTitle = it)
@@ -117,6 +121,8 @@ class ReadContentSettingsScreenTest {
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.read_content_replace_rules))
             .performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.txt_toc_rule))
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.same_title_removed))
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.re_segment))
@@ -128,12 +134,44 @@ class ReadContentSettingsScreenTest {
         composeRule.runOnIdle {
             assertEquals(
                 listOf(
-                    "conversion" to 2, "replace" to false, "rules" to "open",
+                    "conversion" to 2, "replace" to false, "rules" to "open", "toc" to "open",
                     "title" to true, "segment" to true, "paragraphIcons" to "open",
                 ),
                 events,
             )
-            assertEquals(ReadContentSettingsState(2, true, false, true, true), state)
+            assertEquals(
+                ReadContentSettingsState(
+                    chineseConverterType = 2, bookAvailable = true, isLocalTxt = true,
+                    replaceEnabled = false, removeSameTitle = true, reSegment = true,
+                ),
+                state,
+            )
         }
+    }
+
+    @Test
+    fun onlyLocalTxtShowsTocRulesWithoutHidingAdjacentSettings() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var isLocalTxt by mutableStateOf(false)
+        showDrawer {
+            ReadContentSettingsScreen(
+                state = ReadContentSettingsState(
+                    chineseConverterType = 0, bookAvailable = true, isLocalTxt = isLocalTxt,
+                    replaceEnabled = true, removeSameTitle = false, reSegment = false,
+                ),
+                onChineseConverterChanged = {}, onReplaceChanged = {}, onOpenReplaceRules = {},
+                onOpenTocRules = {}, onRemoveSameTitleChanged = {}, onReSegmentChanged = {},
+                onParagraphIcons = {},
+            )
+        }
+
+        val toc = composeRule.onNodeWithText(context.getString(R.string.txt_toc_rule))
+        toc.assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.read_content_replace_rules)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.same_title_removed)).assertExists()
+        composeRule.runOnIdle { isLocalTxt = true }
+        toc.assertExists()
+        composeRule.runOnIdle { isLocalTxt = false }
+        toc.assertDoesNotExist()
     }
 }

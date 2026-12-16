@@ -60,7 +60,6 @@ import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isEpub
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.menuCapabilities
-import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.book.isMobi
 import io.legado.app.help.book.removeType
 import io.legado.app.help.book.update
@@ -128,7 +127,7 @@ import io.legado.app.ui.book.searchContent.ReadSearchDialog
 import io.legado.app.ui.book.searchContent.SearchResult
 import io.legado.app.model.SourceCallBack
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
-import io.legado.app.ui.book.toc.rule.TxtTocRuleDialog
+import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.ui.config.AiConfigFragment
 import io.legado.app.ui.config.ConfigActivity
@@ -205,7 +204,6 @@ class ReadBookActivity : BaseReadBookActivity(),
     ChangeChapterSourceDialog.CallBack,
     ReadBook.CallBack,
     AutoReadDialog.CallBack,
-    TxtTocRuleDialog.CallBack,
     ReplaceRuleEditDialog.Callback,
     LayoutProgressListener {
 
@@ -646,7 +644,6 @@ class ReadBookActivity : BaseReadBookActivity(),
             val item = menu[i]
             when (item.groupId) {
                 R.id.menu_group_local -> item.isVisible = !onLine
-                R.id.menu_group_text -> item.isVisible = book.isLocalTxt
                 else -> when (item.itemId) {
 //                    R.id.menu_enable_review -> {
 //                        item.isVisible = BuildConfig.DEBUG
@@ -705,9 +702,6 @@ class ReadBookActivity : BaseReadBookActivity(),
 
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
             R.id.menu_network_log -> showDialogFragment<NetworkLogDialog>()
-            R.id.menu_toc_regex -> showDialogFragment(
-                TxtTocRuleDialog(ReadBook.book?.tocUrl)
-            )
 
             R.id.menu_reverse_content -> ReadBook.book?.let {
                 viewModel.reverseContent(it)
@@ -2168,6 +2162,10 @@ class ReadBookActivity : BaseReadBookActivity(),
         )
     }
 
+    internal fun openTocRules() {
+        startActivity(TxtTocRuleResult.managementIntent(this))
+    }
+
     /**
      * 打开目录
      */
@@ -2584,13 +2582,6 @@ class ReadBookActivity : BaseReadBookActivity(),
             binding.readView, Gravity.BOTTOM or Gravity.LEFT, x.toInt(),
             binding.root.height + navigationBarHeight - y.toInt()
         )
-    }
-
-    override fun onTocRegexDialogResult(tocRegex: String) {
-        ReadBook.book?.let {
-            it.tocUrl = tocRegex
-            loadChapterList(it)
-        }
     }
 
     private fun sureSyncProgress(progress: BookProgress) {

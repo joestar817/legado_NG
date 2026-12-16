@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
@@ -46,11 +44,13 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 
@@ -122,7 +122,6 @@ internal fun CatalogToolSwitch(
     checked: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    indicatorShape: Shape = if (compact) RoundedCornerShape(4.dp) else CircleShape,
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
@@ -137,13 +136,12 @@ internal fun CatalogToolSwitch(
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         val indicator = if (enabled) primary else primary.copy(alpha = 0.45f)
-        Box(Modifier.size(16.dp).clip(indicatorShape)
-            .background(if (checked) indicator else Color.Transparent)
-            .border(1.dp, if (checked) indicator else muted.copy(alpha = 0.45f), indicatorShape),
-            contentAlignment = Alignment.Center) {
-            if (checked) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(11.dp),
-                tint = Color(NgTheme.colors.onPrimary))
-        }
+        NgCircularSelectionIndicator(
+            state = ToggleableState(checked),
+            modifier = Modifier.size(16.dp),
+            enabled = enabled,
+            diameter = 16.dp,
+        )
         Text(label, color = if (checked) indicator else muted, fontSize = if (compact) 11.sp else 12.sp)
     }
 }

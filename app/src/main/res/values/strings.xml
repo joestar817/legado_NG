@@ -1577,6 +1577,8 @@
     <string name="ps_show_all_find">Display the selected origin\'s Discovery if closed</string>
     <string name="update_toc">Update chapters</string>
     <string name="txt_toc_rule">Txt Catalog Rule</string>
+    <string name="txt_toc_apply_to_book">Apply to book</string>
+    <string name="book_toc_rule">Chapter rule for this book</string>
     <string name="search_txt_toc_rule">Search TXT catalog rules</string>
     <string name="txt_toc_rule_selected_count">Selected %1$d</string>
     <string name="continue_editing">Continue editing</string>
@@ -3020,7 +3022,7 @@
     <string name="read_menu_floating">Floating</string>
     <string name="read_menu_scroll">Scroll</string>
     <string name="read_content_settings_title">Content processing</string>
-    <string name="read_content_only_current_book">This book only</string>
+    <string name="read_content_only_current_book">Per-book switches</string>
     <string name="read_content_chinese_conversion">Chinese conversion</string>
     <string name="read_content_replace_rules">Replacement rules</string>
     <string name="read_floating_appearance">Floating appearance</string>
