@@ -19,16 +19,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.ai.AiModelType
-import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgEditorDialog
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgFormField
@@ -54,28 +52,13 @@ internal fun AiAddModelDialog(
     val modelIdLabel = stringResource(R.string.ai_model_id)
 
     NgPaneDialog(onDismissRequest = onDismissRequest) {
-        NgDialog(
+        NgEditorDialog(
             title = stringResource(R.string.ai_model_add),
             variant = NgDialogVariant.COMPACT_CONFIRMATION,
-            titleFontSize = 17.sp,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismissRequest,
-                    modifier = Modifier.weight(1f),
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                    buttonHeight = 40.dp,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.add),
-                    onClick = { onAdd(modelId, modelType) },
-                    modifier = Modifier.weight(1f),
-                    enabled = modelId.isNotEmpty() && !duplicate,
-                    variant = NgButtonVariant.PRIMARY,
-                    buttonHeight = 40.dp,
-                )
-            },
+            confirmText = stringResource(R.string.add),
+            confirmEnabled = modelId.isNotEmpty() && !duplicate,
+            onCancel = onDismissRequest,
+            onConfirm = { onAdd(modelId, modelType) },
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                 Text(

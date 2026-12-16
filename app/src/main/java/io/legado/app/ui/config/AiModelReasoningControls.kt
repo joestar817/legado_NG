@@ -2,6 +2,7 @@ package io.legado.app.ui.config
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -10,9 +11,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.help.ai.AiBuiltinFeature
 import io.legado.app.help.ai.AiModel
@@ -29,11 +30,9 @@ import io.legado.app.help.ai.resolveBuiltinTextModel
 import io.legado.app.help.ai.modelReasoning
 import io.legado.app.help.ai.reasoningBudgetChoice
 import io.legado.app.help.ai.resolveChoice
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogSecondaryButton
+import io.legado.app.ui.design.components.compose.NgInputDialogContent
 
 @Composable
 internal fun AiAssistantReasoningControls(
@@ -62,9 +61,10 @@ internal fun AiModelReasoningControls(
         picker = picker,
         footer = if (budgetRange == null) null else {
             {
-                NgDialogTextActionButton(
+                NgDialogSecondaryButton(
                     text = stringResource(R.string.ai_reasoning_budget),
                     onClick = { editingBudget = true },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
@@ -77,41 +77,30 @@ internal fun AiModelReasoningControls(
     if (editingBudget && budgetRange != null) {
         var input by remember { mutableStateOf(picker.budgetTokens?.toString().orEmpty()) }
         val tokens = input.trim().toIntOrNull()?.takeIf { it in budgetRange }
-        Dialog(onDismissRequest = { editingBudget = false }) {
-            NgDialog(
+        val dismiss = { editingBudget = false }
+        NgActionDialogWindow(dismiss) {
+            NgInputDialogContent(
                 title = stringResource(R.string.ai_reasoning_budget),
-                variant = NgDialogVariant.EDITOR,
-                actions = {
-                    NgDialogTextActionButton(
-                        text = stringResource(android.R.string.cancel),
-                        onClick = { editingBudget = false },
-                    )
-                    NgDialogTextActionButton(
-                        text = stringResource(R.string.save),
-                        enabled = tokens != null,
-                        onClick = {
-                            if (tokens != null) {
-                                picker.selectBudget(tokens)
-                                editingBudget = false
-                                revision++
-                                onChanged()
-                            }
-                        },
-                    )
+                value = input,
+                onValueChange = { input = it },
+                cancelText = stringResource(android.R.string.cancel),
+                confirmText = stringResource(R.string.save),
+                confirmEnabled = tokens != null,
+                onCancel = dismiss,
+                onConfirm = {
+                    if (tokens != null) {
+                        picker.selectBudget(tokens)
+                        editingBudget = false
+                        revision++
+                        onChanged()
+                    }
                 },
-            ) {
-                NgFormField(
-                    label = stringResource(R.string.ai_reasoning_budget_token_label),
-                    value = input,
-                    onValueChange = { input = it },
-                    isError = input.isNotBlank() && tokens == null,
-                    supportingText = stringResource(
-                        R.string.ai_reasoning_budget_range, budgetRange.first, budgetRange.last,
-                    ),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    variant = NgFormFieldVariant.DIALOG_UNDERLINE,
-                )
-            }
+                isError = input.isNotBlank() && tokens == null,
+                supportingText = stringResource(
+                    R.string.ai_reasoning_budget_range, budgetRange.first, budgetRange.last,
+                ),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
         }
     }
 }

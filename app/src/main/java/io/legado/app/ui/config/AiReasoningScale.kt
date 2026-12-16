@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -36,7 +35,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -60,13 +58,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -82,33 +80,32 @@ internal fun AiReasoningScale(
     var index by remember(picker.options, picker.selectedIndex) { mutableIntStateOf(picker.selectedIndex) }
     val dial = remember(picker, index) { picker.dialAt(index) }
     val colors = NgTheme.colors
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(ngDrawerContentCardColor())) {
-        val railWidth = maxWidth * .814f
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 26.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(title, modifier = Modifier.padding(horizontal = 16.dp), color = Color(colors.onSurface),
-                fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-            picker.description(context)?.let {
-                Text(it, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                    fontSize = 14.sp, color = Color(colors.onSurfaceVariant), textAlign = TextAlign.Center)
+    NgDialogPanel(title = title) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val railWidth = maxWidth * 0.94f
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                picker.description(context)?.let {
+                    NgDialogBody(it)
+                }
+                Spacer(Modifier.height(10.dp))
+                // The painted arc takes 39.05 of the 48 units in the gauge viewport.
+                AiReasoningGauge(dial, Modifier.width(railWidth * .407f).aspectRatio(48f / 38f), large = true)
+                Text(labels[index], modifier = Modifier.padding(horizontal = 12.dp), color = Color(colors.onSurface),
+                    fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+                if (labels.size > 1) {
+                    Spacer(Modifier.height(8.dp))
+                    AiReasoningSlider(
+                        title, labels, index, railWidth, dial,
+                        onPreview = { index = it },
+                        onCommit = { if (index != picker.selectedIndex) onSelect(index) },
+                        onReselect = if (picker.allowReselect) ({ onSelect(picker.selectedIndex) }) else null,
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            // The painted arc takes 39.05 of the 48 units in the gauge viewport.
-            AiReasoningGauge(dial, Modifier.width(railWidth * .407f).aspectRatio(48f / 38f), large = true)
-            Text(labels[index], modifier = Modifier.padding(horizontal = 12.dp), color = Color(colors.onSurface),
-                fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-            if (labels.size > 1) {
-                Spacer(Modifier.height(8.dp))
-                AiReasoningSlider(
-                    title, labels, index, railWidth, dial,
-                    onPreview = { index = it },
-                    onCommit = { if (index != picker.selectedIndex) onSelect(index) },
-                    onReselect = if (picker.allowReselect) ({ onSelect(picker.selectedIndex) }) else null,
-                )
-            }
-            footer?.invoke()
+        }
+        if (footer != null) {
+            Spacer(Modifier.height(18.dp))
+            footer()
         }
     }
 }

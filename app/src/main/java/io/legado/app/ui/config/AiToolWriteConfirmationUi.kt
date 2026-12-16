@@ -1,14 +1,10 @@
 package io.legado.app.ui.config
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 @Composable
@@ -34,14 +30,13 @@ internal fun AiToolWriteConfirmationContent(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    NgDialog(
+    NgDialogPanel(
         title = if (destructive) "确认高风险操作" else "确认写操作",
-        variant = NgDialogVariant.LONG_CONTENT,
-        titleFontSize = 24.sp,
-        actions = {
-            AiToolActionButton("取消", primary = false, onClick = onCancel)
-            AiToolActionButton("执行", primary = true, onClick = onConfirm)
-        },
+        actions = listOf(
+            NgPanelAction("取消", onCancel),
+            NgPanelAction("执行", onConfirm, variant = if (destructive) NgButtonVariant.DANGER else NgButtonVariant.PRIMARY),
+        ),
+        scrollBody = false,
     ) {
         Column(
             modifier = Modifier
@@ -92,26 +87,5 @@ internal fun AiToolWriteConfirmationContent(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun AiToolActionButton(text: String, primary: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .width(76.dp)
-            .height(36.dp),
-        shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        color = Color(if (primary) NgTheme.colors.primary else NgTheme.colors.surface),
-        border = if (primary) null else BorderStroke(1.dp, Color(NgTheme.colors.primary)),
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(PaddingValues(vertical = 7.dp)),
-            color = Color(if (primary) NgTheme.colors.onPrimary else NgTheme.colors.primary),
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-        )
     }
 }

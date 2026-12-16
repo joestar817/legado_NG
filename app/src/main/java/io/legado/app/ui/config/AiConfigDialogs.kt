@@ -1,48 +1,21 @@
 package io.legado.app.ui.config
 
-import android.content.res.ColorStateList
-import android.widget.RadioButton
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import io.legado.app.R
-import io.legado.app.lib.theme.accentColor
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgMessageContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
-
-@Immutable
-internal data class AiOperationPermissionOptionUiModel(
-    val title: String,
-    val summary: String,
-    val selected: Boolean,
-)
 
 @Composable
 internal fun AiClassicDialogContent(
@@ -53,99 +26,15 @@ internal fun AiClassicDialogContent(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    NgDialog(
+    NgMessageContent(
         title = title,
-        modifier = Modifier.heightIn(min = 156.dp),
-        variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-        titleFontWeight = FontWeight.Normal,
-        actions = {
-            cancelText?.let {
-                NgDialogTextActionButton(
-                    text = it,
-                    onClick = onCancel,
-                )
-            }
-            NgDialogTextActionButton(
-                text = confirmText,
-                onClick = onConfirm,
-            )
-        },
-    ) {
-        Text(
-            text = message,
-            color = androidx.compose.ui.graphics.Color(NgTheme.colors.onSurface),
-            fontSize = 16.sp,
-            lineHeight = 24.sp,
-        )
-    }
-}
-
-@Composable
-internal fun AiOperationPermissionDialogContent(
-    title: String,
-    options: List<AiOperationPermissionOptionUiModel>,
-    onSelect: (Int) -> Unit,
-) {
-    val accentColor = LocalContext.current.accentColor
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(colorResource(R.color.ng_surface)),
-    ) {
-        Text(
-            text = title,
-            modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 10.dp),
-            color = colorResource(R.color.ng_on_surface),
-            fontSize = 24.sp,
-            lineHeight = 29.sp,
-            letterSpacing = 0.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        )
-        Column(
-            modifier = Modifier.padding(start = 20.dp, end = 24.dp, bottom = 22.dp),
-        ) {
-            options.forEachIndexed { index, option ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelect(index) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AndroidView(
-                        factory = { context ->
-                            RadioButton(context).apply {
-                                isClickable = false
-                            }
-                        },
-                        modifier = Modifier.size(48.dp),
-                        update = { radioButton ->
-                            radioButton.isChecked = option.selected
-                            radioButton.buttonTintList = ColorStateList.valueOf(accentColor)
-                        },
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = option.title,
-                            color = colorResource(R.color.ng_on_surface),
-                            fontSize = 17.sp,
-                            lineHeight = 21.sp,
-                            letterSpacing = 0.sp,
-                        )
-                        Text(
-                            text = option.summary,
-                            modifier = Modifier.padding(top = 4.dp),
-                            color = colorResource(R.color.ng_on_surface_variant),
-                            fontSize = 13.sp,
-                            lineHeight = 16.sp,
-                            letterSpacing = 0.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+        message = message,
+        confirmText = confirmText,
+        onConfirm = onConfirm,
+        cancelText = cancelText,
+        onCancel = onCancel,
+        centered = cancelText != null,
+    )
 }
 
 @Composable
@@ -162,54 +51,16 @@ internal fun AiMemoryDialogContent(
     onCancel: () -> Unit,
     onClear: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(colorResource(R.color.ng_surface))
-            .padding(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 18.dp),
+    NgDialogPanel(
+        title = title,
+        actions = listOf(
+            NgPanelAction(cancelText, onCancel),
+            NgPanelAction(clearText, onClear, clearEnabled, NgButtonVariant.PRIMARY),
+        ),
     ) {
-        Text(
-            text = title,
-            color = colorResource(R.color.ng_on_surface),
-            fontSize = 24.sp,
-            lineHeight = 29.sp,
-            letterSpacing = 0.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        )
-        Text(
-            text = summary,
-            modifier = Modifier.padding(top = 8.dp, bottom = 18.dp),
-            color = colorResource(R.color.ng_on_surface_variant),
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            letterSpacing = 0.sp,
-        )
+        NgDialogBody(summary, centered = false, modifier = Modifier.padding(bottom = 8.dp))
         AiMemoryStatRow(countLabel, countValue)
         AiMemoryStatRow(sizeLabel, sizeValue)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 22.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            NgFormActionButton(
-                text = cancelText,
-                onClick = onCancel,
-                modifier = Modifier.width(76.dp),
-                variant = NgButtonVariant.OUTLINE,
-                appearance = NgFormActionButtonAppearance.SURFACE_CARD,
-            )
-            Spacer(Modifier.width(8.dp))
-            NgFormActionButton(
-                text = clearText,
-                onClick = onClear,
-                modifier = Modifier.width(90.dp),
-                enabled = clearEnabled,
-                variant = NgButtonVariant.PRIMARY,
-            )
-        }
     }
 }
 
@@ -224,18 +75,18 @@ private fun AiMemoryStatRow(label: String, value: String) {
         Text(
             text = label,
             modifier = Modifier.weight(1f),
-            color = colorResource(R.color.ng_on_surface_variant),
+            color = androidx.compose.ui.graphics.Color(NgTheme.colors.onSurfaceVariant),
             fontSize = 15.sp,
             lineHeight = 19.sp,
             letterSpacing = 0.sp,
         )
         Text(
             text = value,
-            color = colorResource(R.color.ng_on_surface),
+            color = androidx.compose.ui.graphics.Color(NgTheme.colors.onSurface),
             fontSize = 15.sp,
             lineHeight = 19.sp,
             letterSpacing = 0.sp,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
         )
     }
 }

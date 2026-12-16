@@ -32,16 +32,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgMaterialRole
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.applyNgWindow
@@ -144,18 +145,18 @@ internal fun ComponentActivity.showAiChatTaskPicker(
                     offeredIds.mapNotNull(byId::get)
                 }
                 LaunchedEffect(offered.isEmpty()) { if (offered.isEmpty()) dialog.dismiss() }
-                NgDialog(
+                NgDialogPanel(
                     title = stringResource(R.string.ai_chat_tasks),
-                    titleFontWeight = FontWeight.Normal,
-                    actions = {
-                        NgDialogTextActionButton(stringResource(R.string.cancel), onClick = dialog::dismiss)
+                    actions = buildList {
+                        add(NgPanelAction(stringResource(R.string.cancel), dialog::dismiss))
                         if (onNewChat != null) {
-                            NgDialogTextActionButton(stringResource(R.string.ai_chat_task_new_chat), onClick = {
+                            add(NgPanelAction(stringResource(R.string.ai_chat_task_new_chat), {
                                 dialog.dismiss()
                                 onNewChat()
-                            })
+                            }, variant = NgButtonVariant.PRIMARY))
                         }
                     },
+                    scrollBody = false,
                 ) {
                     AiChatTaskList(offered, Modifier.heightIn(max = 300.dp)) { id ->
                         dialog.dismiss()
@@ -166,5 +167,5 @@ internal fun ComponentActivity.showAiChatTaskPicker(
         }
     })
     dialog.show()
-    dialog.applyNgWindow()
+    dialog.applyNgWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
 }

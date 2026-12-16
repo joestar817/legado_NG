@@ -1,18 +1,15 @@
 package io.legado.app.ui.config
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +20,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.colorResource
@@ -32,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -43,9 +38,9 @@ import io.legado.app.R
 import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.assistantContextWindowLabel
 import io.legado.app.help.ai.assistantContextWindowPosition
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -239,77 +234,59 @@ private fun AiScaleDialogFrame(
     @DrawableRes iconRes: Int,
     iconTint: Color,
     currentLabel: String,
-    horizontalPadding: Dp = 24.dp,
     descriptionOverlay: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(ngDrawerContentCardColor())
-            .padding(start = horizontalPadding, top = 26.dp, end = horizontalPadding, bottom = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = title,
-            modifier = Modifier.fillMaxWidth(),
-            color = colorResource(R.color.ng_on_surface),
-            fontSize = 20.sp,
-            lineHeight = 25.sp,
-            letterSpacing = 0.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-        )
-        if (description.isNullOrBlank()) {
-            Spacer(Modifier.height(22.dp))
-        } else {
-            // Keep the original description footprint at the current width and text scale.
-            val descriptionVisibility = if (descriptionOverlay != null) {
-                Modifier.alpha(0f).clearAndSetSemantics {}
-            } else {
-                Modifier
-            }
-            Box {
-                Text(
-                    text = description,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 22.dp)
-                        .then(descriptionVisibility),
-                    color = colorResource(R.color.ng_on_surface_variant),
-                    fontSize = 14.sp,
-                    lineHeight = 18.sp,
-                    letterSpacing = 0.sp,
-                    textAlign = TextAlign.Center,
-                )
-                if (descriptionOverlay != null) {
-                    Box(
-                        modifier = Modifier.matchParentSize().padding(top = 8.dp),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        descriptionOverlay()
+    NgDialogPanel(title = title) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!description.isNullOrBlank()) {
+                // Keep the original description footprint at the current width and text scale.
+                val descriptionVisibility = if (descriptionOverlay != null) {
+                    Modifier.alpha(0f).clearAndSetSemantics {}
+                } else {
+                    Modifier
+                }
+                Box {
+                    Text(
+                        text = description,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 20.dp)
+                            .then(descriptionVisibility),
+                        color = colorResource(R.color.ng_on_surface_variant),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        letterSpacing = 0.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (descriptionOverlay != null) {
+                        Box(
+                            modifier = Modifier.matchParentSize(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            descriptionOverlay()
+                        }
                     }
                 }
             }
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(42.dp),
+                tint = iconTint,
+            )
+            Text(
+                text = currentLabel,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 22.dp),
+                color = colorResource(R.color.ng_on_surface),
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.sp,
+                textAlign = TextAlign.Center,
+            )
+            content()
         }
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            modifier = Modifier.size(42.dp),
-            tint = iconTint,
-        )
-        Text(
-            text = currentLabel,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 22.dp),
-            color = colorResource(R.color.ng_on_surface),
-            fontSize = 18.sp,
-            lineHeight = 22.sp,
-            letterSpacing = 0.sp,
-            textAlign = TextAlign.Center,
-        )
-        content()
     }
 }

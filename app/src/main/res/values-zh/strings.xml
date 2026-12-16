@@ -486,8 +486,8 @@
     <string name="ai_builtin_model_source_summary">%1$s · %2$s</string>
     <string name="ai_builtin_default_model_tab">默认模型</string>
     <string name="ai_builtin_follow_all">全部跟随默认</string>
-    <string name="ai_builtin_follow_all_confirm">将各功能切换为跟随默认模型 %1$s？</string>
-    <string name="ai_builtin_image_follow_all_confirm">将AI角色卡和AI场景插图的生图模型都切换为跟随默认模型 %1$s？</string>
+    <string name="ai_builtin_follow_all_confirm">各项功能都跟随默认模型？\n%1$s</string>
+    <string name="ai_builtin_image_follow_all_confirm">角色卡和场景插图跟随默认生图模型？\n%1$s</string>
     <string name="ai_builtin_follow_all_done">内置AI功能已全部跟随默认</string>
     <string name="ai_builtin_undo_follow_all">撤销</string>
     <string name="ai_builtin_model_empty">没有可用于内置 AI 功能的文本模型</string>
@@ -621,7 +621,7 @@
     <string name="ai_memory_count">记忆条数</string>
     <string name="ai_memory_size">估算大小</string>
     <string name="ai_memory_clear">清除记忆</string>
-    <string name="ai_memory_clear_confirm">确定清除所有 AI 助理记忆吗？聊天历史和业务数据不会被删除。</string>
+    <string name="ai_memory_clear_confirm">清空助理记忆？聊天记录和业务数据保留。</string>
     <string name="ai_memory_cleared">记忆已清除</string>
     <string name="ai_chat">AI 聊天</string>
     <string name="ai_chat_fab">聊天悬浮按钮</string>
