@@ -29,6 +29,7 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
@@ -37,6 +38,7 @@ import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.theme.NgTheme
+import io.legado.app.ui.main.bookshelf.bookshelfMenuGroupIcon
 
 private const val ALL_GROUP_ITEM_ID = 0x53FFFFFF
 private const val UNGROUPED_GROUP_ITEM_ID = 0x53FFFFFE
@@ -85,13 +87,14 @@ internal fun BookshelfManageTopBar(
                     BookshelfManageSort.MANUAL -> R.string.sort_manual
                 },
                 iconRes = when (sort) {
-                    BookshelfManageSort.FOLLOW_BOOKSHELF -> R.drawable.ic_bookshelf_dock_all
-                    BookshelfManageSort.RECENT_READ -> R.drawable.ic_history
-                    BookshelfManageSort.RECENT_UPDATE -> R.drawable.ic_update
-                    BookshelfManageSort.NAME -> R.drawable.ic_sort
-                    BookshelfManageSort.CACHE_SIZE -> R.drawable.ic_cache_octicon
-                    BookshelfManageSort.MANUAL -> R.drawable.ic_drag_handle
+                    BookshelfManageSort.FOLLOW_BOOKSHELF -> R.drawable.ic_menu_tabler_books
+                    BookshelfManageSort.RECENT_READ -> R.drawable.ic_menu_tabler_history
+                    BookshelfManageSort.RECENT_UPDATE -> R.drawable.ic_menu_tabler_clock
+                    BookshelfManageSort.NAME -> R.drawable.ic_menu_tabler_sort_ascending_letters
+                    BookshelfManageSort.CACHE_SIZE -> R.drawable.ic_menu_tabler_database
+                    BookshelfManageSort.MANUAL -> R.drawable.ic_menu_tabler_grip_vertical
                 },
+                reserveIndicatorSpace = true,
                 checked = sortOrder == sort,
             )
         }
@@ -101,44 +104,40 @@ internal fun BookshelfManageTopBar(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_group_manage,
                 titleRes = R.string.group_manage,
-                iconRes = R.drawable.ic_bookshelf_manage_filter_settings
+                iconRes = R.drawable.ic_menu_tabler_settings
             ),
             NgExpandableActionMenuItem(
                 itemId = SORT_MENU_ITEM_ID,
                 titleRes = R.string.sort,
-                iconRes = R.drawable.ic_swap_vert,
+                iconRes = R.drawable.ic_menu_tabler_sort_descending,
                 children = sortMenuItems,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_book_group,
                 titleRes = R.string.group,
-                iconRes = R.drawable.ic_bookshelf_manage_filter_group,
+                iconRes = R.drawable.ic_menu_tabler_folders,
                 children = listOf(
                     NgExpandableActionMenuItem(
                         itemId = ALL_GROUP_ITEM_ID,
                         titleRes = R.string.all,
-                        iconRes = R.drawable.ic_bookshelf_group_all,
+                        iconRes = R.drawable.ic_menu_tabler_select_all,
+                        reserveIndicatorSpace = true,
                         checked = selectedGroupId == BookGroup.IdAll,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = UNGROUPED_GROUP_ITEM_ID,
                         titleRes = R.string.no_group,
-                        iconRes = R.drawable.ic_bookshelf_dock_ungrouped,
+                        iconRes = R.drawable.ic_menu_tabler_folder_off,
+                        reserveIndicatorSpace = true,
                         checked = selectedGroupId == BookGroup.IdNoGroup,
                     ),
                 ) + groupedEntries.mapIndexed { index, group ->
                     NgExpandableActionMenuItem(
                         itemId = GROUP_ITEM_ID_BASE + index,
                         titleRes = 0,
-                        iconRes = when (group.groupId) {
-                            BookGroup.IdLocal -> R.drawable.ic_bookshelf_dock_local
-                            BookGroup.IdAudio -> R.drawable.ic_bookshelf_dock_audio
-                            BookGroup.IdNovel -> R.drawable.ic_bookshelf_dock_novel
-                            BookGroup.IdManga -> R.drawable.ic_source_group_comic
-                            BookGroup.IdVideo -> R.drawable.ic_bookshelf_dock_video
-                            else -> R.drawable.ic_bookshelf_manage_filter_group
-                        },
+                        iconRes = bookshelfMenuGroupIcon(group.groupId),
                         title = group.groupName,
+                        reserveIndicatorSpace = true,
                         checked = group.groupId == selectedGroupId
                     )
                 }
@@ -198,7 +197,8 @@ internal fun BookshelfManageTopBar(
                             items = menuItems,
                             defaultExpandedItemIds = defaultExpandedItemIds,
                             variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
-                            width = 156.dp,
+                            minContentWidth = 156.dp,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             menuContainerColor = colorResource(R.color.ng_surface_card),
                             properties = PopupProperties(
                                 focusable = true,

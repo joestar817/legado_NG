@@ -114,23 +114,23 @@ internal fun BgmOnlineLibraryScreen(
         buildList {
             if (!selectingForPlayback) {
                 if (item.editable && state.supportsPlaylistEditing) {
-                    add(LibraryMenuAction("编辑歌单", R.drawable.ic_bgm_menu_edit) { onEditPlaylist(item) })
+                    add(LibraryMenuAction("编辑歌单", R.drawable.ic_menu_tabler_edit) { onEditPlaylist(item) })
                 }
                 if (playlist != null) add(LibraryMenuAction(if (state.managing) "完成管理" else "管理歌曲",
-                    if (state.managing) R.drawable.ic_bgm_menu_done else R.drawable.ic_bgm_manage, action = onManage))
-                if (item.editable) add(LibraryMenuAction("删除歌单", R.drawable.ic_bgm_menu_delete, true) { onDeletePlaylist(item) })
+                    if (state.managing) R.drawable.ic_menu_tabler_check else R.drawable.ic_menu_tabler_playlist, action = onManage))
+                if (item.editable) add(LibraryMenuAction("删除歌单", R.drawable.ic_book_info_delete, true) { onDeletePlaylist(item) })
                 if (item.collected && state.supportsPlaylistUnsubscribe) {
-                    add(LibraryMenuAction("取消收藏", R.drawable.ic_bgm_menu_unfavorite, true) { onUnsubscribe(item) })
+                    add(LibraryMenuAction("取消收藏", R.drawable.ic_menu_tabler_heart_off, true) { onUnsubscribe(item) })
                 }
             } else if (playlist != null) {
                 add(LibraryMenuAction(if (listening) "整张歌单替换当前列表" else "整张歌单设为背景音乐",
-                    R.drawable.ic_bgm_menu_play, action = onUsePlaylist))
+                    if (listening) R.drawable.ic_menu_tabler_playlist else R.drawable.ic_menu_tabler_music, action = onUsePlaylist))
             }
         }
     }
     val toolbarMenu: @Composable () -> Unit = {
         val account = BgmSelectionAction(if (state.loggedIn) "账号" else "登录",
-            R.drawable.ic_bgm_menu_account, onAccount)
+            if (state.loggedIn) R.drawable.ic_menu_tabler_user else R.drawable.ic_menu_tabler_login_2, onAccount)
         val actions = if (playlist == null) listOf(account) else menu(playlist).map {
             BgmSelectionAction(it.title, it.icon, it.action, danger = it.danger)
         }.ifEmpty { listOf(account) }
@@ -295,9 +295,9 @@ internal fun BgmOnlineLibraryScreen(
                             {
                                 LibraryMenu(buildList {
                                     add(LibraryMenuAction(if (playlist == null) "加入歌单" else "加入其他歌单",
-                                        R.drawable.ic_bgm_playlist_add) { onAddTrack(track) })
+                                        R.drawable.ic_menu_tabler_playlist_add) { onAddTrack(track) })
                                     if (playlist?.editable == true) add(LibraryMenuAction("移出歌单",
-                                        R.drawable.ic_bgm_playlist_remove, true) { onRemoveTrack(track) })
+                                        R.drawable.ic_menu_tabler_playlist_x, true) { onRemoveTrack(track) })
                                 }, enabled = !busy, compact = true)
                             }
                         })
@@ -387,24 +387,24 @@ internal fun BgmOnlineLibraryScreen(
                     actions = buildList {
                         val hasSelection = state.selectedKeys.isNotEmpty()
                         when {
-                            addingSongs -> add(BgmSelectionAction("添加到歌单", R.drawable.ic_bgm_playlist_add,
+                            addingSongs -> add(BgmSelectionAction("添加到歌单", R.drawable.ic_menu_tabler_playlist_add,
                                 onAddSelected, enabled = hasSelection && selectionEnabled))
                             listening -> {
-                                add(BgmSelectionAction("加入当前列表", R.drawable.ic_bgm_playlist_add,
+                                add(BgmSelectionAction("加入当前列表", R.drawable.ic_menu_tabler_playlist_add,
                                     onAppend, enabled = hasSelection))
-                                add(BgmSelectionAction("替换当前列表", R.drawable.ic_play_outline_24dp,
+                                add(BgmSelectionAction("替换当前列表", R.drawable.ic_menu_tabler_playlist,
                                     onApply, enabled = hasSelection))
                             }
                             selectingForPlayback -> {
-                                add(BgmSelectionAction("设为背景音乐", R.drawable.ic_play_outline_24dp,
+                                add(BgmSelectionAction("设为背景音乐", R.drawable.ic_menu_tabler_music,
                                     onApply, enabled = hasSelection))
-                                if (state.hasExistingQueue) add(BgmSelectionAction("加入当前列表", R.drawable.ic_bgm_playlist_add,
+                                if (state.hasExistingQueue) add(BgmSelectionAction("加入当前列表", R.drawable.ic_menu_tabler_playlist_add,
                                     onAppend, enabled = hasSelection))
                             }
                             else -> {
-                                add(BgmSelectionAction("加入歌单", R.drawable.ic_bgm_playlist_add,
+                                add(BgmSelectionAction("加入歌单", R.drawable.ic_menu_tabler_playlist_add,
                                     onAddSelected, enabled = hasSelection))
-                                if (playlist?.editable == true) add(BgmSelectionAction("移出歌单", R.drawable.ic_bgm_playlist_remove,
+                                if (playlist?.editable == true) add(BgmSelectionAction("移出歌单", R.drawable.ic_menu_tabler_playlist_x,
                                     onRemoveSelected, enabled = hasSelection, danger = true))
                             }
                         }
@@ -462,6 +462,7 @@ private fun LibraryMenu(
             properties = if (variant == NgExpandableActionMenuVariant.SIDE_SLIDE) {
                 PopupProperties(focusable = true, clippingEnabled = false)
             } else PopupProperties(),
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menuState.close()
                 if (enabled) actions.getOrNull(item.itemId - 1)?.action?.invoke()

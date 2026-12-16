@@ -28,6 +28,7 @@ import io.legado.app.ui.design.components.compose.NgCompactSettingsItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
@@ -219,18 +220,18 @@ private fun BackupConfigTopBar(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_help,
                 titleRes = R.string.help,
-                iconRes = R.drawable.ic_help,
+                iconRes = R.drawable.ic_menu_tabler_help,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_log,
                 titleRes = R.string.log,
-                iconRes = R.drawable.ic_bug_report,
+                iconRes = R.drawable.ic_menu_tabler_file_text,
                 dividerBefore = true,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_network_log,
                 titleRes = R.string.network_request_log,
-                iconRes = R.drawable.ic_network_check,
+                iconRes = R.drawable.ic_menu_tabler_activity,
             ),
         )
     }
@@ -252,6 +253,7 @@ private fun BackupConfigTopBar(
                 variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     onMenuAction(item.itemId)

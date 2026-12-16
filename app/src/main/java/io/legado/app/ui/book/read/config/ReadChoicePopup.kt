@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -41,8 +42,10 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.popupVisibleBoundsInWindow
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgTheme
 
 internal enum class ReadChoicePopupVariant { STANDARD, ADAPTIVE, COMPACT }
@@ -81,6 +84,11 @@ internal fun ReadChoicePopup(
         )
     }
     if (expanded) {
+        val width = if (options.any { it.iconRes != 0 }) {
+            rememberNgIconMenuWidth(options.map { it.label })
+        } else {
+            menuWidth
+        }
         Popup(
             popupPositionProvider = popupPositionProvider,
             onDismissRequest = onDismissRequest,
@@ -97,7 +105,7 @@ internal fun ReadChoicePopup(
                         style = style,
                         role = role,
                         variant = variant,
-                        menuWidth = menuWidth,
+                        menuWidth = width,
                         scrollMaxHeight = (maxHeight - 16.dp).coerceAtLeast(0.dp),
                     )
                 }
@@ -111,7 +119,7 @@ internal fun ReadChoicePopup(
                     style = style,
                     role = role,
                     variant = variant,
-                    menuWidth = menuWidth,
+                    menuWidth = width,
                 )
             }
         }
@@ -150,7 +158,16 @@ private fun ReadChoicePopupContent(
                 onDismissRequest()
                 onSelected(option.value)
             }
-            if (variant == ReadChoicePopupVariant.COMPACT) {
+            if (option.iconRes != 0) {
+                NgIconMenuItem(
+                    text = option.label,
+                    iconRes = option.iconRes,
+                    onClick = onClick,
+                    color = contentColor,
+                    minHeight = 42.dp,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
+                )
+            } else if (variant == ReadChoicePopupVariant.COMPACT) {
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp).then(selectedModifier)
                         .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),

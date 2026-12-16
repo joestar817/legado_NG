@@ -45,6 +45,7 @@ import io.legado.app.help.ai.PortraitStyle
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -60,13 +61,12 @@ import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderAfterLongPress
 import io.legado.app.ui.design.components.compose.ngSlideSelect
-import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
 import io.legado.app.ui.design.theme.NgTheme
 
 private val styleItemActions = listOf(
-    NgExpandableActionMenuItem(R.string.edit, R.string.edit, R.drawable.ic_edit),
+    NgExpandableActionMenuItem(R.string.edit, R.string.edit, R.drawable.ic_menu_tabler_edit),
     NgExpandableActionMenuItem(
         itemId = R.string.delete,
         titleRes = R.string.delete,
@@ -77,19 +77,19 @@ private val styleItemActions = listOf(
 )
 
 private val templateActions = listOf(
-    NgExpandableActionMenuItem(R.string.ai_scene_style_copy, R.string.ai_scene_style_copy, R.drawable.ic_copy),
+    NgExpandableActionMenuItem(R.string.ai_scene_style_copy, R.string.ai_scene_style_copy, R.drawable.ic_menu_tabler_copy),
 )
 
 private val styleSelectionActions = listOf(
     NgExpandableActionMenuItem(
         itemId = R.string.enable_selection,
         titleRes = R.string.enable_selection,
-        iconRes = R.drawable.ic_check_circle_outline,
+        iconRes = R.drawable.ic_menu_tabler_circle_check,
     ),
     NgExpandableActionMenuItem(
         itemId = R.string.disable_selection,
         titleRes = R.string.disable_selection,
-        iconRes = R.drawable.ic_block_outline,
+        iconRes = R.drawable.ic_menu_tabler_ban,
     ),
     NgExpandableActionMenuItem(
         itemId = R.string.delete,
@@ -437,6 +437,7 @@ private fun PortraitStyleRow(
                     expanded = menuState.expanded,
                     onDismissRequest = menuState::onDismissRequest,
                     items = if (isTemplate) templateActions else styleItemActions,
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = { item ->
                         menuState.close()
                         when (item.itemId) {
@@ -469,7 +470,6 @@ private fun PortraitStyleSelectionBar(
 ) {
     val menuState = remember { NgPopupToggleState() }
     val actions = if (onDelete == null) styleSelectionActions.dropLast(1) else styleSelectionActions
-    val menuWidth = rememberNgExpandableActionMenuContentWidth(actions)
     val railWidth = 220.dp
     val moreSegmentWidth = railWidth / 3f
     LaunchedEffect(selectedCount) {
@@ -536,13 +536,14 @@ private fun PortraitStyleSelectionBar(
                                     R.string.delete -> onDelete?.invoke()
                                 }
                             },
-                            width = menuWidth,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             rowMinHeight = 36.dp,
                             bottomPointerHeight = 8.dp,
                             bottomPointerWidth = 18.dp,
                             bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
                             menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(x = 12.dp + moreSegmentWidth - menuWidth, y = (-8).dp),
+                            bottomPointerAnchorX = moreSegmentWidth / 2f,
+                            offset = DpOffset(x = 0.dp, y = (-8).dp),
                         )
                     },
                 )

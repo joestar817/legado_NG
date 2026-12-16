@@ -125,7 +125,8 @@ class NgManagementListCardView @JvmOverloads constructor(
         )
         trailingView.contentDescription = contentDescription
         val verticalPadding = if (trailing == NgManagementTrailing.DRAG) 20.dp else 9.dp
-        trailingView.setPadding(8.dp, verticalPadding, 4.dp, verticalPadding)
+        val endPadding = if (trailing == NgManagementTrailing.MORE) 8.dp else 4.dp
+        trailingView.setPadding(8.dp, verticalPadding, endPadding, verticalPadding)
         trailingView.imageTintList = ColorStateList.valueOf(
             ContextCompat.getColor(context, R.color.ng_on_surface)
         )

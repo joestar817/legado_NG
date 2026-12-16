@@ -337,24 +337,24 @@ internal fun ResourceCenterScreen(
                 )
                 val options = buildList {
                     add(NgExpandableActionMenuItem(
-                        1, R.string.resource_center_refresh, R.drawable.ic_refresh_black_24dp,
+                        1, R.string.resource_center_refresh, R.drawable.ic_menu_tabler_refresh,
                         enabled = !state.loading,
                     ))
                     if (detail == null) {
                         add(NgExpandableActionMenuItem(
-                            4, R.string.resource_center_list_view, R.drawable.ic_chapter_list,
-                            dividerBefore = true, checked = !grid,
+                            4, R.string.resource_center_list_view, R.drawable.ic_menu_tabler_list,
+                            dividerBefore = true, reserveIndicatorSpace = true, checked = !grid,
                         ))
                         add(NgExpandableActionMenuItem(
-                            5, R.string.resource_center_grid_view, R.drawable.ic_view_quilt, checked = grid,
+                            5, R.string.resource_center_grid_view, R.drawable.ic_menu_tabler_layout_grid, reserveIndicatorSpace = true, checked = grid,
                         ))
                     }
                     add(NgExpandableActionMenuItem(
-                        2, R.string.resource_center_repository, R.drawable.ic_about_cloud_download,
+                        2, R.string.resource_center_repository, R.drawable.ic_menu_tabler_external_link,
                         dividerBefore = true,
                     ))
                     if (detail != null && state.hasInstalled(detail)) {
-                        add(NgExpandableActionMenuItem(3, R.string.resource_center_redownload, R.drawable.ic_download,
+                        add(NgExpandableActionMenuItem(3, R.string.resource_center_redownload, R.drawable.ic_menu_tabler_download,
                             enabled = state.confirmedEntry(detail) != null))
                     }
                 }
@@ -363,6 +363,7 @@ internal fun ResourceCenterScreen(
                     variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                     menuContainerColor = ngDrawerContentCardColor(),
                     properties = PopupProperties(focusable = true, clippingEnabled = false),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = {
                         menu = false
                         when (it.itemId) {

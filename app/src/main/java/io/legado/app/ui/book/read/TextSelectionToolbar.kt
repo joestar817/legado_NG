@@ -86,7 +86,6 @@ private const val TEXT_SELECTION_TOOLBAR_BASE_WIDTH_DP = 336
 private const val TEXT_SELECTION_PAGE_BUTTON_WIDTH_DP = 36
 private const val SECONDARY_PAGE_ACTION_COUNT = 3
 internal const val TEXT_SELECTION_MORE_ACTION_HEIGHT_DP = 44
-internal const val TEXT_SELECTION_MORE_PANEL_WIDTH_DP = 156
 private const val MORE_PANEL_VERTICAL_PADDING_DP = 4
 private const val MORE_PANEL_MAX_VISIBLE_ROWS = 10
 internal const val TEXT_SELECTION_MORE_PANEL_GAP_DP = 4
@@ -1012,12 +1011,13 @@ private fun MoreActionItem(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         ActionIcon(
             action = action,
             sizeDp = 20,
+            iconRes = selectionMenuIcon(action.iconRes),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Text(
             text = action.title,
             modifier = Modifier.weight(1f),
@@ -1031,8 +1031,26 @@ private fun MoreActionItem(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
     }
+}
+
+// 仅替换更多列表的内置图标。首排工具、系统应用位图及临时删除高亮操作保持原样。
+@DrawableRes
+private fun selectionMenuIcon(@DrawableRes iconRes: Int): Int = when (iconRes) {
+    R.drawable.ic_text_selection_replace -> R.drawable.ic_menu_tabler_replace
+    R.drawable.ic_text_selection_copy -> R.drawable.ic_menu_tabler_copy
+    R.drawable.ic_text_selection_highlight -> R.drawable.ic_menu_tabler_highlight
+    R.drawable.ic_text_selection_aloud -> R.drawable.ic_menu_tabler_volume
+    R.drawable.ic_search -> R.drawable.ic_menu_tabler_search
+    R.drawable.ic_text_selection_ai_purify -> R.drawable.ic_menu_tabler_sparkles
+    R.drawable.ic_text_selection_illustration -> R.drawable.ic_menu_tabler_photo_ai
+    R.drawable.ic_text_selection_character -> R.drawable.ic_menu_tabler_user_square
+    R.drawable.ic_text_selection_dictionary -> R.drawable.ic_menu_tabler_vocabulary
+    R.drawable.ic_web_outline -> R.drawable.ic_menu_tabler_world
+    R.drawable.ic_text_selection_share -> R.drawable.ic_menu_tabler_share
+    R.drawable.ic_text_selection_edit -> R.drawable.ic_menu_tabler_edit
+    else -> iconRes
 }
 
 @Composable
@@ -1040,6 +1058,7 @@ private fun ActionIcon(
     action: TextSelectionAction,
     sizeDp: Int,
     contentDescription: String? = null,
+    @DrawableRes iconRes: Int = action.iconRes,
 ) {
     val iconBitmap = action.iconBitmap
     if (iconBitmap != null) {
@@ -1050,7 +1069,7 @@ private fun ActionIcon(
         )
     } else {
         Icon(
-            painter = painterResource(action.iconRes),
+            painter = painterResource(iconRes),
             contentDescription = contentDescription,
             modifier = Modifier.size(sizeDp.dp),
             tint = LocalContentColor.current,

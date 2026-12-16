@@ -27,14 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -307,23 +303,10 @@ internal fun HighlightManagedRuleRow(
     val restoreLabel = stringResource(R.string.restore_default)
     val deleteLabel = stringResource(R.string.delete)
     val options = buildList {
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.COPY.name, copyLabel))
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.EXPORT.name, exportLabel))
-        if (canRestore) add(ReadMoreConfigOption(HighlightRuleMenuAction.RESTORE.name, restoreLabel))
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.DELETE.name, deleteLabel))
-    }
-    val menuWidth = if (expanded) {
-        val density = LocalDensity.current
-        val measurer = rememberTextMeasurer()
-        val textStyle = TextStyle(fontFamily = NgTheme.fontFamily, fontSize = 14.sp)
-        val availableWidth = (LocalConfiguration.current.screenWidthDp.dp - 16.dp).coerceAtLeast(1.dp)
-        val minimumWidth = minOf(100.dp * density.fontScale.coerceAtLeast(1f), availableWidth)
-        val longest = options.maxOfOrNull { option ->
-            with(density) { measurer.measure(option.label, textStyle, maxLines = 1).size.width.toDp() }
-        } ?: 0.dp
-        (longest + 40.dp).coerceIn(minimumWidth, availableWidth)
-    } else {
-        100.dp
+        add(ReadMoreConfigOption(HighlightRuleMenuAction.COPY.name, copyLabel, R.drawable.ic_menu_tabler_copy))
+        add(ReadMoreConfigOption(HighlightRuleMenuAction.EXPORT.name, exportLabel, R.drawable.ic_menu_tabler_file_export))
+        if (canRestore) add(ReadMoreConfigOption(HighlightRuleMenuAction.RESTORE.name, restoreLabel, R.drawable.ic_menu_tabler_restore))
+        add(ReadMoreConfigOption(HighlightRuleMenuAction.DELETE.name, deleteLabel, R.drawable.ic_book_info_delete))
     }
     HighlightOverviewRuleRow(
         rule = rule, usesLinkedRules = usesLinkedRules, usedByCurrent = usedByCurrent,
@@ -335,7 +318,7 @@ internal fun HighlightManagedRuleRow(
                 onDismissRequest = { expanded = false },
                 onSelected = { value -> HighlightRuleMenuAction.entries.firstOrNull { it.name == value }?.let(onAction) },
                 preferPopupBelow = true, scrollable = true, variant = ReadChoicePopupVariant.COMPACT,
-                menuWidth = menuWidth, useVisibleWindowBounds = true,
+                useVisibleWindowBounds = true,
             )
         },
     )

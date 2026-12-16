@@ -56,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +108,7 @@ import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
+import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgFormGroup
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -123,6 +123,7 @@ import io.legado.app.ui.design.components.compose.NgSliderVariant
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
 import io.legado.app.ui.design.components.compose.ngSliderStepValue
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -1272,11 +1273,16 @@ private fun PresetManagementPage(state: ReadStyleUiState, contentColor: Color, a
             Text("导入", Modifier.clickable(onClick = actions.onImportPreset).padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
             Box {
                 Text("更多", Modifier.clickable { moreExpanded = true }.padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    DropdownMenuItem(text = { Text("恢复当前预设") }, enabled = state.canRestoreCurrentDefault,
+                val labels = if (state.onlyThisBook) listOf("恢复当前预设") else listOf("恢复当前预设", "清空并恢复预设")
+                DropdownMenu(
+                    expanded = moreExpanded, onDismissRequest = { moreExpanded = false },
+                    modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = moreExpanded)),
+                ) {
+                    NgIconMenuItem(labels.first(), R.drawable.ic_menu_tabler_restore,
+                        enabled = state.canRestoreCurrentDefault, minHeight = 48.dp,
                         onClick = { moreExpanded = false; actions.onRestoreCurrentPreset() })
-                    if (!state.onlyThisBook) DropdownMenuItem(text = { Text("清空并恢复预设") },
-                        onClick = { moreExpanded = false; actions.onRestoreAllPresets() })
+                    if (!state.onlyThisBook) NgIconMenuItem(labels.last(), R.drawable.ic_menu_tabler_eraser,
+                        minHeight = 48.dp, onClick = { moreExpanded = false; actions.onRestoreAllPresets() })
                 }
             }
         }
@@ -1305,14 +1311,26 @@ private fun PresetManagementPage(state: ReadStyleUiState, contentColor: Color, a
                         if (!state.onlyThisBook || item.index == -1) {
                             var menu by remember(item.name, item.index) { mutableStateOf(false) }
                             Box {
-                                Text("⋯", Modifier.clickable { menu = true }.padding(horizontal = 12.dp, vertical = 8.dp), color = contentColor, fontSize = 20.sp)
-                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("编辑") }, onClick = { menu = false; actions.onEditPresetAt(item.index) })
-                                    if (!state.onlyThisBook) DropdownMenuItem(text = { Text("复制") },
+                                Icon(
+                                    painterResource(R.drawable.ic_more_vert), stringResource(R.string.more),
+                                    Modifier.clickable { menu = true }.padding(horizontal = 12.dp, vertical = 8.dp).size(20.dp),
+                                    tint = contentColor,
+                                )
+                                val followGlobal = item.index == -1
+                                val lastLabel = if (followGlobal) "跟随全局" else "删除"
+                                val labels = listOf("编辑", "复制", "导出", lastLabel)
+                                DropdownMenu(
+                                    expanded = menu, onDismissRequest = { menu = false },
+                                    modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = menu)),
+                                ) {
+                                    NgIconMenuItem("编辑", R.drawable.ic_menu_tabler_edit, minHeight = 48.dp,
+                                        onClick = { menu = false; actions.onEditPresetAt(item.index) })
+                                    if (!state.onlyThisBook) NgIconMenuItem("复制", R.drawable.ic_menu_tabler_copy, minHeight = 48.dp,
                                         onClick = { menu = false; actions.onCopyPresetAt(item.index) })
-                                    DropdownMenuItem(text = { Text("导出") }, onClick = { menu = false; actions.onExportPresetAt(item.index) })
-                                    DropdownMenuItem(text = { Text(if (item.index == -1) "跟随全局" else "删除") },
-                                        onClick = { menu = false; actions.onDeletePresetAt(item.index) })
+                                    NgIconMenuItem("导出", R.drawable.ic_menu_tabler_file_export, minHeight = 48.dp,
+                                        onClick = { menu = false; actions.onExportPresetAt(item.index) })
+                                    NgIconMenuItem(lastLabel, if (followGlobal) R.drawable.ic_menu_tabler_restore else R.drawable.ic_book_info_delete,
+                                        minHeight = 48.dp, onClick = { menu = false; actions.onDeletePresetAt(item.index) })
                                 }
                             }
                         }
@@ -1679,11 +1697,16 @@ private fun PresetMenuCard(
         ReadChoicePopup(
             expanded = expanded,
             options = buildList {
-                if (editable) add(ReadMoreConfigOption("rename", "重命名"))
-                if (!state.onlyThisBook) add(ReadMoreConfigOption("copy", "复制"))
-                add(ReadMoreConfigOption("export", "导出"))
-                if (item.canRestoreDefault) add(ReadMoreConfigOption("restore", "恢复默认"))
-                if (editable) add(ReadMoreConfigOption("delete", if (item.index == -1) "跟随全局" else "删除"))
+                if (editable) add(ReadMoreConfigOption("rename", "重命名", R.drawable.ic_menu_tabler_edit))
+                if (!state.onlyThisBook) add(ReadMoreConfigOption("copy", "复制", R.drawable.ic_menu_tabler_copy))
+                add(ReadMoreConfigOption("export", "导出", R.drawable.ic_menu_tabler_file_export))
+                if (item.canRestoreDefault) add(ReadMoreConfigOption("restore", "恢复默认", R.drawable.ic_menu_tabler_restore))
+                if (editable) add(
+                    ReadMoreConfigOption(
+                        "delete", if (item.index == -1) "跟随全局" else "删除",
+                        if (item.index == -1) R.drawable.ic_menu_tabler_restore else R.drawable.ic_book_info_delete,
+                    )
+                )
             },
             selectedValue = null,
             onDismissRequest = { expanded = false },
@@ -1699,7 +1722,6 @@ private fun PresetMenuCard(
             preferPopupBelow = false,
             scrollable = true,
             variant = ReadChoicePopupVariant.ADAPTIVE,
-            menuWidth = 120.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
             centerOnAnchor = true,
         )
     }

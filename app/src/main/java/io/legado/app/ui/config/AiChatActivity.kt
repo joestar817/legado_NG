@@ -124,7 +124,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.CallSplit
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddComment
@@ -136,15 +135,10 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Stop
@@ -4161,7 +4155,7 @@ private fun DrawerMoreMenu(
             modifier = Modifier.size(32.dp)
         ) {
             Icon(
-                imageVector = if (standardStyle) Icons.Rounded.MoreVert else Icons.Rounded.MoreHoriz,
+                painter = painterResource(if (standardStyle) R.drawable.ic_more_vert else R.drawable.ic_more_horiz),
                 contentDescription = "更多",
                 modifier = Modifier.size(20.dp),
                 tint = contentColor
@@ -4172,7 +4166,7 @@ private fun DrawerMoreMenu(
             onDismissRequest = { expanded = false },
             actions = listOf(
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.PushPin,
+                    iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_up,
                     text = "置顶",
                     onClick = {
                         expanded = false
@@ -4180,7 +4174,7 @@ private fun DrawerMoreMenu(
                     }
                 ),
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.Delete,
+                    iconRes = R.drawable.ic_book_info_delete,
                     text = "删除",
                     danger = true,
                     dividerBefore = true,
@@ -4208,9 +4202,9 @@ private fun DrawerGroupMoreMenu(
             modifier = Modifier.size(if (standardStyle) 36.dp else 30.dp)
         ) {
             Icon(
-                imageVector = if (standardStyle) Icons.Rounded.MoreVert else Icons.Rounded.MoreHoriz,
+                painter = painterResource(if (standardStyle) R.drawable.ic_more_vert else R.drawable.ic_more_horiz),
                 contentDescription = "分组操作",
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = contentColor
             )
         }
@@ -4219,7 +4213,7 @@ private fun DrawerGroupMoreMenu(
             onDismissRequest = { expanded = false },
             actions = listOf(
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.PushPin,
+                    iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_up,
                     text = "置顶分组",
                     onClick = {
                         expanded = false
@@ -4227,7 +4221,7 @@ private fun DrawerGroupMoreMenu(
                     }
                 ),
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.Delete,
+                    iconRes = R.drawable.ic_menu_tabler_folder_x,
                     text = "清空分组",
                     danger = true,
                     dividerBefore = true,
@@ -7320,8 +7314,8 @@ private fun MessageActions(
             }
         }
         Box {
-            MessageActionButton(onClick = { showActionsMenu = true }) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+            MessageActionButton(onClick = { showActionsMenu = true }, iconSize = 20.dp) {
+                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more))
             }
             if (showActionsMenu) {
                 ChatMessageActionsMenu(
@@ -7360,35 +7354,35 @@ private fun ChatMessageActionsMenu(
         actions = listOfNotNull(
             onCopy?.let {
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.ContentCopy,
+                    iconRes = R.drawable.ic_menu_tabler_copy,
                     text = "复制",
                     onClick = dismissThen(it)
                 )
             },
             onRegenerate?.let {
                 NgFunctionMenuAction(
-                    icon = Icons.Rounded.Refresh,
+                    iconRes = R.drawable.ic_menu_tabler_refresh,
                     text = "重新生成",
                     onClick = dismissThen(it)
                 )
             },
             NgFunctionMenuAction(
-                icon = Icons.Rounded.Share,
+                iconRes = R.drawable.ic_menu_tabler_file_export,
                 text = "导出",
                 onClick = dismissThen(onExport)
             ),
             NgFunctionMenuAction(
-                icon = Icons.AutoMirrored.Rounded.CallSplit,
+                iconRes = R.drawable.ic_menu_tabler_git_fork,
                 text = "分支",
                 onClick = dismissThen(onFork)
             ),
             NgFunctionMenuAction(
-                icon = if (message.favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                iconRes = if (message.favorite) R.drawable.ic_menu_tabler_heart_filled else R.drawable.ic_menu_tabler_heart,
                 text = if (message.favorite) "取消" else "收藏",
                 onClick = dismissThen(onToggleFavorite)
             ),
             NgFunctionMenuAction(
-                icon = Icons.Rounded.Delete,
+                iconRes = R.drawable.ic_book_info_delete,
                 text = "删除",
                 danger = true,
                 dividerBefore = true,
@@ -7513,14 +7507,16 @@ private fun ChatExportFormatDialog(
 @Composable
 private fun MessageActionButton(
     onClick: () -> Unit,
+    iconSize: Dp = 16.dp,
     content: @Composable () -> Unit
 ) {
+    val buttonSize = 32.dp
     Box(
         modifier = Modifier
+            .size(buttonSize)
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(8.dp)
-            .size(16.dp),
+            .padding((buttonSize - iconSize) / 2),
         contentAlignment = Alignment.Center
     ) {
         content()

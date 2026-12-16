@@ -556,7 +556,7 @@ private fun AudioQuickActions(
                             painter = painterResource(item.iconRes),
                             contentDescription = item.label,
                             tint = Color(NgTheme.colors.onSurface).copy(alpha = 0.78f),
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(if (item.iconRes == R.drawable.ic_more_horiz) 20.dp else 21.dp),
                         )
                     }
                 }

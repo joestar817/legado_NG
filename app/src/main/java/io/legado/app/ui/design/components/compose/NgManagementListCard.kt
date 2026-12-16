@@ -279,9 +279,7 @@ fun NgManagementTrailingIcon(
                 }
             ),
             contentDescription = if (onClick != null) contentDescription else null,
-            modifier = Modifier.size(
-                if (trailing == NgManagementTrailing.DRAG) 20.dp else 24.dp
-            ),
+            modifier = Modifier.size(20.dp),
             tint = colorResource(R.color.ng_on_surface)
         )
     }

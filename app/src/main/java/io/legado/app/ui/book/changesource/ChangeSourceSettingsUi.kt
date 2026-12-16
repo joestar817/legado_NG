@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -219,7 +217,7 @@ internal fun ChangeSourceMoreMenu(
                 NgExpandableActionMenuItem(
                     itemId = MENU_SOURCE_MANAGE,
                     titleRes = R.string.book_source_manage,
-                    iconRes = R.drawable.ic_cfg_source,
+                    iconRes = R.drawable.ic_menu_tabler_books,
                 )
             )
         }
@@ -228,7 +226,7 @@ internal fun ChangeSourceMoreMenu(
                 NgExpandableActionMenuItem(
                     itemId = MENU_REFRESH_LIST,
                     titleRes = R.string.refresh_list,
-                    iconRes = R.drawable.ic_refresh_black_24dp,
+                    iconRes = R.drawable.ic_menu_tabler_refresh,
                 )
             )
         }
@@ -236,7 +234,7 @@ internal fun ChangeSourceMoreMenu(
             NgExpandableActionMenuItem(
                 itemId = MENU_SETTINGS,
                 titleRes = R.string.change_source_settings,
-                iconRes = R.drawable.ic_settings,
+                iconRes = R.drawable.ic_menu_tabler_settings_2,
                 navigation = true,
             )
         )
@@ -245,7 +243,7 @@ internal fun ChangeSourceMoreMenu(
                 itemId = MENU_GROUP,
                 titleRes = 0,
                 title = groupTitle,
-                iconRes = R.drawable.ic_groups,
+                iconRes = R.drawable.ic_menu_tabler_folders,
                 children = buildList {
                     add(
                         NgExpandableActionMenuItem(
@@ -253,6 +251,7 @@ internal fun ChangeSourceMoreMenu(
                             titleRes = 0,
                             title = allGroupsTitle,
                             iconRes = 0,
+                            reserveIndicatorSpace = true,
                             checked = selectedGroup.isBlank(),
                         )
                     )
@@ -263,6 +262,7 @@ internal fun ChangeSourceMoreMenu(
                                 titleRes = 0,
                                 title = group,
                                 iconRes = 0,
+                                reserveIndicatorSpace = true,
                                 checked = selectedGroup == group,
                             )
                         )
@@ -275,7 +275,7 @@ internal fun ChangeSourceMoreMenu(
                 NgExpandableActionMenuItem(
                     itemId = MENU_CLOSE,
                     titleRes = R.string.close,
-                    iconRes = R.drawable.ic_baseline_close,
+                    iconRes = R.drawable.ic_menu_tabler_x,
                 )
             )
         }
@@ -291,13 +291,13 @@ internal fun ChangeSourceMoreMenu(
                     painter = painterResource(R.drawable.ic_grid_menu),
                     contentDescription = stringResource(R.string.menu),
                     tint = Color(NgTheme.colors.onSurface),
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             } else Icon(
-                imageVector = Icons.Rounded.MoreVert,
+                painter = painterResource(R.drawable.ic_more_vert),
                 contentDescription = stringResource(R.string.menu),
                 tint = Color(NgTheme.colors.onSurface),
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         NgExpandableActionMenu(
@@ -318,7 +318,7 @@ internal fun ChangeSourceMoreMenu(
                     }
                 }
             },
-            width = 152.dp,
+            minContentWidth = 136.dp,
             rowMinHeight = 44.dp,
             menuContainerColor = Color(NgTheme.colors.cardContainer).copy(alpha = 1f),
             variant = NgExpandableActionMenuVariant.DRILL_IN,

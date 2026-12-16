@@ -71,13 +71,13 @@ internal fun RssFavoritesScreen(
             RssToolbarAction(
                 R.id.menu_del_group,
                 R.string.delete_select_group,
-                R.drawable.ic_outline_delete,
+                R.drawable.ic_book_info_delete,
                 visible = selectedGroup != null
             ),
             RssToolbarAction(
                 R.id.menu_del_all,
                 R.string.delete_all,
-                R.drawable.ic_outline_delete,
+                R.drawable.ic_book_info_delete,
                 visible = groups.isNotEmpty(),
                 dividerBefore = true
             )

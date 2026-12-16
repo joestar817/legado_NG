@@ -25,22 +25,22 @@ internal fun readSourceActionItems(
     showChapterPay: Boolean,
 ): List<NgActionPopupItem> = buildList {
     if (showLogin) {
-        add(NgActionPopupItem(R.id.menu_login, R.string.login, R.drawable.ic_lock_outline))
+        add(NgActionPopupItem(R.id.menu_login, R.string.login, R.drawable.ic_menu_tabler_login_2))
     }
-    add(NgActionPopupItem(R.id.menu_edit_source, R.string.edit_book_source, R.drawable.ic_edit))
+    add(NgActionPopupItem(R.id.menu_edit_source, R.string.edit_book_source, R.drawable.ic_menu_tabler_edit))
     add(
         NgActionPopupItem(
             itemId = if (sourceEnabled) R.id.menu_disable_source else R.id.menu_enable,
             titleRes = if (sourceEnabled) R.string.disable_book_source else R.string.enable,
             iconRes = if (sourceEnabled) {
-                R.drawable.ic_block_outline
+                R.drawable.ic_menu_tabler_ban
             } else {
-                R.drawable.ic_check_circle_outline
+                R.drawable.ic_menu_tabler_circle_check
             }
         )
     )
     if (showChapterPay) {
-        add(NgActionPopupItem(R.id.menu_chapter_pay, R.string.chapter_pay, R.drawable.ic_check))
+        add(NgActionPopupItem(R.id.menu_chapter_pay, R.string.chapter_pay, R.drawable.ic_menu_tabler_shopping_cart))
     }
 }
 

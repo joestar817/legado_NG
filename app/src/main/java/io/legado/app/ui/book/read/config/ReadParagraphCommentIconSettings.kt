@@ -195,11 +195,11 @@ internal fun ReadParagraphCommentIconSettings(onBack: () -> Unit) {
                     Box {
                         ParagraphIconHeaderButton(R.drawable.ic_more_vert, stringResource(R.string.more)) { menu = true }
                         NgExpandableActionMenu(menu, { menu = false }, listOf(
-                            NgExpandableActionMenuItem(1, R.string.paragraph_icon_new, R.drawable.ic_add, enabled = !busy),
-                            NgExpandableActionMenuItem(2, R.string.paragraph_icon_local, R.drawable.ic_folder_open, enabled = !busy),
-                            NgExpandableActionMenuItem(3, R.string.paragraph_icon_network, R.drawable.ic_web_outline, enabled = !busy),
-                            NgExpandableActionMenuItem(4, R.string.paragraph_icon_clipboard, R.drawable.ic_paste, enabled = !busy),
-                            NgExpandableActionMenuItem(5, R.string.restore_default, R.drawable.ic_restore, dividerBefore = true, enabled = !busy),
+                            NgExpandableActionMenuItem(1, R.string.paragraph_icon_new, R.drawable.ic_menu_tabler_plus, enabled = !busy),
+                            NgExpandableActionMenuItem(2, R.string.paragraph_icon_local, R.drawable.ic_menu_tabler_folder_open, enabled = !busy),
+                            NgExpandableActionMenuItem(3, R.string.paragraph_icon_network, R.drawable.ic_menu_tabler_cloud_download, enabled = !busy),
+                            NgExpandableActionMenuItem(4, R.string.paragraph_icon_clipboard, R.drawable.ic_menu_tabler_clipboard, enabled = !busy),
+                            NgExpandableActionMenuItem(5, R.string.restore_default, R.drawable.ic_menu_tabler_restore, dividerBefore = true, enabled = !busy),
                         ), onItemClick = { item ->
                             menu = false
                             when (item.itemId) {
@@ -217,6 +217,7 @@ internal fun ReadParagraphCommentIconSettings(onBack: () -> Unit) {
                                 5 -> restore = true
                             }
                         }, menuContainerColor = ngDrawerContentCardColor(),
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN)
                     }
                 })
@@ -407,7 +408,7 @@ private fun ParagraphIconItemButton(icon: Int, description: String, enabled: Boo
 @Composable
 private fun ParagraphIconHeaderButton(icon: Int, description: String, onClick: () -> Unit) {
     NgThemeSheetActionButton(onClick = onClick, contentDescription = description, touchSize = 40.dp) {
-        Icon(painterResource(icon), null, Modifier.size(21.dp), Color(NgTheme.colors.onSurfaceVariant))
+        Icon(painterResource(icon), null, Modifier.size(if (icon == R.drawable.ic_more_vert) 20.dp else 21.dp), Color(NgTheme.colors.onSurfaceVariant))
     }
 }
 

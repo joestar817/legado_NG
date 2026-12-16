@@ -197,10 +197,12 @@ internal fun BgmListeningQueue(
                 }
                 NgExpandableActionMenu(modeMenu.expanded, modeMenu::onDismissRequest,
                     BgmRepeatMode.entries.mapIndexed { index, mode ->
-                        NgExpandableActionMenuItem(index + 1, 0, modeIcon(mode), title = mode.label,
+                        NgExpandableActionMenuItem(index + 1, 0, modeMenuIcon(mode), title = mode.label,
+                            reserveIndicatorSpace = true,
                             checked = mode == settings.repeatMode)
-                    } + NgExpandableActionMenuItem(10, 0, R.drawable.ic_bgm_playlist_remove,
+                    } + NgExpandableActionMenuItem(10, 0, R.drawable.ic_menu_tabler_playlist_x,
                         title = "清空列表", enabled = settings.queue.isNotEmpty(), danger = true, dividerBefore = true),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = {
                         modeMenu.close()
                         if (it.itemId == 10) onClear()
@@ -245,11 +247,11 @@ internal fun BgmListeningQueue(
                         )
                     }
                     BgmLocalActions(buildList {
-                        if (index > 0) add(BgmLocalAction("上移", R.drawable.ic_arrow_drop_up,
+                        if (index > 0) add(BgmLocalAction("上移", R.drawable.ic_menu_tabler_arrow_up,
                             { BgmRepository.moveInQueue(track.key, index - 1) }))
-                        if (index < settings.queue.lastIndex) add(BgmLocalAction("下移", R.drawable.ic_arrow_drop_down,
+                        if (index < settings.queue.lastIndex) add(BgmLocalAction("下移", R.drawable.ic_menu_tabler_arrow_down,
                             { BgmRepository.moveInQueue(track.key, index + 1) }))
-                        add(BgmLocalAction("移出当前列表", R.drawable.ic_bgm_playlist_remove,
+                        add(BgmLocalAction("移出当前列表", R.drawable.ic_menu_tabler_playlist_x,
                             { BgmRepository.removeFromQueue(track.key) }, danger = true))
                     })
                 }
@@ -257,6 +259,12 @@ internal fun BgmListeningQueue(
             }
         }
     }
+}
+
+internal fun modeMenuIcon(mode: BgmRepeatMode) = when (mode) {
+    BgmRepeatMode.LIST -> R.drawable.ic_menu_tabler_repeat
+    BgmRepeatMode.ONE -> R.drawable.ic_menu_tabler_repeat_once
+    BgmRepeatMode.SHUFFLE -> R.drawable.ic_menu_tabler_arrows_shuffle
 }
 
 private fun modeIcon(mode: BgmRepeatMode) = when (mode) {

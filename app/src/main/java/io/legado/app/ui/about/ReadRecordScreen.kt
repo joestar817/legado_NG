@@ -65,6 +65,7 @@ import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgDefaultBookCover
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
@@ -261,23 +262,26 @@ private fun ReadRecordSortMenu(
                 NgExpandableActionMenuItem(
                     itemId = MENU_SORT_NAME,
                     titleRes = R.string.sort_by_name,
-                    iconRes = R.drawable.ic_sort,
+                    iconRes = R.drawable.ic_menu_tabler_sort_ascending_letters,
+                    reserveIndicatorSpace = true,
                     checked = sortMode == SORT_NAME,
                 ),
                 NgExpandableActionMenuItem(
                     itemId = MENU_SORT_DURATION,
                     titleRes = R.string.reading_time_sort,
-                    iconRes = R.drawable.ic_mingcute_time_line,
+                    iconRes = R.drawable.ic_menu_tabler_stopwatch,
+                    reserveIndicatorSpace = true,
                     checked = sortMode == SORT_READING_DURATION,
                 ),
                 NgExpandableActionMenuItem(
                     itemId = MENU_SORT_LAST_READ,
                     titleRes = R.string.last_read_time_sort,
-                    iconRes = R.drawable.ic_history,
+                    iconRes = R.drawable.ic_menu_tabler_history,
+                    reserveIndicatorSpace = true,
                     checked = sortMode == SORT_LAST_READ,
                 ),
             ),
-            width = 160.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             offset = DpOffset(0.dp, 4.dp),
             onItemClick = { item ->
                 expanded = false
@@ -313,7 +317,8 @@ private fun ReadRecordMoreMenu(
                 NgExpandableActionMenuItem(
                     itemId = MENU_ENABLE_RECORD,
                     titleRes = R.string.enable_record,
-                    iconRes = R.drawable.ic_check_circle_outline,
+                    iconRes = R.drawable.ic_menu_tabler_circle_check,
+                    reserveIndicatorSpace = true,
                     checked = recordEnabled,
                 ),
                 NgExpandableActionMenuItem(
@@ -324,7 +329,7 @@ private fun ReadRecordMoreMenu(
                     danger = true,
                 ),
             ),
-            width = 148.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             offset = DpOffset(0.dp, 4.dp),
             onItemClick = { item ->
                 expanded = false

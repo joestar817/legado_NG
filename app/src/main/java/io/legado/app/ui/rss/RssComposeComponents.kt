@@ -35,6 +35,7 @@ import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
@@ -65,7 +66,8 @@ data class RssToolbarAction(
     @param:StringRes val titleRes: Int,
     @param:DrawableRes val iconRes: Int,
     val visible: Boolean = true,
-    val dividerBefore: Boolean = false
+    val dividerBefore: Boolean = false,
+    @param:DrawableRes val menuIconRes: Int = iconRes
 )
 
 @Composable
@@ -124,8 +126,9 @@ private fun RssPageTopBar(
                 NgExpandableActionMenu(
                     expanded = menuState.expanded,
                     onDismissRequest = menuState::onDismissRequest,
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     items = actions.drop(1).map {
-                        NgExpandableActionMenuItem(it.id, it.titleRes, it.iconRes, dividerBefore = it.dividerBefore)
+                        NgExpandableActionMenuItem(it.id, it.titleRes, it.menuIconRes, dividerBefore = it.dividerBefore)
                     },
                     onItemClick = {
                         menuState.close()

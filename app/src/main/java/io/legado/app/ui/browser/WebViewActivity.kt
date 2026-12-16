@@ -181,10 +181,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (viewModel.sourceOrigin.isNotEmpty()) {
-            menu.findItem(R.id.menu_disable_source)?.isVisible = true
-            menu.findItem(R.id.menu_delete_source)?.isVisible = true
-        }
+        val hasSource = viewModel.sourceOrigin.isNotEmpty()
+        menu.findItem(R.id.menu_disable_source)?.isVisible = hasSource
+        menu.findItem(R.id.menu_delete_source)?.isVisible = hasSource
         menu.findItem(R.id.menu_show_web_log)?.isChecked = sessionShowWebLog
         return super.onPrepareOptionsMenu(menu)
     }

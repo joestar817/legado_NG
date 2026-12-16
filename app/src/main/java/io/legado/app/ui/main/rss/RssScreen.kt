@@ -46,6 +46,7 @@ import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.ngBackdropPrimaryTextStyle
 
@@ -214,12 +215,12 @@ private fun RssSourceMenu(
 ) {
     val items = remember(source.loginUrl) {
         buildList {
-            add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_edit))
+            add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_menu_tabler_edit))
             add(
                 NgExpandableActionMenuItem(
                     R.id.menu_top,
                     R.string.to_top,
-                    R.drawable.ic_arrow_drop_up
+                    R.drawable.ic_menu_tabler_arrow_bar_to_up
                 )
             )
             if (!source.loginUrl.isNullOrBlank()) {
@@ -227,7 +228,7 @@ private fun RssSourceMenu(
                     NgExpandableActionMenuItem(
                         R.id.menu_login,
                         R.string.login,
-                        R.drawable.ic_lock_outline
+                        R.drawable.ic_menu_tabler_login_2
                     )
                 )
             }
@@ -235,7 +236,7 @@ private fun RssSourceMenu(
                 NgExpandableActionMenuItem(
                     R.id.menu_disable,
                     R.string.disable_source,
-                    R.drawable.ic_baseline_close,
+                    R.drawable.ic_menu_tabler_ban,
                     dividerBefore = true
                 )
             )
@@ -243,7 +244,7 @@ private fun RssSourceMenu(
                 NgExpandableActionMenuItem(
                     R.id.menu_del,
                     R.string.delete,
-                    R.drawable.ic_outline_delete
+                    R.drawable.ic_book_info_delete
                 )
             )
         }
@@ -253,6 +254,6 @@ private fun RssSourceMenu(
         onDismissRequest = onDismiss,
         items = items,
         onItemClick = { onAction(it.itemId) },
-        width = 168.dp
+        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT
     )
 }

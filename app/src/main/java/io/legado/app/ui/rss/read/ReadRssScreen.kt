@@ -47,21 +47,21 @@ internal fun ReadRssScreen(
                         RssToolbarAction(
                             R.id.menu_rss_star,
                             if (starred) R.string.in_favorites else R.string.out_favorites,
-                            if (starred) R.drawable.ic_star else R.drawable.ic_star_border
+                            if (starred) R.drawable.ic_menu_tabler_star_filled else R.drawable.ic_menu_tabler_star
                         )
                     )
                     add(
                         RssToolbarAction(
                             R.id.menu_share_it,
                             R.string.share,
-                            R.drawable.ic_share
+                            R.drawable.ic_menu_tabler_share
                         )
                     )
                     add(
                         RssToolbarAction(
                             R.id.menu_aloud,
                             if (ttsPlaying) R.string.aloud_stop else R.string.read_aloud,
-                            if (ttsPlaying) R.drawable.ic_stop_black_24dp else R.drawable.ic_volume_up
+                            if (ttsPlaying) R.drawable.ic_menu_tabler_player_stop else R.drawable.ic_menu_tabler_volume
                         )
                     )
                     if (loginVisible) {
@@ -69,7 +69,7 @@ internal fun ReadRssScreen(
                             RssToolbarAction(
                                 R.id.menu_login,
                                 R.string.login,
-                                R.drawable.ic_lock_outline
+                                R.drawable.ic_menu_tabler_login_2
                             )
                         )
                     }
@@ -77,29 +77,29 @@ internal fun ReadRssScreen(
                         RssToolbarAction(
                             R.id.menu_browser_open,
                             R.string.open_in_browser,
-                            R.drawable.ic_web_outline
+                            R.drawable.ic_menu_tabler_world
                         )
                     )
                     add(
                         RssToolbarAction(
                             R.id.menu_read_record,
                             R.string.read_record,
-                            R.drawable.ic_history
+                            R.drawable.ic_menu_tabler_history
                         )
                     )
                     add(
                         RssToolbarAction(
                             R.id.menu_edit_source,
                             R.string.edit_source,
-                            R.drawable.ic_edit
+                            R.drawable.ic_menu_tabler_edit
                         )
                     )
-                    add(RssToolbarAction(R.id.menu_log, R.string.log, R.drawable.ic_code))
+                    add(RssToolbarAction(R.id.menu_log, R.string.log, R.drawable.ic_menu_tabler_file_text))
                     add(
                         RssToolbarAction(
                             R.id.menu_network_log,
                             R.string.network_request_log,
-                            R.drawable.ic_web_outline
+                            R.drawable.ic_menu_tabler_activity
                         )
                     )
                 },

@@ -62,6 +62,8 @@ import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFileEntryIcon
 import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
@@ -271,33 +273,34 @@ private fun RemoteBookTopBar(
                         NgExpandableActionMenuItem(
                             itemId = R.id.menu_server_config,
                             titleRes = R.string.server_config,
-                            iconRes = R.drawable.ic_settings,
+                            iconRes = R.drawable.ic_menu_tabler_settings_2,
                         ),
                         NgExpandableActionMenuItem(
                             itemId = R.id.menu_help,
                             titleRes = R.string.help,
-                            iconRes = R.drawable.ic_help,
+                            iconRes = R.drawable.ic_menu_tabler_help,
                         ),
                         NgExpandableActionMenuItem(
                             itemId = R.id.menu_log,
                             titleRes = R.string.log,
-                            iconRes = R.drawable.ic_bug_report,
+                            iconRes = R.drawable.ic_menu_tabler_file_text,
                             dividerBefore = true,
                         ),
                         NgExpandableActionMenuItem(
                             itemId = R.id.menu_network_log,
                             titleRes = R.string.network_request_log,
-                            iconRes = R.drawable.ic_web_outline,
+                            iconRes = R.drawable.ic_menu_tabler_activity,
                         ),
                     ),
                     onItemClick = { item ->
                         menuExpanded = false
                         onMenuAction(item.itemId)
                     },
-                    width = 188.dp,
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     rowMinHeight = 40.dp,
                     menuContainerColor = cardColor,
-                    offset = DpOffset(x = (-144).dp, y = 0.dp),
+                    offset = DpOffset(x = 8.dp, y = 0.dp),
+                    variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
                 )
             }
         }
@@ -513,13 +516,15 @@ private fun RemoteDirectoryUtilityRow(
                     NgExpandableActionMenuItem(
                         itemId = R.id.menu_sort_name,
                         titleRes = R.string.sort_by_name,
-                        iconRes = R.drawable.ic_baseline_sort_24,
+                        iconRes = R.drawable.ic_menu_tabler_sort_ascending_letters,
+                        reserveIndicatorSpace = true,
                         checked = sortKey == RemoteBookSort.Name,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = R.id.menu_sort_time,
                         titleRes = R.string.sort_by_lastUpdateTime,
-                        iconRes = R.drawable.ic_history,
+                        iconRes = R.drawable.ic_menu_tabler_clock,
+                        reserveIndicatorSpace = true,
                         checked = sortKey == RemoteBookSort.Default,
                     ),
                 ),
@@ -533,10 +538,10 @@ private fun RemoteDirectoryUtilityRow(
                         },
                     )
                 },
-                width = 168.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 rowMinHeight = 40.dp,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
-                offset = DpOffset(x = (-104).dp, y = 0.dp),
+                variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
             )
         }
     }

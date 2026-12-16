@@ -1100,7 +1100,7 @@ private fun PlayerQuickActions(
                             painter = painterResource(item.iconRes),
                             contentDescription = item.label,
                             tint = Color(NgTheme.colors.onSurface).copy(alpha = 0.78f),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(if (item.iconRes == R.drawable.ic_more_horiz) 20.dp else 22.dp),
                         )
                     }
                 }

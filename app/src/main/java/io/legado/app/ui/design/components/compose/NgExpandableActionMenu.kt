@@ -104,6 +104,8 @@ data class NgExpandableActionMenuItem(
     val enabled: Boolean = true,
     val navigation: Boolean = false,
     val leadingIconSize: Dp = LeadingIconSlotSize,
+    /** 仅用于测宽，未选中时也给可能出现的选中圈留位。 */
+    val reserveIndicatorSpace: Boolean = false,
 )
 
 enum class NgExpandableActionMenuVariant {
@@ -117,64 +119,83 @@ enum class NgExpandableActionMenuWidthVariant(val width: Dp?) {
     CONTENT(null),
     STANDARD(152.dp),
     GROUPED_LABELS(160.dp),
+    /** 只测量当前可见的菜单层级，展开后按内容重新确定宽度。 */
+    VISIBLE_CONTENT(null),
 }
 
 @Composable
 internal fun rememberNgExpandableActionMenuContentWidth(
     items: List<NgExpandableActionMenuItem>,
+    minWidth: Dp = 96.dp,
+    expandedItemIds: Set<Int>? = null,
 ): Dp {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val textStyle = MaterialTheme.typography.bodyMedium
-    val minWidth = 96.dp
     val maxWidth = (configuration.screenWidthDp.dp - 16.dp)
-        .coerceAtMost(240.dp)
-        .coerceAtLeast(minWidth)
+        .coerceIn(96.dp, 240.dp)
 
-    return remember(items, configuration, density, textStyle, maxWidth) {
-        fun itemTitle(item: NgExpandableActionMenuItem): String {
-            return item.title ?: item.titleRes
+    return remember(items, configuration, density, textStyle, minWidth, maxWidth, expandedItemIds) {
+        density.measureNgActionMenuWidth(items, minWidth, maxWidth, expandedItemIds) { item ->
+            val title = item.title ?: item.titleRes
                 .takeIf { it != 0 }
-                ?.let { titleRes -> context.getString(titleRes) }
+                ?.let { context.getString(it) }
                 .orEmpty()
+            textMeasurer.measure(
+                text = AnnotatedString(title),
+                style = textStyle,
+                maxLines = 1,
+            ).size.width
         }
+    }
+}
 
-        fun groupWidthPx(group: List<NgExpandableActionMenuItem>): Float {
-            if (group.isEmpty()) return 0f
-            val reserveIconSpace = group.any {
-                it.iconRes != 0 || it.themedIconKind != null
+internal fun Density.measureNgActionMenuWidth(
+    items: List<NgExpandableActionMenuItem>,
+    minWidth: Dp,
+    maxWidth: Dp,
+    expandedItemIds: Set<Int>?,
+    measureTitlePx: (NgExpandableActionMenuItem) -> Int,
+): Dp {
+    // null 保留原有的整棵菜单测宽。空集合表示当前只显示首层。
+    fun groupWidthPx(group: List<NgExpandableActionMenuItem>): Float {
+        if (group.isEmpty()) return 0f
+        val reserveIconSpace = group.any { it.iconRes != 0 || it.themedIconKind != null }
+        return group.maxOf { item ->
+            var fixedWidth = 24.dp
+            if (reserveIconSpace) fixedWidth += 30.dp
+            fixedWidth += when (item.selectionStyle) {
+                NgMenuSelectionStyle.INDICATOR ->
+                    if (item.checked || item.reserveIndicatorSpace) 30.dp else 0.dp
+                NgMenuSelectionStyle.TEXT_ONLY -> 0.dp
+                // Allow for separate pixel rounding of the compact row's slots.
+                NgMenuSelectionStyle.COMPACT_CHECK -> CompactCheckSpacing + CompactCheckSize + 2.dp
             }
-            return group.maxOf { item ->
-                val textWidthPx = textMeasurer.measure(
-                    text = AnnotatedString(itemTitle(item)),
-                    style = textStyle,
-                    maxLines = 1,
-                ).size.width.toFloat()
-                var fixedWidthDp = 24.dp
-                if (reserveIconSpace) fixedWidthDp += 30.dp
-                fixedWidthDp += when (item.selectionStyle) {
-                    NgMenuSelectionStyle.INDICATOR -> if (item.checked) 30.dp else 0.dp
-                    NgMenuSelectionStyle.TEXT_ONLY -> 0.dp
-                    // Allow for separate pixel rounding of the compact row's slots.
-                    NgMenuSelectionStyle.COMPACT_CHECK -> CompactCheckSpacing + CompactCheckSize + 2.dp
-                }
-                if (item.children.isNotEmpty() || item.navigation) fixedWidthDp += 30.dp
-                val rowWidthPx = textWidthPx + with(density) { fixedWidthDp.toPx() }
-                maxOf(rowWidthPx, groupWidthPx(item.children))
+            if (item.children.isNotEmpty() || item.navigation) fixedWidth += 30.dp
+            val rowWidth = measureTitlePx(item) + fixedWidth.toPx()
+            if (expandedItemIds == null || (item.enabled && item.itemId in expandedItemIds)) {
+                maxOf(rowWidth, groupWidthPx(item.children))
+            } else {
+                rowWidth
             }
         }
+    }
 
-        with(density) { groupWidthPx(items).toDp() }
-            .coerceIn(minWidth, maxWidth)
+    val measured = groupWidthPx(items).toDp()
+    return if (expandedItemIds == null) {
+        measured.coerceAtLeast(minWidth).coerceAtMost(maxWidth)
+    } else {
+        fitNgMenuWidth(measured, minWidth, maxWidth)
     }
 }
 
 /**
  * Reading NG 可原位展开的轻量操作菜单。
  *
- * 子项与一级项共用同一水平栅格，展开只改变内容高度，不创建二级窗口。
+ * 子项与一级项共用同一水平栅格，默认展开只改变高度。VISIBLE_CONTENT 可随展开项调整宽度。
+ * bottomPointerAnchorX 指定尖角对准触发区域内距起始边的位置，未指定时沿用原始偏移。
  */
 @Composable
 fun NgExpandableActionMenu(
@@ -197,16 +218,26 @@ fun NgExpandableActionMenu(
     widthVariant: NgExpandableActionMenuWidthVariant =
         NgExpandableActionMenuWidthVariant.CONTENT,
     sideSlideAnchorGap: Dp = 16.dp,
+    minContentWidth: Dp = 96.dp,
+    bottomPointerAnchorX: Dp? = null,
 ) {
     val pane = LocalNgPaneBounds.current
     val density = LocalDensity.current
-    val requestedWidth = width ?: widthVariant.width ?: rememberNgExpandableActionMenuContentWidth(items)
-    val resolvedWidth = if (pane == null) requestedWidth else requestedWidth.coerceAtMost(
-        (with(density) { pane.width.toDp() } - 16.dp).coerceAtLeast(1.dp)
-    )
     var expandedItemIds by remember(items, defaultExpandedItemIds) {
         mutableStateOf(defaultExpandedItemIds)
     }
+    val requestedWidth = width ?: widthVariant.width ?: rememberOpenMenuWidth(expanded, minContentWidth) {
+        rememberNgExpandableActionMenuContentWidth(
+            items = items,
+            minWidth = minContentWidth,
+            expandedItemIds = if (widthVariant == NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT) {
+                expandedItemIds
+            } else null,
+        )
+    }
+    val resolvedWidth = if (pane == null) requestedWidth else requestedWidth.coerceAtMost(
+        (with(density) { pane.width.toDp() } - 16.dp).coerceAtLeast(1.dp)
+    )
 
     if (variant == NgExpandableActionMenuVariant.SIDE_SLIDE) {
         NgSideSlideExpandableActionMenu(
@@ -282,7 +313,10 @@ fun NgExpandableActionMenu(
             },
             onItemClick = onItemClick,
             modifier = modifier,
-            offset = offset,
+            offset = if (bottomPointerAnchorX == null) offset else DpOffset(
+                x = offset.x + bottomPointerAnchorX + bottomPointerEndOffset - resolvedWidth,
+                y = offset.y,
+            ),
             width = resolvedWidth,
             rowMinHeight = rowMinHeight,
             shape = shape,

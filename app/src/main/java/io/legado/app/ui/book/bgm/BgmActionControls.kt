@@ -47,26 +47,28 @@ internal fun BgmToolbarMenu(
                 enabled = enabled && action.enabled, danger = action.danger))
         }
         if (!sortOptions.isNullOrEmpty()) add(NgExpandableActionMenuItem(
-            BGM_SORT_MENU_ID, 0, R.drawable.ic_swap_vert, title = "排序",
+            BGM_SORT_MENU_ID, 0, R.drawable.ic_menu_tabler_sort_descending, title = "排序",
             enabled = enabled && sortEnabled, dividerBefore = actions.isNotEmpty(),
             children = buildList {
                 if (loadedOnly) add(NgExpandableActionMenuItem(BGM_SORT_MENU_ID - 1, 0, 0,
                     title = "仅排序已加载歌曲", enabled = false))
                 sortOptions.forEachIndexed { index, title ->
                     add(NgExpandableActionMenuItem(BGM_SORT_MENU_ID + index + 1, 0, 0,
-                        title = title, checked = selectedSortIndex == index))
+                        title = title, reserveIndicatorSpace = true, checked = selectedSortIndex == index))
                 }
             },
         ))
     }
     Box {
         if (listening) BgmListeningToolbarAction(R.drawable.ic_bgm_grid_menu, "更多", menu::onAnchorClick, enabled)
-        else NgFloatingToolbarActionButton(R.drawable.ic_bgm_grid_menu, "更多", menu::onAnchorClick, enabled = enabled)
+        else NgFloatingToolbarActionButton(R.drawable.ic_grid_menu, "更多", menu::onAnchorClick, enabled = enabled)
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest, items,
             variant = if (listening) NgExpandableActionMenuVariant.DROPDOWN
                 else NgExpandableActionMenuVariant.SIDE_SLIDE,
             menuContainerColor = if (listening) Color(NgTheme.colors.surfaceContainerHigh) else null,
             properties = PopupProperties(focusable = true, clippingEnabled = !listening),
+            minContentWidth = 136.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menu.close()
                 val sortIndex = item.itemId - BGM_SORT_MENU_ID - 1
@@ -123,17 +125,30 @@ internal fun BgmSelectionDock(
                                 menu.close()
                                 actions.getOrNull(item.itemId - 1)?.takeIf { enabled && it.enabled }?.action?.invoke()
                             },
-                            width = 174.dp, rowMinHeight = 36.dp,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT, rowMinHeight = 36.dp,
                             bottomPointerHeight = 8.dp, bottomPointerWidth = 18.dp, bottomPointerEndOffset = 65.dp,
                             menuContainerColor = if (listening) Color(NgTheme.colors.surfaceContainerHigh)
                                 else colorResource(R.color.ng_surface_card),
-                            offset = DpOffset((-89).dp, (-12).dp),
+                            bottomPointerAnchorX = 20.dp,
+                            offset = DpOffset(x = 0.dp, y = (-12).dp),
                             properties = PopupProperties(focusable = true),
                         )
                     },
                 )
             }
         }
+    }
+}
+
+internal fun bgmSortMenuItems(
+    options: List<String>,
+    selectedIndex: Int,
+    loadedOnly: Boolean,
+): List<NgExpandableActionMenuItem> = buildList {
+    if (loadedOnly) add(NgExpandableActionMenuItem(-1, 0, 0, title = "仅排序已加载歌曲", enabled = false))
+    options.forEachIndexed { index, title ->
+        add(NgExpandableActionMenuItem(index + 1, 0, 0, title = title,
+            reserveIndicatorSpace = true, checked = selectedIndex == index, dividerBefore = loadedOnly && index == 0))
     }
 }
 
@@ -150,13 +165,7 @@ internal fun BgmSortMenu(
     Box {
         NgFloatingToolbarActionButton(R.drawable.ic_swap_vert, "排序", menu::onAnchorClick, enabled = enabled)
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest,
-            buildList {
-                if (loadedOnly) add(NgExpandableActionMenuItem(-1, 0, 0, title = "仅排序已加载歌曲", enabled = false))
-                options.forEachIndexed { index, title ->
-                    add(NgExpandableActionMenuItem(index + 1, 0, 0, title = title,
-                        checked = selectedIndex == index, dividerBefore = loadedOnly && index == 0))
-                }
-            },
+            items = bgmSortMenuItems(options, selectedIndex, loadedOnly),
             onItemClick = { item ->
                 menu.close()
                 if (enabled && item.itemId in 1..options.size) onSelect(item.itemId - 1)

@@ -66,6 +66,8 @@ import io.legado.app.ui.design.components.compose.NgChoiceDialogList
 import io.legado.app.ui.design.components.compose.NgDialogSelectAllRow
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFileEntryIcon
 import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
@@ -248,10 +250,11 @@ private fun ImportBookTopBar(
                             menuExpanded = false
                             onDeleteSelected()
                         },
-                        width = 148.dp,
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                         rowMinHeight = 40.dp,
                         menuContainerColor = cardColor,
-                        offset = DpOffset(x = (-104).dp, y = 0.dp),
+                        offset = DpOffset(x = 8.dp, y = 0.dp),
+                        variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
                     )
                 }
             }
@@ -438,19 +441,22 @@ private fun DirectoryUtilityRow(
                     NgExpandableActionMenuItem(
                         itemId = R.id.menu_sort_name,
                         titleRes = R.string.sort_by_name,
-                        iconRes = R.drawable.ic_baseline_sort_24,
+                        iconRes = R.drawable.ic_menu_tabler_sort_ascending_letters,
+                        reserveIndicatorSpace = true,
                         checked = sort == 0,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = R.id.menu_sort_size,
                         titleRes = R.string.sort_by_size,
-                        iconRes = R.drawable.ic_storage_black_24dp,
+                        iconRes = R.drawable.ic_menu_tabler_database,
+                        reserveIndicatorSpace = true,
                         checked = sort == 1,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = R.id.menu_sort_time,
                         titleRes = R.string.sort_by_time,
-                        iconRes = R.drawable.ic_history,
+                        iconRes = R.drawable.ic_menu_tabler_clock,
+                        reserveIndicatorSpace = true,
                         checked = sort == 2,
                     ),
                 ),
@@ -464,10 +470,10 @@ private fun DirectoryUtilityRow(
                         },
                     )
                 },
-                width = 152.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 rowMinHeight = 40.dp,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
-                offset = DpOffset(x = (-88).dp, y = 0.dp),
+                variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
             )
         }
     }

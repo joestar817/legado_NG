@@ -56,6 +56,8 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
+import io.legado.app.ui.design.components.compose.NgIconMenuItem
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import kotlinx.coroutines.launch
 
 @Composable
@@ -166,10 +168,21 @@ internal fun VideoEpisodeSheet(
                             Box {
                                 EpisodeIcon(if (descending) R.drawable.ic_catalog_sort_descending else R.drawable.ic_catalog_sort_ascending,
                                     "选集选项", { menu = true; focus.clearFocus() })
-                                DropdownMenu(menu, { menu = false }, containerColor = colors.cell) {
-                                    DropdownMenuItem(text = { Text(if (descending) "正序" else "倒序", color = colors.content) },
-                                        onClick = { descending = !descending; menu = false })
-                                    DropdownMenuItem(text = { Text(if (grid) "列表" else "网格", color = colors.content) },
+                                val order = if (descending) "正序" else "倒序"
+                                val layout = if (grid) "列表" else "网格"
+                                val locate = "定位当前集"
+                                DropdownMenu(
+                                    menu, { menu = false }, containerColor = colors.cell,
+                                    modifier = Modifier.width(rememberNgIconMenuWidth(listOf(order, layout, locate), expanded = menu)),
+                                ) {
+                                    NgIconMenuItem(
+                                        order, R.drawable.ic_menu_tabler_arrows_up_down,
+                                        color = colors.content, minHeight = 48.dp,
+                                        onClick = { descending = !descending; menu = false },
+                                    )
+                                    NgIconMenuItem(
+                                        layout, if (grid) R.drawable.ic_menu_tabler_list else R.drawable.ic_menu_tabler_layout_grid,
+                                        color = colors.content, minHeight = 48.dp,
                                         onClick = {
                                             val index = if (showGrid) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
                                             grid = !grid; menu = false
@@ -180,8 +193,11 @@ internal fun VideoEpisodeSheet(
                                                 }
                                             }
                                         })
-                                    DropdownMenuItem(text = { Text("定位当前集", color = colors.content) },
-                                        onClick = { menu = false; locateCurrent() })
+                                    NgIconMenuItem(
+                                        locate, R.drawable.ic_menu_tabler_target,
+                                        color = colors.content, minHeight = 48.dp,
+                                        onClick = { menu = false; locateCurrent() },
+                                    )
                                 }
                             }
                         }

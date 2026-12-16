@@ -25,6 +25,7 @@ import io.legado.app.help.book.menuCapabilities
 import io.legado.app.model.localBook.canExtractOriginalCover
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -144,13 +145,15 @@ internal fun BookshelfManageBottomDock(
                                 menuState.close()
                                 onAction(item.toDockAction())
                             },
-                            width = 152.dp,
+                            minContentWidth = 152.dp,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             rowMinHeight = 36.dp,
                             bottomPointerHeight = 8.dp,
                             bottomPointerWidth = 18.dp,
                             bottomPointerEndOffset = 65.dp,
                             menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(x = (-67).dp, y = (-12).dp),
+                            bottomPointerAnchorX = 20.dp,
+                            offset = DpOffset(x = 0.dp, y = (-12).dp),
                         )
                     },
                 )
@@ -164,57 +167,57 @@ private fun dockMoreItems(): List<NgExpandableActionMenuItem> = listOf(
     NgExpandableActionMenuItem(
         itemId = CACHE_ACTION_ID,
         titleRes = R.string.book_cache,
-        iconRes = R.drawable.ic_bookshelf_manage_cache,
+        iconRes = R.drawable.ic_menu_tabler_download,
     ),
     NgExpandableActionMenuItem(
         itemId = EXPORT_CONTENT_ACTION_ID,
         titleRes = R.string.export,
-        iconRes = R.drawable.ic_bookshelf_manage_export_content,
+        iconRes = R.drawable.ic_menu_tabler_file_export,
     ),
     NgExpandableActionMenuItem(
         itemId = GROUP_ACTION_ID,
         titleRes = R.string.group,
-        iconRes = R.drawable.ic_bookshelf_manage_group,
+        iconRes = R.drawable.ic_menu_tabler_folder,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_export_selection,
         titleRes = R.string.export_book_source,
-        iconRes = R.drawable.ic_bookshelf_manage_export_source,
+        iconRes = R.drawable.ic_menu_tabler_folder_share,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_change_source,
         titleRes = R.string.change_source_batch,
-        iconRes = R.drawable.ic_bookshelf_manage_change_source,
+        iconRes = R.drawable.ic_menu_tabler_arrows_exchange,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_update_enable,
         titleRes = R.string.allow_update,
-        iconRes = R.drawable.ic_bookshelf_manage_allow_update,
+        iconRes = R.drawable.ic_menu_tabler_circle_check,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_update_disable,
         titleRes = R.string.disable_update,
-        iconRes = R.drawable.ic_bookshelf_manage_disable_update,
+        iconRes = R.drawable.ic_menu_tabler_ban,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_remove_to_group,
         titleRes = R.string.set_ungrouped,
-        iconRes = R.drawable.ic_bookshelf_manage_ungroup,
+        iconRes = R.drawable.ic_menu_tabler_folder_off,
     ),
     NgExpandableActionMenuItem(
         itemId = UPDATE_COVER_ACTION_ID,
         titleRes = R.string.update_book_cover,
-        iconRes = R.drawable.ic_bookshelf_manage_cover,
+        iconRes = R.drawable.ic_menu_tabler_photo_search,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_clear_cache,
         titleRes = R.string.clear_cache,
-        iconRes = R.drawable.ic_bookshelf_manage_clear_cache,
+        iconRes = R.drawable.ic_menu_tabler_eraser,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_del_selection,
         titleRes = R.string.delete,
-        iconRes = R.drawable.ic_bookshelf_manage_delete,
+        iconRes = R.drawable.ic_book_info_delete,
         dividerBefore = true,
         danger = true
     )

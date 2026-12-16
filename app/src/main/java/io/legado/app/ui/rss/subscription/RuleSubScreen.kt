@@ -37,6 +37,7 @@ import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFormDensity
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
@@ -176,15 +177,16 @@ internal fun RuleSubScreen(
                                 NgExpandableActionMenuItem(
                                     R.id.menu_edit,
                                     R.string.edit,
-                                    R.drawable.ic_edit
+                                    R.drawable.ic_menu_tabler_edit
                                 ),
                                 NgExpandableActionMenuItem(
                                     R.id.menu_del,
                                     R.string.delete,
-                                    R.drawable.ic_outline_delete,
+                                    R.drawable.ic_book_info_delete,
                                     dividerBefore = true
                                 )
                             ),
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             onItemClick = { menuItem ->
                                 menuExpanded = false
                                 when (menuItem.itemId) {

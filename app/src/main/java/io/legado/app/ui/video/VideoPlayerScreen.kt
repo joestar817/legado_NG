@@ -124,7 +124,9 @@ fun VideoPlayerScreen(
                                     more = false
                                     if (item.itemId == R.id.menu_config_settings) panel = "settings"
                                     else onAction(item.itemId)
-                                }, properties = PopupProperties(focusable = true))
+                                },
+                                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                                properties = PopupProperties(focusable = true))
                             }
                         }
                         if (!windowed || locked) TextButton(onClick = {
@@ -269,7 +271,7 @@ fun VideoPlayerScreen(
 
 @Composable
 internal fun VideoIcon(icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick, modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(24.dp), tint = Color.White) }
+    IconButton(onClick, modifier.size(48.dp)) { Icon(painterResource(icon), label, Modifier.size(if (icon == R.drawable.ic_more_vert) 20.dp else 24.dp), tint = Color.White) }
 }
 
 @Composable
@@ -320,15 +322,15 @@ private fun ChapterStrip(chapters: List<BookChapter>, selected: Int, onSelect: (
 }
 
 private fun videoMoreItems() = buildList {
-    fun item(id: Int, title: Int, icon: Int = R.drawable.ic_cfg_about) = add(NgExpandableActionMenuItem(id, title, icon))
-    if ((VideoPlay.source as? BookSource)?.customButton == true) item(R.id.menu_custom_btn, R.string.custom_button, R.drawable.ic_custom)
-    item(R.id.menu_config_settings, R.string.config_settings, R.drawable.ic_settings)
-    if (!VideoPlay.source?.loginUrl.isNullOrBlank()) item(R.id.menu_login, R.string.login, R.drawable.ic_lock_outline)
-    item(R.id.menu_copy_video_url, R.string.copy_play_url, R.drawable.ic_copy)
-    item(R.id.menu_open_other_video_player, R.string.open_other_video_player)
-    item(R.id.menu_edit_source, R.string.edit_book_source, R.drawable.ic_edit)
-    item(R.id.menu_log, R.string.log, R.drawable.ic_bug_report)
-    item(R.id.menu_network_log, R.string.network_request_log, R.drawable.ic_network_check)
+    fun item(id: Int, title: Int, icon: Int) = add(NgExpandableActionMenuItem(id, title, icon))
+    if ((VideoPlay.source as? BookSource)?.customButton == true) item(R.id.menu_custom_btn, R.string.custom_button, R.drawable.ic_menu_tabler_adjustments_horizontal)
+    item(R.id.menu_config_settings, R.string.config_settings, R.drawable.ic_menu_tabler_settings_2)
+    if (!VideoPlay.source?.loginUrl.isNullOrBlank()) item(R.id.menu_login, R.string.login, R.drawable.ic_menu_tabler_login_2)
+    item(R.id.menu_copy_video_url, R.string.copy_play_url, R.drawable.ic_menu_tabler_copy)
+    item(R.id.menu_open_other_video_player, R.string.open_other_video_player, R.drawable.ic_menu_tabler_player_play)
+    item(R.id.menu_edit_source, R.string.edit_book_source, R.drawable.ic_menu_tabler_edit)
+    item(R.id.menu_log, R.string.log, R.drawable.ic_menu_tabler_file_text)
+    item(R.id.menu_network_log, R.string.network_request_log, R.drawable.ic_menu_tabler_activity)
 }
 
 @Composable

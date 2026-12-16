@@ -42,6 +42,7 @@ import io.legado.app.R
 import io.legado.app.help.ai.AiSkillDefinition
 import io.legado.app.ui.design.components.NgManagementListCardVariant
 import io.legado.app.ui.design.components.NgStatusTagSpec
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgManagementLeadingText
 import io.legado.app.ui.design.components.compose.NgManagementListCard
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
@@ -134,17 +135,17 @@ private fun AiSkillListTopBar(
             NgExpandableActionMenuItem(
                 itemId = SKILL_ACTION_ADD,
                 titleRes = R.string.ai_skill_add,
-                iconRes = R.drawable.ic_add,
+                iconRes = R.drawable.ic_menu_tabler_plus,
             ),
             NgExpandableActionMenuItem(
                 itemId = SKILL_ACTION_IMPORT_LOCAL,
                 titleRes = R.string.ai_skill_import_file,
-                iconRes = R.drawable.ic_import,
+                iconRes = R.drawable.ic_menu_tabler_folder_open,
             ),
             NgExpandableActionMenuItem(
                 itemId = SKILL_ACTION_IMPORT_URL,
                 titleRes = R.string.ai_skill_import_github,
-                iconRes = R.drawable.ic_add_online,
+                iconRes = R.drawable.ic_menu_tabler_link_plus,
             ),
         )
     }
@@ -166,6 +167,7 @@ private fun AiSkillListTopBar(
                 variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     when (item.itemId) {

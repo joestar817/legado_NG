@@ -32,11 +32,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import io.legado.app.ui.design.components.compose.fitNgMenuWidth
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -744,13 +746,14 @@ class TextActionMenu(private val context: ComponentActivity, private val callBac
             setNoteEditorVisible(false)
         }
         val parentView = popupParentView ?: return
-        if (moreActions.isEmpty() || !isShowing) return
+        val menuActions = moreActions
+        if (menuActions.isEmpty() || !isShowing) return
 
         dismissMoreMenu()
         moreMenuVisibleState.value = true
 
         val gap = TEXT_SELECTION_MORE_PANEL_GAP_DP.dpToPx()
-        val desiredHeight = textSelectionMoreMenuHeightDp(moreActions.size).dpToPx()
+        val desiredHeight = textSelectionMoreMenuHeightDp(menuActions.size).dpToPx()
         val availableAbove = (toolbarY - gap - menuSafeTop).coerceAtLeast(0)
         val availableBelow = (
             menuSafeBottom - toolbarY - toolbarHeight - gap
@@ -759,8 +762,14 @@ class TextActionMenu(private val context: ComponentActivity, private val callBac
         val availableHeight = if (placeAbove) availableAbove else availableBelow
         val panelHeight = desiredHeight.coerceAtMost(availableHeight).coerceAtLeast(1)
         val safeWidth = (menuSafeRight - menuSafeLeft).coerceAtLeast(1)
-        val panelWidth = TEXT_SELECTION_MORE_PANEL_WIDTH_DP.dpToPx()
-            .coerceAtMost(safeWidth)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = NgThemeRuntimeAssets.appTypeface(context)
+            textSize = spToPx(14)
+        }
+        val density = context.resources.displayMetrics.density
+        val longest = menuActions.maxOf { paint.measureText(it.title) }
+        val widthDp = fitNgMenuWidth((longest / density + 54f).dp, 96.dp, 240.dp)
+        val panelWidth = (widthDp.value * density).roundToInt().coerceAtMost(safeWidth)
         val maxX = (menuSafeRight - panelWidth).coerceAtLeast(menuSafeLeft)
         val panelX = (toolbarX + toolbarWidth - panelWidth)
             .coerceIn(menuSafeLeft, maxX)

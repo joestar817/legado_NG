@@ -73,6 +73,7 @@ import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgLazyListFastScroller
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
@@ -582,7 +583,7 @@ private fun ChangeBookSourceResultRow(
                         SOURCE_ACTION_DELETE -> onAction(ChangeChapterSourceAction.DELETE)
                     }
                 },
-                width = 144.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 menuContainerColor = Color(NgTheme.colors.cardContainer).copy(alpha = 1f),
             )
         }
@@ -604,28 +605,28 @@ private fun changeBookSourceActionMenuItems(): List<NgExpandableActionMenuItem> 
     NgExpandableActionMenuItem(
         SOURCE_ACTION_TOP,
         R.string.to_top,
-        R.drawable.ic_arrow_drop_up,
+        R.drawable.ic_menu_tabler_arrow_bar_to_up,
     ),
     NgExpandableActionMenuItem(
         SOURCE_ACTION_BOTTOM,
         R.string.to_bottom,
-        R.drawable.ic_arrow_down,
+        R.drawable.ic_menu_tabler_arrow_bar_to_down,
     ),
     NgExpandableActionMenuItem(
         SOURCE_ACTION_EDIT,
         R.string.edit_source,
-        R.drawable.ic_edit,
+        R.drawable.ic_menu_tabler_edit,
     ),
     NgExpandableActionMenuItem(
         SOURCE_ACTION_DISABLE,
         R.string.disable_source,
-        R.drawable.ic_baseline_close,
+        R.drawable.ic_menu_tabler_ban,
         dividerBefore = true,
     ),
     NgExpandableActionMenuItem(
         SOURCE_ACTION_DELETE,
         R.string.delete_source,
-        R.drawable.ic_outline_delete,
+        R.drawable.ic_book_info_delete,
     ),
 )
 

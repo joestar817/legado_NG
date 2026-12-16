@@ -40,7 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.UUID
 
 internal data class BgmLocalAction(val title: String, val icon: Int, val action: () -> Unit,
-    val danger: Boolean = false, val checked: Boolean = false, val divider: Boolean = false)
+    val danger: Boolean = false, val checked: Boolean? = null, val divider: Boolean = false)
 
 @Composable
 internal fun BgmLocalActions(actions: List<BgmLocalAction>, enabled: Boolean = true,
@@ -52,7 +52,9 @@ internal fun BgmLocalActions(actions: List<BgmLocalAction>, enabled: Boolean = t
         else BgmTrackActionButton(anchorIcon, anchorDescription, menu::onAnchorClick, enabled)
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest,
             actions.mapIndexed { index, item -> NgExpandableActionMenuItem(index + 1, 0, item.icon,
-                title = item.title, danger = item.danger, checked = item.checked, dividerBefore = item.divider) },
+                title = item.title, danger = item.danger, checked = item.checked == true,
+                reserveIndicatorSpace = item.checked != null, dividerBefore = item.divider) },
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item -> menu.close(); actions.getOrNull(item.itemId - 1)?.action?.invoke() },
             variant = if (toolbar) NgExpandableActionMenuVariant.SIDE_SLIDE else NgExpandableActionMenuVariant.DROPDOWN,
             properties = if (toolbar) PopupProperties(focusable = true, clippingEnabled = false) else PopupProperties())

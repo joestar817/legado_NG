@@ -55,6 +55,7 @@ import io.legado.app.help.home.InstalledHomeWidgetSkin
 import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.components.compose.NgIconButton
@@ -118,7 +119,7 @@ internal fun HomeWidgetSuiteDrawer(
                 Box {
                     HomeWidgetSuiteHeaderButton(
                         icon = R.drawable.ic_grid_menu,
-                        iconSize = 21.dp,
+                        iconSize = 20.dp,
                         contentDescription = stringResource(R.string.more),
                         enabled = !busy,
                         onClick = { menu = !menu },
@@ -126,14 +127,15 @@ internal fun HomeWidgetSuiteDrawer(
                     NgExpandableActionMenu(
                         expanded = menu, onDismissRequest = { menu = false },
                         items = listOf(
-                            NgExpandableActionMenuItem(1, R.string.home_skin_manage, R.drawable.ic_edit,
+                            NgExpandableActionMenuItem(1, R.string.home_skin_manage, R.drawable.ic_menu_tabler_edit,
                                 enabled = skins.installed.isNotEmpty() && !managing && !busy),
-                            NgExpandableActionMenuItem(2, R.string.home_suite_get_more, R.drawable.ic_about_cloud_download),
+                            NgExpandableActionMenuItem(2, R.string.home_suite_get_more, R.drawable.ic_menu_tabler_download),
                         ),
                         variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
                         offset = DpOffset(0.dp, 2.dp),
                         menuContainerColor = ngDrawerContentCardColor(),
                         properties = PopupProperties(focusable = true),
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                         onItemClick = {
                             menu = false
                             if (it.itemId == 1) managing = true else {

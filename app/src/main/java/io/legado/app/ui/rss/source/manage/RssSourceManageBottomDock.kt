@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -102,13 +103,15 @@ internal fun RssSourceManageBottomDock(
                                 menuState.close()
                                 onAction(item.toManageAction())
                             },
-                            width = 174.dp,
+                            minContentWidth = 144.dp,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                             rowMinHeight = 36.dp,
                             bottomPointerHeight = 8.dp,
                             bottomPointerWidth = 18.dp,
                             bottomPointerEndOffset = 65.dp,
                             menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(x = (-89).dp, y = (-12).dp),
+                            bottomPointerAnchorX = 20.dp,
+                            offset = DpOffset(x = 0.dp, y = (-12).dp),
                         )
                     },
                 )
@@ -122,42 +125,42 @@ private fun rssSourceDockMoreItems(): List<NgExpandableActionMenuItem> = listOf(
     NgExpandableActionMenuItem(
         itemId = R.id.menu_enable_selection,
         titleRes = R.string.enable,
-        iconRes = R.drawable.ic_check_circle_outline,
+        iconRes = R.drawable.ic_menu_tabler_circle_check,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_disable_selection,
         titleRes = R.string.disable,
-        iconRes = R.drawable.ic_block_outline,
+        iconRes = R.drawable.ic_menu_tabler_ban,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_add_group,
         titleRes = R.string.group,
-        iconRes = R.drawable.ic_bookshelf_action_folder,
+        iconRes = R.drawable.ic_menu_tabler_folder,
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_remove_group,
         titleRes = R.string.remove_group,
-        iconRes = R.drawable.ic_folder_open
+        iconRes = R.drawable.ic_menu_tabler_folder_minus
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_top_sel,
         titleRes = R.string.selection_to_top,
-        iconRes = R.drawable.ic_arrow_drop_up
+        iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_up
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_bottom_sel,
         titleRes = R.string.selection_to_bottom,
-        iconRes = R.drawable.ic_arrow_down
+        iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_down
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_export_selection,
         titleRes = R.string.book_source_export_share,
-        iconRes = R.drawable.ic_export
+        iconRes = R.drawable.ic_menu_tabler_share_2
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_check_selected_interval,
         titleRes = R.string.check_selected_interval,
-        iconRes = R.drawable.ic_network_check
+        iconRes = R.drawable.ic_select_interval
     ),
     NgExpandableActionMenuItem(
         itemId = R.id.menu_del_selection,

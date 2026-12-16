@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,6 +80,7 @@ import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -410,7 +410,7 @@ private fun NgThemeManagementCard(
                         .clickable(enabled = menuEnabled, role = Role.Button, onClick = menuState::onAnchorClick),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.MoreVert, stringResource(R.string.more), Modifier.size(22.dp), tint = secondaryText)
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more), Modifier.size(20.dp), tint = secondaryText)
                 }
                 NgExpandableActionMenu(
                     expanded = menuState.expanded, onDismissRequest = menuState::onDismissRequest,
@@ -418,6 +418,7 @@ private fun NgThemeManagementCard(
                     variant = NgExpandableActionMenuVariant.DROPDOWN,
                     menuContainerColor = ngDrawerContentCardColor(),
                     properties = PopupProperties(focusable = true),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = { item ->
                         if (menuState.expanded) {
                             menuState.close()
@@ -447,20 +448,25 @@ internal fun appThemeMenuItems(
     val appliesEffect = hasEffect && !applyStatic
     val alreadyApplied = selected && (!hasEffect || appEffectEnabled == appliesEffect)
     if (!alreadyApplied) {
+        val checking = hasEffect && effectStatus == null
         add(NgExpandableActionMenuItem(
             itemId = if (applyStatic) THEME_CARD_APPLY_STATIC else THEME_CARD_APPLY,
             titleRes = when {
                 applyStatic -> R.string.effect_theme_apply_static
-                hasEffect && effectStatus == null -> R.string.effect_theme_checking
+                checking -> R.string.effect_theme_checking
                 else -> R.string.ng_theme_menu_apply
             },
-            iconRes = R.drawable.ic_bgm_menu_play,
+            iconRes = when {
+                applyStatic -> R.drawable.ic_menu_tabler_palette
+                checking -> R.drawable.ic_menu_tabler_clock
+                else -> R.drawable.ic_menu_tabler_check
+            },
             enabled = !appliesEffect || effectStatus?.canRun == true,
         ))
     }
-    add(NgExpandableActionMenuItem(THEME_CARD_EDIT, R.string.edit, R.drawable.ic_edit))
-    add(NgExpandableActionMenuItem(THEME_CARD_EXPORT, R.string.export, R.drawable.ic_export))
-    add(NgExpandableActionMenuItem(THEME_CARD_DELETE, R.string.delete, R.drawable.ic_bgm_menu_delete, danger = true))
+    add(NgExpandableActionMenuItem(THEME_CARD_EDIT, R.string.edit, R.drawable.ic_menu_tabler_edit))
+    add(NgExpandableActionMenuItem(THEME_CARD_EXPORT, R.string.export, R.drawable.ic_menu_tabler_file_export))
+    add(NgExpandableActionMenuItem(THEME_CARD_DELETE, R.string.delete, R.drawable.ic_book_info_delete, danger = true))
 }
 
 @Composable
@@ -479,17 +485,17 @@ private fun ThemeManagerTopBar(
             NgExpandableActionMenuItem(
                 itemId = THEME_ACTION_SAVE_CURRENT,
                 titleRes = R.string.ng_theme_save_current,
-                iconRes = R.drawable.ic_theme_menu_save,
+                iconRes = R.drawable.ic_menu_tabler_device_floppy,
             ),
             NgExpandableActionMenuItem(
                 itemId = THEME_ACTION_IMPORT_PACKAGE,
                 titleRes = R.string.ng_theme_import_package,
-                iconRes = R.drawable.ic_theme_menu_import,
+                iconRes = R.drawable.ic_menu_tabler_file_import,
             ),
             NgExpandableActionMenuItem(
                 itemId = THEME_ACTION_GET_MORE,
                 titleRes = R.string.ng_theme_get_themes,
-                iconRes = R.drawable.ic_theme_menu_download,
+                iconRes = R.drawable.ic_menu_tabler_download,
             ),
         )
     }
@@ -503,7 +509,7 @@ private fun ThemeManagerTopBar(
         Box {
             NgFloatingToolbarActionButton(
                 iconRes = R.drawable.ic_grid_menu,
-                iconSize = 24.dp,
+                iconSize = 20.dp,
                 contentDescription = stringResource(R.string.menu),
                 onClick = menuState::onAnchorClick,
             )
@@ -515,6 +521,7 @@ private fun ThemeManagerTopBar(
                 sideSlideEndMargin = 16.dp,
                 menuContainerColor = ngDrawerContentCardColor(),
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     when (item.itemId) {

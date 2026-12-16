@@ -548,11 +548,10 @@ private fun CompactToolbarGroupAction(
             NgExpandableActionMenuItem(
                 itemId = COMPACT_GROUP_ITEM_ID_BASE + index,
                 titleRes = 0,
-                iconRes = group.builtInIconRes() ?: R.drawable.ic_groups,
+                iconRes = bookshelfMenuGroupIcon(group.groupId),
                 title = group.name,
                 checked = index == selectedIndex,
                 selectionStyle = NgMenuSelectionStyle.COMPACT_CHECK,
-                leadingIconSize = 16.dp,
             )
         }
     }

@@ -63,6 +63,7 @@ import io.legado.app.data.entities.Bookmark
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
@@ -245,23 +246,23 @@ private fun AllBookmarkFloatingToolbar(
             NgExpandableActionMenuItem(
                 itemId = BOOKMARK_EXPAND_ALL,
                 titleRes = R.string.all_bookmark_expand_all,
-                iconRes = R.drawable.ic_expand_more,
+                iconRes = R.drawable.ic_menu_tabler_chevrons_down,
             ),
             NgExpandableActionMenuItem(
                 itemId = BOOKMARK_COLLAPSE_ALL,
                 titleRes = R.string.all_bookmark_collapse_all,
-                iconRes = R.drawable.ic_expand_less,
+                iconRes = R.drawable.ic_menu_tabler_chevrons_up,
             ),
             NgExpandableActionMenuItem(
                 itemId = BOOKMARK_EXPORT_JSON,
                 titleRes = R.string.export,
-                iconRes = R.drawable.ic_export,
+                iconRes = R.drawable.ic_menu_tabler_file_export,
                 dividerBefore = true,
             ),
             NgExpandableActionMenuItem(
                 itemId = BOOKMARK_EXPORT_MARKDOWN,
                 titleRes = R.string.export_md,
-                iconRes = R.drawable.ic_export,
+                iconRes = R.drawable.ic_menu_tabler_markdown,
             ),
         )
     }
@@ -325,6 +326,7 @@ private fun AllBookmarkFloatingToolbar(
                 variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     when (item.itemId) {

@@ -239,6 +239,8 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
     }
     private var menu: Menu? = null
+    // 首次初始化可能访问网络。只复用初始化任务，每次打开仍读取当前授权状态。
+    private val menuWebDav by lazy { lifecycleScope.async(IO) { AppWebDav } }
     private var backupJob: Job? = null
     private var aiPurifySession: ReaderAiPurifySession? = null
     private var sceneIllustrationSession: ReaderManualIllustrationSession? = null
@@ -580,12 +582,12 @@ class ReadBookActivity : BaseReadBookActivity(),
                 NgActionPopupItem(
                     R.id.menu_chapter_change_source,
                     R.string.chapter_change_source,
-                    R.drawable.ic_bubble_chart
+                    R.drawable.ic_menu_tabler_file_symlink
                 ),
                 NgActionPopupItem(
                     R.id.menu_book_change_source,
                     R.string.book_change_source,
-                    R.drawable.ic_bubble_chart
+                    R.drawable.ic_menu_tabler_arrows_exchange
                 )
             ),
             themeSnapshot = binding.readMenu.currentThemeSnapshot(),
@@ -604,17 +606,17 @@ class ReadBookActivity : BaseReadBookActivity(),
                 NgActionPopupItem(
                     R.id.menu_refresh_dur,
                     R.string.menu_refresh_dur,
-                    R.drawable.ic_refresh_black_24dp
+                    R.drawable.ic_menu_tabler_refresh
                 ),
                 NgActionPopupItem(
                     R.id.menu_refresh_after,
                     R.string.menu_refresh_after,
-                    R.drawable.ic_refresh_black_24dp
+                    R.drawable.ic_menu_tabler_refresh
                 ),
                 NgActionPopupItem(
                     R.id.menu_refresh_all,
                     R.string.menu_refresh_all,
-                    R.drawable.ic_refresh_black_24dp
+                    R.drawable.ic_menu_tabler_refresh
                 )
             ),
             themeSnapshot = binding.readMenu.currentThemeSnapshot(),
@@ -638,7 +640,17 @@ class ReadBookActivity : BaseReadBookActivity(),
      */
     private fun upMenu() {
         val menu = menu ?: return
-        val book = ReadBook.book ?: return
+        val book = ReadBook.book
+        if (book == null || !ReadBook.inBookshelf) {
+            menu.setProgressActionsVisible(false)
+        } else {
+            lifecycleScope.launch {
+                val webDav = menuWebDav.await()
+                if (menu !== this@ReadBookActivity.menu || ReadBook.book !== book) return@launch
+                menu.setProgressActionsVisible(ReadBook.inBookshelf && webDav.isOk)
+            }
+        }
+        if (book == null) return
         val onLine = !book.isLocal
         for (i in 0 until menu.size) {
             val item = menu[i]
@@ -654,13 +666,11 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
         }
-        lifecycleScope.launch {
-            val show = ReadBook.inBookshelf && withContext(IO) {
-                AppWebDav.isOk
-            }
-            menu.findItem(R.id.menu_get_progress)?.isVisible = show
-            menu.findItem(R.id.menu_cover_progress)?.isVisible = show
-        }
+    }
+
+    private fun Menu.setProgressActionsVisible(visible: Boolean) {
+        findItem(R.id.menu_get_progress)?.isVisible = visible
+        findItem(R.id.menu_cover_progress)?.isVisible = visible
     }
 
     /**

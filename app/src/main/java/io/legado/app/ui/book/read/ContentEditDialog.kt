@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -91,6 +90,8 @@ import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgIconMenuItem
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.sendToClip
@@ -530,7 +531,7 @@ private fun ContentEditorTopBar(
                     Icon(
                         painter = painterResource(R.drawable.ic_more_vert),
                         contentDescription = stringResource(R.string.more),
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(20.dp),
                         tint = contentColor,
                     )
                 }
@@ -552,39 +553,19 @@ private fun ContentEditorOverflowMenu(
     onReset: () -> Unit,
     onCopyAll: () -> Unit,
 ) {
+    val reset = stringResource(R.string.reset)
+    val copy = stringResource(R.string.copy_all)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(160.dp),
+        modifier = Modifier.width(rememberNgIconMenuWidth(listOf(reset, copy), expanded = expanded)),
         shape = RoundedCornerShape(18.dp),
         containerColor = Color(NgTheme.colors.surfaceContainerHigh),
         tonalElevation = 0.dp,
         shadowElevation = NgTheme.effects.overlayElevationDp.dp,
     ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.reset), fontSize = 14.sp) },
-            onClick = onReset,
-            modifier = Modifier.height(48.dp),
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_restore),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.copy_all), fontSize = 14.sp) },
-            onClick = onCopyAll,
-            modifier = Modifier.height(48.dp),
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_copy),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
+        NgIconMenuItem(reset, R.drawable.ic_menu_tabler_restore, onReset, minHeight = 48.dp)
+        NgIconMenuItem(copy, R.drawable.ic_menu_tabler_copy, onCopyAll, minHeight = 48.dp)
     }
 }
 

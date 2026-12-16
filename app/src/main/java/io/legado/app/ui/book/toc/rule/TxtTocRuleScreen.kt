@@ -54,6 +54,7 @@ import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -71,7 +72,6 @@ import io.legado.app.ui.design.components.compose.ngReorderAfterLongPress
 import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
-import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.theme.NgTheme
 
 private const val TOP_ACTION_ADD = 0x57200001
@@ -228,32 +228,32 @@ private fun TxtTocRuleTopBar(
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_ADD,
                 titleRes = R.string.add,
-                iconRes = R.drawable.ic_add,
+                iconRes = R.drawable.ic_menu_tabler_plus,
             ),
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_IMPORT_LOCAL,
                 titleRes = R.string.import_local,
-                iconRes = R.drawable.ic_folder_open,
+                iconRes = R.drawable.ic_menu_tabler_folder_open,
             ),
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_IMPORT_ONLINE,
                 titleRes = R.string.import_on_line,
-                iconRes = R.drawable.ic_outline_cloud_24,
+                iconRes = R.drawable.ic_menu_tabler_cloud_download,
             ),
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_IMPORT_QR,
                 titleRes = R.string.import_by_qr_code,
-                iconRes = R.drawable.ic_scan,
+                iconRes = R.drawable.ic_menu_tabler_qrcode,
             ),
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_IMPORT_DEFAULT,
                 titleRes = R.string.import_default_rule,
-                iconRes = R.drawable.ic_restore,
+                iconRes = R.drawable.ic_menu_tabler_restore,
             ),
             NgExpandableActionMenuItem(
                 itemId = TOP_ACTION_HELP,
                 titleRes = R.string.help,
-                iconRes = R.drawable.ic_help,
+                iconRes = R.drawable.ic_menu_tabler_help,
                 dividerBefore = true,
             ),
         )
@@ -315,6 +315,7 @@ private fun TxtTocRuleTopBar(
                             focusable = true,
                             clippingEnabled = false,
                         ),
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                         onItemClick = { item ->
                             menuState.close()
                             when (item.itemId) {
@@ -578,12 +579,12 @@ private fun TxtTocRuleRow(
                         NgExpandableActionMenuItem(
                             itemId = ROW_ACTION_TOP,
                             titleRes = R.string.to_top,
-                            iconRes = R.drawable.ic_arrow_drop_up,
+                            iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_up,
                         ),
                         NgExpandableActionMenuItem(
                             itemId = ROW_ACTION_BOTTOM,
                             titleRes = R.string.to_bottom,
-                            iconRes = R.drawable.ic_arrow_down,
+                            iconRes = R.drawable.ic_menu_tabler_arrow_bar_to_down,
                         ),
                         NgExpandableActionMenuItem(
                             itemId = ROW_ACTION_DELETE,
@@ -593,6 +594,7 @@ private fun TxtTocRuleRow(
                             danger = true,
                         ),
                     ),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = { item ->
                         menuState.close()
                         when (item.itemId) {
@@ -632,17 +634,17 @@ private fun TxtTocRuleBatchActions(
             NgExpandableActionMenuItem(
                 itemId = BATCH_ACTION_ENABLE,
                 titleRes = R.string.enable_selection,
-                iconRes = R.drawable.ic_check_circle_outline,
+                iconRes = R.drawable.ic_menu_tabler_circle_check,
             ),
             NgExpandableActionMenuItem(
                 itemId = BATCH_ACTION_DISABLE,
                 titleRes = R.string.disable_selection,
-                iconRes = R.drawable.ic_block_outline,
+                iconRes = R.drawable.ic_menu_tabler_ban,
             ),
             NgExpandableActionMenuItem(
                 itemId = BATCH_ACTION_EXPORT,
                 titleRes = R.string.export_selection,
-                iconRes = R.drawable.ic_export,
+                iconRes = R.drawable.ic_menu_tabler_file_export,
             ),
             NgExpandableActionMenuItem(
                 itemId = BATCH_ACTION_DELETE,
@@ -653,7 +655,6 @@ private fun TxtTocRuleBatchActions(
             ),
         )
     }
-    val menuWidth = rememberNgExpandableActionMenuContentWidth(menuItems)
     val moreSegmentWidth = 220.dp / 3f
     Row(
         modifier = Modifier
@@ -712,15 +713,13 @@ private fun TxtTocRuleBatchActions(
                                 BATCH_ACTION_DELETE -> onDeleteSelection()
                             }
                         },
-                        width = menuWidth,
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                         rowMinHeight = 36.dp,
                         bottomPointerHeight = 8.dp,
                         bottomPointerWidth = 18.dp,
                         bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
-                        offset = DpOffset(
-                            x = 12.dp + moreSegmentWidth - menuWidth,
-                            y = (-8).dp,
-                        ),
+                        bottomPointerAnchorX = moreSegmentWidth / 2f,
+                        offset = DpOffset(x = 0.dp, y = (-8).dp),
                     )
                 },
             )

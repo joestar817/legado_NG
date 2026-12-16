@@ -98,7 +98,7 @@ internal fun BgmText(text: String, modifier: Modifier = Modifier, secondary: Boo
 @Composable
 internal fun BgmIcon(@DrawableRes icon: Int, description: String? = null, modifier: Modifier = Modifier,
     tint: Color = Color(NgTheme.colors.onSurface)) {
-    Icon(painterResource(icon), description, modifier.size(22.dp), tint)
+    Icon(painterResource(icon), description, modifier.size(if (icon == R.drawable.ic_more_vert) 20.dp else 22.dp), tint)
 }
 
 @Composable
@@ -185,11 +185,11 @@ internal fun BgmLocalLibraryContent(state: BgmLibraryUiState, onBack: () -> Unit
     val selectable = listening || state.selectingForPlayback || state.managing
     val toolbarActions: @Composable RowScope.() -> Unit = {
         BgmToolbarMenu(actions = buildList {
-            add(BgmSelectionAction("添加音乐", R.drawable.ic_bgm_menu_add, onAddLocal))
-            add(BgmSelectionAction("重新扫描", R.drawable.ic_bgm_menu_refresh, onScanLocal))
-            add(BgmSelectionAction("导入文件副本", R.drawable.ic_bgm_import_file, onCopyLocal))
+            add(BgmSelectionAction("添加音乐", R.drawable.ic_menu_tabler_plus, onAddLocal))
+            add(BgmSelectionAction("重新扫描", R.drawable.ic_menu_tabler_refresh, onScanLocal))
+            add(BgmSelectionAction("导入文件副本", R.drawable.ic_menu_tabler_file_import, onCopyLocal))
             if (!listening && !state.selectingForPlayback) add(BgmSelectionAction(if (state.managing) "完成管理" else "批量管理",
-                if (state.managing) R.drawable.ic_bgm_menu_done else R.drawable.ic_bgm_manage, onManage))
+                if (state.managing) R.drawable.ic_menu_tabler_check else R.drawable.ic_menu_tabler_select_all, onManage))
         }, sortOptions = listOf("最近添加", "歌曲名称"), selectedSortIndex = if (state.sortByName) 1 else 0,
             onSort = { if ((it == 1) != state.sortByName) onSort() }, enabled = !busy)
     }
@@ -242,13 +242,13 @@ internal fun BgmLocalLibraryContent(state: BgmLibraryUiState, onBack: () -> Unit
                         query = state.query, trailing = if (listening) {
                             if (track.localReference != null) {
                                 { BgmListeningTrackActions(listOf(BgmSelectionAction("重新定位文件",
-                                    R.drawable.ic_folder_open, { onRelocateLocal(track) })), enabled = !busy) }
+                                    R.drawable.ic_menu_tabler_folder_open, { onRelocateLocal(track) })), enabled = !busy) }
                             } else null
                         } else {
                             {
                                 BgmLocalActions(buildList {
-                                    if (track.localReference != null) add(BgmLocalAction("重新定位文件", R.drawable.ic_folder_open, { onRelocateLocal(track) }))
-                                    add(BgmLocalAction("移出曲库", R.drawable.ic_bgm_playlist_remove, { onRemoveTrack(track) }, danger = true))
+                                    if (track.localReference != null) add(BgmLocalAction("重新定位文件", R.drawable.ic_menu_tabler_folder_open, { onRelocateLocal(track) }))
+                                    add(BgmLocalAction("移出曲库", R.drawable.ic_menu_tabler_playlist_x, { onRemoveTrack(track) }, danger = true))
                                 }, enabled = !busy)
                             }
                         })
@@ -270,13 +270,13 @@ internal fun BgmLocalLibraryContent(state: BgmLibraryUiState, onBack: () -> Unit
             BgmSelectionDock(selection, state.tracks.size, onSelectAll, onInvertSelection,
                 actions = buildList {
                     if (listening) {
-                        add(BgmSelectionAction("加入当前列表", R.drawable.ic_bgm_playlist_add, onAppend, enabled = selection > 0))
-                        add(BgmSelectionAction("替换当前列表", R.drawable.ic_play_outline_24dp, onApply, enabled = selection > 0))
+                        add(BgmSelectionAction("加入当前列表", R.drawable.ic_menu_tabler_playlist_add, onAppend, enabled = selection > 0))
+                        add(BgmSelectionAction("替换当前列表", R.drawable.ic_menu_tabler_playlist, onApply, enabled = selection > 0))
                     } else if (state.selectingForPlayback) {
-                        add(BgmSelectionAction("设为背景音乐", R.drawable.ic_play_outline_24dp, onApply, enabled = selection > 0))
-                        add(BgmSelectionAction("加入当前列表", R.drawable.ic_bgm_playlist_add, onAppend, enabled = selection > 0))
+                        add(BgmSelectionAction("设为背景音乐", R.drawable.ic_menu_tabler_music, onApply, enabled = selection > 0))
+                        add(BgmSelectionAction("加入当前列表", R.drawable.ic_menu_tabler_playlist_add, onAppend, enabled = selection > 0))
                     } else if (state.managing) {
-                        add(BgmSelectionAction("移出曲库", R.drawable.ic_bgm_playlist_remove, onRemoveSelected,
+                        add(BgmSelectionAction("移出曲库", R.drawable.ic_menu_tabler_playlist_x, onRemoveSelected,
                             enabled = selection > 0, danger = true))
                     }
                 }, enabled = !busy, modifier = Modifier.padding(bottom = when {
@@ -408,14 +408,10 @@ internal fun BgmQueueContent(settings: BgmSettings, onBack: () -> Unit,
         NgFloatingTitleToolbar("当前列表", onBack, trailingContent = {
             BgmLocalActions(buildList {
                 BgmRepeatMode.entries.forEach { mode ->
-                    val icon = when (mode) {
-                        BgmRepeatMode.LIST -> R.drawable.ic_play_mode_list_loop
-                        BgmRepeatMode.ONE -> R.drawable.ic_play_mode_single_loop
-                        BgmRepeatMode.SHUFFLE -> R.drawable.ic_play_mode_random
-                    }
+                    val icon = modeMenuIcon(mode)
                     add(BgmLocalAction(mode.label, icon, { onMode(mode) }, checked = mode == settings.repeatMode))
                 }
-                if (settings.queue.isNotEmpty()) add(BgmLocalAction("清空列表", R.drawable.ic_bgm_playlist_remove,
+                if (settings.queue.isNotEmpty()) add(BgmLocalAction("清空列表", R.drawable.ic_menu_tabler_playlist_x,
                     onClear, danger = true, divider = true))
             }, toolbar = true)
         })
@@ -427,9 +423,9 @@ internal fun BgmQueueContent(settings: BgmSettings, onBack: () -> Unit,
                     summary = listOf(track.artist, track.platform.bgmTitle()).filter(String::isNotBlank).joinToString(" · "),
                     selected = settings.currentTrack?.key == track.key, onClick = { onSelect(track.key) },
                     trailingContent = { BgmLocalActions(buildList {
-                        if (index > 0) add(BgmLocalAction("上移", R.drawable.ic_arrow_drop_up, { onMove(track.key, index - 1) }))
-                        if (index < settings.queue.lastIndex) add(BgmLocalAction("下移", R.drawable.ic_arrow_drop_down, { onMove(track.key, index + 1) }))
-                        add(BgmLocalAction("移出当前列表", R.drawable.ic_bgm_playlist_remove, { onRemove(track.key) }, danger = true))
+                        if (index > 0) add(BgmLocalAction("上移", R.drawable.ic_menu_tabler_arrow_up, { onMove(track.key, index - 1) }))
+                        if (index < settings.queue.lastIndex) add(BgmLocalAction("下移", R.drawable.ic_menu_tabler_arrow_down, { onMove(track.key, index + 1) }))
+                        add(BgmLocalAction("移出当前列表", R.drawable.ic_menu_tabler_playlist_x, { onRemove(track.key) }, danger = true))
                     }) }) { BgmCover(track.coverUrl, Modifier.size(42.dp)) }
             }
         }

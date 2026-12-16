@@ -19,6 +19,7 @@ import io.legado.app.ui.book.source.BookSourceGroupIcon
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarActionButton
@@ -47,7 +48,8 @@ internal fun ExploreTopBar(
                 NgExpandableActionMenuItem(
                     itemId = EXPLORE_LAYOUT_LIST_ITEM_ID,
                     titleRes = R.string.replace_view_list,
-                    iconRes = R.drawable.ic_chapter_list,
+                    iconRes = R.drawable.ic_menu_tabler_list,
+                    reserveIndicatorSpace = true,
                     checked = layoutMode == ExploreLayoutMode.LIST
                 )
             )
@@ -55,7 +57,8 @@ internal fun ExploreTopBar(
                 NgExpandableActionMenuItem(
                     itemId = EXPLORE_LAYOUT_GRID_ITEM_ID,
                     titleRes = R.string.explore_view_grid,
-                    iconRes = R.drawable.ic_grid_menu,
+                    iconRes = R.drawable.ic_menu_tabler_layout_grid,
+                    reserveIndicatorSpace = true,
                     checked = layoutMode == ExploreLayoutMode.GRID
                 )
             )
@@ -63,7 +66,8 @@ internal fun ExploreTopBar(
                 NgExpandableActionMenuItem(
                     itemId = EXPLORE_LAYOUT_GROUP_GRID_ITEM_ID,
                     titleRes = R.string.explore_view_group_grid,
-                    iconRes = R.drawable.ic_folder_outline,
+                    iconRes = R.drawable.ic_menu_tabler_folders,
+                    reserveIndicatorSpace = true,
                     checked = layoutMode == ExploreLayoutMode.GROUP_GRID
                 )
             )
@@ -71,8 +75,9 @@ internal fun ExploreTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_1,
                     titleRes = R.string.all_source,
-                    iconRes = R.drawable.ic_check_source,
+                    iconRes = R.drawable.ic_menu_tabler_select_all,
                     dividerBefore = true,
+                    reserveIndicatorSpace = true,
                     checked = selectedGroup == null
                 )
             )
@@ -84,6 +89,7 @@ internal fun ExploreTopBar(
                             titleRes = 0,
                             iconRes = BookSourceGroupIcon.resolve(group),
                             title = group,
+                            reserveIndicatorSpace = true,
                             checked = group == selectedGroup
                         )
                     )
@@ -93,7 +99,7 @@ internal fun ExploreTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_source_manage,
                     titleRes = R.string.book_source_manage,
-                    iconRes = R.drawable.ic_cfg_source,
+                    iconRes = R.drawable.ic_menu_tabler_books,
                     dividerBefore = true,
                 )
             )
@@ -119,7 +125,7 @@ internal fun ExploreTopBar(
         Box {
             NgSearchBarActionButton(
                 onClick = menuState::onAnchorClick,
-                contentDescription = stringResource(R.string.group),
+                contentDescription = stringResource(R.string.menu),
             )
             NgExpandableActionMenu(
                 expanded = menuState.expanded,
@@ -130,6 +136,8 @@ internal fun ExploreTopBar(
                 sideSlideEndMargin = 10.dp,
                 sideSlideAnchorGap = 8.dp,
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                minContentWidth = 136.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     if (!menuState.expanded) return@NgExpandableActionMenu
                     menuState.close()

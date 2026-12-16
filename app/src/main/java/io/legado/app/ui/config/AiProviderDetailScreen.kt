@@ -52,6 +52,7 @@ import io.legado.app.help.ai.AiModelType
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTabBar
 import io.legado.app.ui.design.components.compose.NgFloatingTabSpec
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
@@ -249,8 +250,8 @@ internal fun AiConfigHelpResetActions(
     val menuState = remember { NgPopupToggleState() }
     val menuItems = remember {
         listOf(
-            NgExpandableActionMenuItem(PROVIDER_DETAIL_HELP, R.string.help, R.drawable.ic_help),
-            NgExpandableActionMenuItem(PROVIDER_DETAIL_RESET, R.string.ai_provider_reset, R.drawable.ic_restore),
+            NgExpandableActionMenuItem(PROVIDER_DETAIL_HELP, R.string.help, R.drawable.ic_menu_tabler_help),
+            NgExpandableActionMenuItem(PROVIDER_DETAIL_RESET, R.string.ai_provider_reset, R.drawable.ic_menu_tabler_restore),
         )
     }
     Box {
@@ -269,6 +270,7 @@ internal fun AiConfigHelpResetActions(
             variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
             menuContainerColor = colorResource(R.color.ng_surface_card),
             properties = PopupProperties(focusable = true, clippingEnabled = false),
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menuState.close()
                 when (item.itemId) {
@@ -416,12 +418,12 @@ private fun AiProviderModelActions(
     val menuItems = remember(filter, availableFilters, bulkEnableTarget, isRefreshing, allowManualModels) {
         val disableAll = bulkEnableTarget == false
         buildList {
-            if (allowManualModels) add(NgExpandableActionMenuItem(MODEL_ADD, R.string.ai_model_add, R.drawable.ic_add))
+            if (allowManualModels) add(NgExpandableActionMenuItem(MODEL_ADD, R.string.ai_model_add, R.drawable.ic_menu_tabler_plus))
             add(
                 NgExpandableActionMenuItem(
                     itemId = MODEL_REFRESH,
                     titleRes = R.string.refresh_list,
-                    iconRes = R.drawable.ic_bgm_menu_refresh,
+                    iconRes = R.drawable.ic_menu_tabler_refresh,
                     enabled = !isRefreshing,
                 )
             )
@@ -429,7 +431,7 @@ private fun AiProviderModelActions(
                 NgExpandableActionMenuItem(
                     itemId = MODEL_TOGGLE_ALL,
                     titleRes = if (disableAll) R.string.ai_disable_all_models else R.string.ai_enable_all_models,
-                    iconRes = if (disableAll) R.drawable.ic_block_outline else R.drawable.ic_check_circle_outline,
+                    iconRes = if (disableAll) R.drawable.ic_menu_tabler_ban else R.drawable.ic_menu_tabler_circle_check,
                     dividerBefore = true,
                     enabled = bulkEnableTarget != null,
                 )
@@ -439,8 +441,7 @@ private fun AiProviderModelActions(
                     NgExpandableActionMenuItem(
                         itemId = MODEL_FILTER,
                         titleRes = R.string.screen,
-                        iconRes = R.drawable.ic_screen,
-                        leadingIconSize = 18.dp,
+                        iconRes = R.drawable.ic_menu_tabler_filter,
                         dividerBefore = true,
                         children = availableFilters.map { entry ->
                             NgExpandableActionMenuItem(
@@ -449,11 +450,6 @@ private fun AiProviderModelActions(
                                 iconRes = entry.iconRes,
                                 checked = entry == filter,
                                 selectionStyle = NgMenuSelectionStyle.COMPACT_CHECK,
-                                leadingIconSize = when (entry) {
-                                    AiProviderModelFilter.CHAT -> 19.dp
-                                    AiProviderModelFilter.OCR -> 18.dp
-                                    else -> 20.dp
-                                },
                             )
                         },
                     )
@@ -479,6 +475,7 @@ private fun AiProviderModelActions(
             variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
             menuContainerColor = colorResource(R.color.ng_surface_card),
             properties = PopupProperties(focusable = true, clippingEnabled = false),
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menuState.close()
                 when (item.itemId) {

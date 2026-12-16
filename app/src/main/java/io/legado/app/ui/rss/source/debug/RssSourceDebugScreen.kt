@@ -59,7 +59,7 @@ internal fun RssSourceDebugScreen(
             RssToolbarAction(
                 R.id.menu_content_src,
                 R.string.content_src,
-                R.drawable.ic_code
+                R.drawable.ic_menu_tabler_file_text_code
             )
         ),
         onAction = {

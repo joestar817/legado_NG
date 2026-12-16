@@ -341,12 +341,12 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
 
     private fun sortIconRes(sort: Int): Int {
         return when (sort) {
-            0 -> R.drawable.ic_history
-            1 -> R.drawable.ic_update
-            2 -> R.drawable.ic_ai_capability_text
-            3 -> R.drawable.ic_drag_handle
-            5 -> R.drawable.ic_author
-            else -> R.drawable.ic_baseline_sort_24
+            0 -> R.drawable.ic_menu_tabler_history
+            1 -> R.drawable.ic_menu_tabler_clock
+            2 -> R.drawable.ic_menu_tabler_sort_ascending_letters
+            3 -> R.drawable.ic_menu_tabler_grip_vertical
+            5 -> R.drawable.ic_menu_tabler_user
+            else -> R.drawable.ic_menu_tabler_sort_descending
         }
     }
 

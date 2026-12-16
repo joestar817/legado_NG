@@ -180,7 +180,7 @@ internal fun BgmTrackActionButton(
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), description, Modifier.size(22.dp),
+        Icon(painterResource(icon), description, Modifier.size(if (icon == R.drawable.ic_more_vert) 20.dp else 22.dp),
             tint = tint.copy(alpha = if (!enabled) .38f else if (active) 1f else .7f))
     }
 }

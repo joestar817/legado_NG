@@ -18,6 +18,7 @@ import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarActionButton
@@ -45,19 +46,21 @@ internal fun RssTopBar(
             NgExpandableActionMenuItem(
                 itemId = RSS_FAVORITE_ITEM_ID,
                 titleRes = R.string.favorite,
-                iconRes = R.drawable.ic_star
+                iconRes = R.drawable.ic_menu_tabler_star
             ),
             NgExpandableActionMenuItem(
                 itemId = RSS_GROUP_ITEM_ID,
                 titleRes = R.string.group,
-                iconRes = R.drawable.ic_groups,
+                iconRes = R.drawable.ic_menu_tabler_folders,
+                reserveIndicatorSpace = true,
                 checked = selectedGroup != null,
                 children = buildList {
                     add(
                         NgExpandableActionMenuItem(
                             itemId = RSS_ALL_GROUP_ITEM_ID,
                             titleRes = R.string.all,
-                            iconRes = R.drawable.ic_check_source,
+                            iconRes = R.drawable.ic_menu_tabler_select_all,
+                            reserveIndicatorSpace = true,
                             checked = selectedGroup == null
                         )
                     )
@@ -66,8 +69,9 @@ internal fun RssTopBar(
                             NgExpandableActionMenuItem(
                                 itemId = RSS_GROUP_CHILD_ITEM_ID_BASE + index,
                                 titleRes = 0,
-                                iconRes = R.drawable.ic_groups,
+                                iconRes = R.drawable.ic_menu_tabler_folder,
                                 title = group,
+                                reserveIndicatorSpace = true,
                                 checked = group == selectedGroup
                             )
                         )
@@ -77,7 +81,7 @@ internal fun RssTopBar(
             NgExpandableActionMenuItem(
                 itemId = RSS_SOURCE_MANAGE_ITEM_ID,
                 titleRes = R.string.rss_source_manage,
-                iconRes = R.drawable.ic_settings,
+                iconRes = R.drawable.ic_menu_tabler_rss,
                 dividerBefore = true
             )
         )
@@ -102,7 +106,7 @@ internal fun RssTopBar(
         Box {
             NgSearchBarActionButton(
                 onClick = menuState::onAnchorClick,
-                contentDescription = stringResource(R.string.group),
+                contentDescription = stringResource(R.string.menu),
             )
             NgExpandableActionMenu(
                 expanded = menuState.expanded,
@@ -112,6 +116,8 @@ internal fun RssTopBar(
                 sideSlideEndMargin = 10.dp,
                 sideSlideAnchorGap = 8.dp,
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                minContentWidth = 136.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     if (!menuState.expanded) return@NgExpandableActionMenu
                     menuState.close()

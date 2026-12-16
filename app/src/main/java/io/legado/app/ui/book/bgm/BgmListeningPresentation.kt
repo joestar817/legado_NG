@@ -191,6 +191,7 @@ internal fun BgmListeningTrackActions(actions: List<BgmSelectionAction>, enabled
                 NgExpandableActionMenuItem(index + 1, 0, action.icon, title = action.title,
                     enabled = enabled && action.enabled, danger = action.danger)
             },
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menu.close()
                 actions.getOrNull(item.itemId - 1)?.takeIf { enabled && it.enabled }?.action?.invoke()

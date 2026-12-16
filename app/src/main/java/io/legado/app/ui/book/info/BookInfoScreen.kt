@@ -559,7 +559,8 @@ private fun BookInfoMoreMenu(
                 metadataVisible = BookInfoSection.METADATA !in layout.hidden,
             ),
             variant = NgExpandableActionMenuVariant.DROPDOWN,
-            widthVariant = NgExpandableActionMenuWidthVariant.GROUPED_LABELS,
+            minContentWidth = 160.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             rowMinHeight = 44.dp,
             offset = DpOffset(0.dp, 4.dp),
             menuContainerColor = colorResource(R.color.ng_surface_card),
@@ -581,16 +582,16 @@ internal fun bookInfoMenuItems(
     val book = state.book
     return buildList {
         if (state.inBookshelf) {
-            add(BookInfoMenuAction.Edit.item(R.string.edit, R.drawable.ic_bgm_menu_edit))
+            add(BookInfoMenuAction.Edit.item(R.string.edit, R.drawable.ic_menu_tabler_edit))
         }
-        add(BookInfoMenuAction.Refresh.item(R.string.refresh, R.drawable.ic_bgm_menu_refresh))
-        add(BookInfoMenuAction.Share.item(R.string.share, R.drawable.ic_book_info_menu_share))
-        add(BookInfoMenuAction.Top.item(R.string.to_top, R.drawable.ic_book_info_menu_top))
+        add(BookInfoMenuAction.Refresh.item(R.string.refresh, R.drawable.ic_menu_tabler_refresh))
+        add(BookInfoMenuAction.Share.item(R.string.share, R.drawable.ic_menu_tabler_share))
+        add(BookInfoMenuAction.Top.item(R.string.to_top, R.drawable.ic_menu_tabler_arrow_bar_to_up))
         add(
             NgExpandableActionMenuItem(
                 itemId = BookInfoMenuAction.Settings.itemId,
                 titleRes = R.string.book_info_settings,
-                iconRes = R.drawable.ic_book_info_menu_settings,
+                iconRes = R.drawable.ic_menu_tabler_settings,
                 dividerBefore = true,
             ),
         )
@@ -601,21 +602,21 @@ internal fun bookInfoMenuItems(
             NgExpandableActionMenuItem(
                 itemId = MENU_SOURCE_AND_LINKS,
                 titleRes = R.string.book_info_menu_source_and_links,
-                iconRes = R.drawable.ic_web_outline,
+                iconRes = R.drawable.ic_menu_tabler_world,
                 children = buildList {
                     if (state.loginAvailable) {
-                        add(BookInfoMenuAction.Login.item(R.string.login, R.drawable.ic_book_info_menu_login))
+                        add(BookInfoMenuAction.Login.item(R.string.login, R.drawable.ic_menu_tabler_login_2))
                     }
                     add(
                         BookInfoMenuAction.CopyBookUrl.item(
                             R.string.copy_book_url,
-                            R.drawable.ic_book_info_menu_copy,
+                            R.drawable.ic_menu_tabler_copy,
                         ),
                     )
                     add(
                         BookInfoMenuAction.CopyTocUrl.item(
                             R.string.copy_toc_url,
-                            R.drawable.ic_book_info_menu_copy,
+                            R.drawable.ic_menu_tabler_copy,
                         ),
                     )
                 },
@@ -625,28 +626,28 @@ internal fun bookInfoMenuItems(
             NgExpandableActionMenuItem(
                 itemId = MENU_DATA_AND_DIAGNOSTICS,
                 titleRes = R.string.book_info_menu_data_and_diagnostics,
-                iconRes = R.drawable.ic_cfg_about,
+                iconRes = R.drawable.ic_menu_tabler_stethoscope,
                 children = buildList {
                     if (book?.isLocal == true) {
                         add(
                             BookInfoMenuAction.Upload.item(
                                 R.string.upload_to_remote,
-                                R.drawable.ic_book_info_menu_upload,
+                                R.drawable.ic_menu_tabler_cloud_upload,
                             ),
                         )
                     }
                     add(
                         BookInfoMenuAction.ClearCache.item(
                             R.string.clear_cache,
-                            R.drawable.ic_book_info_menu_clear_cache,
+                            R.drawable.ic_menu_tabler_eraser,
                             enabled = state.hasClearableCache,
                         ),
                     )
-                    add(BookInfoMenuAction.Log.item(R.string.log, R.drawable.ic_cfg_about))
+                    add(BookInfoMenuAction.Log.item(R.string.log, R.drawable.ic_menu_tabler_file_text))
                     add(
                         BookInfoMenuAction.NetworkLog.item(
                             R.string.network_request_log,
-                            R.drawable.ic_book_info_menu_network,
+                            R.drawable.ic_menu_tabler_activity,
                         ),
                     )
                 },
@@ -659,22 +660,22 @@ private fun bookInfoMetadataMenu(state: BookInfoUiState, book: Book) =
     NgExpandableActionMenuItem(
         itemId = MENU_BOOK_METADATA,
         titleRes = R.string.book_info,
-        iconRes = R.drawable.ic_book_info_read,
+        iconRes = R.drawable.ic_menu_tabler_book_2,
         children = buildList {
             if (state.sourceAvailable) {
-                add(BookInfoMenuAction.EditSource.item(R.string.edit_book_source, R.drawable.ic_web_outline))
+                add(BookInfoMenuAction.EditSource.item(R.string.edit_book_source, R.drawable.ic_menu_tabler_edit))
             }
             if (book.menuCapabilities.changeSource) {
-                add(BookInfoMenuAction.ChangeSource.item(R.string.change_origin, R.drawable.ic_exchange))
+                add(BookInfoMenuAction.ChangeSource.item(R.string.change_origin, R.drawable.ic_menu_tabler_arrows_exchange))
             }
-            add(BookInfoMenuAction.ChangeGroup.item(R.string.bookshelf_move_to_group, R.drawable.ic_groups))
+            add(BookInfoMenuAction.ChangeGroup.item(R.string.bookshelf_move_to_group, R.drawable.ic_menu_tabler_folder))
             if (state.showToc) {
-                add(BookInfoMenuAction.ViewToc.item(R.string.view_toc, R.drawable.ic_cfg_file_manage))
+                add(BookInfoMenuAction.ViewToc.item(R.string.view_toc, R.drawable.ic_menu_tabler_list_details))
             }
             if (state.showCache) {
                 add(
                     BookInfoMenuAction.CacheBook.item(
-                        R.string.book_cache, R.drawable.ic_download_line, enabled = state.cache.enabled,
+                        R.string.book_cache, R.drawable.ic_menu_tabler_download, enabled = state.cache.enabled,
                     ),
                 )
             }
@@ -706,7 +707,7 @@ private fun BookInfoToolbarIcon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(if (iconRes == R.drawable.ic_more_vert) 20.dp else 24.dp),
         )
     }
 }

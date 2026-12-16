@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -97,18 +98,20 @@ internal fun BookSourceManageBottomDock(
                         NgExpandableActionMenu(
                             expanded = menuState.expanded,
                             onDismissRequest = menuState::onDismissRequest,
-                            items = bookSourceDockMoreItems(),
+                            items = remember { bookSourceDockMoreItems() },
                             onItemClick = { item ->
                                 menuState.close()
                                 onAction(item.toBookSourceManageAction())
                             },
-                            width = 174.dp,
+                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                            minContentWidth = 144.dp,
                             rowMinHeight = 36.dp,
                             bottomPointerHeight = 8.dp,
                             bottomPointerWidth = 18.dp,
                             bottomPointerEndOffset = 65.dp,
+                            bottomPointerAnchorX = 20.dp,
                             menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(x = (-89).dp, y = (-12).dp),
+                            offset = DpOffset(x = 0.dp, y = (-12).dp),
                         )
                     },
                 )
@@ -117,45 +120,44 @@ internal fun BookSourceManageBottomDock(
     }
 }
 
-@Composable
 private fun bookSourceDockMoreItems(): List<NgExpandableActionMenuItem> = listOf(
     NgExpandableActionMenuItem(
         CAPABILITY_ACTION_ID,
         R.string.book_source_capability_manage,
-        R.drawable.ic_settings,
+        R.drawable.ic_menu_tabler_adjustments_horizontal,
     ),
     NgExpandableActionMenuItem(
         R.id.menu_add_group,
         R.string.add_group,
-        R.drawable.ic_add,
+        R.drawable.ic_menu_tabler_folder_plus,
     ),
     NgExpandableActionMenuItem(
         R.id.menu_auto_group,
         R.string.auto_group,
-        R.drawable.ic_groups,
+        R.drawable.ic_menu_tabler_folder_sparkle,
     ),
     NgExpandableActionMenuItem(
         R.id.menu_clear_group,
         R.string.clear_group,
-        R.drawable.ic_clear,
+        R.drawable.ic_menu_tabler_folder_x,
         dividerBefore = true,
         danger = true,
     ),
-    NgExpandableActionMenuItem(R.id.menu_check_source, R.string.check_select_source, R.drawable.ic_check_source),
+    NgExpandableActionMenuItem(R.id.menu_check_source, R.string.check_select_source, R.drawable.ic_menu_tabler_file_check),
     NgExpandableActionMenuItem(R.id.menu_check_selected_interval, R.string.check_selected_interval, R.drawable.ic_select_interval),
     NgExpandableActionMenuItem(
         ORDER_ACTION_PARENT_ID,
         R.string.sort,
-        R.drawable.ic_sort,
+        R.drawable.ic_menu_tabler_sort_descending,
         children = listOf(
-            NgExpandableActionMenuItem(R.id.menu_top_sel, R.string.selection_to_top, R.drawable.ic_arrow_drop_up),
-            NgExpandableActionMenuItem(R.id.menu_bottom_sel, R.string.selection_to_bottom, R.drawable.ic_arrow_down),
+            NgExpandableActionMenuItem(R.id.menu_top_sel, R.string.selection_to_top, R.drawable.ic_menu_tabler_arrow_bar_to_up),
+            NgExpandableActionMenuItem(R.id.menu_bottom_sel, R.string.selection_to_bottom, R.drawable.ic_menu_tabler_arrow_bar_to_down),
         ),
     ),
     NgExpandableActionMenuItem(
         R.id.menu_export_selection,
         R.string.book_source_export_share,
-        R.drawable.ic_export,
+        R.drawable.ic_menu_tabler_share_2,
     ),
     NgExpandableActionMenuItem(
         R.id.menu_del_selection,

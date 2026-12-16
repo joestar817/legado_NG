@@ -71,6 +71,7 @@ import io.legado.app.help.source.isSupportedExploreKind
 import io.legado.app.help.source.renderRole
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgVisualSurface
@@ -468,12 +469,12 @@ private fun ExploreSourceMenu(
 ) {
     val items = remember(source.hasLoginUrl) {
         buildList {
-            add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_edit))
+            add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_menu_tabler_edit))
             add(
                 NgExpandableActionMenuItem(
                     R.id.menu_top,
                     R.string.to_top,
-                    R.drawable.ic_arrow_drop_up
+                    R.drawable.ic_menu_tabler_arrow_bar_to_up
                 )
             )
             if (source.hasLoginUrl) {
@@ -481,7 +482,7 @@ private fun ExploreSourceMenu(
                     NgExpandableActionMenuItem(
                         R.id.menu_login,
                         R.string.login,
-                        R.drawable.ic_lock_outline
+                        R.drawable.ic_menu_tabler_login_2
                     )
                 )
             }
@@ -489,7 +490,7 @@ private fun ExploreSourceMenu(
                 NgExpandableActionMenuItem(
                     R.id.menu_search,
                     R.string.search,
-                    R.drawable.ic_search,
+                    R.drawable.ic_menu_tabler_search,
                     dividerBefore = true
                 )
             )
@@ -497,14 +498,14 @@ private fun ExploreSourceMenu(
                 NgExpandableActionMenuItem(
                     R.id.menu_refresh,
                     R.string.refresh,
-                    R.drawable.ic_refresh_black_24dp
+                    R.drawable.ic_menu_tabler_refresh
                 )
             )
             add(
                 NgExpandableActionMenuItem(
                     R.id.menu_del,
                     R.string.delete,
-                    R.drawable.ic_outline_delete,
+                    R.drawable.ic_book_info_delete,
                     dividerBefore = true
                 )
             )
@@ -516,7 +517,7 @@ private fun ExploreSourceMenu(
         items = items,
         onItemClick = { onAction(it.itemId) },
         modifier = exploreDropdownMenuBounds(),
-        width = 168.dp
+        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT
     )
 }
 

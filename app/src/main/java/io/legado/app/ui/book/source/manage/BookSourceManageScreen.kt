@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.source.manage
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.IdRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -63,6 +66,7 @@ import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
@@ -322,6 +326,21 @@ private fun BookSourceCheckTaskEntry(
     }
 }
 
+private fun bookSourceMenuChoice(
+    @IdRes itemId: Int,
+    @StringRes titleRes: Int,
+    @DrawableRes iconRes: Int,
+    checked: Boolean,
+    title: String? = null,
+) = NgExpandableActionMenuItem(
+    itemId = itemId,
+    titleRes = titleRes,
+    iconRes = iconRes,
+    checked = checked,
+    title = title,
+    reserveIndicatorSpace = true,
+)
+
 @Composable
 private fun BookSourceManageTopBar(
     query: String,
@@ -368,43 +387,43 @@ private fun BookSourceManageTopBar(
         disabledExploreFilter,
     ) {
         listOf(
-            NgExpandableActionMenuItem(
+            bookSourceMenuChoice(
                 FILTER_ALL_ITEM_ID,
                 R.string.all,
-                R.drawable.ic_select_all,
+                R.drawable.ic_menu_tabler_select_all,
                 checked = activeQuery.isBlank(),
             ),
             NgExpandableActionMenuItem(
                 FILTER_STATUS_PARENT_ITEM_ID,
                 R.string.book_source_filter_status,
-                R.drawable.ic_check_circle_outline,
+                R.drawable.ic_menu_tabler_filter,
                 children = listOf(
-                    NgExpandableActionMenuItem(R.id.menu_enabled_group, R.string.enabled, R.drawable.ic_check, checked = activeQuery == enabledFilter),
-                    NgExpandableActionMenuItem(R.id.menu_disabled_group, R.string.disabled, R.drawable.ic_block_outline, checked = activeQuery == disabledFilter),
-                    NgExpandableActionMenuItem(R.id.menu_group_login, R.string.need_login, R.drawable.ic_lock_outline, checked = activeQuery == loginFilter),
-                    NgExpandableActionMenuItem(R.id.menu_enabled_explore_group, R.string.enabled_explore, R.drawable.ic_bottom_explore_e, checked = activeQuery == enabledExploreFilter),
-                    NgExpandableActionMenuItem(R.id.menu_disabled_explore_group, R.string.disabled_explore, R.drawable.ic_bottom_explore_e, checked = activeQuery == disabledExploreFilter),
+                    bookSourceMenuChoice(R.id.menu_enabled_group, R.string.enabled, R.drawable.ic_menu_tabler_circle_check, checked = activeQuery == enabledFilter),
+                    bookSourceMenuChoice(R.id.menu_disabled_group, R.string.disabled, R.drawable.ic_menu_tabler_ban, checked = activeQuery == disabledFilter),
+                    bookSourceMenuChoice(R.id.menu_group_login, R.string.need_login, R.drawable.ic_menu_tabler_lock, checked = activeQuery == loginFilter),
+                    bookSourceMenuChoice(R.id.menu_enabled_explore_group, R.string.enabled_explore, R.drawable.ic_menu_tabler_compass, checked = activeQuery == enabledExploreFilter),
+                    bookSourceMenuChoice(R.id.menu_disabled_explore_group, R.string.disabled_explore, R.drawable.ic_menu_tabler_compass_off, checked = activeQuery == disabledExploreFilter),
                 ),
             ),
             NgExpandableActionMenuItem(
                 FILTER_GROUP_PARENT_ITEM_ID,
                 R.string.book_source_filter_group,
-                R.drawable.ic_groups,
+                R.drawable.ic_menu_tabler_folders,
                 children = buildList {
                     add(
-                        NgExpandableActionMenuItem(
+                        bookSourceMenuChoice(
                             R.id.menu_group_null,
                             R.string.no_group,
-                            R.drawable.ic_clear,
+                            R.drawable.ic_menu_tabler_folder_off,
                             checked = activeQuery == noGroupFilter,
                         )
                     )
                     groups.forEachIndexed { index, group ->
                         add(
-                            NgExpandableActionMenuItem(
+                            bookSourceMenuChoice(
                                 GROUP_ITEM_ID_BASE + index,
                                 0,
-                                R.drawable.ic_groups,
+                                R.drawable.ic_menu_tabler_folder,
                                 title = group,
                                 checked = activeQuery == "$GROUP_QUERY_PREFIX$group",
                             )
@@ -416,14 +435,14 @@ private fun BookSourceManageTopBar(
     }
     val sortItems = remember(sort, sortAscending) {
         listOf(
-            NgExpandableActionMenuItem(SORT_DIRECTION_ITEM_ID, R.string.sort_desc, R.drawable.ic_swap_vert, checked = !sortAscending),
-            NgExpandableActionMenuItem(R.id.menu_sort_manual, R.string.sort_manual, R.drawable.ic_drag_handle, checked = sort == BookSourceSort.Default),
-            NgExpandableActionMenuItem(R.id.menu_sort_auto, R.string.sort_auto, R.drawable.ic_sort, checked = sort == BookSourceSort.Weight),
-            NgExpandableActionMenuItem(R.id.menu_sort_name, R.string.sort_by_name, R.drawable.ic_sort, checked = sort == BookSourceSort.Name),
-            NgExpandableActionMenuItem(R.id.menu_sort_url, R.string.sort_by_url, R.drawable.ic_web_outline, checked = sort == BookSourceSort.Url),
-            NgExpandableActionMenuItem(R.id.menu_sort_time, R.string.sort_by_lastUpdateTime, R.drawable.ic_history, checked = sort == BookSourceSort.Update),
-            NgExpandableActionMenuItem(R.id.menu_sort_respondTime, R.string.sort_by_respondTime, R.drawable.ic_network_check, checked = sort == BookSourceSort.Respond),
-            NgExpandableActionMenuItem(R.id.menu_sort_enable, R.string.is_enabled, R.drawable.ic_check_circle_outline, checked = sort == BookSourceSort.Enable),
+            bookSourceMenuChoice(SORT_DIRECTION_ITEM_ID, R.string.sort_desc, R.drawable.ic_menu_tabler_arrows_up_down, checked = !sortAscending),
+            bookSourceMenuChoice(R.id.menu_sort_manual, R.string.sort_manual, R.drawable.ic_menu_tabler_grip_vertical, checked = sort == BookSourceSort.Default),
+            bookSourceMenuChoice(R.id.menu_sort_auto, R.string.sort_auto, R.drawable.ic_menu_tabler_sparkles, checked = sort == BookSourceSort.Weight),
+            bookSourceMenuChoice(R.id.menu_sort_name, R.string.sort_by_name, R.drawable.ic_menu_tabler_sort_ascending_letters, checked = sort == BookSourceSort.Name),
+            bookSourceMenuChoice(R.id.menu_sort_url, R.string.sort_by_url, R.drawable.ic_menu_tabler_link, checked = sort == BookSourceSort.Url),
+            bookSourceMenuChoice(R.id.menu_sort_time, R.string.sort_by_lastUpdateTime, R.drawable.ic_menu_tabler_clock, checked = sort == BookSourceSort.Update),
+            bookSourceMenuChoice(R.id.menu_sort_respondTime, R.string.sort_by_respondTime, R.drawable.ic_menu_tabler_gauge, checked = sort == BookSourceSort.Respond),
+            bookSourceMenuChoice(R.id.menu_sort_enable, R.string.is_enabled, R.drawable.ic_menu_tabler_toggle_right, checked = sort == BookSourceSort.Enable),
         )
     }
     val mainMenuItems = remember(sortItems) {
@@ -431,39 +450,39 @@ private fun BookSourceManageTopBar(
             NgExpandableActionMenuItem(
                 R.id.menu_add_book_source,
                 R.string.add_book_source,
-                R.drawable.ic_add,
+                R.drawable.ic_menu_tabler_plus,
             ),
             NgExpandableActionMenuItem(
                 ADD_JS_ITEM_ID,
                 R.string.book_source_add_javascript,
-                R.drawable.ic_code,
+                R.drawable.ic_menu_tabler_file_type_js,
             ),
             NgExpandableActionMenuItem(
                 R.id.menu_import_local,
                 R.string.import_local,
-                R.drawable.ic_folder_open,
+                R.drawable.ic_menu_tabler_folder_open,
                 dividerBefore = true,
             ),
             NgExpandableActionMenuItem(
                 R.id.menu_import_onLine,
                 R.string.import_on_line,
-                R.drawable.ic_outline_cloud_24,
+                R.drawable.ic_menu_tabler_cloud_download,
             ),
             NgExpandableActionMenuItem(
                 R.id.menu_import_qr,
                 R.string.import_by_qr_code,
-                R.drawable.ic_scan,
+                R.drawable.ic_menu_tabler_qrcode,
             ),
             NgExpandableActionMenuItem(
                 R.id.menu_group_manage,
                 R.string.group_manage,
-                R.drawable.ic_settings,
+                R.drawable.ic_menu_tabler_settings,
                 dividerBefore = true,
             ),
             NgExpandableActionMenuItem(
                 R.id.action_sort,
                 R.string.sort,
-                R.drawable.ic_sort,
+                R.drawable.ic_menu_tabler_sort_descending,
                 dividerBefore = true,
                 children = sortItems,
             ),
@@ -626,6 +645,8 @@ private fun BookSourceTopBarPopupButton(
             items = items,
             defaultExpandedItemIds = defaultExpandedItemIds,
             variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+            minContentWidth = 136.dp,
             menuContainerColor = colorResource(R.color.ng_surface_card),
             properties = PopupProperties(focusable = true, clippingEnabled = false),
             onItemClick = { item ->
@@ -1152,6 +1173,7 @@ private fun BookSourceManageRow(
                     expanded = menuState.expanded,
                     onDismissRequest = menuState::onDismissRequest,
                     items = sourceMenuItems(source, manualSort),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = {
                         menuState.close()
                         onAction(
@@ -1189,26 +1211,26 @@ private fun sourceMenuItems(
         NgExpandableActionMenuItem(
             R.id.menu_edit,
             R.string.edit,
-            R.drawable.ic_edit,
+            R.drawable.ic_menu_tabler_edit,
         )
     )
     if (source.hasSearchUrl) {
-        add(NgExpandableActionMenuItem(R.id.menu_search, R.string.search, R.drawable.ic_search))
+        add(NgExpandableActionMenuItem(R.id.menu_search, R.string.search, R.drawable.ic_menu_tabler_search))
     }
-    add(NgExpandableActionMenuItem(R.id.menu_debug_source, R.string.debug, R.drawable.ic_bug_report))
+    add(NgExpandableActionMenuItem(R.id.menu_debug_source, R.string.debug, R.drawable.ic_menu_tabler_bug))
     if (source.hasLoginUrl) {
-        add(NgExpandableActionMenuItem(R.id.menu_login, R.string.login, R.drawable.ic_lock_outline))
+        add(NgExpandableActionMenuItem(R.id.menu_login, R.string.login, R.drawable.ic_menu_tabler_login_2))
     }
     if (manualSort) {
         add(
             NgExpandableActionMenuItem(
                 R.id.menu_top,
                 R.string.to_top,
-                R.drawable.ic_arrow_drop_up,
+                R.drawable.ic_menu_tabler_arrow_bar_to_up,
                 dividerBefore = true,
             )
         )
-        add(NgExpandableActionMenuItem(R.id.menu_bottom, R.string.to_bottom, R.drawable.ic_arrow_down))
+        add(NgExpandableActionMenuItem(R.id.menu_bottom, R.string.to_bottom, R.drawable.ic_menu_tabler_arrow_bar_to_down))
     }
     add(
         NgExpandableActionMenuItem(

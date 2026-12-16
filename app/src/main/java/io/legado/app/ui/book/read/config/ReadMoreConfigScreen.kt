@@ -91,6 +91,7 @@ internal object ReadMoreConfigKeys {
 internal data class ReadMoreConfigOption(
     val value: String,
     val label: String,
+    @param:DrawableRes val iconRes: Int = 0,
 )
 
 internal data class ReadMoreConfigUiState(

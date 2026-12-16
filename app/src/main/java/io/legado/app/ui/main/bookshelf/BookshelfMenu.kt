@@ -36,10 +36,12 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.data.entities.BookGroup
 import io.legado.app.ui.config.rememberHasAssistantModelSelection
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
@@ -55,6 +57,18 @@ internal val BookshelfContentToolbarMenuOffset = DpOffset(
     y = BookshelfToolbarMenuOffset.y - BookshelfContentToolbarPillInset,
 )
 
+@DrawableRes
+internal fun bookshelfMenuGroupIcon(groupId: Long): Int = when (groupId) {
+    BookGroup.IdAll -> R.drawable.ic_menu_tabler_select_all
+    BookGroup.IdNoGroup -> R.drawable.ic_menu_tabler_folder_off
+    BookGroup.IdLocal -> R.drawable.ic_menu_tabler_folder_open
+    BookGroup.IdAudio -> R.drawable.ic_menu_tabler_headphones
+    BookGroup.IdNovel -> R.drawable.ic_menu_tabler_book_2
+    BookGroup.IdManga -> R.drawable.ic_menu_tabler_layout_grid
+    BookGroup.IdVideo -> R.drawable.ic_menu_tabler_video
+    else -> R.drawable.ic_menu_tabler_folder
+}
+
 internal fun bookshelfMenuItems(
     includeBrowseHistory: Boolean,
     includeAiManagement: Boolean,
@@ -64,7 +78,7 @@ internal fun bookshelfMenuItems(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_read_record,
                 titleRes = R.string.read_record,
-                iconRes = R.drawable.ic_history
+                iconRes = R.drawable.ic_menu_tabler_history
             )
         )
     }
@@ -73,7 +87,7 @@ internal fun bookshelfMenuItems(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_ai_assistant,
                 titleRes = R.string.ai_bookshelf_assistant,
-                iconRes = R.drawable.ic_ai
+                iconRes = R.drawable.ic_menu_tabler_robot
             )
         )
     }
@@ -81,23 +95,23 @@ internal fun bookshelfMenuItems(
         NgExpandableActionMenuItem(
             itemId = R.id.menu_add_books,
             titleRes = R.string.add_books,
-            iconRes = R.drawable.ic_add,
+            iconRes = R.drawable.ic_menu_tabler_book_2,
             dividerBefore = includeBrowseHistory || includeAiManagement,
             children = listOf(
                 NgExpandableActionMenuItem(
                     R.id.menu_add_local,
                     R.string.book_local,
-                    R.drawable.ic_folder_outline
+                    R.drawable.ic_menu_tabler_folder_open
                 ),
                 NgExpandableActionMenuItem(
                     R.id.menu_remote,
                     R.string.add_remote_book,
-                    R.drawable.ic_outline_cloud_24
+                    R.drawable.ic_menu_tabler_cloud
                 ),
                 NgExpandableActionMenuItem(
                     R.id.menu_add_url,
                     R.string.add_url,
-                    R.drawable.ic_add_online
+                    R.drawable.ic_menu_tabler_link_plus
                 )
             )
         )
@@ -106,7 +120,7 @@ internal fun bookshelfMenuItems(
         NgExpandableActionMenuItem(
             R.id.menu_group_manage,
             R.string.group_manage,
-            R.drawable.ic_groups,
+            R.drawable.ic_menu_tabler_settings,
             dividerBefore = true
         )
     )
@@ -114,25 +128,25 @@ internal fun bookshelfMenuItems(
         NgExpandableActionMenuItem(
             R.id.menu_bookshelf_settings,
             R.string.bookshelf_settings,
-            R.drawable.ic_settings
+            R.drawable.ic_menu_tabler_adjustments
         )
     )
     add(
         NgExpandableActionMenuItem(
             itemId = R.id.menu_bookshelf_backup,
             titleRes = R.string.bookshelf_backup,
-            iconRes = R.drawable.ic_backup,
+            iconRes = R.drawable.ic_menu_tabler_database_export,
             dividerBefore = true,
             children = listOf(
                 NgExpandableActionMenuItem(
                     R.id.menu_export_bookshelf,
                     R.string.export_bookshelf,
-                    R.drawable.ic_export
+                    R.drawable.ic_menu_tabler_file_export
                 ),
                 NgExpandableActionMenuItem(
                     R.id.menu_import_bookshelf,
                     R.string.import_bookshelf,
-                    R.drawable.ic_import
+                    R.drawable.ic_menu_tabler_file_import
                 )
             )
         )
@@ -141,18 +155,18 @@ internal fun bookshelfMenuItems(
         NgExpandableActionMenuItem(
             itemId = R.id.menu_diagnostics,
             titleRes = R.string.diagnostics,
-            iconRes = R.drawable.ic_bug_report,
+            iconRes = R.drawable.ic_menu_tabler_stethoscope,
             dividerBefore = true,
             children = listOf(
                 NgExpandableActionMenuItem(
                     R.id.menu_log,
                     R.string.log,
-                    R.drawable.ic_cfg_about
+                    R.drawable.ic_menu_tabler_file_text
                 ),
                 NgExpandableActionMenuItem(
                     R.id.menu_network_log,
                     R.string.network_request_log,
-                    R.drawable.ic_network_check
+                    R.drawable.ic_menu_tabler_activity
                 )
             )
         )
@@ -180,6 +194,7 @@ internal fun BookshelfSortMenuHost(
             items = items,
             offset = menuOffset,
             variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menuState.close()
                 onItemClick(item.itemId)
@@ -209,6 +224,8 @@ internal fun BookshelfMenuHost(
             items = items,
             offset = menuOffset,
             variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
+            minContentWidth = 136.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
             onItemClick = { item ->
                 menuState.close()
                 onMenuItemClick(item.itemId)

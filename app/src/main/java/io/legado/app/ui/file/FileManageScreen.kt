@@ -42,13 +42,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.constant.AppConst
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFileEntryIcon
 import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
@@ -337,26 +338,29 @@ private fun FileManageUtilityRow(
                     NgExpandableActionMenuItem(
                         itemId = FILE_MANAGE_SORT_NAME,
                         titleRes = R.string.sort_by_name,
-                        iconRes = R.drawable.ic_baseline_sort_24,
+                        iconRes = R.drawable.ic_menu_tabler_sort_ascending_letters,
+                        reserveIndicatorSpace = true,
                         checked = sortMode == FILE_MANAGE_SORT_NAME,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = FILE_MANAGE_SORT_SIZE,
                         titleRes = R.string.sort_by_size,
-                        iconRes = R.drawable.ic_storage_black_24dp,
+                        iconRes = R.drawable.ic_menu_tabler_database,
+                        reserveIndicatorSpace = true,
                         checked = sortMode == FILE_MANAGE_SORT_SIZE,
                     ),
                     NgExpandableActionMenuItem(
                         itemId = FILE_MANAGE_SORT_TIME,
                         titleRes = R.string.sort_by_time,
-                        iconRes = R.drawable.ic_history,
+                        iconRes = R.drawable.ic_menu_tabler_clock,
+                        reserveIndicatorSpace = true,
                         checked = sortMode == FILE_MANAGE_SORT_TIME,
                     ),
                 ),
-                width = 152.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 rowMinHeight = 40.dp,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
-                offset = DpOffset(x = (-88).dp, y = 0.dp),
+                variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
                 onItemClick = { item ->
                     expanded = false
                     onSortChange(item.itemId)
@@ -445,10 +449,10 @@ private fun FileManageRow(
                         danger = true,
                     ),
                 ),
-                width = 132.dp,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 rowMinHeight = 40.dp,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
-                offset = DpOffset(x = (-96).dp, y = 0.dp),
+                variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
                 onItemClick = {
                     menuExpanded = false
                     onDelete()

@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.changesource
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -24,7 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,7 +57,9 @@ import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.launch
 
@@ -356,12 +359,15 @@ private fun ChangeChapterSourceHeader(
     }
 }
 
-internal enum class ChangeChapterSourceAction {
-    TOP,
-    BOTTOM,
-    EDIT,
-    DISABLE,
-    DELETE,
+internal enum class ChangeChapterSourceAction(
+    @param:StringRes val labelRes: Int,
+    @param:DrawableRes val iconRes: Int,
+) {
+    TOP(R.string.to_top, R.drawable.ic_menu_tabler_arrow_bar_to_up),
+    BOTTOM(R.string.to_bottom, R.drawable.ic_menu_tabler_arrow_bar_to_down),
+    EDIT(R.string.edit_source, R.drawable.ic_menu_tabler_edit),
+    DISABLE(R.string.disable_source, R.drawable.ic_menu_tabler_ban),
+    DELETE(R.string.delete_source, R.drawable.ic_book_info_delete),
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -473,45 +479,27 @@ private fun ChangeChapterSourceRow(
                 }
             }
         }
+        val actions = ChangeChapterSourceAction.entries
+        val labels = actions.map { stringResource(it.labelRes) }
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = menuExpanded)),
             containerColor = Color(colors.dialogContainer),
         ) {
-            SourceActionMenuItem(R.string.to_top, ChangeChapterSourceAction.TOP) {
-                menuExpanded = false
-                onAction(it)
-            }
-            SourceActionMenuItem(R.string.to_bottom, ChangeChapterSourceAction.BOTTOM) {
-                menuExpanded = false
-                onAction(it)
-            }
-            SourceActionMenuItem(R.string.edit_source, ChangeChapterSourceAction.EDIT) {
-                menuExpanded = false
-                onAction(it)
-            }
-            SourceActionMenuItem(R.string.disable_source, ChangeChapterSourceAction.DISABLE) {
-                menuExpanded = false
-                onAction(it)
-            }
-            SourceActionMenuItem(R.string.delete_source, ChangeChapterSourceAction.DELETE) {
-                menuExpanded = false
-                onAction(it)
+            actions.forEachIndexed { index, action ->
+                NgIconMenuItem(
+                    text = labels[index],
+                    iconRes = action.iconRes,
+                    minHeight = 48.dp,
+                    onClick = {
+                        menuExpanded = false
+                        onAction(action)
+                    },
+                )
             }
         }
     }
-}
-
-@Composable
-private fun SourceActionMenuItem(
-    labelRes: Int,
-    action: ChangeChapterSourceAction,
-    onClick: (ChangeChapterSourceAction) -> Unit,
-) {
-    DropdownMenuItem(
-        text = { Text(stringResource(labelRes)) },
-        onClick = { onClick(action) },
-    )
 }
 
 @Composable

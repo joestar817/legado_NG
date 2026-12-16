@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +63,7 @@ import io.legado.app.ui.design.components.compose.NgActionListDialog
 import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgFormFieldGroup
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -212,6 +212,7 @@ private fun BookSourceDebugTopBar(
                 expanded = menuState.expanded,
                 onDismissRequest = menuState::onDismissRequest,
                 items = bookSourceDebugMenuItems(),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     onAction(item.itemId)
@@ -227,44 +228,44 @@ private fun bookSourceDebugMenuItems(): List<NgExpandableActionMenuItem> {
         NgExpandableActionMenuItem(
             R.id.menu_scan,
             R.string.scan_qr_code,
-            R.drawable.ic_scan,
+            R.drawable.ic_menu_tabler_scan,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_search_src,
             R.string.search_src,
-            R.drawable.ic_code,
+            R.drawable.ic_menu_tabler_file_code,
             dividerBefore = true,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_book_src,
             R.string.boo_src,
-            R.drawable.ic_code,
+            R.drawable.ic_menu_tabler_book_2,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_toc_src,
             R.string.toc_src,
-            R.drawable.ic_code,
+            R.drawable.ic_menu_tabler_list_details,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_content_src,
             R.string.content_src,
-            R.drawable.ic_code,
+            R.drawable.ic_menu_tabler_file_text_code,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_network_log,
             R.string.network_request_log,
-            R.drawable.ic_network_check,
+            R.drawable.ic_menu_tabler_activity,
             dividerBefore = true,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_refresh_explore,
             R.string.refresh_explore,
-            R.drawable.ic_refresh_black_24dp,
+            R.drawable.ic_menu_tabler_refresh,
         ),
         NgExpandableActionMenuItem(
             R.id.menu_help,
             R.string.help,
-            R.drawable.ic_help,
+            R.drawable.ic_menu_tabler_help,
         ),
     )
 }

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Constraints
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import kotlin.math.roundToInt
 import io.legado.app.R
 import io.legado.app.data.entities.rule.RowUi
@@ -191,6 +192,7 @@ private fun SourceLoginTopBar(
                 IconButton(onClick = menuState::onAnchorClick) {
                     Icon(
                         painter = painterResource(R.drawable.ic_more_vert),
+                        modifier = Modifier.size(20.dp),
                         contentDescription = stringResource(R.string.menu),
                         tint = toolbarContentColor,
                     )
@@ -202,20 +204,21 @@ private fun SourceLoginTopBar(
                         NgExpandableActionMenuItem(
                             R.id.menu_show_login_header,
                             R.string.show_login_header,
-                            0,
+                            R.drawable.ic_menu_tabler_file_search,
                         ),
                         NgExpandableActionMenuItem(
                             R.id.menu_del_login_header,
                             R.string.del_login_header,
-                            0,
+                            R.drawable.ic_book_info_delete,
                         ),
-                        NgExpandableActionMenuItem(R.id.menu_log, R.string.log, 0),
+                        NgExpandableActionMenuItem(R.id.menu_log, R.string.log, R.drawable.ic_menu_tabler_file_text),
                         NgExpandableActionMenuItem(
                             R.id.menu_network_log,
                             R.string.network_request_log,
-                            R.drawable.ic_cfg_about,
+                            R.drawable.ic_menu_tabler_activity,
                         ),
                     ),
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = { item ->
                         menuState.close()
                         when (item.itemId) {

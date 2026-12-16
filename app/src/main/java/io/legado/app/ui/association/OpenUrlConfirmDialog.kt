@@ -23,6 +23,7 @@ import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
@@ -150,13 +151,14 @@ internal fun SourceActionDialogHeader(title: String, sourceName: String?, onActi
                 onDismissRequest = menu::onDismissRequest,
                 items = listOf(
                     NgExpandableActionMenuItem(
-                        R.id.menu_disable_source, R.string.disable_source, R.drawable.ic_block_outline,
+                        R.id.menu_disable_source, R.string.disable_source, R.drawable.ic_menu_tabler_ban,
                     ),
                     NgExpandableActionMenuItem(
-                        R.id.menu_delete_source, R.string.delete_source, R.drawable.ic_outline_delete,
+                        R.id.menu_delete_source, R.string.delete_source, R.drawable.ic_book_info_delete,
                         danger = true,
                     ),
                 ),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = {
                     menu.close()
                     onAction(it.itemId)

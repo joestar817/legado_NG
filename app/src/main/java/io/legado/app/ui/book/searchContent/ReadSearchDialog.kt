@@ -111,6 +111,7 @@ import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.Dispatchers
@@ -746,17 +747,24 @@ private fun SearchInputRow(
                     tint = contentColor,
                 )
             }
+            val applyLabel = stringResource(R.string.search_apply_replace)
+            val regexLabel = stringResource(R.string.search_support_regex)
+            val optionStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
             DropdownMenu(
                 expanded = settingsExpanded,
                 onDismissRequest = onSettingsDismiss,
-                modifier = Modifier.width(136.dp),
+                modifier = Modifier.width(
+                    rememberNgIconMenuWidth(
+                        listOf(applyLabel, regexLabel), optionStyle, fixedWidth = 52.dp, expanded = settingsExpanded,
+                    )
+                ),
                 shape = RoundedCornerShape(18.dp),
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp,
                 shadowElevation = 8.dp,
             ) {
                 SearchOptionMenuItem(
-                    label = stringResource(R.string.search_apply_replace),
+                    label = applyLabel,
                     selected = applyReplace,
                     contentColor = contentColor,
                     accentColor = accentColor,
@@ -767,7 +775,7 @@ private fun SearchInputRow(
                     color = mutedColor.copy(alpha = 0.14f),
                 )
                 SearchOptionMenuItem(
-                    label = stringResource(R.string.search_support_regex),
+                    label = regexLabel,
                     selected = supportRegex,
                     contentColor = contentColor,
                     accentColor = accentColor,
@@ -815,7 +823,10 @@ private fun SearchOptionMenuItem(
             }
         }
         Spacer(Modifier.width(10.dp))
-        Text(text = label, color = contentColor, fontSize = 15.sp)
+        Text(
+            text = label, color = contentColor, style = MaterialTheme.typography.bodyMedium,
+            fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

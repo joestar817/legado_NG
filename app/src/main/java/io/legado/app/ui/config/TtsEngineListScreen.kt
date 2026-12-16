@@ -32,6 +32,7 @@ import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgListState
@@ -184,22 +185,23 @@ private fun TtsEngineListFloatingTopBar(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_tts_engine_add,
                 titleRes = R.string.add_tts_engine,
-                iconRes = R.drawable.ic_add,
+                iconRes = R.drawable.ic_menu_tabler_plus,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_tts_engine_import_local,
                 titleRes = R.string.import_local,
-                iconRes = R.drawable.ic_import,
+                iconRes = R.drawable.ic_menu_tabler_folder_open,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_tts_engine_import_online,
                 titleRes = R.string.import_on_line,
-                iconRes = R.drawable.ic_add_online,
+                iconRes = R.drawable.ic_menu_tabler_cloud_download,
             ),
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_show_disabled,
                 titleRes = R.string.show_disabled_items,
-                iconRes = R.drawable.ic_visibility,
+                iconRes = R.drawable.ic_menu_tabler_eye,
+                reserveIndicatorSpace = true,
                 checked = state.showDisabled,
                 dividerBefore = true,
             ),
@@ -223,6 +225,7 @@ private fun TtsEngineListFloatingTopBar(
                 variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
                 menuContainerColor = colorResource(R.color.ng_surface_card),
                 properties = PopupProperties(focusable = true, clippingEnabled = false),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                 onItemClick = { item ->
                     menuState.close()
                     when (item.itemId) {

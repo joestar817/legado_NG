@@ -33,8 +33,6 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.window.PopupProperties
@@ -326,28 +324,30 @@ internal fun CharacterAlbumWorkspace(
 
 @Composable
 private fun PortraitActionsMenu(anchor: IntRect, isCover: Boolean, onDismiss: () -> Unit, onAction: (Int) -> Unit) {
-    val actions = listOf(R.string.album_set_cover, R.string.album_rename, R.string.character_portrait_replace, R.string.album_remove)
-    val labels = actions.map { stringResource(it) }
+    val actions = listOf(
+        R.string.album_set_cover to R.drawable.ic_menu_tabler_photo,
+        R.string.album_rename to R.drawable.ic_menu_tabler_edit,
+        R.string.character_portrait_replace to R.drawable.ic_menu_tabler_arrows_exchange,
+        R.string.album_remove to R.drawable.ic_book_info_delete,
+    )
+    val labels = actions.map { stringResource(it.first) }
     val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val padding = 12.dp
-    val width = remember(labels, style, measurer, density) {
-        with(density) { labels.maxOf { measurer.measure(it, style, maxLines = 1).size.width }.toDp() } + padding * 2
-    }
+    val width = rememberNgIconMenuWidth(labels, textStyle = style)
     NgPaneAwareDropdownMenu(
         expanded = true, onDismissRequest = onDismiss, modifier = Modifier.width(width),
         offset = DpOffset(0.dp, 4.dp), endAnchored = true, anchorBoundsInRoot = anchor,
         shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp), containerColor = ngDrawerContentCardColor(),
         tonalElevation = 0.dp, shadowElevation = 4.dp, properties = PopupProperties(focusable = true),
     ) {
-        actions.forEachIndexed { index, action ->
+        actions.forEachIndexed { index, (action, icon) ->
             val enabled = action != R.string.album_set_cover || !isCover
             val color = Color(if (action == R.string.album_remove) NgTheme.colors.error else NgTheme.colors.onSurface)
-            DropdownMenuItem(
-                enabled = enabled, modifier = Modifier.height(44.dp),
-                contentPadding = PaddingValues(horizontal = padding),
-                text = { Text(labels[index], style = style, maxLines = 1, color = color.copy(alpha = if (enabled) 1f else 0.45f)) },
+            NgIconMenuItem(
+                text = labels[index],
+                iconRes = icon,
+                textStyle = style,
+                color = color,
+                enabled = enabled,
                 onClick = { onAction(action) },
             )
         }

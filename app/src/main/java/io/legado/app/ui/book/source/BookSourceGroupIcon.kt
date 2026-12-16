@@ -8,12 +8,12 @@ object BookSourceGroupIcon {
     @DrawableRes
     fun resolve(group: String): Int {
         return when (group) {
-            "小说" -> R.drawable.ic_cfg_source
-            "漫画" -> R.drawable.ic_source_group_comic
-            "音频" -> R.drawable.ic_bookshelf_dock_audio
-            "视频" -> R.drawable.ic_bookshelf_dock_video
-            "其它" -> R.drawable.ic_source_group_file
-            else -> R.drawable.ic_groups
+            "小说" -> R.drawable.ic_menu_tabler_book_2
+            "漫画" -> R.drawable.ic_menu_tabler_layout_grid
+            "音频" -> R.drawable.ic_menu_tabler_headphones
+            "视频" -> R.drawable.ic_menu_tabler_video
+            "其它" -> R.drawable.ic_menu_tabler_file_text
+            else -> R.drawable.ic_menu_tabler_folder
         }
     }
 }

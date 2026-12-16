@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +31,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -113,13 +113,13 @@ internal fun PetManagerScreen(
                             NgExpandableActionMenuItem(
                                 itemId = PET_MENU_IMPORT,
                                 titleRes = R.string.pet_import_package,
-                                iconRes = R.drawable.ic_theme_menu_import,
+                                iconRes = R.drawable.ic_menu_tabler_file_import,
                                 enabled = !state.busy,
                             ),
                             NgExpandableActionMenuItem(
                                 itemId = PET_MENU_GET,
                                 titleRes = R.string.pet_get_pets,
-                                iconRes = R.drawable.ic_theme_menu_download,
+                                iconRes = R.drawable.ic_menu_tabler_download,
                             ),
                         )
                     }
@@ -137,6 +137,7 @@ internal fun PetManagerScreen(
                         sideSlideEndMargin = 16.dp,
                         menuContainerColor = ngDrawerContentCardColor(),
                         properties = PopupProperties(focusable = true, clippingEnabled = false),
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                         onItemClick = { item ->
                             if (menuState.expanded) {
                                 menuState.close()
@@ -250,15 +251,16 @@ private fun PetRow(pet: PetLocalRecord, state: PetManagerState, onDetail: () -> 
                 selectedWhileDisabled = state.selectedId == pet.id && !state.enabled, onUse = onUse)
             Box {
                 IconButton(onClick = { menu = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.MoreVert, "${pet.displayName()}更多操作", tint = Color(NgTheme.colors.onSurface))
+                    Icon(painterResource(R.drawable.ic_more_vert), "${pet.displayName()}更多操作", Modifier.size(20.dp), tint = Color(NgTheme.colors.onSurface))
                 }
                 NgExpandableActionMenu(expanded = menu, onDismissRequest = { menu = false },
+                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     items = listOf(
-                        NgExpandableActionMenuItem(1, 0, 0, title = "从文件更新"),
-                        NgExpandableActionMenuItem(2, 0, 0, title = "导出 ZIP", enabled = pet.status != PetLocalStatus.MISSING),
-                        NgExpandableActionMenuItem(3, 0, 0, title = "重新加载", enabled = active),
-                        NgExpandableActionMenuItem(4, 0, 0, title = "复制诊断"),
-                        NgExpandableActionMenuItem(5, 0, 0, title = "卸载", danger = true),
+                        NgExpandableActionMenuItem(1, 0, R.drawable.ic_menu_tabler_file_import, title = "从文件更新"),
+                        NgExpandableActionMenuItem(2, 0, R.drawable.ic_menu_tabler_file_type_zip, title = "导出 ZIP", enabled = pet.status != PetLocalStatus.MISSING),
+                        NgExpandableActionMenuItem(3, 0, R.drawable.ic_menu_tabler_refresh, title = "重新加载", enabled = active),
+                        NgExpandableActionMenuItem(4, 0, R.drawable.ic_menu_tabler_copy, title = "复制诊断"),
+                        NgExpandableActionMenuItem(5, 0, R.drawable.ic_book_info_delete, title = "卸载", danger = true),
                     ), onItemClick = { menu = false; onAction(it.itemId) })
             }
         }
