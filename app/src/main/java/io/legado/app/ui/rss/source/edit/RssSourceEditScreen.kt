@@ -23,11 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -53,6 +49,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.source.edit.SourceEditorTopBar
 import io.legado.app.data.entities.KeyboardAssist
 import io.legado.app.data.entities.RssSource
@@ -267,10 +264,9 @@ private fun RssEditorCheckBox(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Checkbox(
+        NgCheckbox(
             checked = field.value.toBoolean(),
             onCheckedChange = null,
-            colors = CheckboxDefaults.colors(checkedColor = Color(NgTheme.colors.primary)),
         )
         Text(field.label, fontSize = 14.sp, color = Color(NgTheme.colors.onSurface))
     }
@@ -393,22 +389,4 @@ private fun sourceEditFields(source: RssSource, tab: Int): List<RssSourceEditFie
             RssSourceEditField("jsLib", "jsLib", source.jsLib.orEmpty())
         )
     }
-}
-
-@Composable
-internal fun RssSourceExitDialog(
-    onDismiss: () -> Unit,
-    onDiscard: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.exit)) },
-        text = { Text(stringResource(R.string.exit_no_save)) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.yes)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDiscard) { Text(stringResource(R.string.no)) }
-        }
-    )
 }

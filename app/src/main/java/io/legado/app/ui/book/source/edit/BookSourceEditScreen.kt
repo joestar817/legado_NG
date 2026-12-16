@@ -58,13 +58,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.ui.source.edit.SourceEditorTopBar
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgActionListDialog
+import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgCodeHighlightMode
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgEditorConfigPanel
 import io.legado.app.ui.design.components.compose.NgEditorSelectOption
 import io.legado.app.ui.design.components.compose.NgEditorTextTabRow
@@ -74,6 +75,7 @@ import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormSelectField
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
 import io.legado.app.ui.design.components.compose.NgFormSwitchRow
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.rememberNgCodeVisualTransformation
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.text.EditEntity
@@ -479,57 +481,17 @@ private fun BookSourceKeyboardHelpDialog(
     onOpenConfig: () -> Unit,
     onAction: (String) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = stringResource(R.string.help),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-            },
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-            ) {
-                item {
-                    BookSourceKeyboardHelpRow(
-                        label = stringResource(R.string.assists_key_config),
-                        onClick = onOpenConfig,
-                    )
-                }
-                itemsIndexed(actions, key = { _, action -> action.value }) { _, action ->
-                    BookSourceKeyboardHelpRow(
-                        label = action.label,
-                        onClick = { onAction(action.value) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BookSourceKeyboardHelpRow(
-    label: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 12.dp),
+    NgActionListDialog(
+        title = stringResource(R.string.help),
+        onDismiss = onDismiss,
+        showCancel = true,
     ) {
-        Text(
-            text = label,
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 16.sp,
-            lineHeight = 21.sp,
-        )
+        item(key = "keyboardConfig") {
+            NgActionListRow(stringResource(R.string.assists_key_config), onClick = onOpenConfig)
+        }
+        items(actions, key = { it.value }) { action ->
+            NgActionListRow(action.label) { onAction(action.value) }
+        }
     }
 }
 
@@ -538,74 +500,18 @@ private fun editorMaxHeight(maxLines: Int): Dp {
 }
 
 @Composable
-internal fun BookSourceExitDialog(
-    onDismiss: () -> Unit,
-    onDiscard: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = stringResource(R.string.exit),
-            variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.yes),
-                    onClick = onDismiss,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.no),
-                    onClick = onDiscard,
-                )
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.exit_no_save),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun BookSourceGroupSelectorDialog(
     groups: List<String>,
     onDismiss: () -> Unit,
     onSelected: (String) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = stringResource(R.string.group_select),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-            },
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-            ) {
-                itemsIndexed(groups) { _, group ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable { onSelected(group) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = group,
-                            color = Color(NgTheme.colors.onSurface),
-                            fontSize = 16.sp,
-                            lineHeight = 21.sp,
-                        )
-                    }
-                }
-            }
+    NgActionListDialog(
+        title = stringResource(R.string.group_select),
+        onDismiss = onDismiss,
+        showCancel = true,
+    ) {
+        itemsIndexed(groups, key = { index, group -> "$index:$group" }) { _, group ->
+            NgActionListRow(group) { onSelected(group) }
         }
     }
 }
@@ -618,20 +524,14 @@ internal fun BookSourceUrlOptionDialog(
 ) {
     var input by remember { mutableStateOf(UrlOptionInput()) }
     val arrow = painterResource(R.drawable.ic_arrow_drop_down)
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.url_option),
-            variant = NgDialogVariant.FORM_EDITOR,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = { onConfirm(input) },
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(stringResource(R.string.ok), { onConfirm(input) }, variant = NgButtonVariant.PRIMARY),
+            ),
+            scrollBody = false,
         ) {
             Column(
                 modifier = Modifier

@@ -2,27 +2,38 @@ package io.legado.app.ui.association
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
-import androidx.appcompat.widget.Toolbar
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.fragment.app.viewModels
 import io.legado.app.R
-import io.legado.app.help.config.NgThemeRuntimeAssets
-import io.legado.app.base.BaseDialogFragment
+import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.AppLog
-import io.legado.app.databinding.DialogOpenUrlConfirmBinding
-import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.theme.primaryColor
-import io.legado.app.utils.applyTint
-import io.legado.app.utils.setLayout
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgChoiceDialogHeader
+import io.legado.app.ui.design.components.compose.NgDialogBody
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
+import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.setNgPanelContent
 import io.legado.app.utils.toastOnUi
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 import splitties.init.appCtx
 
-class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confirm),
-    Toolbar.OnMenuItemClickListener {
+class OpenUrlConfirmDialog() : BaseComposeDialogFragment() {
 
     constructor(
         uri: String,
@@ -40,40 +51,34 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         }
     }
 
-    val binding by viewBinding(DialogOpenUrlConfirmBinding::bind)
     val viewModel by viewModels<OpenUrlConfirmViewModel>()
 
     override fun onStart() {
         super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        initMenu()
         val arguments = arguments ?: return
         viewModel.initData(arguments)
         if (viewModel.uri.isBlank()) {
             dismiss()
             return
         }
-        binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.subtitle = viewModel.sourceName
-        NgThemeRuntimeAssets.applyToolbarTypeface(binding.toolBar)
-        initView()
-    }
-
-    private fun initMenu() {
-        binding.toolBar.setOnMenuItemClickListener(this)
-        binding.toolBar.inflateMenu(R.menu.open_url_confirm)
-        binding.toolBar.menu.applyTint(requireContext())
-    }
-
-    private fun initView() {
-        binding.message.text = "正在请求跳转链接/应用，是否跳转？"
-        binding.btnNegative.setOnClickListener { dismiss() }
-        binding.btnPositive.setOnClickListener {
-            openUrl()
-            dismiss()
+        (view as ComposeView).setNgPanelContent {
+            NgDialogPanel(
+                title = null,
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.cancel), ::dismiss),
+                    NgPanelAction(
+                        stringResource(R.string.ok), { openUrl(); dismiss() },
+                        variant = NgButtonVariant.PRIMARY,
+                    ),
+                ),
+            ) {
+                SourceActionDialogHeader("跳转确认", viewModel.sourceName, ::onSourceAction)
+                NgDialogBody("是否打开链接或跳转至其他应用？", Modifier.padding(top = 12.dp))
+            }
         }
     }
 
@@ -103,8 +108,8 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         }
     }
 
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
+    private fun onSourceAction(itemId: Int) {
+        when (itemId) {
             R.id.menu_disable_source -> {
                 viewModel.disableSource {
                     dismiss()
@@ -112,18 +117,13 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
             }
 
             R.id.menu_delete_source -> {
-                alert(R.string.draw) {
-                    setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
-                    noButton()
-                    yesButton {
-                        viewModel.deleteSource {
-                            dismiss()
-                        }
-                    }
-                }
+                requireContext().showNgConfirmationDialog(
+                    title = getString(R.string.ng_delete_source),
+                    message = requireContext().ngDeleteMessage(viewModel.sourceName),
+                    confirmText = getString(R.string.delete),
+                ) { viewModel.deleteSource { dismiss() } }
             }
         }
-        return false
     }
 
     override fun onDestroy() {
@@ -131,4 +131,38 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
         activity?.finish()
     }
 
+}
+
+
+/** 书源请求的两类弹窗共享来源信息与管理菜单，不代替各自的确认逻辑。 */
+@Composable
+internal fun SourceActionDialogHeader(title: String, sourceName: String?, onAction: (Int) -> Unit) {
+    val menu = remember { NgPopupToggleState() }
+    NgChoiceDialogHeader(title) {
+        Box {
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_grid_menu,
+                contentDescription = stringResource(R.string.menu),
+                onClick = menu::onAnchorClick,
+            )
+            NgExpandableActionMenu(
+                expanded = menu.expanded,
+                onDismissRequest = menu::onDismissRequest,
+                items = listOf(
+                    NgExpandableActionMenuItem(
+                        R.id.menu_disable_source, R.string.disable_source, R.drawable.ic_block_outline,
+                    ),
+                    NgExpandableActionMenuItem(
+                        R.id.menu_delete_source, R.string.delete_source, R.drawable.ic_outline_delete,
+                        danger = true,
+                    ),
+                ),
+                onItemClick = {
+                    menu.close()
+                    onAction(it.itemId)
+                },
+            )
+        }
+    }
+    if (!sourceName.isNullOrBlank()) NgDialogBody(sourceName, Modifier.padding(top = 6.dp))
 }

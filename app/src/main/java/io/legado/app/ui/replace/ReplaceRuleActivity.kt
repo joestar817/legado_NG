@@ -143,13 +143,15 @@ class ReplaceRuleActivity :
                     },
                     onDeleteSection = { title, selection ->
                         if (selection.isNotEmpty()) {
-                            pendingDelete = ReplaceRuleDeleteRequest(selection, title)
+                            pendingDelete = ReplaceRuleDeleteRequest(selection, null, groupName = title)
                         }
                     },
                 )
                 pendingDelete?.let { request ->
                     RuleDeleteConfirmDialog(
                         itemName = request.itemName,
+                        count = request.rules.size,
+                        groupName = request.groupName,
                         onDismiss = { pendingDelete = null },
                         onConfirm = {
                             pendingDelete = null
@@ -225,4 +227,5 @@ class ReplaceRuleActivity :
 private data class ReplaceRuleDeleteRequest(
     val rules: List<ReplaceRule>,
     val itemName: String?,
+    val groupName: String? = null,
 )

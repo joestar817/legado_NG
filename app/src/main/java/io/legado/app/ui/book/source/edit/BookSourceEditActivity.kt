@@ -37,6 +37,7 @@ import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.code.CodeEditActivity
+import io.legado.app.ui.design.components.compose.NgDiscardChangesDialog
 import io.legado.app.ui.source.edit.SourceEditorField
 import io.legado.app.ui.source.edit.SourceEditorHost
 import io.legado.app.ui.source.edit.SourceEditorRequest
@@ -389,9 +390,9 @@ class BookSourceEditActivity :
                     onRedo = ::onRedoClicked,
                 )
                 if (editor.pendingExit) {
-                    BookSourceExitDialog(
+                    NgDiscardChangesDialog(
                         onDismiss = { editor.pendingExit = false },
-                        onDiscard = {
+                        onConfirm = {
                             editor.pendingExit = false
                             forceFinish = true
                             finish()

@@ -56,16 +56,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgActionChip
+import io.legado.app.ui.design.components.compose.NgActionListDialog
+import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgFormFieldGroup
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -162,40 +160,13 @@ private fun DebugExploreSelectorDialog(
     onDismiss: () -> Unit,
     onSelected: (String, String) -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = "选择发现",
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-            },
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-            ) {
-                itemsIndexed(options) { _, (title, url) ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable { onSelected(title, url) }
-                            .padding(horizontal = 4.dp, vertical = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        Text(
-                            text = title,
-                            color = Color(NgTheme.colors.onSurface),
-                            fontSize = 16.sp,
-                            lineHeight = 21.sp,
-                        )
-                    }
-                }
-            }
+    NgActionListDialog(
+        title = "选择发现",
+        onDismiss = onDismiss,
+        showCancel = true,
+    ) {
+        itemsIndexed(options, key = { index, option -> "$index:${option.first}" }) { _, (title, url) ->
+            NgActionListRow(title) { onSelected(title, url) }
         }
     }
 }

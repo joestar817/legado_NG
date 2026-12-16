@@ -1896,6 +1896,7 @@
     <string name="multi_role_tts_engine_search">搜索引擎</string>
     <string name="default_tts_voice">默认发音人</string>
     <string name="default_tts_voice_summary">设置旁白和对白音色</string>
+    <string name="ng_rule_sub_empty">暂无订阅规则</string>
     <string name="default_narrator_voice">默认旁白</string>
     <string name="default_dialogue_male_voice">默认对白男</string>
     <string name="default_dialogue_female_voice">默认对白女</string>
@@ -1963,7 +1964,7 @@
     <string name="remove_group">移除分组</string>
     <string name="set_ungrouped">设为未分组</string>
     <string name="clear_group">清空分组</string>
-    <string name="clear_selected_book_source_groups_confirm">确定清空已选 %1$d 个书源的全部分组吗？</string>
+    <string name="clear_selected_book_source_groups_confirm">清空 %1$d 个书源的全部分组？</string>
     <string name="auto_group">自动分组</string>
     <string name="auto_group_source_category">书源分类</string>
     <string name="auto_group_source_category_summary">小说、漫画、音频、视频、其它</string>
@@ -2189,6 +2190,10 @@
     <string name="show_floating_toolbar">显示侧边工具栏</string>
     <string name="language">语言</string>
     <string name="import_rss_source">导入订阅源</string>
+    <string name="rss_import_selected_count">已选 %1$d / %2$d</string>
+    <string name="rss_import_new">新增</string>
+    <string name="rss_import_update">更新</string>
+    <string name="rss_import_existing">已有</string>
     <string name="about_summary">Next Generation Legado - 阅读NG</string>
     <string name="read_record">阅读记录</string>
     <string name="del_read_record">删除阅读记录</string>
@@ -2572,8 +2577,9 @@
     <string name="progress_bar_behavior">进度条行为</string>
     <string name="restore_last_book_process">是否恢复到跳转前的阅读进度？</string>
     <string name="search_scope">搜索范围</string>
+    <string name="search_scope_no_match">没有匹配的书源</string>
     <string name="toggle_search_scope">切换</string>
-    <string name="sure_clear_search_history">是否确认清除所有搜索历史记录</string>
+    <string name="sure_clear_search_history">清空所有搜索历史？</string>
     <string name="webdav_device_name">设备名称</string>
     <string name="web_service_wake_lock">WebService唤醒锁</string>
     <string name="web_service_wake_lock_summary">开启web服务的时候启用唤醒锁,有些手机开启唤醒锁会被杀后台</string>
@@ -2613,9 +2619,11 @@
     <string name="import_dict_rule">导入字典规则</string>
     <string name="keep_group">保留分组</string>
     <string name="ng_no_custom_servers">暂无自定义服务器</string>
+    <string name="ng_no_groups">暂无分组</string>
     <string name="ng_server_address">服务器地址</string>
     <string name="ng_server_account">账号</string>
     <string name="ng_server_password">密码</string>
+    <string name="ng_subscription_url">订阅地址</string>
     <string name="ng_server_type">类型</string>
     <string name="server_config">服务器配置</string>
     <string name="sure_upload">远程webDav链接已存在，是否继续</string>

@@ -15,6 +15,8 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.book.manage.BookSourceExportSheet
 import io.legado.app.ui.book.manage.BookSourceUploadDialog
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.rss.RssComposeBinding
@@ -101,7 +103,7 @@ class RssSourceActivity :
                         placeholder = if (request == SourceInputRequest.IMPORT_ONLINE) {
                             getString(R.string.rss_source_import_url_hint)
                         } else {
-                            title
+                            getString(R.string.group_name)
                         },
                         suggestions = if (request == SourceInputRequest.IMPORT_ONLINE) {
                             importHistory()
@@ -113,17 +115,13 @@ class RssSourceActivity :
                     )
                 }
                 deleteRequest?.let { request ->
-                    val message = when (request) {
-                        is SourceDeleteRequest.One -> {
-                            "${getString(R.string.sure_del)}\n${request.source.sourceName}"
-                        }
-                        is SourceDeleteRequest.Selection -> {
-                            "${getString(R.string.sure_del)}\n${request.sources.size}"
-                        }
-                    }
-                    RssSourceConfirmDialog(
-                        title = getString(R.string.draw),
-                        message = message,
+                    NgConfirmationDialog(
+                        title = getString(R.string.ng_delete_rss_source),
+                        message = when (request) {
+                            is SourceDeleteRequest.One -> ngDeleteMessage(request.source.sourceName)
+                            is SourceDeleteRequest.Selection -> getString(R.string.ng_delete_rss_sources, request.sources.size)
+                        },
+                        confirmText = getString(R.string.delete),
                         onDismiss = { deleteRequest = null },
                         onConfirm = {
                             when (request) {

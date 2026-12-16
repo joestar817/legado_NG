@@ -6,37 +6,27 @@ import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.AppCompatImageView
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.PopupProperties
 import androidx.viewbinding.ViewBinding
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
@@ -44,8 +34,10 @@ import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
-import io.legado.app.ui.design.theme.NgColorMath
 import io.legado.app.ui.design.theme.NgTheme
 
 class RssComposeBinding private constructor(
@@ -110,118 +102,41 @@ private fun RssPageTopBar(
     onAction: (Int) -> Unit
 ) {
     val menuState = remember { NgPopupToggleState() }
-    val containerColor = Color(NgTheme.colors.topBarContainer)
-    val contentColor = Color(
-        NgColorMath.readableContentColor(
-            background = NgTheme.colors.topBarContainer,
-            preferred = NgTheme.colors.onTopBar,
-        )
-    )
-    val endActionSlotCount = when (actions.size) {
-        0, 1 -> 1
-        else -> 2
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(containerColor)
-            .statusBarsPadding()
+    NgFloatingTitleToolbar(
+        title = title,
+        onBack = onBack,
+        modifier = Modifier.padding(horizontal = 16.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            RssToolbarIconButton(
-                iconRes = R.drawable.ic_arrow_back,
-                description = stringResource(R.string.back),
-                onClick = onBack,
-                tint = contentColor,
-                modifier = Modifier.align(Alignment.CenterStart),
+        actions.firstOrNull()?.let { action ->
+            NgFloatingToolbarActionButton(
+                iconRes = action.iconRes,
+                contentDescription = stringResource(action.titleRes),
+                onClick = { onAction(action.id) },
             )
-            Text(
-                text = title,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .padding(horizontal = (endActionSlotCount * 40 + 4).dp),
-                color = contentColor,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
-            Row(modifier = Modifier.align(Alignment.CenterEnd)) {
-                when (actions.size) {
-                    0 -> Unit
-                    1 -> RssToolbarIconButton(
-                        iconRes = actions.first().iconRes,
-                        description = stringResource(actions.first().titleRes),
-                        onClick = { onAction(actions.first().id) },
-                        tint = contentColor,
-                    )
-                    else -> {
-                        RssToolbarIconButton(
-                            iconRes = actions.first().iconRes,
-                            description = stringResource(actions.first().titleRes),
-                            onClick = { onAction(actions.first().id) },
-                            tint = contentColor,
-                        )
-                        Box {
-                            RssToolbarIconButton(
-                                iconRes = R.drawable.ic_grid_menu,
-                                description = stringResource(R.string.menu),
-                                onClick = menuState::onAnchorClick,
-                                tint = contentColor,
-                            )
-                            NgExpandableActionMenu(
-                                expanded = menuState.expanded,
-                                onDismissRequest = menuState::onDismissRequest,
-                                items = actions.drop(1).map {
-                                    NgExpandableActionMenuItem(
-                                        itemId = it.id,
-                                        titleRes = it.titleRes,
-                                        iconRes = it.iconRes,
-                                        dividerBefore = it.dividerBefore
-                                    )
-                                },
-                                onItemClick = {
-                                    menuState.close()
-                                    onAction(it.itemId)
-                                },
-                                width = 152.dp
-                            )
-                        }
-                    }
-                }
+        }
+        if (actions.size > 1) {
+            Box {
+                NgFloatingToolbarActionButton(
+                    iconRes = R.drawable.ic_grid_menu,
+                    contentDescription = stringResource(R.string.menu),
+                    onClick = menuState::onAnchorClick,
+                )
+                NgExpandableActionMenu(
+                    expanded = menuState.expanded,
+                    onDismissRequest = menuState::onDismissRequest,
+                    items = actions.drop(1).map {
+                        NgExpandableActionMenuItem(it.id, it.titleRes, it.iconRes, dividerBefore = it.dividerBefore)
+                    },
+                    onItemClick = {
+                        menuState.close()
+                        onAction(it.itemId)
+                    },
+                    variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
+                    menuContainerColor = colorResource(R.color.ng_surface_card),
+                    properties = PopupProperties(focusable = true, clippingEnabled = false),
+                )
             }
         }
-    }
-}
-
-@Composable
-fun RssToolbarIconButton(
-    @DrawableRes iconRes: Int,
-    description: String,
-    onClick: () -> Unit,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
     }
 }
 

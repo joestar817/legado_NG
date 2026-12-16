@@ -47,10 +47,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.ReplaceRule
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
 import io.legado.app.ui.design.components.compose.NgFlatActionRail
 import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
 import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
@@ -719,7 +719,7 @@ private fun ReplaceRuleSectionRow(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NgFileSelectionCheckbox(
+        NgCheckbox(
             checked = allSelected,
             onCheckedChange = onSelectionChange,
         )
@@ -857,7 +857,7 @@ private fun ReplaceRuleRow(
                 .padding(start = if (inSection) 12.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NgFileSelectionCheckbox(
+            NgCheckbox(
                 checked = selected,
                 onCheckedChange = onSelectionChange,
             )

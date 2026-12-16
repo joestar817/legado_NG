@@ -14,11 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
@@ -154,24 +156,22 @@ internal fun RssDebugSourceDialog(
     content: String,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
+            title = title,
+            actions = listOf(NgPanelAction(stringResource(R.string.close), onDismiss, variant = NgButtonVariant.PRIMARY)),
+            scrollBody = false,
+        ) {
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 item {
                     Text(
                         text = content,
                         color = Color(NgTheme.colors.onSurface),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        fontFamily = NgTheme.fontFamily
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
         }
-    )
+    }
 }

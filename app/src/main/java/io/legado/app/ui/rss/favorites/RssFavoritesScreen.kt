@@ -18,10 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.RssStar
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.rss.RssPageScaffold
@@ -140,32 +141,23 @@ internal fun RssFavoritesScreen(
     }
 
     deleteTarget?.let { target ->
-        val label = when (target) {
-            is FavoriteDeleteTarget.Item -> target.star.title
-            is FavoriteDeleteTarget.Group -> target.name
-            FavoriteDeleteTarget.All -> stringResource(R.string.all)
-        }
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.draw)) },
-            text = { Text("${stringResource(R.string.sure_del)}\n<$label>") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        when (target) {
-                            is FavoriteDeleteTarget.Item -> onDeleteItem(target.star)
-                            is FavoriteDeleteTarget.Group -> onDeleteGroup(target.name)
-                            FavoriteDeleteTarget.All -> onDeleteAll()
-                        }
-                        deleteTarget = null
-                    }
-                ) { Text(stringResource(R.string.ok)) }
+        NgConfirmationDialog(
+            title = stringResource(R.string.ng_delete_favorite),
+            message = when (target) {
+                is FavoriteDeleteTarget.Item -> LocalContext.current.ngDeleteMessage(target.star.title)
+                is FavoriteDeleteTarget.Group -> stringResource(R.string.ng_delete_favorite_group, target.name)
+                FavoriteDeleteTarget.All -> stringResource(R.string.ng_clear_favorites)
             },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.cancel))
+            confirmText = stringResource(if (target == FavoriteDeleteTarget.All) R.string.clear else R.string.delete),
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                when (target) {
+                    is FavoriteDeleteTarget.Item -> onDeleteItem(target.star)
+                    is FavoriteDeleteTarget.Group -> onDeleteGroup(target.name)
+                    FavoriteDeleteTarget.All -> onDeleteAll()
                 }
-            }
+                deleteTarget = null
+            },
         )
     }
 }

@@ -13,12 +13,12 @@ import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ActivityTranslucenceBinding
 import io.legado.app.exception.InvalidBooksDirException
 import io.legado.app.help.config.AppConfig
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.TtsEngineConfigFragment
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.buildMainHandler
@@ -106,20 +106,15 @@ class FileAssociationActivity :
         }
         viewModel.notSupportedLiveData.observe(this) { data ->
             binding.rotateLoading.gone()
-            alert(
+            showNgMessageDialog(
                 title = appCtx.getString(R.string.draw),
-                message = appCtx.getString(R.string.file_not_supported, data.second)
-            ) {
-                yesButton {
-                    importBook(data.first)
-                }
-                noButton {
-                    finish()
-                }
-                onCancelled {
-                    finish()
-                }
-            }
+                message = appCtx.getString(R.string.file_not_supported, data.second),
+                confirmText = getString(R.string.yes),
+                onConfirm = { importBook(data.first) },
+                cancelText = getString(R.string.no),
+                onCancel = { finish() },
+                onOutside = { finish() },
+            )
         }
         intent.data?.let { data ->
             if (data.isContentScheme() && data.canRead()) {

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,20 +19,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogDivider
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
 import io.legado.app.ui.design.theme.NgTheme
@@ -49,36 +44,22 @@ internal fun BookSourceSwitchDialog(
         mutableStateOf(source.enabledExplore)
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = source.bookSourceName,
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.STANDARD,
-            titleFontSize = 18.sp,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = {
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(
+                    stringResource(R.string.ok),
+                    {
                         onConfirm(
                             searchEnabled,
                             if (source.hasExploreUrl) exploreEnabled else source.enabledExplore,
                         )
                     },
                     variant = NgButtonVariant.PRIMARY,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-            },
+                ),
+            ),
         ) {
             BookSourceSwitchRow(
                 tag = stringResource(R.string.book_source_capability_search_short),
@@ -119,31 +100,17 @@ internal fun BookSourceSelectionCapabilityDialog(
     }
     val hasExploreSources = exploreSources.isNotEmpty()
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.book_source_capability_manage),
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.STANDARD,
-            titleFontSize = 18.sp,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = { onConfirm(searchEnabled, exploreEnabled) },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(
+                    stringResource(R.string.ok),
+                    { onConfirm(searchEnabled, exploreEnabled) },
                     variant = NgButtonVariant.PRIMARY,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-            },
+                ),
+            ),
         ) {
             BookSourceSwitchRow(
                 tag = stringResource(R.string.book_source_capability_search_short),

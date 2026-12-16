@@ -1869,6 +1869,7 @@
     <string name="multi_role_tts_engine_search">Search engines</string>
     <string name="default_tts_voice">Default Voices</string>
     <string name="default_tts_voice_summary">Set narrator and dialogue voices</string>
+    <string name="ng_rule_sub_empty">No rule subscriptions</string>
     <string name="default_narrator_voice">Default Narrator</string>
     <string name="default_dialogue_male_voice">Default Male Dialogue</string>
     <string name="default_dialogue_female_voice">Default Female Dialogue</string>
@@ -1937,7 +1938,7 @@
     <string name="remove_group">Remove from Groups</string>
     <string name="set_ungrouped">Set as Ungrouped</string>
     <string name="clear_group">Clear Groups</string>
-    <string name="clear_selected_book_source_groups_confirm">Clear all groups from the %1$d selected sources?</string>
+    <string name="clear_selected_book_source_groups_confirm">Clear all groups from %1$d sources?</string>
     <string name="auto_group">Auto Group</string>
     <string name="auto_group_source_category">Source categories</string>
     <string name="auto_group_source_category_summary">Novel, comic, audio, video, other</string>
@@ -2164,6 +2165,10 @@
     <string name="show_floating_toolbar">Show side toolbar</string>
     <string name="language">Language</string>
     <string name="import_rss_source">Import rss source</string>
+    <string name="rss_import_selected_count">Selected %1$d / %2$d</string>
+    <string name="rss_import_new">New</string>
+    <string name="rss_import_update">Update</string>
+    <string name="rss_import_existing">Existing</string>
     <string name="about_summary">Next Generation Legado - 阅读NG</string>
     <string name="read_record">Read record</string>
     <string name="del_read_record">Delete Read record</string>
@@ -2550,8 +2555,9 @@
     <string name="progress_bar_behavior">Progress bar behavior</string>
     <string name="restore_last_book_process">Whether to return to the reading progress before the jump？</string>
     <string name="search_scope">Search scope</string>
+    <string name="search_scope_no_match">No matching book sources</string>
     <string name="toggle_search_scope">Handover</string>
-    <string name="sure_clear_search_history">Are you sure to clear all search history</string>
+    <string name="sure_clear_search_history">Clear all search history?</string>
     <string name="webdav_device_name">Device name</string>
     <string name="web_service_wake_lock">WebService Wake up Lock</string>
     <string name="web_service_wake_lock_summary">The wake-up lock is enabled when the web service is enabled, and some phones will be killed when the wake-up lock is enabled.</string>
@@ -2591,9 +2597,11 @@
     <string name="import_dict_rule">Import dict rule</string>
     <string name="keep_group">Keep group</string>
     <string name="ng_no_custom_servers">No custom servers</string>
+    <string name="ng_no_groups">No groups yet</string>
     <string name="ng_server_address">Server address</string>
     <string name="ng_server_account">Account</string>
     <string name="ng_server_password">Password</string>
+    <string name="ng_subscription_url">Subscription URL</string>
     <string name="ng_server_type">Type</string>
     <string name="server_config">Server Configuration</string>
     <string name="sure_upload">Remote webDav url exists, Continue?</string>

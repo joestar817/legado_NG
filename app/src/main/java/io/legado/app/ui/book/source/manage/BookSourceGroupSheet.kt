@@ -9,31 +9,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -42,23 +31,16 @@ import io.legado.app.R
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookSourcePart
-import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgCompactDrawerHeader
 import io.legado.app.ui.design.components.compose.NgCompactDrawerSelectionItem
 import io.legado.app.ui.design.components.compose.NgCompactDrawerSelectionPanel
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
-import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgInputDialogContent
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.showWithAppNavigationBarVisibility
 import io.legado.app.utils.splitNotBlank
@@ -211,9 +193,6 @@ private fun BookSourceCreateGroupDialog(
     var groupName by rememberSaveable { mutableStateOf("") }
     var errorText by rememberSaveable { mutableStateOf<String?>(null) }
     val groupNameEmpty = stringResource(R.string.group_name_empty)
-    val focusRequester = remember { FocusRequester() }
-    val keyboardController = LocalSoftwareKeyboardController.current
-
     fun confirm() {
         val normalizedName = groupName.trim()
         if (normalizedName.isBlank()) {
@@ -223,85 +202,22 @@ private fun BookSourceCreateGroupDialog(
         }
     }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        keyboardController?.show()
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss) {
+        NgInputDialogContent(
             title = stringResource(R.string.bookshelf_new_group),
-            variant = NgDialogVariant.STANDARD,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.ok),
-                    onClick = ::confirm,
-                    variant = NgButtonVariant.PRIMARY,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
+            value = groupName,
+            onValueChange = {
+                groupName = it
+                errorText = null
             },
-        ) {
-            NgFormField(
-                label = stringResource(R.string.group_name),
-                value = groupName,
-                onValueChange = {
-                    groupName = it
-                    errorText = null
-                },
-                modifier = Modifier.focusRequester(focusRequester),
-                placeholder = stringResource(R.string.group_name),
-                isError = errorText != null,
-                supportingText = errorText,
-                keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { confirm() }),
-                variant = NgFormFieldVariant.PLAIN_UNDERLINE,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun BookSourceClearGroupsDialog(
-    sourceCount: Int,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
-            title = stringResource(R.string.clear_group),
-            modifier = Modifier
-                .padding(horizontal = 10.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.CLASSIC_CONFIRMATION,
-            titleFontWeight = FontWeight.Normal,
-            actions = {
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                )
-                NgDialogTextActionButton(
-                    text = stringResource(R.string.clear_group),
-                    onClick = onConfirm,
-                    danger = true,
-                )
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.clear_selected_book_source_groups_confirm, sourceCount),
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-            )
-            Spacer(Modifier.height(4.dp))
-        }
+            onCancel = onDismiss,
+            onConfirm = ::confirm,
+            placeholder = stringResource(R.string.group_name),
+            isError = errorText != null,
+            supportingText = errorText,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { confirm() }),
+            autoFocus = true,
+        )
     }
 }

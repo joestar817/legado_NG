@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -29,12 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import io.legado.app.R
 import io.legado.app.data.entities.KeyboardAssist
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
+import io.legado.app.ui.design.components.compose.NgActionListDialog
+import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.theme.NgTheme
 
 private data class RssKeyboardTool(val key: String, val label: String, val action: RssSourceEditAction?)
@@ -94,26 +90,15 @@ internal fun RssSourceKeyboardToolBar(
             R.string.select_file to RssSourceEditAction.SelectFile,
             R.string.assists_key_config to RssSourceEditAction.KeyboardConfig,
         )
-        Dialog(onDismissRequest = { showHelp = false }) {
-            NgDialog(
-                title = stringResource(R.string.help),
-                variant = NgDialogVariant.LONG_CONTENT,
-                actions = {
-                    NgDialogTextActionButton(stringResource(R.string.cancel), { showHelp = false })
-                },
-            ) {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                    items(actions, key = { it.first }) { (label, action) ->
-                        Box(
-                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .clickable(role = Role.Button) {
-                                    showHelp = false
-                                    onAction(action)
-                                }.padding(horizontal = 4.dp, vertical = 12.dp),
-                        ) {
-                            Text(stringResource(label), fontSize = 16.sp, color = Color(NgTheme.colors.onSurface))
-                        }
-                    }
+        NgActionListDialog(
+            title = stringResource(R.string.help),
+            onDismiss = { showHelp = false },
+            showCancel = true,
+        ) {
+            items(actions, key = { it.first }) { (label, action) ->
+                NgActionListRow(stringResource(label)) {
+                    showHelp = false
+                    onAction(action)
                 }
             }
         }

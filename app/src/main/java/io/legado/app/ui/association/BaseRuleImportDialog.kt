@@ -69,9 +69,9 @@ import io.legado.app.ui.design.components.NgFilterChipGroupVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgFilterChipGroup
 import io.legado.app.ui.design.components.compose.NgFilterChipItem
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -629,10 +629,10 @@ private fun RuleImportRow(
                 .padding(start = 8.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NgFileSelectionCheckbox(
+            NgCheckbox(
                 checked = selected,
                 onCheckedChange = { onToggle() },
-                variant = NgFileSelectionCheckboxVariant.COMPACT,
+                variant = NgCheckboxVariant.COMPACT,
             )
             Text(
                 text = row.name,
@@ -787,7 +787,7 @@ private fun ColumnScope.RuleImportGroupContent(
     }
     NgLongDrawerHeader(
         title = stringResource(R.string.diy_source_group),
-        navigationIconRes = R.drawable.ic_arrow_back,
+        navigationIconRes = R.drawable.ic_chevron_left_search,
         navigationContentDescription = stringResource(R.string.back),
         onNavigationClick = onBack,
         centerTitle = true,

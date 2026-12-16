@@ -1,23 +1,24 @@
 package io.legado.app.ui.rss.subscription
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -25,24 +26,33 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.RuleSub
+import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgManagementTrailing
 import io.legado.app.ui.design.components.NgStatusTagSpec
 import io.legado.app.ui.design.components.NgStatusTagVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
+import io.legado.app.ui.design.components.compose.NgFormDensity
 import io.legado.app.ui.design.components.compose.NgFormField
-import io.legado.app.ui.design.components.compose.NgFormSelectField
+import io.legado.app.ui.design.components.compose.NgFormFieldVariant
+import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
+import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgFormSwitchRow
+import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgManagementLeadingIcon
 import io.legado.app.ui.design.components.compose.NgManagementListCard
 import io.legado.app.ui.design.components.compose.NgManagementTrailingIcon
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderHandle
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
-import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.rss.RssPageScaffold
 import io.legado.app.ui.rss.RssToolbarAction
 
@@ -84,7 +94,14 @@ internal fun RuleSubScreen(
         onAction = { onAction(RuleSubAction.Add) }
     ) {
         if (items.isEmpty()) {
-            RssEmptyState(stringResource(R.string.empty))
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                NgGlassSurface(
+                    style = ngActionDialogStyle(),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                ) {
+                    Text(stringResource(R.string.ng_rule_sub_empty), fontSize = 14.sp)
+                }
+            }
             return@RssPageScaffold
         }
         val itemVersions = items.map {
@@ -200,16 +217,37 @@ internal fun RuleSubEditorDialog(
     var silentUpdate by remember(initial.id) { mutableStateOf(initial.silentUpdate) }
     var interval by remember(initial.id) { mutableStateOf(initial.updateInterval.toString()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rule_subscription)) },
-        text = {
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
+            title = stringResource(R.string.rule_subscription),
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(
+                    stringResource(R.string.ok),
+                    {
+                        onConfirm(
+                            initial.copy(
+                                type = type,
+                                name = name,
+                                url = url,
+                                autoUpdate = autoUpdate,
+                                silentUpdate = silentUpdate,
+                                updateInterval = interval.toIntOrNull() ?: 0
+                            )
+                        )
+                    },
+                    variant = NgButtonVariant.PRIMARY,
+                ),
+            ),
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                NgFormSelectField(
-                    label = stringResource(R.string.book_type),
+                NgFormSelectRow(
+                    title = stringResource(R.string.book_type),
+                    contentStartPadding = 0.dp,
+                    menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
                     selectedValue = type.toString(),
                     options = typeNames.mapIndexed { index, label ->
                         NgFormSelectOption(label, index.toString())
@@ -218,16 +256,20 @@ internal fun RuleSubEditorDialog(
                     arrowIcon = painterResource(R.drawable.ic_arrow_drop_down)
                 )
                 NgFormField(
+                    variant = NgFormFieldVariant.LABELED_UNDERLINE,
                     label = stringResource(R.string.name),
                     value = name,
                     onValueChange = { name = it }
                 )
                 NgFormField(
-                    label = "Url",
+                    variant = NgFormFieldVariant.LABELED_UNDERLINE,
+                    label = stringResource(R.string.ng_subscription_url),
                     value = url,
                     onValueChange = { url = it }
                 )
                 NgFormSwitchRow(
+                    density = NgFormDensity.COMPACT,
+                    modifier = Modifier.heightIn(min = 44.dp),
                     title = stringResource(R.string.auto_update),
                     checked = autoUpdate,
                     onCheckedChange = { checked ->
@@ -240,12 +282,15 @@ internal fun RuleSubEditorDialog(
                     }
                 )
                 NgFormSwitchRow(
+                    density = NgFormDensity.COMPACT,
+                    modifier = Modifier.heightIn(min = 44.dp),
                     title = stringResource(R.string.silent_update),
                     checked = silentUpdate,
                     enabled = autoUpdate && (interval.toIntOrNull() ?: 0) > 0,
                     onCheckedChange = { silentUpdate = it }
                 )
                 NgFormField(
+                    variant = NgFormFieldVariant.LABELED_UNDERLINE,
                     label = stringResource(R.string.update_interval),
                     value = interval,
                     enabled = autoUpdate,
@@ -259,25 +304,6 @@ internal fun RuleSubEditorDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onConfirm(
-                        initial.copy(
-                            type = type,
-                            name = name,
-                            url = url,
-                            autoUpdate = autoUpdate,
-                            silentUpdate = silentUpdate,
-                            updateInterval = interval.toIntOrNull() ?: 0
-                        )
-                    )
-                }
-            ) { Text(stringResource(R.string.ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
-    )
+    }
 }

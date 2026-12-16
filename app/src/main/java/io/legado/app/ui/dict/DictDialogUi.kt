@@ -22,8 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -31,7 +29,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.data.entities.DictRule
 import io.legado.app.help.config.NgThemeRuntimeAssets
-import io.legado.app.ui.book.read.config.ReadConfigDialogSurface
+import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.text.ScrollTextView
 
@@ -46,30 +46,12 @@ internal fun DictDialogContent(
 ) {
     val colors = NgTheme.colors
     val maxContentHeight = (LocalConfiguration.current.screenHeightDp * 0.46f).dp
-    ReadConfigDialogSurface(
-        contentPadding = PaddingValues(
-            start = 18.dp,
-            top = 18.dp,
-            end = 18.dp,
-            bottom = 14.dp,
-        ),
+    NgDialogPanel(
+        title = null,
+        scrollBody = false,
+        style = readFloatingGlassStyle(),
     ) {
-        Text(
-            text = word,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            color = Color(colors.onSurface),
-            style = TextStyle(
-                fontFamily = NgTheme.fontFamily,
-                fontSize = 22.sp,
-                lineHeight = 27.sp,
-                fontWeight = FontWeight.Bold,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        NgActionDialogTitle(word, maxLines = 1)
         LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -104,7 +86,7 @@ internal fun DictDialogContent(
                         if (selected) colors.primary else colors.onSurface
                     ),
                     fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -4,7 +4,6 @@ import android.os.Build
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.view.View
-import android.view.ViewGroup
 import android.view.textclassifier.TextClassifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +21,7 @@ import io.legado.app.data.entities.DictRule
 import io.legado.app.help.GlideImageGetter
 import io.legado.app.help.TextViewTagHandler
 import io.legado.app.ui.book.read.ReadDrawerStyle
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgInterfaceFontMarkwonPlugin
 import io.legado.app.ui.widget.dialog.PhotoDialog
@@ -59,11 +59,7 @@ class DictDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = 24, dimAmount = 0.16f)
-        dialog?.window?.setLayout(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP, dimAmount = 0.16f)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

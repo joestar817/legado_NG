@@ -4,10 +4,16 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.KeyEvent
-import android.view.MenuItem
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import androidx.appcompat.widget.Toolbar
+import android.widget.ImageView
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.viewModels
 import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -16,22 +22,23 @@ import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
 import io.legado.app.R
-import io.legado.app.help.config.NgThemeRuntimeAssets
-import io.legado.app.base.BaseDialogFragment
+import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.databinding.DialogVerificationCodeViewBinding
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.help.source.SourceVerificationHelp
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.model.ImageProvider
-import io.legado.app.ui.widget.NgActionPopup
-import io.legado.app.ui.widget.NgActionPopupItem
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
+import io.legado.app.ui.design.components.compose.NgDialogPanel
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
-import io.legado.app.utils.applyTint
+import io.legado.app.ui.widget.dialog.setNgPanelContent
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.showDialogFragment
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -41,8 +48,7 @@ import kotlin.math.roundToInt
  * val key = "${sourceOrigin ?: ""}_verificationResult"
  * CacheManager.get(key)
  */
-class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification_code_view),
-    Toolbar.OnMenuItemClickListener {
+class VerificationCodeDialog() : BaseComposeDialogFragment() {
 
     constructor(
         imageUrl: String,
@@ -58,57 +64,68 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
         }
     }
 
-    val binding by viewBinding(DialogVerificationCodeViewBinding::bind)
     val viewModel by viewModels<VerificationCodeViewModel>()
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow()
+        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     private var sourceOrigin: String? = null
-    private var imageUrl: String? = null
 
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?): Unit = binding.run {
-        initMenu()
-        val arguments = arguments ?: return@run
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        val arguments = arguments ?: return
         viewModel.initData(arguments)
-        view.setBackgroundResource(R.drawable.ng_bg_dialog)
-        toolBar.subtitle = arguments.getString("sourceName")
-        NgThemeRuntimeAssets.applyToolbarTypeface(toolBar)
         sourceOrigin = arguments.getString("sourceOrigin")
-        imageUrl = arguments.getString("imageUrl")
-        loadImage(imageUrl ?: return@run, sourceOrigin)
-        verificationCode.setOnFocusChangeListener { _, hasFocus ->
-            verificationCode.hint =
-                if (hasFocus) null else getString(R.string.verification_code)
+        val imageUrl = arguments.getString("imageUrl") ?: return
+        val form = DialogVerificationCodeViewBinding.inflate(layoutInflater)
+        val input = form.verificationCode
+        val image = form.verificationCodeImageView
+        fun submit() {
+            val sourceKey = sourceOrigin ?: return
+            SourceVerificationHelp.setResult(sourceKey, input.text.toString())
+            dismiss()
         }
-        verificationCode.setOnEditorActionListener { _, actionId, event ->
+        fun refresh() {
+            input.text = null
+            loadImage(imageUrl, sourceOrigin, image)
+        }
+        input.setOnFocusChangeListener { _, hasFocus ->
+            input.hint = if (hasFocus) null else getString(R.string.verification_code)
+        }
+        input.setOnEditorActionListener { _, actionId, event ->
             if (
                 actionId == EditorInfo.IME_ACTION_DONE ||
                 event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP
             ) {
-                submitVerificationCode()
+                submit()
                 true
             } else {
                 false
             }
         }
-        verificationCodeImageView.setOnClickListener {
-            imageUrl?.let {
-                showDialogFragment(PhotoDialog(it, sourceOrigin))
+        image.setOnClickListener { showDialogFragment(PhotoDialog(imageUrl, sourceOrigin)) }
+        (view as ComposeView).setNgPanelContent {
+            NgDialogPanel(
+                title = null,
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.refresh), ::refresh),
+                    NgPanelAction(stringResource(R.string.ok), ::submit, variant = NgButtonVariant.PRIMARY),
+                ),
+            ) {
+                SourceActionDialogHeader(
+                    title = stringResource(R.string.input_verification_code),
+                    sourceName = arguments.getString("sourceName"),
+                    onAction = ::onSourceActionClick,
+                )
+                AndroidView(factory = { form.root }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp))
             }
         }
-    }
-
-    private fun initMenu() {
-        binding.toolBar.setOnMenuItemClickListener(this)
-        binding.toolBar.inflateMenu(R.menu.verification_code)
-        binding.toolBar.menu.applyTint(requireContext())
+        loadImage(imageUrl, sourceOrigin, image)
     }
 
     @SuppressLint("CheckResult")
-    private fun loadImage(url: String, sourceUrl: String?) {
+    private fun loadImage(url: String, sourceUrl: String?, image: ImageView) {
         ImageProvider.remove(url)
         ImageLoader.loadBitmap(requireContext(), url).apply {
             sourceUrl?.let {
@@ -135,70 +152,28 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
                     dataSource: DataSource,
                     isFirstResource: Boolean
                 ): Boolean {
-                    updateImageSize(resource)
+                    updateImageSize(resource, image)
                     val bitmap = resource.copy(resource.config ?: Bitmap.Config.ARGB_8888, true)
                     ImageProvider.put(url, bitmap) // 传给 PhotoDialog
                     return false
                 }
             })
-            .into(binding.verificationCodeImageView)
+            .into(image)
     }
 
-    private fun updateImageSize(bitmap: Bitmap) {
+    private fun updateImageSize(bitmap: Bitmap, image: ImageView) {
         val bitmapWidth = bitmap.width.takeIf { it > 0 } ?: return
         val bitmapHeight = bitmap.height.takeIf { it > 0 } ?: return
-        val maxWidth = (resources.displayMetrics.widthPixels - 64.dpToPx()).coerceAtLeast(1)
+        val maxWidth = (resources.displayMetrics.widthPixels - 80.dpToPx()).coerceAtLeast(1)
         val minHeight = 44.dpToPx()
         val maxHeight = 72.dpToPx()
         val targetHeight = bitmapHeight.coerceIn(minHeight, maxHeight)
         val scale = min(maxWidth.toFloat() / bitmapWidth, targetHeight.toFloat() / bitmapHeight)
-        binding.verificationCodeImageView.layoutParams =
-            binding.verificationCodeImageView.layoutParams.apply {
+        image.layoutParams =
+            image.layoutParams.apply {
                 width = (bitmapWidth * scale).roundToInt()
                 height = (bitmapHeight * scale).roundToInt()
             }
-    }
-
-    @SuppressLint("InflateParams")
-    override fun onMenuItemClick(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.menu_ok -> submitVerificationCode()
-
-            R.id.menu_refresh -> {
-                binding.verificationCode.text = null
-                imageUrl?.let {
-                    loadImage(it, sourceOrigin)
-                }
-            }
-
-            R.id.menu_source_actions -> showSourceActionPopup()
-
-            R.id.menu_disable_source -> disableSource()
-
-            R.id.menu_delete_source -> confirmDeleteSource()
-        }
-        return true
-    }
-
-    private fun showSourceActionPopup() {
-        NgActionPopup(
-            requireContext(),
-            listOf(
-                NgActionPopupItem(
-                    R.id.menu_disable_source,
-                    R.string.disable_source,
-                    R.drawable.ic_baseline_close
-                ),
-                NgActionPopupItem(
-                    R.id.menu_delete_source,
-                    R.string.delete_source,
-                    R.drawable.ic_outline_delete
-                )
-            ),
-            widthDp = 156
-        ) { item ->
-            onSourceActionClick(item.itemId)
-        }.show(binding.toolBar)
     }
 
     private fun onSourceActionClick(itemId: Int) {
@@ -215,22 +190,11 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
     }
 
     private fun confirmDeleteSource() {
-        alert(R.string.draw) {
-            setMessage(getString(R.string.sure_del) + "\n" + viewModel.sourceName)
-            noButton()
-            yesButton {
-                viewModel.deleteSource {
-                    dismiss()
-                }
-            }
-        }
-    }
-
-    private fun submitVerificationCode() {
-        val sourceKey = sourceOrigin ?: return
-        val verificationCode = binding.verificationCode.text.toString()
-        SourceVerificationHelp.setResult(sourceKey, verificationCode)
-        dismiss()
+        requireContext().showNgConfirmationDialog(
+            title = getString(R.string.ng_delete_source),
+            message = requireContext().ngDeleteMessage(viewModel.sourceName),
+            confirmText = getString(R.string.delete),
+        ) { viewModel.deleteSource { dismiss() } }
     }
 
     override fun onDestroy() {

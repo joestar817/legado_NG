@@ -29,12 +29,13 @@ import io.legado.app.databinding.ActivityBookSearchBinding
 import io.legado.app.help.ai.AI_BOOK_SEARCH_SCOPE
 import io.legado.app.help.ai.AgentModeEntryContext
 import io.legado.app.help.ai.AgentModeRegistry
-import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.config.AiChatActivity
+import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
+import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
@@ -239,24 +240,24 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
 
     private fun showEmptyScopeDialog(isEmpty: Boolean) {
         if (!isEmpty || viewModel.searchScope.isAll() || isFinishing) return
-        alert("搜索结果为空") {
-            val displayScope = viewModel.searchScope.display
-            if (appCtx.getPrefBoolean(PreferKey.precisionSearch)) {
-                setMessage("${displayScope}分组搜索结果为空，是否关闭精准搜索？")
-                yesButton {
+        val displayScope = viewModel.searchScope.display
+        val precise = appCtx.getPrefBoolean(PreferKey.precisionSearch)
+        showNgMessageDialog(
+            title = "搜索结果为空",
+            message = if (precise) "${displayScope}分组搜索结果为空，是否关闭精准搜索？"
+                else "${displayScope}分组搜索结果为空，是否切换到全部分组？",
+            confirmText = getString(R.string.yes),
+            cancelText = getString(R.string.no),
+            onConfirm = {
+                if (precise) {
                     precisionSearch = false
                     appCtx.putPrefBoolean(PreferKey.precisionSearch, false)
-                    viewModel.submitSearch(viewModel.query.value)
-                }
-            } else {
-                setMessage("${displayScope}分组搜索结果为空，是否切换到全部分组？")
-                yesButton {
+                } else {
                     viewModel.searchScope.update("")
-                    viewModel.submitSearch(viewModel.query.value)
                 }
-            }
-            noButton()
-        }
+                viewModel.submitSearch(viewModel.query.value)
+            },
+        )
     }
 
     private fun showBookInfo(name: String, author: String, bookUrl: String) {
@@ -268,11 +269,11 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
     }
 
     private fun alertClearHistory() {
-        alert(R.string.draw) {
-            setMessage(R.string.sure_clear_search_history)
-            yesButton { viewModel.clearHistory() }
-            noButton()
-        }
+        showNgConfirmationDialog(
+            title = getString(R.string.ng_clear_history),
+            message = getString(R.string.sure_clear_search_history),
+            confirmText = getString(R.string.clear),
+        ) { viewModel.clearHistory() }
     }
 
     companion object {

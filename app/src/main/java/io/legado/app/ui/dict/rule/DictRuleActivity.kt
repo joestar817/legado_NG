@@ -105,6 +105,7 @@ class DictRuleActivity :
                 pendingDelete?.let { request ->
                     RuleDeleteConfirmDialog(
                         itemName = request.itemName,
+                        count = request.rules.size,
                         onDismiss = { pendingDelete = null },
                         onConfirm = {
                             pendingDelete = null

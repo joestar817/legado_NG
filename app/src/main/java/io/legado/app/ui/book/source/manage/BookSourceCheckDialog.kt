@@ -32,20 +32,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.model.CheckSource
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
-import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckboxVariant
-import io.legado.app.ui.design.components.compose.NgFormActionButton
-import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgCheckboxVariant
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
 
 internal data class BookSourceCheckDialogResult(
@@ -161,33 +158,13 @@ internal fun BookSourceCheckDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.check_select_source),
-            modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 520.dp),
-            variant = NgDialogVariant.STANDARD,
-            titleFontSize = 18.sp,
-            titleFontWeight = FontWeight.Medium,
-            actions = {
-                NgFormActionButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-                NgFormActionButton(
-                    text = stringResource(R.string.book_source_check_start),
-                    onClick = ::confirm,
-                    modifier = Modifier.weight(1f),
-                    variant = NgButtonVariant.PRIMARY,
-                    appearance = NgFormActionButtonAppearance.DIALOG,
-                )
-            },
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+                NgPanelAction(stringResource(R.string.book_source_check_start), ::confirm, variant = NgButtonVariant.PRIMARY),
+            ),
         ) {
             BookSourceCheckUnderlinedField(
                 label = stringResource(R.string.search_book_key),
@@ -374,11 +351,11 @@ private fun BookSourceCheckOption(
             .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NgFileSelectionCheckbox(
+        NgCheckbox(
             checked = checked,
             onCheckedChange = { onToggle() },
             enabled = enabled,
-            variant = NgFileSelectionCheckboxVariant.COMPACT,
+            variant = NgCheckboxVariant.COMPACT,
         )
         Text(
             text = text,

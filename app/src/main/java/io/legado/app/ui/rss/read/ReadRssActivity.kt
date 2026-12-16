@@ -41,8 +41,6 @@ import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.text
 import io.legado.app.help.source.webCacheObject
 import io.legado.app.help.webView.WebJsExtensions
-import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.lib.dialogs.selector
 import io.legado.app.ui.association.OnLineImportActivity
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.ui.login.SourceLoginActivity
@@ -71,6 +69,7 @@ import io.legado.app.ui.rss.article.ReadRecordDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
+import io.legado.app.ui.widget.dialog.showWebImageActions
 import io.legado.app.utils.StartActivityContract
 import kotlinx.coroutines.runBlocking
 import androidx.core.net.toUri
@@ -318,17 +317,10 @@ class ReadRssActivity : VMBaseActivity<RssComposeBinding, ReadRssViewModel>(),
             if (hitTestResult.type == WebView.HitTestResult.IMAGE_TYPE ||
                 hitTestResult.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) {
                 hitTestResult.extra?.let { webPic ->
-                    selector(
-                        arrayListOf(
-                            SelectItem(getString(R.string.action_save), "save"),
-                            SelectItem(getString(R.string.select_folder), "selectFolder")
-                        )
-                    ) { _, charSequence, _ ->
-                        when (charSequence.value) {
-                            "save" -> saveImage(webPic)
-                            "selectFolder" -> selectSaveFolder(null)
-                        }
-                    }
+                    showWebImageActions(
+                        onSave = { saveImage(webPic) },
+                        onSelectFolder = { selectSaveFolder(null) },
+                    )
                     return@setOnLongClickListener true
                 }
             }

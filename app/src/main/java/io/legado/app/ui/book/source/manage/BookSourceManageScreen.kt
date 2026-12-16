@@ -58,11 +58,11 @@ import io.legado.app.constant.BookSourceType
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.model.CheckSourceTaskState
 import io.legado.app.model.CheckSourceTaskStatus
+import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckbox
-import io.legado.app.ui.design.components.compose.NgFileSelectionCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
@@ -948,12 +948,12 @@ private fun BookSourceSectionHeader(
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NgFileSelectionCheckbox(
+                NgCheckbox(
                     checked = selected,
                     onCheckedChange = {
                         onAction(BookSourceManageAction.SectionSelectionChanged(section.sources, it))
                     },
-                    variant = NgFileSelectionCheckboxVariant.COMPACT,
+                    variant = NgCheckboxVariant.COMPACT,
                 )
                 Box(
                     Modifier
@@ -1039,12 +1039,12 @@ private fun BookSourceManageRow(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NgFileSelectionCheckbox(
+            NgCheckbox(
                 checked = selected,
                 onCheckedChange = {
                     onAction(BookSourceManageAction.SelectionChanged(source, it))
                 },
-                variant = NgFileSelectionCheckboxVariant.COMPACT,
+                variant = NgCheckboxVariant.COMPACT,
             )
             Row(
                 modifier = Modifier

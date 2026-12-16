@@ -26,6 +26,8 @@ import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.edit.JsSourceEditActivity
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.rss.source.manage.RssSourceTextDialog
@@ -144,8 +146,12 @@ class BookSourceActivity :
                     )
                 }
                 deleteConfirmRequest?.let { request ->
-                    BookSourceDeleteConfirmDialog(
-                        itemName = request.itemName,
+                    NgConfirmationDialog(
+                        title = getString(R.string.ng_delete_book_source),
+                        message = request.itemName?.takeIf { it.isNotBlank() }?.let {
+                            ngDeleteMessage(it)
+                        } ?: getString(R.string.ng_delete_book_sources, request.sources.size),
+                        confirmText = getString(R.string.delete),
                         onDismiss = { deleteConfirmRequest = null },
                         onConfirm = {
                             viewModel.del(request.sources)
@@ -189,8 +195,10 @@ class BookSourceActivity :
                     )
                 }
                 clearGroupsRequest?.let { request ->
-                    BookSourceClearGroupsDialog(
-                        sourceCount = request.size,
+                    NgConfirmationDialog(
+                        title = getString(R.string.clear_group),
+                        message = getString(R.string.clear_selected_book_source_groups_confirm, request.size),
+                        confirmText = getString(R.string.clear_group),
                         onDismiss = { clearGroupsRequest = null },
                         onConfirm = {
                             viewModel.selectionClearGroups(request)

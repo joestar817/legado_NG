@@ -23,6 +23,7 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.code.CodeEditActivity
+import io.legado.app.ui.design.components.compose.NgDiscardChangesDialog
 import io.legado.app.ui.source.edit.SourceEditorField
 import io.legado.app.ui.source.edit.SourceEditorHost
 import io.legado.app.ui.source.edit.SourceEditorRequest
@@ -113,9 +114,9 @@ class RssSourceEditActivity :
                     onAction = ::handleAction
                 )
                 if (editor.pendingExit) {
-                    RssSourceExitDialog(
+                    NgDiscardChangesDialog(
                         onDismiss = { editor.pendingExit = false },
-                        onDiscard = {
+                        onConfirm = {
                             editor.pendingExit = false
                             forceFinish = true
                             finish()
