@@ -92,7 +92,9 @@ data class NgTypographyTokens(
     val denseBadgeSp: Int = 11,
     val bodySp: Int = 15,
     val summarySp: Int = 13,
-    val labelSp: Int = 12
+    val labelSp: Int = 12,
+    // 书名、发音人名等普通内容名称，测量与显示共用。
+    val contentNameWeight: Int = 400
 )
 
 data class NgEffectTokens(

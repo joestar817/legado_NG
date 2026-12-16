@@ -329,7 +329,7 @@ internal fun HomeListeningBookName(
         onLongClick = context.onEdit,
     )
     val style = LocalTextStyle.current.copy(
-        fontWeight = if (reference == null) FontWeight.SemiBold else FontWeight.Bold,
+        fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
         fontSize = reference?.bookSize?.sp ?: (if (compact) 15.sp else 17.sp) * textScale,
         lineHeight = reference?.bookLine?.sp ?: (if (compact) 20.sp else 23.sp) * textScale,
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
@@ -511,7 +511,7 @@ internal fun HomeListeningEmpty(large: Boolean, palette: HomeListeningPalette? =
         Text(
             stringResource(R.string.home_listening_empty), color = foreground,
             fontSize = if (large) 15.sp else 14.sp, lineHeight = if (large) 22.sp else 20.sp,
-            fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+            fontWeight = FontWeight.Normal, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(

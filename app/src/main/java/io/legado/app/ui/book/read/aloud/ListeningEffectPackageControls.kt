@@ -430,7 +430,7 @@ private fun ListeningEffectImportDialog(pack: NgPreparedThemeImport, onDismiss: 
                             color = Color(colors.onSurface),
                             fontSize = 16.sp,
                             lineHeight = 22.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

@@ -307,6 +307,7 @@ internal fun TtsVoiceSelectionDrawerContent(
             }
             NgLongDrawerHeader(
                 title = title,
+                titleFontWeight = FontWeight.Normal,
                 actionIconRes = titleAction?.iconRes ?: R.drawable.ic_tts_params_grid,
                 actionContentDescription = if (hasIconTitleAction) {
                     titleAction.text
@@ -759,7 +760,7 @@ private fun TtsVoiceCardHeader(card: TtsVoiceDrawerCard) {
             text = card.option.voice.name,
             color = Color(NgTheme.colors.onSurface),
             fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
             maxLines = 1,
         )
         when (card.genderLabel) {

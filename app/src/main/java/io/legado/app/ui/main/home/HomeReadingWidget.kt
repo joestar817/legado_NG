@@ -205,7 +205,11 @@ private fun HomeReadingRecentTable(records: List<HomeReadingRecord>, interactive
     }
     val measurer = rememberTextMeasurer(cacheSize = 24)
     val baseStyle = LocalTextStyle.current
-    val bookStyle = baseStyle.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val bookStyle = baseStyle.copy(
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
+    )
     val durationStyle = baseStyle.copy(fontSize = 12.sp, lineHeight = 18.sp)
     val timeStyle = baseStyle.copy(fontSize = 11.sp, lineHeight = 18.sp)
     val density = LocalDensity.current

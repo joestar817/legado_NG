@@ -217,7 +217,7 @@ private fun TtsEngineVoiceListCard(
                     text = item.name,
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                     maxLines = 1,
                 )
                 when (item.genderLabel) {

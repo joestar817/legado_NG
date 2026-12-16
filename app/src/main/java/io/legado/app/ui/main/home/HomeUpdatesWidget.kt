@@ -324,8 +324,12 @@ private fun homeUpdatesBookGeometry(small: Boolean, itemWidth: Dp) = HomeUpdates
 private fun homeUpdatesTextMetrics(books: List<HomeUpdateBook>, width: Dp, small: Boolean): HomeUpdatesTextMetrics {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val nameStyle = LocalTextStyle.current.copy(fontSize = if (small) 10.sp else 11.sp,
-        lineHeight = if (small) 12.sp else 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)
+    val nameStyle = LocalTextStyle.current.copy(
+        fontSize = if (small) 10.sp else 11.sp,
+        lineHeight = if (small) 12.sp else 14.sp,
+        fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
+        letterSpacing = 0.sp,
+    )
     val countStyle = LocalTextStyle.current.copy(fontSize = if (small) 9.sp else 10.sp,
         lineHeight = if (small) 12.sp else 14.sp, letterSpacing = 0.sp)
     val labels = books.map { homeUpdatesChapterCountLabel(it.updatedChapterCount) }

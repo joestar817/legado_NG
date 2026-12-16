@@ -482,7 +482,7 @@ private fun BookshelfFolderListBookItem(
                 color = Color(NgTheme.colors.onSurface),
                 fontSize = if (compact) 14.sp else 15.sp,
                 lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

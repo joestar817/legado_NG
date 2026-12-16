@@ -162,7 +162,7 @@ private fun ReadRecordPanel(
                                     text = record.title.orEmpty().ifBlank { record.record },
                                     color = Color(NgTheme.colors.onSurface),
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
+                                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
