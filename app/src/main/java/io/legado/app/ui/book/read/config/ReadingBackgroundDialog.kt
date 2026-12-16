@@ -303,48 +303,42 @@ private fun ReadingBackgroundScreen(
                     }
                 }
                 if (managing) {
-                    Row(
-                        Modifier.fillMaxWidth().height(52.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("已选 ${selected.size}", Modifier.weight(1f), color = contentColor.copy(alpha = 0.72f), fontSize = 12.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Box(Modifier.width(220.dp)) {
-                            val selectionEnabled = !busy && !importing && !loading && selectable.isNotEmpty()
-                            NgFlatActionRail(
-                                items = listOf(
-                                    NgFlatActionRailItem(R.drawable.ic_select_all, "全选", enabled = selectionEnabled),
-                                    NgFlatActionRailItem(R.drawable.ic_refresh_black_24dp, "反选", enabled = selectionEnabled),
-                                    NgFlatActionRailItem(R.drawable.ic_book_info_delete, "删除",
-                                        enabled = !busy && !importing && !loading && selected.isNotEmpty(),
-                                        dangerIcon = true, dangerLabel = true),
-                                ),
-                                variant = NgFlatActionRailVariant.INLINE_ACTIONS,
-                                onItemClick = { index ->
-                                    when (index) {
-                                        0 -> selected = selectable.toList()
-                                        1 -> {
-                                            val previous = selected.toSet()
-                                            selected = selectable.filterNot { it in previous }
-                                        }
-                                        else -> {
-                                            busy = true
-                                            scope.launch {
-                                                try {
-                                                    pendingDelete = withContext(Dispatchers.IO) {
-                                                        ReadingBackgroundLibrary.prepareDeletion(entries.filter { it.id in selected && it.id in selectable })
-                                                    }.takeIf { it.isNotEmpty() }
-                                                } catch (failure: Exception) {
-                                                    if (failure is CancellationException) throw failure
-                                                    information = failure.localizedMessage
-                                                } finally { busy = false }
-                                            }
-                                        }
+                    val selectionEnabled = !busy && !importing && !loading && selectable.isNotEmpty()
+                    NgSelectionActionRow(
+                        status = "已选 ${selected.size}",
+                        statusColor = contentColor.copy(alpha = 0.72f),
+                        contentPadding = PaddingValues(0.dp),
+                        items = listOf(
+                            NgFlatActionRailItem(R.drawable.ic_select_all, "全选", enabled = selectionEnabled),
+                            NgFlatActionRailItem(R.drawable.ic_refresh_black_24dp, "反选", enabled = selectionEnabled),
+                            NgFlatActionRailItem(R.drawable.ic_book_info_delete, "删除",
+                                enabled = !busy && !importing && !loading && selected.isNotEmpty(),
+                                dangerIcon = true, dangerLabel = true),
+                        ),
+                        variant = NgFlatActionRailVariant.INLINE_ACTIONS,
+                        onItemClick = { index ->
+                            when (index) {
+                                0 -> selected = selectable.toList()
+                                1 -> {
+                                    val previous = selected.toSet()
+                                    selected = selectable.filterNot { it in previous }
+                                }
+                                else -> {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            pendingDelete = withContext(Dispatchers.IO) {
+                                                ReadingBackgroundLibrary.prepareDeletion(entries.filter { it.id in selected && it.id in selectable })
+                                            }.takeIf { it.isNotEmpty() }
+                                        } catch (failure: Exception) {
+                                            if (failure is CancellationException) throw failure
+                                            information = failure.localizedMessage
+                                        } finally { busy = false }
                                     }
-                                },
-                            )
-                        }
-                    }
+                                }
+                            }
+                        },
+                    )
                 }
             }
         }

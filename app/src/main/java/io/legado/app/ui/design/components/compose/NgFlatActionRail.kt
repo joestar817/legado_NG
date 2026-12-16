@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +67,17 @@ enum class NgFlatActionRailVariant {
     FORM_TEXT_PICKER,
     /** 表单内的文字分页：透明底、文字等宽分区、标签宽度的选中下划线。 */
     FORM_UNDERLINE_TABS,
+    /** 双行选择底栏里横排图文仍放不下时，改为上图下文。 */
+    INLINE_DIVIDED_VERTICAL,
+    INLINE_ACTIONS_VERTICAL,
+}
+
+internal object NgInlineActionDefaults {
+    val iconSize = 19.dp
+    val gap = 5.dp
+    val fontSize = 13.sp
+    val lineHeight = 17.sp
+    val weight = FontWeight.Medium
 }
 
 /**
@@ -93,8 +105,10 @@ fun NgFlatActionRail(
     val modePicker = variant == NgFlatActionRailVariant.MODE_PICKER
     val textModePicker = variant == NgFlatActionRailVariant.TEXT_MODE_PICKER
     val inlineModePicker = variant == NgFlatActionRailVariant.INLINE_MODE_PICKER
-    val inlineDivided = variant == NgFlatActionRailVariant.INLINE_DIVIDED
-    val inlineActions = variant == NgFlatActionRailVariant.INLINE_ACTIONS
+    val inlineDivided = variant == NgFlatActionRailVariant.INLINE_DIVIDED ||
+        variant == NgFlatActionRailVariant.INLINE_DIVIDED_VERTICAL
+    val inlineActions = variant == NgFlatActionRailVariant.INLINE_ACTIONS ||
+        variant == NgFlatActionRailVariant.INLINE_ACTIONS_VERTICAL
     val formTextPicker = variant == NgFlatActionRailVariant.FORM_TEXT_PICKER
     val formUnderlineTabs = variant == NgFlatActionRailVariant.FORM_UNDERLINE_TABS
     val picker = modePicker || textModePicker || inlineModePicker || formTextPicker || formUnderlineTabs
@@ -191,8 +205,10 @@ private fun NgFlatActionRailSegment(
     val neutralColor = Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.90f)
     val textModePicker = variant == NgFlatActionRailVariant.TEXT_MODE_PICKER
     val inlineModePicker = variant == NgFlatActionRailVariant.INLINE_MODE_PICKER
-    val inlineDivided = variant == NgFlatActionRailVariant.INLINE_DIVIDED
-    val inlineActions = variant == NgFlatActionRailVariant.INLINE_ACTIONS
+    val inlineDivided = variant == NgFlatActionRailVariant.INLINE_DIVIDED ||
+        variant == NgFlatActionRailVariant.INLINE_DIVIDED_VERTICAL
+    val inlineActions = variant == NgFlatActionRailVariant.INLINE_ACTIONS ||
+        variant == NgFlatActionRailVariant.INLINE_ACTIONS_VERTICAL
     val formTextPicker = variant == NgFlatActionRailVariant.FORM_TEXT_PICKER
     val formUnderlineTabs = variant == NgFlatActionRailVariant.FORM_UNDERLINE_TABS
     val textOnlyPicker = textModePicker || formTextPicker || formUnderlineTabs
@@ -356,42 +372,75 @@ private fun NgFlatActionRailSegment(
             }
         }
     } else {
-        Row(
-            modifier = modifier
-                .fillMaxHeight()
-                .clip(shape)
-                .then(
-                    if (item.emphasized && variant != NgFlatActionRailVariant.SPACED_COMPACT && !inlineActions) {
-                        Modifier.background(selectedContainer, shape)
-                    } else {
-                        Modifier
-                    }
-                )
-                .then(interactionModifier),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item.iconRes?.let { iconRes ->
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = iconColor,
-                    modifier = Modifier.size(if (compactSegmented) 16.dp else 19.dp)
-                )
-            }
-            item.label?.let { label ->
-                if (item.iconRes != null) {
-                    Spacer(Modifier.width(if (compactSegmented) 4.dp else 5.dp))
+        val segment = modifier
+            .fillMaxHeight()
+            .clip(shape)
+            .then(
+                if (item.emphasized && variant != NgFlatActionRailVariant.SPACED_COMPACT && !inlineActions) {
+                    Modifier.background(selectedContainer, shape)
+                } else {
+                    Modifier
                 }
-                Text(
-                    text = label,
-                    color = labelColor,
-                    fontSize = if (compactSegmented) 12.sp else 13.sp,
-                    lineHeight = if (compactSegmented) 16.sp else 17.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            )
+            .then(interactionModifier)
+        val vertical = variant == NgFlatActionRailVariant.INLINE_DIVIDED_VERTICAL ||
+            variant == NgFlatActionRailVariant.INLINE_ACTIONS_VERTICAL
+        if (vertical) {
+            Column(
+                modifier = segment,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                item.iconRes?.let { iconRes ->
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(NgInlineActionDefaults.iconSize),
+                    )
+                }
+                item.label?.let { label ->
+                    Text(
+                        text = label,
+                        color = labelColor,
+                        fontSize = NgInlineActionDefaults.fontSize,
+                        lineHeight = NgInlineActionDefaults.lineHeight,
+                        fontWeight = NgInlineActionDefaults.weight,
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = segment,
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item.iconRes?.let { iconRes ->
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(if (compactSegmented) 16.dp else NgInlineActionDefaults.iconSize)
+                    )
+                }
+                item.label?.let { label ->
+                    if (item.iconRes != null) {
+                        Spacer(Modifier.width(if (compactSegmented) 4.dp else NgInlineActionDefaults.gap))
+                    }
+                    Text(
+                        text = label,
+                        color = labelColor,
+                        fontSize = if (compactSegmented) 12.sp else NgInlineActionDefaults.fontSize,
+                        lineHeight = if (compactSegmented) 16.sp else NgInlineActionDefaults.lineHeight,
+                        fontWeight = NgInlineActionDefaults.weight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

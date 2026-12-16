@@ -49,12 +49,10 @@ import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
-import io.legado.app.ui.design.components.compose.NgFlatActionRail
-import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
-import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgManagementSelectionRow
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
@@ -590,7 +588,6 @@ private fun DictRuleBottomDock(
             ),
         )
     }
-    val moreSegmentWidth = 220.dp / 3f
     NgGlassSurface(
         modifier = modifier.fillMaxWidth(),
         role = NgMaterialRole.CONTROL,
@@ -599,75 +596,36 @@ private fun DictRuleBottomDock(
             containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
         ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.dict_rule_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        NgManagementSelectionRow(
+            status = stringResource(R.string.dict_rule_selected_count, selectedCount),
+            selectionEnabled = totalCount > 0,
+            moreEnabled = selectedCount > 0,
+            menuState = menuState,
+            onSelectAll = onSelectAll,
+            onInvertSelection = onInvertSelection,
+        ) { anchor ->
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                items = menuItems,
+                onItemClick = { item ->
+                    menuState.close()
+                    when (item.itemId) {
+                        BATCH_ACTION_ENABLE -> onEnableSelection()
+                        BATCH_ACTION_DISABLE -> onDisableSelection()
+                        BATCH_ACTION_EXPORT -> onExportSelection()
+                        BATCH_ACTION_DELETE -> onDeleteSelection()
+                    }
+                },
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                rowMinHeight = 36.dp,
+                bottomPointerHeight = 8.dp,
+                bottomPointerWidth = 18.dp,
+                bottomPointerEndOffset = 12.dp + anchor.center,
+                menuContainerColor = colorResource(R.color.ng_surface_card),
+                bottomPointerAnchorX = anchor.center,
+                offset = DpOffset(x = 0.dp, y = (-8).dp),
             )
-            Box(modifier = Modifier.width(220.dp)) {
-                NgFlatActionRail(
-                    items = listOf(
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_select_all,
-                            label = stringResource(R.string.select_all),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_refresh_black_24dp,
-                            label = stringResource(R.string.revert_selection),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_more_horiz,
-                            label = stringResource(R.string.more),
-                            enabled = selectedCount > 0,
-                            emphasized = menuState.expanded,
-                        ),
-                    ),
-                    onItemClick = { index ->
-                        when (index) {
-                            0 -> onSelectAll()
-                            1 -> onInvertSelection()
-                            else -> menuState.onAnchorClick()
-                        }
-                    },
-                    variant = NgFlatActionRailVariant.INLINE_DIVIDED,
-                    trailingOverlay = {
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = menuItems,
-                            onItemClick = { item ->
-                                menuState.close()
-                                when (item.itemId) {
-                                    BATCH_ACTION_ENABLE -> onEnableSelection()
-                                    BATCH_ACTION_DISABLE -> onDisableSelection()
-                                    BATCH_ACTION_EXPORT -> onExportSelection()
-                                    BATCH_ACTION_DELETE -> onDeleteSelection()
-                                }
-                            },
-                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
-                            rowMinHeight = 36.dp,
-                            bottomPointerHeight = 8.dp,
-                            bottomPointerWidth = 18.dp,
-                            bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            bottomPointerAnchorX = moreSegmentWidth / 2f,
-                            offset = DpOffset(x = 0.dp, y = (-8).dp),
-                        )
-                    },
-                )
-            }
         }
     }
 }

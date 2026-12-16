@@ -46,12 +46,10 @@ import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
-import io.legado.app.ui.design.components.compose.NgFlatActionRail
-import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
-import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgManagementSelectionRow
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
@@ -472,8 +470,6 @@ private fun PortraitStyleSelectionBar(
 ) {
     val menuState = remember { NgPopupToggleState() }
     val actions = if (onDelete == null) styleSelectionActions.dropLast(1) else styleSelectionActions
-    val railWidth = 220.dp
-    val moreSegmentWidth = railWidth / 3f
     LaunchedEffect(selectedCount) {
         if (selectedCount == 0) menuState.close()
     }
@@ -485,71 +481,35 @@ private fun PortraitStyleSelectionBar(
             containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
         ),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.txt_toc_rule_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        NgManagementSelectionRow(
+            status = stringResource(R.string.txt_toc_rule_selected_count, selectedCount),
+            selectionEnabled = hasStyles,
+            moreEnabled = selectedCount > 0,
+            menuState = menuState,
+            onSelectAll = onSelectAll,
+            onInvertSelection = onInvertSelection,
+        ) { anchor ->
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                items = actions,
+                onItemClick = { item ->
+                    menuState.close()
+                    when (item.itemId) {
+                        R.string.enable_selection -> onEnabledChange(true)
+                        R.string.disable_selection -> onEnabledChange(false)
+                        R.string.delete -> onDelete?.invoke()
+                    }
+                },
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                rowMinHeight = 36.dp,
+                bottomPointerHeight = 8.dp,
+                bottomPointerWidth = 18.dp,
+                bottomPointerEndOffset = 12.dp + anchor.center,
+                menuContainerColor = colorResource(R.color.ng_surface_card),
+                bottomPointerAnchorX = anchor.center,
+                offset = DpOffset(x = 0.dp, y = (-8).dp),
             )
-            Box(Modifier.width(railWidth)) {
-                NgFlatActionRail(
-                    items = listOf(
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_select_all,
-                            label = stringResource(R.string.select_all),
-                            enabled = hasStyles,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_refresh_black_24dp,
-                            label = stringResource(R.string.revert_selection),
-                            enabled = hasStyles,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_more_horiz,
-                            label = stringResource(R.string.more),
-                            enabled = selectedCount > 0,
-                            emphasized = menuState.expanded,
-                        ),
-                    ),
-                    onItemClick = { index ->
-                        when (index) {
-                            0 -> onSelectAll()
-                            1 -> onInvertSelection()
-                            else -> menuState.onAnchorClick()
-                        }
-                    },
-                    variant = NgFlatActionRailVariant.INLINE_DIVIDED,
-                    trailingOverlay = {
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = actions,
-                            onItemClick = { item ->
-                                menuState.close()
-                                when (item.itemId) {
-                                    R.string.enable_selection -> onEnabledChange(true)
-                                    R.string.disable_selection -> onEnabledChange(false)
-                                    R.string.delete -> onDelete?.invoke()
-                                }
-                            },
-                            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
-                            rowMinHeight = 36.dp,
-                            bottomPointerHeight = 8.dp,
-                            bottomPointerWidth = 18.dp,
-                            bottomPointerEndOffset = 12.dp + moreSegmentWidth / 2f,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            bottomPointerAnchorX = moreSegmentWidth / 2f,
-                            offset = DpOffset(x = 0.dp, y = (-8).dp),
-                        )
-                    },
-                )
-            }
         }
     }
 }
