@@ -2037,27 +2037,10 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
 
     private fun handlePurifySettingsAction(action: AiPurifySettingsAction) {
         when (action) {
-            is AiPurifySettingsAction.ParagraphAutoApplyChanged -> {
-                AiConfig.purifyAutoApply = action.enabled
+            is AiPurifySettingsAction.PreviewBeforeApplyChanged -> {
+                AiConfig.purifyPreviewBeforeApply = action.enabled
                 refreshPurifySettings()
-                refreshMain()
                 refreshModelSettings()
-            }
-            is AiPurifySettingsAction.ParagraphInterceptChanged -> {
-                AiConfig.purifyExceptionIntercept = action.enabled
-                refreshPurifySettings()
-                refreshMain()
-            }
-            is AiPurifySettingsAction.ChapterAutoApplyChanged -> {
-                AiConfig.purifyChapterAutoApply = action.enabled
-                refreshPurifySettings()
-                refreshMain()
-                refreshModelSettings()
-            }
-            is AiPurifySettingsAction.ChapterInterceptChanged -> {
-                AiConfig.purifyChapterExceptionIntercept = action.enabled
-                refreshPurifySettings()
-                refreshMain()
             }
             is AiPurifySettingsAction.ChapterRuleTypeChanged -> {
                 when (action.type) {
@@ -2565,13 +2548,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
 
     private fun refreshPurifySettings() {
         purifySettingsScreenState = AiPurifySettingsScreenState(
-            paragraphAutoApply = AiConfig.purifyAutoApply,
-            paragraphAutoApplySummary = purifyAutoApplySummary(AiConfig.purifyAutoApply),
-            paragraphIntercept = AiConfig.purifyExceptionIntercept,
+            previewBeforeApply = AiConfig.purifyPreviewBeforeApply,
             paragraphLimit = AiConfig.purifyParagraphLimit.toString(),
-            chapterAutoApply = AiConfig.purifyChapterAutoApply,
-            chapterAutoApplySummary = purifyAutoApplySummary(AiConfig.purifyChapterAutoApply),
-            chapterIntercept = AiConfig.purifyChapterExceptionIntercept,
             chapterRuleTypo = AiConfig.purifyChapterRuleTypo,
             chapterRuleNoise = AiConfig.purifyChapterRuleNoise,
             chapterRuleAd = AiConfig.purifyChapterRuleAd,
@@ -2579,15 +2557,6 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             chapterRetryCount = AiConfig.purifyChapterRetryCount.toString(),
             chapterSegmentLimit = AiConfig.purifyChapterSegmentLimit.toString(),
             chapterSampleLimit = AiConfig.purifyChapterSampleLimit.toString(),
-        )
-    }
-    private fun purifyAutoApplySummary(enabled: Boolean): String {
-        return getString(
-            if (enabled) {
-                R.string.ai_purify_auto_apply_summary_on
-            } else {
-                R.string.ai_purify_auto_apply_summary_off
-            }
         )
     }
 
@@ -2607,14 +2576,8 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             assistantModel?.let { it.provider.assistantContextWindowLimit(it.model) },
         )
         val purifySettingsSummary = getString(
-            R.string.ai_purify_settings_summary,
-            getString(if (AiConfig.purifyAutoApply) R.string.enabled else R.string.disabled),
-            getString(if (AiConfig.purifyChapterAutoApply) R.string.enabled else R.string.disabled),
-            AiConfig.purifyParagraphLimit.toString(),
-            AiConfig.purifyChapterSegmentLimit.toString(),
-            AiConfig.purifyChapterSampleLimit.toString(),
-            AiConfig.purifyChapterConcurrencyLimit.toString(),
-            AiConfig.purifyChapterRetryCount.toString(),
+            if (AiConfig.purifyPreviewBeforeApply) R.string.ai_purify_preview_before_apply
+            else R.string.ai_purify_mode_auto,
         )
         purifyModelSettingsScreenState = AiPurifyModelSettingsScreenState(
             modelSummary = context.builtinFeatureModelSummary(AiBuiltinFeature.PURIFY, providers),

@@ -17,7 +17,9 @@ import io.legado.app.help.ai.AiProviderSetting
 import io.legado.app.help.ai.AiProviderStore
 import io.legado.app.help.ai.AiProviderType
 import io.legado.app.help.ai.AiPurifyHelper
+import io.legado.app.help.ai.AiPurifyInput
 import io.legado.app.help.ai.aiBuiltinModels
+import io.legado.app.help.ai.isPurifyReviewRequest
 import io.legado.app.help.ai.modelConfigurationKey
 import io.legado.app.help.ai.withFetchedModels
 import kotlinx.coroutines.runBlocking
@@ -44,10 +46,13 @@ class AiPurifyReasoningTest {
         server.createContext("/") { exchange ->
             val body = JsonParser.parseString(exchange.requestBody.bufferedReader().use { it.readText() }).asJsonObject
             requests.add(body)
-            val reply = if (exchange.requestURI.path.endsWith("/responses")) {
-                """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"原句。"}]}]}"""
-            } else {
-                """{"choices":[{"message":{"role":"assistant","content":"{\"rules\":[]}"},"finish_reason":"stop"}]}"""
+            val reply = when {
+                exchange.requestURI.path.endsWith("/responses") ->
+                    """{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"{\"rules\":[]}"}]}]}"""
+                body.isPurifyReviewRequest() ->
+                    """{"choices":[{"message":{"role":"assistant","content":"{\"additional\":[]}"},"finish_reason":"stop"}]}"""
+                else ->
+                    """{"choices":[{"message":{"role":"assistant","content":"{\"rules\":[]}"},"finish_reason":"stop"}]}"""
             }.toByteArray(Charsets.UTF_8)
             exchange.responseHeaders.set("Content-Type", "application/json")
             exchange.sendResponseHeaders(200, reply.size.toLong())
@@ -88,32 +93,40 @@ class AiPurifyReasoningTest {
             assertEquals(auto, initial.selectedLabel(app))
             initial.select(initial.currentLabels(app).indexOf("xhigh"))
             assertEquals("low", assistant.selectedLabel(app))
-            AiPurifyHelper.purify("原句。")
+            AiPurifyHelper.purify(listOf(AiPurifyInput(1, "原句。")))
             assertEquals("xhigh", requests.remove().getAsJsonObject("reasoning").get("effort").asString)
 
             purifyWithOverride()
             assertEquals(auto, picker(b).selectedLabel(app))
             AiPurifyHelper.generateRuleCandidates(listOf("原句。"))
-            assertFalse(requests.remove().has("reasoning_effort"))
+            repeat(2) { round ->
+                val request = requests.remove()
+                assertEquals(round == 1, request.isPurifyReviewRequest())
+                assertFalse(request.has("reasoning_effort"))
+            }
             assertEquals("xhigh", AiBuiltinFeature.PURIFY.reasoningChoice)
             followDefault()
             assertEquals("xhigh", picker(a).selectedLabel(app))
-            AiPurifyHelper.purify("原句。")
+            AiPurifyHelper.purify(listOf(AiPurifyInput(1, "原句。")))
             assertEquals("xhigh", requests.remove().getAsJsonObject("reasoning").get("effort").asString)
 
             purifyWithOverride()
             val bPicker = picker(b)
             bPicker.select(bPicker.currentLabels(app).indexOf("low"))
             AiPurifyHelper.generateRuleCandidates(listOf("原句。"))
-            assertEquals("low", requests.remove().get("reasoning_effort").asString)
+            repeat(2) { round ->
+                val request = requests.remove()
+                assertEquals(round == 1, request.isPurifyReviewRequest())
+                assertEquals("low", request.get("reasoning_effort").asString)
+            }
             followDefault()
             assertEquals("low", picker(a).selectedLabel(app))
-            AiPurifyHelper.purify("原句。")
+            AiPurifyHelper.purify(listOf(AiPurifyInput(1, "原句。")))
             assertEquals("low", requests.remove().getAsJsonObject("reasoning").get("effort").asString)
 
             val last = picker(a)
             last.select(last.currentLabels(app).indexOf("max"))
-            AiPurifyHelper.purify("原句。")
+            AiPurifyHelper.purify(listOf(AiPurifyInput(1, "原句。")))
             assertEquals("max", requests.remove().getAsJsonObject("reasoning").get("effort").asString)
             purifyWithOverride()
             val fallback = picker(b)

@@ -20,6 +20,8 @@ import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isEpub
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.help.book.BookContent
+import io.legado.app.help.ai.AiPurifyChapterPatch
+import io.legado.app.help.ai.AiPurifyChapterSlice
 import io.legado.app.help.book.ContentPositionMap
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.getBookSource
@@ -1648,6 +1650,28 @@ class TextChapterLayout(
                 absStartX = paddingLeft
             }
             durY = 0f
+        }
+    }
+
+    internal fun aiPurifySlices(from: Int?, to: Int?): List<AiPurifyChapterSlice> {
+        val map = textChapter.highlightPositionMap
+        if (!::highlightParagraphs.isInitialized) return emptyList()
+        val start = if (from == null) 0 else map.toCanonical(from) ?: return emptyList()
+        val end = if (to == null) map.canonicalText.length else map.toCanonical(to, end = true) ?: return emptyList()
+        return highlightParagraphs.mapIndexedNotNull { index, paragraph ->
+            val projection = paragraph.projection ?: return@mapIndexedNotNull null
+            val left = maxOf(start, paragraph.start)
+            val right = minOf(end, paragraph.end)
+            if (left >= right) return@mapIndexedNotNull null
+            val visible = AiPurifyChapterPatch.paragraph(projection.source)
+            if (visible.isEmpty()) return@mapIndexedNotNull null
+            val padding = projection.source.indexOf(visible)
+            val source = projection.sourceRange(left - paragraph.start, right - paragraph.start)
+            val selectedStart = (source.start - padding).coerceIn(0, visible.length)
+            val selectedEnd = (source.end - padding).coerceIn(0, visible.length)
+            if (selectedStart < selectedEnd) {
+                AiPurifyChapterSlice(index + 1, selectedStart, selectedEnd)
+            } else null
         }
     }
 

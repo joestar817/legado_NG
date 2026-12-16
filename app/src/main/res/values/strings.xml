@@ -612,7 +612,6 @@
     <string name="send">Send</string>
     <string name="ai_purify">AI clean</string>
     <string name="ai_purify_settings">Clean settings</string>
-    <string name="ai_purify_settings_summary">Paragraph: %1$s · Chapter: %2$s · limit: %3$s/%4$s · sample/concurrency/retry: %5$s/%6$s/%7$s</string>
     <string name="ai_purify_paragraph_section">Paragraph clean</string>
     <string name="ai_purify_chapter_section">Chapter clean</string>
     <string name="ai_purify_model_setting">Clean model</string>
@@ -683,13 +682,6 @@
     <string name="ai_reasoning_level_medium">Medium</string>
     <string name="ai_reasoning_level_high">High</string>
     <string name="ai_reasoning_level_ultra">Ultra</string>
-    <string name="ai_purify_auto_apply">Auto apply cleaned text</string>
-    <string name="ai_purify_auto_apply_summary">Auto apply cleaned text</string>
-    <string name="ai_purify_auto_apply_summary_on">On: apply clean rules automatically</string>
-    <string name="ai_purify_auto_apply_summary_off">Off: ask for confirmation</string>
-    <string name="ai_purify_exception_intercept">Exception intercept</string>
-    <string name="ai_purify_exception_intercept_summary">Confirm abnormal results</string>
-    <string name="ai_purify_chapter_exception_intercept_summary">Confirm abnormal results</string>
     <string name="ai_purify_paragraph_limit">Paragraph clean length limit</string>
     <string name="ai_purify_paragraph_limit_summary">Character limit for selected paragraphs</string>
     <string name="ai_purify_chapter_segment_limit">Chapter segment length limit</string>
@@ -707,7 +699,6 @@
     <string name="ai_purify_confirm">Confirm AI clean</string>
     <string name="ai_purify_apply">Apply</string>
     <string name="ai_purify_retry">Retry</string>
-    <string name="ai_purify_saved">AI clean rule added</string>
     <string name="ai_actions">AI actions</string>
     <string name="ai_purify_chapter">Clean chapter</string>
     <string name="ai_purify_chapter_sample_range">Select sample range</string>
@@ -723,7 +714,7 @@
     <string name="ai_purify_sample_range_out_of_bounds">Chapter range must be within 1-%1$d</string>
     <string name="ai_purify_sample_from_current">%1$d chapters from current</string>
     <string name="ai_purify_chapter_sampling">Sampling %1$d chapters</string>
-    <string name="ai_purify_chapter_confirm">Confirm chapter clean</string>
+    <string name="ai_purify_chapter_confirm">Preview chapter cleanup</string>
     <string name="ai_purify_chapter_summary">%1$d candidates · %2$s</string>
     <string name="ai_purify_chapter_original_count">Original chars</string>
     <string name="ai_purify_chapter_cleaned_count">Cleaned chars</string>
@@ -735,11 +726,11 @@
     <string name="ai_purify_clean_content_none">No cleaned content</string>
     <string name="ai_purify_replaced_content">Replaced content</string>
     <string name="ai_purify_replaced_content_none">No replaced content</string>
-    <string name="ai_purify_rule_detail">Rule details</string>
+    <string name="ai_purify_rule_detail">Change details</string>
     <string name="ai_purify_rule_column_apply">Apply</string>
     <string name="ai_purify_rule_column_hit_count">Hits</string>
     <string name="ai_purify_rule_column_type">Type</string>
-    <string name="ai_purify_rule_column_content">Rule content</string>
+    <string name="ai_purify_rule_column_content">Change</string>
     <string name="ai_purify_rule_hit_count_value">%1$d</string>
     <string name="ai_purify_rule_paragraph_value">P%1$d</string>
     <string name="ai_purify_rule_chapter_paragraph_value">C%1$d\nP%2$d</string>

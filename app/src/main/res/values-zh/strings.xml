@@ -641,7 +641,6 @@
     <string name="send">发送</string>
     <string name="ai_purify">AI净化</string>
     <string name="ai_purify_settings">净化设置</string>
-    <string name="ai_purify_settings_summary">段落：%1$s · 章节：%2$s · 上限：%3$s/%4$s · 采样/并发/重试：%5$s/%6$s/%7$s</string>
     <string name="ai_purify_paragraph_section">段落净化</string>
     <string name="ai_purify_chapter_section">章节净化</string>
     <string name="ai_purify_model_setting">净化模型</string>
@@ -712,13 +711,6 @@
     <string name="ai_reasoning_level_medium">中等</string>
     <string name="ai_reasoning_level_high">高</string>
     <string name="ai_reasoning_level_ultra">超高</string>
-    <string name="ai_purify_auto_apply">自动应用净化结果</string>
-    <string name="ai_purify_auto_apply_summary">自动应用净化结果</string>
-    <string name="ai_purify_auto_apply_summary_on">开启：自动应用净化规则</string>
-    <string name="ai_purify_auto_apply_summary_off">关闭：需弹窗确认</string>
-    <string name="ai_purify_exception_intercept">异常拦截</string>
-    <string name="ai_purify_exception_intercept_summary">异常结果需确认</string>
-    <string name="ai_purify_chapter_exception_intercept_summary">异常结果需确认</string>
     <string name="ai_purify_paragraph_limit">段落净化长度上限</string>
     <string name="ai_purify_paragraph_limit_summary">选中段落的字符数上限</string>
     <string name="ai_purify_chapter_segment_limit">章节分段长度上限</string>
@@ -736,7 +728,6 @@
     <string name="ai_purify_confirm">确认AI净化</string>
     <string name="ai_purify_apply">应用</string>
     <string name="ai_purify_retry">重试</string>
-    <string name="ai_purify_saved">已添加AI净化规则</string>
     <string name="ai_actions">AI功能</string>
     <string name="ai_purify_chapter">净化章节</string>
     <string name="ai_purify_chapter_sample_range">选择采样范围</string>
@@ -752,7 +743,7 @@
     <string name="ai_purify_sample_range_out_of_bounds">章节范围必须在 1-%1$d 之间</string>
     <string name="ai_purify_sample_from_current">当前章起 %1$d 章</string>
     <string name="ai_purify_chapter_sampling">采样净化 %1$d 章</string>
-    <string name="ai_purify_chapter_confirm">确认章节净化</string>
+    <string name="ai_purify_chapter_confirm">预览章节净化</string>
     <string name="ai_purify_chapter_summary">%1$d 条候选 · 耗时 %2$s</string>
     <string name="ai_purify_chapter_original_count">原字数</string>
     <string name="ai_purify_chapter_cleaned_count">净化后</string>
@@ -764,11 +755,11 @@
     <string name="ai_purify_clean_content_none">无净化内容</string>
     <string name="ai_purify_replaced_content">替换内容</string>
     <string name="ai_purify_replaced_content_none">无替换内容</string>
-    <string name="ai_purify_rule_detail">规则明细</string>
+    <string name="ai_purify_rule_detail">改动详情</string>
     <string name="ai_purify_rule_column_apply">应用</string>
     <string name="ai_purify_rule_column_hit_count">命中</string>
     <string name="ai_purify_rule_column_type">类型</string>
-    <string name="ai_purify_rule_column_content">规则内容</string>
+    <string name="ai_purify_rule_column_content">改动内容</string>
     <string name="ai_purify_rule_hit_count_value">%1$d次</string>
     <string name="ai_purify_rule_paragraph_value">第%1$d段</string>
     <string name="ai_purify_rule_chapter_paragraph_value">第%1$d章\n第%2$d段</string>

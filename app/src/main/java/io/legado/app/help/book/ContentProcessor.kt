@@ -9,6 +9,8 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.exception.RegexTimeoutException
+import io.legado.app.help.ai.AiPurifyChapterPatch
+import io.legado.app.help.ai.AiPurifyStore
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.utils.ChineseUtils
@@ -271,27 +273,30 @@ class ContentProcessor private constructor(
                     ?: mContent.replace(placeholder, originalContent)
             }
             mContent = HtmlImageTags.removeEmptySources(mContent, positions)
+            if (isAndroid8) {
+                mContent = positions?.literal(mContent, "\u00A0", " ", display = false)
+                    ?: mContent.replace('\u00A0', ' ')
+            }
+            if (useReplace) {
+                mContent = AiPurifyStore.apply(book.bookUrl, chapter.url, mContent, positions)
+            }
         }
         if (includeTitle) {
             //重新添加标题
-            val prefix = chapter.getDisplayTitle(
+            val title = chapter.getDisplayTitle(
                 getTitleReplaceRules(),
                 useReplace = useReplace && book.getUseReplaceRule(),
                 replaceBook = replaceBook
-            ) + "\n"
+            )
+            val prefix = (if (isAndroid8) title.replace('\u00A0', ' ') else title) + "\n"
             positions?.record(mContent, prefix + mContent, listOf(ContentEdit(0, 0, prefix)), display = false)
             mContent = prefix + mContent
-        }
-        if (isAndroid8) {
-            mContent = positions?.literal(mContent, "\u00A0", " ", display = false) ?: mContent.replace('\u00A0', ' ')
         }
         val contents = arrayListOf<String>()
         val slices = if (positions != null) ArrayList<ContentPositionMap.Slice>() else null
         var inputOffset = 0
         mContent.split("\n").forEach { str ->
-            val paragraph = str.trim {
-                it.code <= 0x20 || it == '　'
-            }
+            val paragraph = AiPurifyChapterPatch.paragraph(str)
             if (paragraph.isNotEmpty()) {
                 if (slices != null) {
                     val start = str.indexOfFirst { it.code > 0x20 && it != '　' }

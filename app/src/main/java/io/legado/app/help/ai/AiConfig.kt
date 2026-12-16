@@ -226,16 +226,10 @@ object AiConfig {
             ?.toFloatOrNull()
             ?.coerceIn(0f, 2f)
 
-    var purifyAutoApply: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.aiPurifyAutoApply, false)
+    var purifyPreviewBeforeApply: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.aiPurifyPreviewBeforeApply, false)
         set(value) {
-            appCtx.putPrefBoolean(PreferKey.aiPurifyAutoApply, value)
-        }
-
-    var purifyExceptionIntercept: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.aiPurifyExceptionIntercept, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.aiPurifyExceptionIntercept, value)
+            appCtx.putPrefBoolean(PreferKey.aiPurifyPreviewBeforeApply, value)
         }
 
     var purifyParagraphLimit: Int
@@ -248,18 +242,6 @@ object AiConfig {
                 PreferKey.aiPurifyParagraphLimit,
                 value.coerceIn(MIN_PURIFY_PARAGRAPH_LIMIT, MAX_PURIFY_PARAGRAPH_LIMIT)
             )
-        }
-
-    var purifyChapterAutoApply: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.aiPurifyChapterAutoApply, false)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.aiPurifyChapterAutoApply, value)
-        }
-
-    var purifyChapterExceptionIntercept: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.aiPurifyChapterExceptionIntercept, true)
-        set(value) {
-            appCtx.putPrefBoolean(PreferKey.aiPurifyChapterExceptionIntercept, value)
         }
 
     var purifyChapterSegmentLimit: Int

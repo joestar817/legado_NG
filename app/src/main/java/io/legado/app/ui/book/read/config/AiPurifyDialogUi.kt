@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -112,7 +113,6 @@ internal data class AiPurifyResultUi(
     val cleanedCount: Int,
     val rules: List<AiPurifyRuleUi> = emptyList(),
     val paragraph: AiPurifyParagraphUi? = null,
-    val autoApply: Boolean = false,
     val chapterFailureMessage: String? = null,
     val apply: suspend (Set<String>) -> Unit,
 ) {
@@ -138,6 +138,7 @@ internal fun AiPurifyRangeDrawer(
     options: AiPurifyRangeOptions,
     onStart: (IntRange) -> Unit,
     onClose: () -> Unit,
+    onRecent: (() -> Unit)? = null,
 ) {
     var custom by rememberSaveable { mutableStateOf(false) }
     var startText by rememberSaveable { mutableStateOf(options.currentChapter.toString()) }
@@ -218,6 +219,10 @@ internal fun AiPurifyRangeDrawer(
                         )
                     }
                 }
+            }
+            if (onRecent != null) {
+                Spacer(Modifier.height(8.dp))
+                AiPurifyHeaderPill(stringResource(R.string.ai_purify_last_changes), onClick = onRecent)
             }
         }
     }
@@ -433,7 +438,6 @@ internal fun AiPurifyProgressDrawer(
 @Composable
 internal fun AiPurifyDetailsDrawer(
     run: AiPurifyRunUi,
-    matchBookSource: Boolean,
     onBack: () -> Unit,
     onRetry: () -> Unit,
 ) {
@@ -446,7 +450,7 @@ internal fun AiPurifyDetailsDrawer(
         },
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            AiPurifySummaryCard(run, matchBookSource = matchBookSource)
+            AiPurifySummaryCard(run)
         }
     }
 }
@@ -454,7 +458,6 @@ internal fun AiPurifyDetailsDrawer(
 @Composable
 internal fun AiPurifySummaryCard(
     run: AiPurifyRunUi,
-    matchBookSource: Boolean = false,
     reviewing: Boolean = false,
     selectedRuleCount: Int? = null,
 ) {
@@ -509,10 +512,7 @@ internal fun AiPurifySummaryCard(
             if (!reviewing && result.ruleCount > 0) {
                 AiPurifyInfoRow(
                     R.drawable.ic_ai_locate_selected, stringResource(R.string.ai_purify_drawer_scope),
-                    stringResource(
-                        if (matchBookSource) R.string.ai_purify_drawer_scope_source
-                        else R.string.ai_purify_drawer_scope_book,
-                    ),
+                    stringResource(R.string.ai_purify_drawer_scope_selected),
                 )
             }
             result.chapterFailureMessage?.let {

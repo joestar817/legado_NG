@@ -698,6 +698,17 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
+    fun aiPurifyChanged(bookUrl: String, chapters: List<Int>) {
+        if (ReadBook.book?.bookUrl != bookUrl ||
+            chapters.none { it in (ReadBook.durChapterIndex - 1)..(ReadBook.durChapterIndex + 1) }
+        ) return
+        executeReplaceRuleRefresh {
+            if (ReadBook.book?.bookUrl == bookUrl) {
+                ReadBook.reloadContentForReplaceRuleChangedAwait(resetPageOffset = false)
+            }
+        }
+    }
+
     private fun executeReplaceRuleRefresh(block: suspend () -> Unit) {
         val callback = ReadBook.callBack
         callback?.beginReplaceRuleRenderBatch()

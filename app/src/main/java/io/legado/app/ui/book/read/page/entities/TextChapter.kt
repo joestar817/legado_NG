@@ -5,6 +5,7 @@ import androidx.annotation.Keep
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.ReplaceRule
+import io.legado.app.help.ai.AiPurifyChapterSlice
 import io.legado.app.help.book.BookContent
 import io.legado.app.help.book.ContentPositionMap
 import io.legado.app.help.tts.ReadAloudTextSource
@@ -58,6 +59,9 @@ data class TextChapter(
     val readAloudText: ReadAloudTextSource get() = NativeReadAloudTextSource(this, layoutReadAloudPages)
 
     private var layout: TextChapterLayout? = null
+
+    internal fun aiPurifySlices(from: Int?, to: Int?): List<AiPurifyChapterSlice> =
+        layout?.aiPurifySlices(from, to).orEmpty()
 
     val layoutChannel get() = layout!!.channel
 

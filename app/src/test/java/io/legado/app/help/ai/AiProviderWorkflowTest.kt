@@ -161,7 +161,9 @@ class AiProviderWorkflowTest {
             ).withFetchedModels(listOf(text))
             AiProviderStore.saveProviders(listOf(provider))
             AiConfig.savePurifyModel(provider.id, text.id)
-            val error = runCatching { AiPurifyHelper.purify("甲走进街角。乙仍在门外等候。") }.exceptionOrNull()
+            val error = runCatching {
+                AiPurifyHelper.purify(listOf(AiPurifyInput(1, "甲走进街角。乙仍在门外等候。")))
+            }.exceptionOrNull()
             assertEquals(AiAssistantReplyEndReason.TRUNCATED, (error as? AiAssistantReplyEndException)?.reason)
         } finally {
             server.stop(0)

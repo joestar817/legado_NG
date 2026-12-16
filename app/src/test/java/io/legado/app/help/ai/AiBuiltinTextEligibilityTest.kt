@@ -34,8 +34,10 @@ class AiBuiltinTextEligibilityTest {
             val body = JsonParser.parseString(exchange.requestBody.bufferedReader().use { it.readText() }).asJsonObject
             val id = body.get("model").asString
             requests.add(Triple(id, exchange.requestHeaders.getFirst("Authorization"), (body.getAsJsonArray("tools")?.size() ?: 0) > 0))
-            val content = if (id == "manual-text") {
-                """{"rules":[{"type":"ad","id":2,"old":"下载网站推广","new":""}]}"""
+            val content = if (id == "manual-text" && body.isPurifyReviewRequest()) {
+                """{"additional":[]}"""
+            } else if (id == "manual-text") {
+                """{"rules":[{"type":"ad","id":2,"old":"本书由某小说群整理，请下载后删除。","new":""}]}"""
             } else {
                 "| 姓名 | 人物介绍 |\n| --- | --- |\n| 阿雪 | 阿雪住在山脚。 |"
             }
@@ -54,7 +56,8 @@ class AiBuiltinTextEligibilityTest {
             verifyBuiltinTextRecovery(context, "http://127.0.0.1:${server.address.port}/v1")
             val chapter = Triple("manual-text", "Bearer fixture-key", false)
             val card = Triple("catalog-tools", "Bearer fixture-key", true)
-            assertEquals(listOf(chapter, card, chapter, card), requests.toList())
+            // 每次检查都包含章节初审、复核和角色卡生成。
+            assertEquals(listOf(chapter, chapter, card, chapter, chapter, card), requests.toList())
         } finally {
             server.stop(0)
         }
@@ -87,7 +90,7 @@ internal suspend fun verifyBuiltinTextRecovery(context: Context, endpoint: Strin
 
     AiConfig.internalMcpEnabled = true
     AiConfig.purifyChapterRetryCount = 0
-    val chapter = listOf("第一章", "下载网站推广")
+    val chapter = listOf("第一章", "本书由某小说群整理，请下载后删除。")
     val entry = BookAiAssistantLauncher.characterCardSelection(Book(bookUrl = "fixture:book", name = "测试书"), "阿雪", 0, "第一章")
     val cardSession = AiCharacterCardSession(entry, tools, "auto")
     suspend fun generateChapter() = AiPurifyHelper.generateRuleCandidates(chapter, "第一章")

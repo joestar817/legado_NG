@@ -395,13 +395,8 @@ internal enum class AiPurifyRuleType {
 
 @Immutable
 internal data class AiPurifySettingsScreenState(
-    val paragraphAutoApply: Boolean = false,
-    val paragraphAutoApplySummary: String = "",
-    val paragraphIntercept: Boolean = false,
+    val previewBeforeApply: Boolean = false,
     val paragraphLimit: String = "",
-    val chapterAutoApply: Boolean = false,
-    val chapterAutoApplySummary: String = "",
-    val chapterIntercept: Boolean = false,
     val chapterRuleTypo: Boolean = true,
     val chapterRuleNoise: Boolean = true,
     val chapterRuleAd: Boolean = true,
@@ -412,10 +407,7 @@ internal data class AiPurifySettingsScreenState(
 )
 
 internal sealed interface AiPurifySettingsAction {
-    data class ParagraphAutoApplyChanged(val enabled: Boolean) : AiPurifySettingsAction
-    data class ParagraphInterceptChanged(val enabled: Boolean) : AiPurifySettingsAction
-    data class ChapterAutoApplyChanged(val enabled: Boolean) : AiPurifySettingsAction
-    data class ChapterInterceptChanged(val enabled: Boolean) : AiPurifySettingsAction
+    data class PreviewBeforeApplyChanged(val enabled: Boolean) : AiPurifySettingsAction
     data class ChapterRuleTypeChanged(
         val type: AiPurifyRuleType,
         val enabled: Boolean,
@@ -448,28 +440,19 @@ internal fun AiPurifySettingsScreen(
             .padding(horizontal = 16.dp)
             .padding(top = 8.dp, bottom = 20.dp),
     ) {
+        NgFormControlGroup(contentPadding = PaddingValues(vertical = 4.dp)) {
+            NgFormSwitchSettingRow(
+                title = stringResource(R.string.ai_purify_preview_before_apply),
+                summary = stringResource(R.string.ai_purify_preview_before_apply_summary),
+                checked = state.previewBeforeApply,
+                onCheckedChange = { onAction(AiPurifySettingsAction.PreviewBeforeApplyChanged(it)) },
+            )
+        }
+        Spacer(Modifier.height(18.dp))
         NgSettingsSectionLabel(stringResource(R.string.ai_purify_paragraph_section))
         NgFormControlGroup(
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.ai_purify_auto_apply),
-                summary = state.paragraphAutoApplySummary,
-                checked = state.paragraphAutoApply,
-                onCheckedChange = {
-                    onAction(AiPurifySettingsAction.ParagraphAutoApplyChanged(it))
-                },
-            )
-            NgFormGroupDivider(horizontalPadding = 14.dp)
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.ai_purify_exception_intercept),
-                summary = stringResource(R.string.ai_purify_exception_intercept_summary),
-                checked = state.paragraphIntercept,
-                onCheckedChange = {
-                    onAction(AiPurifySettingsAction.ParagraphInterceptChanged(it))
-                },
-            )
-            NgFormGroupDivider(horizontalPadding = 14.dp)
             AiPurifyNumberFormRow(
                 title = stringResource(R.string.ai_purify_paragraph_limit),
                 summary = stringResource(R.string.ai_purify_paragraph_limit_summary),
@@ -485,24 +468,6 @@ internal fun AiPurifySettingsScreen(
         NgFormControlGroup(
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.ai_purify_auto_apply),
-                summary = state.chapterAutoApplySummary,
-                checked = state.chapterAutoApply,
-                onCheckedChange = {
-                    onAction(AiPurifySettingsAction.ChapterAutoApplyChanged(it))
-                },
-            )
-            NgFormGroupDivider(horizontalPadding = 14.dp)
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.ai_purify_exception_intercept),
-                summary = stringResource(R.string.ai_purify_chapter_exception_intercept_summary),
-                checked = state.chapterIntercept,
-                onCheckedChange = {
-                    onAction(AiPurifySettingsAction.ChapterInterceptChanged(it))
-                },
-            )
-            NgFormGroupDivider(horizontalPadding = 14.dp)
             NgFormPanelSectionTitle(
                 title = stringResource(R.string.ai_purify_chapter_rule_types),
                 fontSize = 13.sp,

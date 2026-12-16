@@ -61,6 +61,49 @@ private val RuleTypeWidth = 48.dp
 private val RuleTablePadding = 10.dp
 
 @Composable
+internal fun AiPurifyCompletedDrawer(
+    rules: List<AiPurifyRuleUi>,
+    onClose: () -> Unit,
+    onRule: (AiPurifyRuleUi) -> Unit,
+    onUndo: () -> Unit,
+) {
+    AiPurifyDrawer(
+        title = stringResource(R.string.ai_purify_last_changes),
+        onNavigate = onClose,
+        trailing = { AiPurifyHeaderPill(stringResource(R.string.ai_purify_undo_batch), onClick = onUndo) },
+    ) {
+        LazyColumn {
+            itemsIndexed(rules, key = { _, rule -> rule.key }) { index, rule ->
+                val hit = rule.hits.first()
+                val radius = NgTheme.shapes.mediumDp.dp
+                val shape = RoundedCornerShape(
+                    topStart = if (index == 0) radius else 0.dp,
+                    topEnd = if (index == 0) radius else 0.dp,
+                    bottomStart = if (index == rules.lastIndex) radius else 0.dp,
+                    bottomEnd = if (index == rules.lastIndex) radius else 0.dp,
+                )
+                Column(
+                    Modifier.fillMaxWidth().clip(shape).background(ngDrawerContentCardColor())
+                        .clickable(role = Role.Button) { onRule(rule) },
+                ) {
+                    if (index > 0) NgFormGroupDivider(horizontalPadding = 13.dp)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        AiPurifyCaption(stringResource(R.string.ai_purify_drawer_hit_location, hit.chapter, hit.paragraph))
+                        Text(
+                            rule.summary, color = Color(NgTheme.colors.onSurface),
+                            fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun AiPurifyChapterReviewDrawer(
     run: AiPurifyRunUi,
     selected: Set<String>,

@@ -316,9 +316,12 @@ class AiModelGenerationTest {
     @Test
     fun zeroChapterRetriesStopsImmediatelyAndARetryCanRecover() = runBlocking {
         val requests = AtomicInteger()
+        val reviews = AtomicInteger()
         withServer({ exchange ->
-            exchange.readJson()
-            if (requests.incrementAndGet() < 3) {
+            if (exchange.readJson().isPurifyReviewRequest()) {
+                reviews.incrementAndGet()
+                exchange.respond("""{"choices":[{"message":{"role":"assistant","content":"{\"additional\":[]}"},"finish_reason":"stop"}]}""")
+            } else if (requests.incrementAndGet() < 3) {
                 exchange.respond("gateway is down", code = 502, contentType = "text/plain")
             } else {
                 exchange.respond("""{"choices":[{"message":{"role":"assistant","content":"{\"rules\":[]}"},"finish_reason":"stop"}]}""")
@@ -329,9 +332,11 @@ class AiModelGenerationTest {
             val error = runCatching { AiPurifyHelper.generateRuleCandidates(listOf("正文。")) }.exceptionOrNull()!!
             assertEquals("gateway is down", error.generationFailure()?.detail)
             assertEquals(1, requests.get())
+            assertEquals(0, reviews.get())
             AiConfig.purifyChapterRetryCount = 3
             assertTrue(AiPurifyHelper.generateRuleCandidates(listOf("正文。")).rules.isEmpty())
             assertEquals(3, requests.get())
+            assertEquals(1, reviews.get())
         }
     }
 

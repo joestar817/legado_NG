@@ -23,6 +23,7 @@ import io.legado.app.help.book.EpubContentEntities
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.getArchiveUri
 import io.legado.app.help.book.getLocalUri
+import io.legado.app.help.book.isLocalTxt
 import io.legado.app.help.book.getRemoteUrl
 import io.legado.app.help.book.isArchive
 import io.legado.app.help.book.isEpub
@@ -53,6 +54,7 @@ import io.legado.app.utils.isDataUrl
 import io.legado.app.utils.printOnDebug
 import kotlinx.coroutines.runBlocking
 import splitties.init.appCtx
+import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -115,6 +117,19 @@ object LocalBook {
         if (inputStream != null) return inputStream
         book.removeLocalUriCache()
         throw FileNotFoundException("${uri.path} 文件不存在")
+    }
+
+    internal fun <T> readAvailableTxt(book: Book, read: (BufferedReader) -> T): T? {
+        if (!book.isLocalTxt) return null
+        // Optional evidence. Use the existing local file directly so a missing cache cannot trigger a download.
+        return try {
+            val charset = book.fileCharset()
+            book.getLocalUri().inputStream(appCtx).getOrNull()?.bufferedReader(charset)?.use(read)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun getLastModified(book: Book): Result<Long> {

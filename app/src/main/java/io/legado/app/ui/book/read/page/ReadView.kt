@@ -20,6 +20,7 @@ import io.legado.app.R
 import io.legado.app.constant.PageAnim
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.ai.AiPurifyChapterSlice
 import io.legado.app.help.book.ReaderSceneDraft
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.EpubLayoutPreferences
@@ -1503,22 +1504,38 @@ class ReadView(context: Context, attrs: AttributeSet) :
             ?: curPage.selectionChapter(index)
     }
 
+    private fun selectionForHighlight(highlight: Bookmark, requireEnd: Boolean): ReaderSelection? {
+        val startMap = highlightChapter(highlight.chapterIndex)?.highlightPositionMap ?: return null
+        val start = NativeTextHighlightResolver.resolve(highlight, highlight.chapterIndex, startMap)?.start ?: return null
+        val endMap = highlightChapter(highlight.endChapterIndex)?.highlightPositionMap
+        val end = endMap?.let { NativeTextHighlightResolver.resolve(highlight, highlight.endChapterIndex, it)?.endExclusive }
+        if (requireEnd && end == null) return null
+        return ReaderSelection(
+            chapterIndex = highlight.chapterIndex,
+            chapterPosition = start,
+            chapterTitle = highlight.chapterName,
+            text = highlight.bookText,
+            endChapterIndex = highlight.endChapterIndex,
+            endChapterPosition = end ?: start,
+        )
+    }
+
     fun getContentEditTarget(highlight: Bookmark?): ReaderContentEditTarget? {
-        val selection = highlight?.let {
-            val startMap = highlightChapter(it.chapterIndex)?.highlightPositionMap ?: return null
-            val start = NativeTextHighlightResolver.resolve(it, it.chapterIndex, startMap)?.start ?: return null
-            val endMap = highlightChapter(it.endChapterIndex)?.highlightPositionMap
-            val end = endMap?.let { map -> NativeTextHighlightResolver.resolve(it, it.endChapterIndex, map)?.endExclusive }
-            ReaderSelection(
-                chapterIndex = it.chapterIndex,
-                chapterPosition = start,
-                chapterTitle = it.chapterName,
-                text = it.bookText,
-                endChapterIndex = it.endChapterIndex,
-                endChapterPosition = end ?: start,
-            )
-        }
+        val selection = highlight?.let { selectionForHighlight(it, requireEnd = false) ?: return null }
         return selectionSource.contentEditTarget(selection)
+    }
+
+    internal fun aiPurifySelection(highlight: Bookmark?): List<Pair<TextChapter, List<AiPurifyChapterSlice>>> {
+        val selection = if (highlight == null) selectionSource.highlightSelection()
+        else selectionForHighlight(highlight, requireEnd = true)
+        if (selection == null || selection.endChapterIndex < selection.chapterIndex) return emptyList()
+        return (selection.chapterIndex..selection.endChapterIndex).mapNotNull { index ->
+            val chapter = highlightChapter(index) ?: return emptyList()
+            val from = selection.chapterPosition.takeIf { index == selection.chapterIndex }
+            val to = selection.endChapterPosition.takeIf { index == selection.endChapterIndex }
+            val slices = chapter.aiPurifySlices(from, to)
+            if (slices.isEmpty()) null else chapter to slices
+        }
     }
 
     fun getCurVisiblePage(): TextPage {
