@@ -16,17 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onSizeChanged
@@ -84,7 +79,7 @@ fun NgEditorTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NgEditorTopBarIconButton(
-            icon = painterResource(R.drawable.ic_arrow_back),
+            icon = painterResource(R.drawable.ic_chevron_left_search),
             contentDescription = stringResource(R.string.back),
             onClick = onBack,
             modifier = Modifier.size(48.dp),
@@ -96,9 +91,9 @@ fun NgEditorTopBar(
                 .weight(1f)
                 .padding(start = 2.dp, end = 4.dp),
             color = Color(NgTheme.colors.onSurface),
-            fontSize = 20.sp,
-            lineHeight = 24.sp,
-            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -304,20 +299,12 @@ private fun NgEditorToggleCell(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-            Checkbox(
-                checked = item.checked,
-                onCheckedChange = null,
-                modifier = Modifier
-                    .size(30.dp)
-                    .scale(0.84f),
-                colors = CheckboxDefaults.colors(
-                    checkedColor = Color(NgTheme.colors.primary),
-                    checkmarkColor = Color(NgTheme.colors.onPrimary),
-                    uncheckedColor = Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.68f),
-                ),
-            )
-        }
+        NgCheckbox(
+            checked = item.checked,
+            onCheckedChange = null,
+            modifier = Modifier.size(30.dp),
+            variant = NgCheckboxVariant.COMPACT,
+        )
         Text(
             text = item.title,
             color = Color(NgTheme.colors.onSurface),

@@ -43,7 +43,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/cb_auto_complete"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -71,7 +71,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_WHITESPACE_LEADING"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -84,7 +84,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_WHITESPACE_INNER"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -97,7 +97,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_WHITESPACE_TRAILING"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -118,7 +118,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_WHITESPACE_FOR_EMPTY_LINE"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -131,7 +131,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_LINE_SEPARATOR"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -144,7 +144,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/FLAG_DRAW_WHITESPACE_IN_SELECTION"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

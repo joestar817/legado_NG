@@ -186,12 +186,12 @@ fun NgCompactDrawerSelectionPanel(
                         )
                     }
                     when (item.indicator) {
-                        NgCompactDrawerSelectionIndicator.CHECKBOX -> NgFileSelectionCheckbox(
+                        NgCompactDrawerSelectionIndicator.CHECKBOX -> NgCheckbox(
                             checked = item.selected,
                             onCheckedChange = null,
                             modifier = Modifier.padding(start = 8.dp),
                             enabled = item.enabled,
-                            variant = NgFileSelectionCheckboxVariant.COMPACT,
+                            variant = NgCheckboxVariant.COMPACT,
                         )
                         NgCompactDrawerSelectionIndicator.NAVIGATION -> Icon(
                             painter = painterResource(R.drawable.ic_arrow_right),

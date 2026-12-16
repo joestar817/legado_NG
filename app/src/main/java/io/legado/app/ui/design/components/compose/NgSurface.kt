@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -111,7 +112,7 @@ fun NgVisualOverlayDialog(
         properties = properties,
     ) {
         val snapshot = NgTheme.snapshot
-        val cornerRadius = snapshot.shapes.extraLargeDp.dp
+        val cornerRadius = 24.dp
         val shape = RoundedCornerShape(cornerRadius)
         val containerAlpha = if (snapshot.isEInk) 1f else snapshot.effects.dialogAlpha
         val containerColor = Color(snapshot.colors.dialogContainer).copy(alpha = containerAlpha)
@@ -143,16 +144,22 @@ fun NgVisualOverlayDialog(
                 highlightWidth = 0.dp,
             )
         }
-        NgVisualSurface(
-            modifier = modifier,
-            role = NgMaterialRole.OVERLAY,
-            cornerRadius = cornerRadius,
-            shape = shape,
-            style = style,
-            contentPadding = contentPadding,
-            viewBackdropSource = backdropSource,
-            content = content,
-        )
+        NgDialogFrame(
+            onDismiss = onDismissRequest,
+            dismissible = properties.dismissOnClickOutside,
+            maxPanelWidth = Dp.Infinity,
+        ) {
+            NgVisualSurface(
+                modifier = modifier,
+                role = NgMaterialRole.OVERLAY,
+                cornerRadius = cornerRadius,
+                shape = shape,
+                style = style,
+                contentPadding = contentPadding,
+                viewBackdropSource = backdropSource,
+                content = content,
+            )
+        }
     }
 }
 

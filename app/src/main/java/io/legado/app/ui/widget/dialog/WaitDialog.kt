@@ -6,14 +6,14 @@ import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
 import android.view.Window
 import androidx.activity.ComponentDialog
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 
@@ -73,27 +75,30 @@ class WaitDialog(private val dialogContext: Context) : ComponentDialog(dialogCon
 
 @Composable
 private fun WaitDialogContent(message: String) {
-    Surface(
-        color = Color(NgTheme.colors.surface),
-        shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        shadowElevation = NgTheme.effects.overlayElevationDp.dp,
+    NgDialogProgress(message)
+}
+
+@Composable
+internal fun NgDialogProgress(message: String) {
+    NgGlassSurface(
+        modifier = Modifier.widthIn(min = 152.dp, max = 320.dp),
+        shape = RoundedCornerShape(24.dp),
+        liquidCornerRadius = 24.dp,
+        style = ngActionDialogStyle(),
+        contentPadding = PaddingValues(20.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(26.dp),
                 color = Color(NgTheme.colors.primary),
                 strokeWidth = 2.5.dp,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(12.dp))
             Text(
                 text = message,
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 14.sp,
-                lineHeight = 18.sp,
-                maxLines = 2,
+                fontSize = 15.sp,
+                lineHeight = 21.sp,
             )
         }
     }

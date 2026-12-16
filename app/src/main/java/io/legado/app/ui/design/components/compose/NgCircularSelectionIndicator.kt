@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.design.theme.NgSolidButtonPalette
 import io.legado.app.ui.design.theme.NgTheme
@@ -24,32 +25,36 @@ import io.legado.app.ui.design.theme.NgTheme
 internal fun NgCircularSelectionIndicator(
     state: ToggleableState,
     modifier: Modifier,
+    enabled: Boolean = true,
+    diameter: Dp = 20.dp,
+    checkedColor: Color = Color.Unspecified,
 ) {
     val theme = NgTheme.snapshot
     val primary = theme.colors.primary
-    val checkedColor = remember(primary, theme.isDark) {
+    val fill = if (checkedColor != Color.Unspecified) checkedColor else remember(primary, theme.isDark) {
         Color(NgSolidButtonPalette.resolveContainer(primary, Color.White.toArgb(), theme.isDark))
     }
     val indicator = if (state == ToggleableState.Off) {
-        Modifier.border(1.dp, Color(theme.colors.onSurfaceVariant).copy(alpha = 0.62f), CircleShape)
+        val outline = Color(theme.colors.onSurfaceVariant).copy(alpha = if (enabled) 0.62f else 0.28f)
+        Modifier.border(1.dp, outline, CircleShape)
     } else {
-        Modifier.background(checkedColor, CircleShape)
+        Modifier.background(if (enabled) fill else fill.copy(alpha = 0.38f), CircleShape)
     }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier.size(20.dp).then(indicator),
+            modifier = Modifier.size(diameter).then(indicator),
             contentAlignment = Alignment.Center,
         ) {
             when (state) {
                 ToggleableState.On -> Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(diameter * 0.75f),
                     tint = Color.White,
                 )
                 ToggleableState.Indeterminate -> Box(
                     Modifier
-                        .size(width = 9.dp, height = 1.5.dp)
+                        .size(width = diameter * 0.45f, height = diameter * 0.075f)
                         .background(Color.White, CircleShape)
                 )
                 ToggleableState.Off -> Unit

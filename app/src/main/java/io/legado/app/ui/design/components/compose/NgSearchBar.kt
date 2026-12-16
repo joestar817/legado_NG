@@ -106,6 +106,7 @@ fun NgFloatingSearchToolbar(
     onSearch: (String) -> Unit = {},
     variant: NgFloatingToolbarVariant = NgFloatingToolbarVariant.STANDARD,
     searchFocusRequester: FocusRequester? = null,
+    hideHintOnFocus: Boolean = true,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     Column(
@@ -146,7 +147,7 @@ fun NgFloatingSearchToolbar(
                     enabled = enabled,
                     variant = NgSearchBarVariant.TOOLBAR,
                     containerColor = Color.Transparent,
-                    hideHintOnFocus = true,
+                    hideHintOnFocus = hideHintOnFocus,
                     onSearch = onSearch,
                 )
                 trailingContent?.let { content ->

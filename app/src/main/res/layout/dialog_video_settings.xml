@@ -32,7 +32,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/cb_auto_play"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -56,7 +56,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/cb_start_full"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -79,7 +79,7 @@
                 android:textColor="@color/primaryText"
                 android:textSize="16sp" />
 
-            <CheckBox
+            <io.legado.app.lib.theme.view.ThemeCheckBox
                 android:id="@+id/cb_full_bottom_progress"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
