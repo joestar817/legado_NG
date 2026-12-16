@@ -3,6 +3,43 @@
 本文档以当前已经投入使用的 Reading NG UI 为唯一视觉基准。组件不在独立 Catalog 中重新设计，
 而是从真实页面提取、复刻并在原业务场景中验收。
 
+## 同类界面对照检查
+
+先查[参考页面与公共组件](READING_NG_UI_STYLE.md#设计前先选参考页面)。以下检查用于新增、重做和评审，旧页面的历史验收记录不自动覆盖后来新增的状态。
+
+整体 UI 规范优化要沿入口走一遍打开、操作和返回。把实测中遇到的同类偏差一并修正，并复核受影响的共同入口。重点对照悬浮栏返回尖括号和田字菜单、日期与开关的字号、空态文字、长名称、按钮底色及遮罩点击范围。保留原业务时机、权限和数据范围。
+
+| 步骤 | 必须留下的证据 | 退回示例 |
+| --- | --- | --- |
+| 1 选参照 | 相同任务的真实页面、对应状态、调用函数、公共组件和具名变体 | 只给效果图，或只写“使用 NG 组件” |
+| 2 核实外观 | 读宿主与组件默认值，再查调用方覆盖。记图标资源、可见尺寸和操作槽，字号/行高/字重，文字起点、圆角与材质角色 | 用行尾三点代替页级田字，或把 View 的 24sp 标题套到所有弹窗 |
+| 3 对照同一动作 | 列出所有相关入口。把同一状态放到同宽截图上，分清页面操作、对象操作、选择、提交和最终确认 | 两处调用同一弹窗但标题字重不同，或全选比保存更醒目 |
+| 4 覆盖边界 | 空、单项、长名称、禁用、已选、失败和危险操作。用当前常用宽度及窄屏核对系统字体、自定义字体、大字号、浅深主题和复杂壁纸 | 只看默认数据，单靠颜色表达选中，文字截断后无法区分同名项 |
+| 5 保留行为 | 逐个核对返回、取消、重复打开、保存、焦点和无障碍名称。记录哪些只读了代码、哪些实际操作过 | 根据静态图判定点击区域、读屏、动画、持久化或业务准确性 |
+
+**弹窗按钮**　从列表进入编辑时，两层都要对照。日间可用的描边按钮在松手后检查白底、1dp 描边和主题色文字，可在描边和文字之间取色。分别核对夜间、按下和禁用态。留意「测试」「全部书源」等额外操作以及窄屏分行布局。
+
+**长内容与条件动作**　检查日志、代码、正文和错误提示能滚到末行。远程书籍分别核对「仅下载」和「入架/更新」。阅读预设有多个候选时，未选择不可替换。许可、退出、上传、导入等窗口分别记录取消按钮、系统返回与点外部的结果。阅读窗口和全局页面各核一次配色。
+
+**记录格式**　每个入口一行，结论填写「符合」「有差异」「待确认」或「未测」，并说明证据层级。发现差异先找同类页面。已确认的专门设计单独列出，尚未确认的调整保留为候选。
+
+| 入口与状态 | 参照页与证据 | 组件、变体与覆盖值 | 实际差异与影响 | 回归动作 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+
+### 字重对照
+
+用「我的」菜单的 400 标题与 400 摘要校准普通文字，短分组名和统计主数字单列。按[文字用途](READING_NG_UI_STYLE.md#按文字用途选择字重)记录每个入口的实际字号、行高、字重，以及字重来自公用样式、调用方还是继承。相同代码值与相同视觉效果分开验证。
+
+- [ ] **固定条件**　同一设备、宽度、主题、字号和数据，只切字重。先比系统字体，再用自定义字体复核。保留原始截图，注明试排、源码核对或设备实测。
+- [ ] **组件标题**　今日书讯、听书小窗、阅读足迹、阅读日历共用 `homeWidgetHeaderTitleStyle` 的 400 字重。核对大、小组件、编辑与预览。带装饰的书讯要同时验证标题测宽、更新时间和刷新按钮。
+- [ ] **同一书名**　对照封面下方、足迹明细与播放中的小窗。分别覆盖短名、中文长名、中英混排、普通样式和带装饰的皮肤。检查书名与两种发音人列表都取 `NgTheme.typography.contentNameWeight`。空状态另外核对，不拿占位标题代替实际书名。
+- [ ] **管理卡与普通名称**　对照普通书架 16/19、管理页 15/18 与管理列表 16/19 的名称，均为 400。检查普通、提供商、长摘要、紧凑单行和双列矩阵。检查 Material 的 500 默认值、局部文字片段和调用方显式覆盖，图标字单列。
+- [ ] **大字号**　至少对照默认字号与放大后的窄屏。关注卡片最后一行、标签、拖动柄、开关和尾部菜单。书源管理同测四个标签与前 3 字相同、第 4 字不同的两个名称。管理卡同时放长名称和多枚状态，逐项确认可读。分组与订阅源核对单行高度、外层可滚范围及不同高度的行双向换位是否跟手。可参考 [排版回归测试](../app/src/test/java/io/legado/app/ui/design/components/compose/NgContentTypographyTest.kt)。
+- [ ] **数量和批量操作**　对照 375dp 默认字号与 320dp 放大场景，核对 0、1、四位数量和单位，全选、反选、更多以及导入主按钮均可辨认。检查单行和双行时的点击、禁用状态、菜单尖角及试听条避让。可参考[底栏回归测试](../app/src/test/java/io/legado/app/ui/design/components/compose/NgSelectionActionRowTest.kt)。
+- [ ] **拖动和刷新**　首行完整可见和部分滚出时都要分多步上下拖动，松手只提交一次。书源同地址、同名称、同分组更新能力后，普通与分组视图的标签、配置和编辑入口都应使用新对象。搜索定位气泡在低高度窗口中也要看清命中数。
+- [ ] **不挤占内容**　书讯测量与显示共用 `nameStyle`，足迹列宽与显示共用 `bookStyle`。验证省略、日期列、数字和单位换行，避免改了文字却仍用旧字重算宽度。核对大字号、窄屏及重开后的组件高度。
+- [ ] **跨页复核**　名称在引擎详情、选声抽屉中同屏对照。强调数字与单位、今天与普通日期、选中与未选中分别看。不得全局替换 `Bold` 或修改阅读正文字重偏好。
+
 ## 基准来源
 
 - 样式：`app/src/main/res/values/ng_ui_styles.xml`
@@ -43,24 +80,24 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 
 | 优先级 | 组件族 | 必须覆盖的变体 | 当前真实参考页面 | 主要基准资源 | 验收重点 |
 | --- | --- | --- | --- | --- | --- |
-| P0 | 页面骨架 `NgPageScaffold` | TitleBar、透明根布局、滚动内容、系统栏 | “我的”、AI 设置、朗读设置、书籍详情 | `BaseActivity`、`TitleBar`、`Ng.Page`、`Ng.PageContent` | 当前主题背景图片连续透出；导航内容 inset 与额外标题前距统一 0dp 且返回触控区不缩小；状态栏和返回行为不变；页面不得增加实色底 |
-| P0 | 设置分组 `NgSettingsSection/Group` | 分组标题、单组、多组、组内间隔 | AI 设置菜单、朗读设置菜单、AI 配置详情 | `Ng.SettingsSectionLabel`、`Ng.SettingsGroup`、`NgGlassLayout` | 保留透明玻璃分组、24dp 圆角和当前模糊；滚动时不得出现背景断层 |
-| P0 | 设置项 `NgSettingsItem` | Chevron、Switch、Value、Custom、启用、禁用、长摘要 | AI 设置菜单、朗读设置菜单、“我的”、朗读更多设置 | `NgSettingsItemView`、`Ng.SettingsItem`、`Ng.SettingsTitle`、`Ng.SettingsSummary` | AI 设置与朗读设置均已通过 View 组件验收，已覆盖 Chevron、Switch、静态／动态摘要、整行点击和导航；下一步校准 Compose，`Value`／`Custom` 仍待真实页面验收 |
+| P0 | 页面骨架 | 传统标题、悬浮标题、搜索、透明根布局、滚动与系统栏 | 设置、朗读引擎、书籍详情 | `ConfigActivity`、`NgFloatingTitleToolbar`、`NgFloatingSearchToolbar`、原 `TitleBar` | 一个宿主画栏、避让一次。按原组件比返回与标题起点，验证返回栈和页面切换后标题恢复 |
+| P0 | 设置分组 | 分组标题、单组、多组、组内间隔 | AI 设置、朗读设置 | `NgSettingsSectionLabel`、`NgSettingsGroup` | Compose 图标设置行各自承载，默认组内距 6dp，组上下各 8dp。逐项套组会多出间距，核对长列表每一对相邻行 |
+| P0 | 设置项 `NgSettingsItem` | Chevron、Switch、Value、Custom、禁用、长摘要 | AI 设置、朗读设置、“我的” | `NgSettingsItem`、原 `NgSettingsItemView` | 图标设置项圆角 18dp、最小高 64dp。核对摘要变化、空摘要无占位、整行与尾控件只触发一次。Value 和 Custom 另验 |
 | P0 | 设置图标 `NgSettingsIcon` | 图片图标、文字图标、无图标 | AI 设置菜单、朗读设置菜单、“我的” | `Ng.SettingsIconImage`、`Ng.SettingsIcon`、`ng_bg_settings_icon` | 36dp 图标容器、7dp 内边距、同一图标家族和动态强调色；不允许大小跳变 |
 | P0 | 按钮 `NgButton` | Primary、Secondary、Dialog Primary、Dialog Secondary、Disabled、Danger | Provider 详情、Skill、AI 净化确认、角色编辑 | `NgSecondaryButtonView`、`BookInfoActionButton`、Compose `NgActionBarButton`、`Ng.SmallButton.*`、`Ng.DialogButton.*` | 已通过 View Secondary；Compose 图文操作栏按钮已在主题背景抽屉进入 Trial，复刻 42dp／图标／描边基线，其余 Variant 继续逐页验收 |
-| P0 | 图标按钮 `NgIconButton` | 普通、强调、危险、禁用、图片上操作 | TitleBar、听书播放器、书籍详情、角色页 | 现有 Toolbar menu、Compose 播放器图标按钮 | 触控区域不小于 40/48dp；图标视口统一；不能用字符代替正式图标 |
-| P0 | 内容卡片 `NgCard/ListCard` | Entry、List、Provider、Prompt、Selected、Disabled | AI Provider、AI Prompt、模型列表、TTS 引擎与发音人、书源与替换规则 | `Ng.Card`、`Ng.ProviderCard`、`Ng.PromptCard`、现有 `ng_bg_*card` | 复用当前 14dp 内边距、18dp 圆角和透明白承载面；标题、摘要、状态与尾部操作对齐 |
+| P0 | 图标按钮 | 普通、强调、危险、禁用、图片上操作 | 悬浮标题栏、播放器、书籍详情、角色页 | 按宿主查 `NgFloatingToolbarActionButton`、`NgLongDrawerHeader` 等实际调用 | 分开记录图形、布局槽、实际可点击范围及是否重叠。大触控栏与标准栏分开验。图标提供无障碍名称 |
+| P0 | 管理卡与选项卡 | 列表、已选、禁用、标签、尾部动作 | 提供商、模型、朗读引擎、发音人、书源与替换规则 | `NgManagementListCard`、`TtsVoiceSelectionCard` 及原 View 样式 | 内容对齐、选中可辨。区分管理卡日夜资源和抽屉内的自适应卡色，不能仅凭白色截图判定材质 |
 | P0 | 搜索 `NgSearchBar` | 页面、BottomSheet、清除、IME Search | Provider、模型列表、模型选择抽屉、TTS 引擎详情 | `NgSearchBar`、`Ng.SearchPill` | 已通过 44dp 高度、15sp、统一图标／清除／焦点；TTS 详情只按显示名称搜索，待真机复验过滤联动和状态 |
-| P0 | 标题栏菜单 `NgActionPopup` | 新增类型、更多、选中、分组 | Provider 新增菜单 | `NgMenuPopup`、`NgActionPopup` | 已通过 18dp 圆角、44dp 行高、自适应宽度；不回退系统方形 PopupMenu |
+| P0 | 页面菜单 | 悬浮标题、悬浮搜索、传统工具栏 | 朗读引擎、提供商、备份与恢复 | `NgFloatingToolbarActionButton`、`NgExpandableActionMenu`，旧工具栏查 `NgMenuPopup` | 悬浮菜单一项也用 `ic_grid_menu`。逐项核对[锚点、方向与几何](READING_NG_UI_STYLE.md#悬浮顶栏与田字菜单) |
 | P0 | 底部切换 `NgFloatingTabBar` | 两项纯图标、可选图文、选中、无障碍 | Provider 配置／模型 | `NgFloatingTabBar`、`ng_bg_character_tabs` | 已通过 48dp 等宽栏、独立 24dp 图标物理居中和主题强调色选中态 |
 | P1 | 输入 `NgTextField` | Outlined、Compact、密码、错误、只读 | TTS 引擎配置、AI 模型编辑、角色编辑 | `Ng.OutlinedField*` | 56/34dp 与当前一致；焦点、键盘、错误和长文本不改变布局 |
 | P1 | 选择控件 `NgSelectionControl` | Switch、Spinner、Segmented、Slider、Checkbox、Radio、FilterChip、ChoiceCard | AI 配置、TTS 参数、角色编辑、朗读模式、长列表筛选、导出格式 | `ThemeSwitch`、`Ng.Spinner*`、`Ng.Segmented*`、Compose `NgSlider`、`NgFilterChipGroup`、`NgChoiceCard` | `NgSlider` 已在主题背景虚化与字体缩放进入 Trial；`NgFilterChipGroup` 已在批量换源抽屉进入 Trial，覆盖 WRAP 与固定 70dp 双排横向轨道、空选即全部、多选和长名称省略；`NgChoiceCard` 已在书架管理导出格式进入 Trial，仍需真机验收横向滑动、互斥反馈与日夜主题 |
 | P1 | 标签与状态 `NgTag/Badge` | Info、Success、Warning、Error、Neutral、性别、语言 | AI Provider/Prompt、TTS 引擎与发音人、角色与发音人 | `Ng.Tag.*`、TTS 专用 `ng_bg_tts_*tag` | 24dp 高度、12sp 文案、颜色只表达状态；长标签不能挤压主标题 |
-| P1 | 弹窗 `NgDialog` | Standard、Confirmation、Editor、LongContent、List | AI 净化确认、自定义范围、角色编辑、导入冲突、代码/日志查看 | `Ng.DialogRoot/Header/Body/Section/ActionBar` | 当前圆角、内边距和按钮尺寸；返回、取消、键盘、长内容滚动和横竖屏恢复 |
-| P1 | BottomSheet `NgBottomSheet` | 设置列表、单选、滑杆、长列表 | 发音人、AI 模型选择、TTS 引擎、朗读模式、章节目录 | `NgLongListBottomSheet`、`layout_ng_model_filters`、`layout_tts_voice_filters` | 选择型长列表的背景、28dp 顶部圆角、compact 标题和透明筛选层已通过；设置／滑杆类抽屉及内容卡片继续按业务另验收 |
+| P1 | 弹窗 `NgDialogPanel` | 短确认、输入、选择、参数、长内容 | 朗读引擎及导入冲突 | 先查[弹窗任务表](READING_NG_UI_STYLE.md#弹窗任务表)，再查窗口宿主 | 记录标题对齐、行高和实际字重、内外圆角、间距、按钮类型、危险态与保存时机 |
+| P1 | BottomSheet | 设置列表、单选、滑杆、长列表 | 发音人、模型、朗读模式、章节目录 | `NgBottomDrawerSurface`、`NgLongDrawerHeader` 或既有 `NgLongListBottomSheet` | 检查用户抽屉外观生效、标题操作、透明筛选层、滚动选中态及底部安全区。旧外壳的 28dp 不覆盖用户设置 |
 | P1 | 图片 `NgImage` | 封面、头像、图标、占位、失败、加载、图片上操作 | 书籍详情、搜索结果、书架、角色页、听书播放器 | 现有封面 ImageView、`ng_bg_read_aloud_player_cover` | 固定比例、裁切、圆角、占位与失败态统一；图片加载不得造成列表跳动 |
 | P2 | 页面状态 `NgContentState` | Loading、Empty、Error、Retry、Progress | 书源调试、网络日志、AI 模型加载、TTS 发音人加载 | `StepLoadingView`、现有空态与错误提示 | 状态转换可见但不闪烁；重试真实可用；错误文案短且不暴露内部协议 |
-| P2 | 高密度工具卡 `NgDiagnosticCard` | 时间线、阶段、日志、代码、网络状态 | 书源调试页、网络日志、应用日志、代码查看 | 调试页阶段卡片、`NgDialog` 日志/代码外壳 | 高信息密度下仍能快速定位；状态色、等宽内容、复制和整卡点击保持 |
+| P2 | 高密度工具卡 `NgDiagnosticCard` | 时间线、阶段、日志、代码、网络状态 | 书源调试页、网络日志、应用日志、代码查看 | 调试页阶段卡片、`NgDialogPanel` 日志/代码外壳 | 高信息密度下仍能快速定位；状态色、等宽内容、复制和整卡点击保持 |
 | P2 | 媒体控制 `NgMediaControl` | 主播放、上一段/下一段、进度、倍率、引擎/发音人、Quick Action | 听书播放器、全局 Mini Player | `activity_read_aloud_player.xml` 与 `ng_bg_read_aloud_*` | 不重新设计播放器；保持当前按钮尺寸、层级、背景、状态反馈和播放性能 |
 | P2 | 页面 Pattern | Settings、Management、Editor、Detail、SelectionMode | AI/TTS 设置、书源管理、角色编辑、书籍详情、批量选择 | 上述稳定组件组合 | 组件稳定后再抽 Pattern；Pattern 只统一布局，不改变业务数据流和导航 |
 
@@ -105,14 +142,14 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 
 ### 4. TTS 引擎配置
 
-文件：`fragment_tts_engine_config.xml`、`item_tts_config_field.xml`、`item_tts_engine.xml`、`item_tts_voice.xml`。
+现行 Compose 路径查 `TtsEngineConfigFragment.kt`、`TtsEngineListScreen.kt`、`TtsEngineConfigScreen.kt`、`TtsEngineVoiceListScreen.kt` 和 `TtsVoiceParamsDialog.kt`。
 
 收口输入框、紧凑输入、Spinner、Switch、滑杆、按钮、筛选、发音人标签和试听状态。
 
 ### 5. AI 净化与通用弹窗
 
 文件：`dialog_ai_purify_confirm.xml`、`dialog_ai_purify_custom_range.xml`、
-`dialog_tts_engine_import_conflict.xml`、日志/代码类 `NgDialog`。
+`TtsEngineDialogs.kt` 中的 `TtsImportConflictDialogContent`、日志/代码类 `NgDialogPanel`。
 
 收口弹窗外壳、内容区、状态块、主次按钮、危险操作、长内容、复制与键盘行为。
 
@@ -137,7 +174,7 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 
 ## 每个页面的执行方法
 
-1. 先以当前 View 页面和当前主题背景录制基准截图与行为清单。
+1. 新增或重做先按上表确认同类页面。等价迁移以最后验收版本的真实页面和行为为基准，不用修改后的截图反向定标。
 2. 只提取该页面实际使用的 `Ng*` 组件，不提前制造未使用的抽象组件。
 3. Compose 实现读取同一运行时主题，但尺寸、颜色、Drawable 语义和状态以现有 NG 为准。
 4. 以完整页面为单位替换，不在旧列表项中零散嵌入 `ComposeView`。

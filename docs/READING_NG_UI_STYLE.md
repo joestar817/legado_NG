@@ -4,6 +4,29 @@
 
 主题到 View／Compose 组件的运行时数据流见 `NG_DESIGN_SYSTEM_ARCHITECTURE.md`。
 
+## 设计前先选参考页面
+
+先确定用户在做什么，再找有同一操作、同一层级的现有页面。先确认用户明确的改动范围，再查该场景已验收的页面、当前调用和组件默认值。三者有分歧时记录差异。效果图只讨论变化部分，公共图标、字重和圆角由实际组件决定。
+
+| 要做的事 | 先查的页面 | 复用入口 |
+| --- | --- | --- |
+| 确定普通名称与说明的字重 | [我的](../app/src/main/java/io/legado/app/ui/main/my/MyScreen.kt)、[设置菜单](../app/src/main/java/io/legado/app/ui/config/SettingsMenuScreen.kt) | 先看 [`NgSettingsItem`](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSettingsItem.kt) 的常规字重，再按[文字用途](#按文字用途选择字重)检查 |
+| 进入设置、看当前值、切开关 | [朗读设置](../app/src/main/java/io/legado/app/ui/config/ReadAloudConfigScreen.kt) | `NgSettingsSectionLabel`、`NgSettingsGroup`、`NgSettingsItem`、`NgSettingsIcon` |
+| 从页面菜单新建或导入 | [朗读引擎](../app/src/main/java/io/legado/app/ui/config/TtsEngineListScreen.kt)、[备份与恢复](../app/src/main/java/io/legado/app/ui/config/BackupConfigScreen.kt) | [悬浮顶栏与田字菜单](#悬浮顶栏与田字菜单) |
+| 在搜索结果上操作整个列表 | [提供商列表](../app/src/main/java/io/legado/app/ui/config/AiProviderListScreen.kt) | `NgFloatingSearchToolbar`，沿用同一菜单，不叠第二个标题栏 |
+| 列表、弹窗或表单里勾选多项 | [AI 消息导出](../app/src/main/java/io/legado/app/ui/config/AiChatActivity.kt)、[书源管理](../app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceManageScreen.kt) | [NgCheckbox](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCheckbox.kt) 与 [NgCircularSelectionIndicator](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCircularSelectionIndicator.kt) |
+| 选择、试听、筛选声音 | [发音人选择](../app/src/main/java/io/legado/app/ui/config/TtsVoiceSelectionDrawer.kt) | `NgBottomDrawerSurface`、`NgLongDrawerHeader`。只取外壳与筛选交互 |
+| 填一个值、确认一件事或查看列表 | [朗读引擎弹窗](../app/src/main/java/io/legado/app/ui/config/TtsEngineDialogs.kt) | 按[弹窗任务表](#弹窗任务表)选窗口、内容和按钮 |
+
+每次评审记录**参照页面与状态、组件和变体、实际差异、回归动作**。复核步骤见[组件验收清单](NG_COMPONENT_ACCEPTANCE_CHECKLIST.md#同类界面对照检查)。
+
+**公共组件负责什么**
+
+- 顶栏负责避让、对齐、返回和操作槽。页面提供标题、菜单项、可用状态和回调。参考页的田字资源、菜单打开方向和点击后先收起的顺序应一起复用。
+- 设置项负责图标、标题、摘要和尾部对齐。相同的文字角色以组件为准，页面不单独指定字重。长标题等已确认的差异需保留适用范围。
+- 弹窗组件负责同类任务的标题、正文间距、操作区和危险态。窗口宿主管宽度、遮罩与生命周期。何时保存、删除、退出及影响哪些书由业务处理。
+- 先组合现有组件。若多个页面反复指定相同的图标、字重或按钮组合，优先在最近的公共组件中补具名变体或共用组合，验证原调用方不变后复用。不在业务页复制一套样式，也不为一个页面改公共默认值。
+
 ## 界面整洁度与文字对齐
 
 - 界面默认只保留清楚的短标题、必要状态和操作控件。未经用户要求，不主动给设置项、开关、按钮或分组添加解释性副标题、适用范围、实现细节及重复提示；不能因为组件提供 `summary` 参数就填入说明。
@@ -27,18 +50,18 @@
 | 高饱和实底按钮 | `NgButton`／`NgFormActionButton`／`NgActionBarButton` | 主操作、确认操作、危险确认 | 标准外形对齐书架底部操作栏：稳定矩形、12dp 中圆角，不使用默认胶囊；Primary／Danger 等强调色或错误色实底一律使用白色文字、图标和进度指示，禁止动态 `onPrimary`／`onError` 产生彩底黑字 |
 | 连续开关分组（Trial） | `NgFormSwitchGroup` + `NgFormSwitchRow(GROUPED)` | Provider 配置 | 相关开关与其展开字段共用一张12dp中性承载面；分组行40dp、16sp，行间使用单层12dp内缩细分隔线。透明玻璃使用高不透明语义底保证复杂壁纸上的可读性，液态玻璃由公共视觉路由切换为`CONTROL`材质；不拆成多张小卡，分组外上下间距保持一致 |
 | 详情页底部切换 | `NgFloatingTabBar` | Provider 配置／模型、TTS 引擎配置／发音人 | 48dp 悬浮栏、等宽项、纯图标居中；文字保留为无障碍描述 |
-| 标题栏菜单 | `NgMenuPopup` + `NgActionPopup` | Provider、Skill、TTS 引擎列表菜单 | 标题栏只保留一个操作入口；新增类型与列表查看选项用 18dp 圆角菜单承载。Skill 的添加、本地导入、链接导入直接平铺，不再增加二次选择弹窗；自定义 Skill 的导出只在详情标题栏显示，不放回列表卡片菜单 |
+| 标题栏菜单 | 悬浮栏用 `NgExpandableActionMenu(SIDE_SLIDE)`，传统 View 工具栏用 `NgMenuPopup` + `NgActionPopup` | 朗读引擎、提供商、技能、备份与恢复 | 悬浮栏的更多入口统一用田字。菜单保留各页原有动作，不混用两种窗口几何。 |
 | 选择型长列表抽屉 | `NgLongListBottomSheet` + `NgLongDrawerHeader` | AI 模型、发音人、TTS 引擎、书架批量换源 | 透明筛选承载层、无描边搜索／过滤卡片；Provider、Skill、Provider模型和AI模型选择项等管理列表继续使用无边框、无 elevation 的固定 `ng_surface_card` 白卡，不接设置项液态材质；只有图标＋标题／摘要＋箭头／开关这类设置项卡片接 `SETTINGS` 液态材质；Compose 长列表使用 12dp 紧凑提示线、42dp 标题栏和 17sp Medium 标题，标题栏按需展开搜索或“搜索 + 业务过滤项”面板 |
 | 侧边导航抽屉（Trial） | `NgSideDrawerSurface` | AI 聊天导航 | 完整复用全局 NG 抽屉的材质、基础颜色、主色浓度和透明度，并作为唯一背景层；不得再传主题图 `backdrop` 后叠第二层 NG 容器。固定右侧 16dp 圆角、65% 宽度、默认页面遮罩及交互保持侧栏原实现，公共侧栏不消费全局水平边距或圆角参数。AI 导航前景统一白色，打开期间系统栏图标同步为白色，关闭后恢复当前主题 |
 | 强调色规则 | 当前主题 `accentColor` | 小节标题、按钮、选中 Tab | 直接保留主题原始强调色，不额外派生暗色文字替代视觉性格 |
 | 图标选择规则 | 现有资源 + Iconify + 必要时单独设计 | AI 设置入口、Provider、Tab、菜单 | 不绑定单一 Material 图标库；统一的是尺寸、视口、线宽和语义，不是来源 |
-| 页面标题栏 | `TitleBar` | AI 设置及同源二级页面 | 返回按钮保留完整触控区域，导航内容 inset 与额外标题前距统一为 0dp，不在单页增加位移补丁 |
+| 页面标题栏 | `NgFloatingTitleToolbar`、`NgFloatingSearchToolbar` 或既有 `TitleBar` | 设置页及管理列表 | 现代悬浮栏使用公共返回槽与间距。传统 Toolbar 的导航 inset 和附加标题前距为 0dp，两者分开核对。 |
 | 一级设置项 | `NgSettingsItemView`／Compose `NgSettingsItem` | AI 设置、朗读设置 | View 与 Compose 共用相同几何、颜色和尾部语义；整页迁移只使用一个页面级 `ComposeView` |
-| 管理列表卡片 | `NgManagementListCardView` | Provider、TTS 引擎、Prompt／Skill | 白色无边框卡片统一图标、标题、元数据、状态、摘要、尾部操作和选中指示；业务排序与点击仍由页面负责 |
+| 管理列表卡片 | `NgManagementListCardView`、`NgManagementListCard` | Provider、TTS 引擎、Prompt／Skill | 沿用图标、标题、元数据、状态、尾部操作和选中指示。朗读引擎取 `ng_translucent_management_card_surface` 和同组描边，日间为卡片色与透明描边，夜间保留对应资源。排序与点击归页面。 |
 | 多行摘要管理卡（Trial） | `NgManagementListCard(MULTILINE_SUMMARY)` + `NgSwipeToDelete` | Skill 列表 | 保持固定 `ng_surface_card` 白卡和原图标／Tag，只将摘要放宽为最多两行并按内容增高；卡片不显示行尾更多，自定义 Skill 使用 Provider 同款向右侧滑删除，内置与 System Workflow 不可滑删；默认管理卡仍为单行摘要 |
 | 连续文件工作区（Trial） | `TitleBar.setTemporarySolidSurface` + `AiSkillDetailScreen` | Skill 详情 | 详情顶栏使用不透壁纸的运行时 `surface/onSurface` 语义色，并通过原主题 elevation 与底部分隔建立第一层；正文整屏保持迁移前固定 `ng_surface_card` 底色，不使用偏灰的 `surfaceContainer*`，48dp 文件树保持平面行，只用缩进、目录字重和内缩细分隔表达层级，不增加圆角或悬浮容器。返回其它 AI 页面及 Fragment 销毁时恢复原透明顶栏 |
-| 紧凑管理矩阵（Trial） | `NgManagementListCard(COMPACT_GRID)` | 书架批量换源书源选择 | 双列 54dp 紧凑卡片，8dp 圆角、30dp 首字徽标、11sp Medium 单行标题和 10sp 单行分组；列／行间距由列表容器统一为 4dp。业务页只选择命名 Variant 并传数据与点击事件，默认管理卡不受影响 |
-| 弹窗下划线输入（Trial） | `NgFormField(DIALOG_UNDERLINE)` | Skill 网络导入 | 44dp 单行输入、16sp 正文、2dp 内容边距和焦点主题色下划线；只承载一个短输入，不叠加字段标签、说明段和支持文字，其它表单 Variant 不受影响 |
+| 紧凑管理矩阵（Trial） | `NgManagementListCard(COMPACT_GRID)` | 书架批量换源书源选择 | 双列最小高度 54dp，8dp 圆角、30dp 首字徽标、11/14sp 常规单行标题和 10/12sp 单行分组；列／行间距由列表容器统一为 4dp。业务页只选择命名 Variant 并传数据与点击事件，默认管理卡不受影响 |
+| 弹窗下划线输入 | `NgInputDialogContent` 内的 `NgFormField(DIALOG_UNDERLINE)` | 技能网络导入、备份与恢复 | 44dp 单行、16sp 左对齐、2dp 水平内边距，聚焦时使用主题色下划线。附加说明、候选和开关位于输入线外 |
 | 书架管理卡片 | `NgBookshelfManageCard(FLAT_ROW)` | 书架批量管理 | 68dp 双行列表项，使用左侧选择圆、行间分隔和右侧拖动手柄；章节进度位于右上固定槽，分组 Tag 限制最大宽度，更新状态使用 NG 语义红／绿点。旧独立圆角卡保留为 `CONTAINED_CARD`，业务页只选择命名 Variant |
 | 书架管理顶部栏 | `NgGlassSurface` + `NgSearchBar(TOOLBAR)` | 书架批量管理 | 顶栏使用 NG `smallDp` 8dp 小圆角与现有高对比玻璃材质；页面只组织返回、搜索和分组入口，不改公共搜索栏内部几何 |
 | 右侧滑入可展开菜单（Trial） | `NgExpandableActionMenu(SIDE_SLIDE)` | 书架批量管理分组菜单 | 参考阅读菜单使用 156dp 宽、12dp 圆角、44dp 行高和 8dp 右边距；水平方向按整扇窗口贴右，纵向从顶栏菜单按钮底边下移 16dp，使面板覆盖下层容器右上角，展开过长时再向上收口。进入与退出均移动完整 Popup 窗口，使用 `mediumDuration` 的单向减速／加速滑动，禁止固定窗口内裁切式显现、弹簧、缩放和抖动。可通过 `defaultExpandedItemIds` 声明每次打开的默认展开项；书架分组不超过 10 个时默认展开，超过 10 个才收起。保留原位展开、选中反馈、返回与外部点击关闭。书架管理使用不透明暖白 `ng_surface_soft`，不得复用阅读玻璃透明度；默认 `DROPDOWN` Variant 不受影响 |
@@ -53,8 +76,8 @@
 | 连续表单展开行（Trial） | `NgFormExpandableRow` | 书籍详情变量编辑 | 复用导航行的 44dp 行高、14sp 标题和 20dp 箭头；上下箭头表示展开状态，内容在同一分组卡片内向下展开、内缩 14dp，不叠加独立设置卡片；变量输入复用原下划线编辑内容，统一由抽屉“完成”提交，仍待实机验收 |
 | 抽屉变量输入与说明（Trial） | `NgFormField(DRAWER_UNDERLINE)` + `NgInfoTooltipButton` | 书籍详情变量编辑 | 72dp 下划线输入保留原单行编辑行为；信息图标位于输入区右下角、独立占位，点击显示可滚动／选择文字的说明气泡，点击外部或返回关闭；默认变量弹窗继续使用原32dp输入与下方说明，不改公共默认值，仍待实机验收 |
 | 可展开选择列表（Trial） | `NgExpandableSectionHeader` + `NgExpandableChildGroup` + `NgExpandableChildRow` | AI 功能选择 | 分组标题卡与展开内容统一使用 `ng_surface_card` 亮白承载面；右侧计数列只显示数量，写操作等风险含义放进说明文字，不得用含义不清的单字 Badge 挤乱数字对齐 |
-| 状态 Tag | `NgStatusTagView` | Provider、TTS 引擎、Prompt／Skill | 标题下状态使用 24dp `REGULAR`；标题行右侧短元数据使用 20dp `COMPACT`，不混用尺寸职责 |
-| 提供商双行 Tag | `NgManagementListCard(PROVIDER_TWO_ROW)` + `summaryTag` | AI 提供商列表 | 所有提供商统一使用有底色的状态Tag，复用20dp高、11sp字号、单侧8dp内边距的COMPACT样式；名称字号不变，名称先按自然宽度排版，状态Tag使用剩余宽度，名称/Tag及Tag之间间距4dp。首行仍保留24dp布局高度，蓝色20dp COMPACT域名Tag在第二行，行距6dp，上下内边距各10dp，保持原70dp两行高度及36dp拖动槽；不因Tag缩小压低卡片。无独立域名摘要（例如自定义名称即host）的项仍名称首行、状态Tag第二行，host不重复展示。状态Tag单个最多120dp，空间不足时优先省略状态文字；极长名称仍受整行宽度限制。移除Xiaomi文字样式例外；其它管理卡与Tag默认尺寸不变。菜单保留原“显示已禁用”即时勾选切换 |
+| 状态 Tag | `NgStatusTagView`、`NgStatusTag` | Provider、TTS 引擎、Prompt／Skill | 标题下状态使用 24dp `REGULAR`；标题行右侧短元数据使用 20dp `COMPACT`，不混用尺寸职责。Compose 标签以此为最小高度，单行也可随字号增高，换行单独由 `wrapText` 决定 |
+| 提供商双行 Tag | `NgManagementListCard(PROVIDER_TWO_ROW)` + `summaryTag` | AI 提供商列表 | 状态和域名复用 `COMPACT` 标签，最小高度 20dp，字号 11sp，单侧内边距 8dp。名称与状态、状态之间相隔 4dp。首行至少 24dp，独立域名在下方，相隔 6dp。上下内边距各 10dp，常规双行卡片高 70dp，拖动槽宽 36dp。名称和状态放不下时，状态整组下移，组内标签可继续分行。单项超过整行时才省略。无独立域名摘要时，名称在首行，状态在下方，域名只显示一次。菜单保留“显示已禁用”即时勾选切换 |
 
 以上能力已经可以在同类页面复用，但仍按页面逐项验收。表单字段、Dialog、图片和通用状态页尚未完成同等级验收，不得因已存在类名或 Catalog 示例就标记为全局稳定。
 
@@ -71,7 +94,7 @@
 - 借用 MD3 的页面层级、组件语义、间距节奏和表单形态。
 - 不直接照搬 MD3 / Material You 的动态色、默认紫色、灰紫背景和完整组件外观。
 - 保留当前阅读 NG 已形成的透明主题背景、白色／半透明承载面、主题原始强调色、清爽工具卡片和阅读类 App 的柔和感。
-- 设置类页面应允许主题背景图片透出：页面根布局默认透明，一级设置菜单使用 MD3 grouped list，二级内容列表再使用半透明圆角卡片。
+- 设置页根布局透明。一级入口复用 `NgSettingsGroup` 和 `NgSettingsItem`，管理列表按各自卡片语义取色。
 - 新增 AI、调试、设置类 UI 时，优先复用本文档约定，不再按单个功能临时设计。
 
 ## 参考对象
@@ -181,19 +204,66 @@
 
 ### Typography
 
-当前字号基线：
+先区分文字角色，再核对字号、行高、字重和省略方式。下表的 `17/21` 表示字号 17sp、行高 21sp。400、500、600、700 对应 Normal、Medium、SemiBold、Bold，记录的是组件请求值。自定义界面字体可能合成粗体，需与系统字体分开看。`NgTypographyTokens` 的 `pageTitleSp` 不能代替组件实际取值。
+
+| Compose 文字角色 | 字号/行高与字重 | 适用条件 |
+| --- | --- | --- |
+| 普通悬浮标题、紧凑长列表抽屉标题 | 17/21，500 | 单行省略。两者标题同级，栏高和操作区不同 |
+| 设置分组标题 | 13/16，700 | `NgSettingsSectionLabel` 的现值，只用于短分组。先检查分组是否必要、壁纸上的对比度 |
+| 设置行标题、摘要 | 16/19、13/16，均为 400 | `NgSettingsItem`，两行间距 4dp。摘要放当前值或必要状态 |
+| 抽屉顶栏文字动作、弹窗文字动作 | 14/18，500 与 16/20，400 | 分别由 `NgLongDrawerHeader`、`NgDialogTextActionButton` 提供，后者不移作玻璃抽屉的工具条 |
+| 管理卡名称 | 16/19，400 | `NgManagementListCard` 默认、双行提供商、多行摘要和紧凑单行同档。矩阵名称 11/14、400。保留左侧图标字和选中标识 |
+| 书架、书架管理与阅读记录 | 16/19、15/18、15/19，均为 400 | 按信息密度选档。普通与紧凑书架同字号，管理页保留作者和缓存两行 |
+| 资源卡与媒体列表 | 16/20 或 15/20，400 | 详情中的独立主标题可用 500。单行、双行和省略方式由原容器决定 |
+| 高密度列表、摘要与标签 | 名称 14/18–19，摘要 13/16–18 或 12/15–16，均为 400 | 书源能力标签 11/13，短辅助信息 11/14。优先保留名称和操作区，必要时标签另起一行 |
+| 模式选项 | 按对应变体 | 朗读模式大选项 16sp、600，保留其选中和操作语义 |
+
+#### 按文字用途选择字重
+
+**普通文字从 400 开始。** 参照「我的」中的“书源管理”和说明，两行都用常规字重，靠字号、行高、间距和语义色区分主次。`MySectionLabel` 的“设置”是短分组标记，13/16sp、700，这不适用于组内每一行。紧凑子页可参考「备份与恢复」的 `NgCompactSettingsItem`，标题 15/19sp、摘要 12/15sp，也都用 400。
+
+以下为新增和重做界面的选用顺序，已有专门设计逐项复核。上表记录的现值不能直接当作新页面的推荐值。
+
+| 用途 | 选择依据 | 评审时退回的情况 |
+| --- | --- | --- |
+| 书名、人名、发音人名、条目名称、空状态与说明 | 常规 400。先用名称、说明和状态之间的字号与颜色区分层级 | 因为字段叫 `title`、处在第一行或有点击行为就加粗。小号书名为了醒目再叠半粗体 |
+| 组件标题、页面标题 | 组件已有较大字号、图标和独立标题行时先看 400。仍难分辨层级时对照 500。沿用已确认的悬浮顶栏和长章名规则 | 同一屏多张组件卡的标题、每本书名和空状态同时加重，或换皮肤就改变普通书名字重 |
+| 短分组标记、核心数字、选中态 | 600/700 只对照已有明确用途，保留其范围。统计值、单位和下方明细分开核对。状态需有独立语义和可见标识 | 把大数字的粗体连带用到单位、标签和明细，靠加粗弥补背景对比不足 |
+
+同一名称先跨入口对照，再看整屏。字号、行高、颜色、字体、背景和宽度保持一致，一次只比较字重。页面未传 `fontWeight` 时，继续查 `style`、`LocalTextStyle`、组件默认值和调用方覆盖。系统字体和文件字体分别看中文、数字与英文，字重请求值不能代替实际渲染结果。
+
+**首页实页**　[组件标题](../app/src/main/java/io/legado/app/ui/main/home/HomeWidgetHeaderStyle.kt)大、小档各为 18/24sp 和 16/22sp，均用 400。[今日书讯](../app/src/main/java/io/legado/app/ui/main/home/HomeUpdatesWidget.kt)封面下书名用 11/14sp 或 10/12sp，[阅读足迹](../app/src/main/java/io/legado/app/ui/main/home/HomeReadingWidget.kt)书名用 13/18sp。两者的测量和显示共用各自的文字样式。足迹的统计主数字保留 700。[听书小窗](../app/src/main/java/io/legado/app/ui/main/home/HomeListeningWidget.kt)的空状态用 400，播放书名不再随皮肤加重。
+
+**共用名称字重**　书名与发音人名称显式使用 `FontWeight(NgTheme.typography.contentNameWeight)`，取值见 [`NgTypographyTokens`](../app/src/main/java/io/legado/app/ui/design/theme/NgThemeSnapshot.kt)，当前为 400。不同场景保留各自字号和行高。新入口同时检查绘制、测宽、预览与皮肤路径。[引擎详情](../app/src/main/java/io/legado/app/ui/config/TtsEngineVoiceListScreen.kt)与[选声抽屉](../app/src/main/java/io/legado/app/ui/config/TtsVoiceSelectionDrawer.kt)使用 16sp，保留原有行高来源，核对同名、长名、标签、调音与试听图标。
+
+**在 Compose 中复用**　[NgContentTypography](../app/src/main/java/io/legado/app/ui/design/components/compose/NgContentTypography.kt) 只指定字号、行高和字重，沿用宿主字体、颜色与字间距。有专用行高或测量逻辑时只取 `nameWeight`。摘要、说明和普通标签使用 400，注意 Material 的 `titleMedium`、`titleSmall` 和 `label*` 默认会带入 500。
+
+| 文字用途 | 共用样式 |
+| --- | --- |
+| 列表和卡片 | `listName`、`compactListName`、`denseListName` 分别为 16/19、15/19、14/18，`cardName`、`compactCardName` 分别为 16/20、15/20 |
+| 头部名称和封面说明 | `headerName` 为 16/22，`captionName` 为 13/18 |
+| 章名和长列表标题 | `chapterName` 与 `longListHeader` 同为 17/21，章名 400，工具栏标题 500 |
+| 紧凑标签和小号说明 | `compactLabel` 为 11/13，`smallSummary` 为 11/14。小于 11sp 的既有封面、矩阵和行内标记单独验证 |
+
+**先让内容放得下**　多行卡片与标签以默认高度为下限，外层列表按内容和可用高度布局。单行省略与是否增高分开控制。参考书架管理封面卡、分组管理和订阅源。书源管理按当前字体测量名称前四个字和需要的省略号，余宽不足就把标签移到名称下方。短名称按完整文本测量。自绘进度、徽标和弹出提示沿用同一文字样式计算位置。
+
+**批量选择底栏**　书源、订阅源、书架与规则管理复用 [NgManagementSelectionRow](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSelectionActionRow.kt)。带主按钮的导入页、曲库和阅读背景使用同文件的 `NgSelectionActionRow`，保留各页材质、不可用状态与回调。数量沿用 12sp，操作标签为 13/17sp、500。常规高度 52dp。数量和操作放不下时分两行，导入主按钮可移到数量右侧。第二行图文仍然放不下时，上图下文。菜单尖角按实际按钮宽度对齐原来的图标或按钮中心。外层列表和试听条按内容占位。
+
+**测量与交互**　数量变化时直接使用当前文字的布局宽度。操作标签只随内容或字体环境重测。书源前缀宽度缓存在当前列表内，缩放、密度、字距或字体切换后重新计算。拖动换位涉及首个可见项时保留视口位置，列表行增高后，拖动柄和行尾操作的触控区也要随行增高。
+
+#### 其他基线与适用边界
 
 | 层级 | 基准字号 | 用途 |
 | --- | --- | --- |
-| 页面标题 | 20sp | 二级页面和详情页 TitleBar；沿用现有 TitleBar 规则 |
-| 弹窗标题 | 24sp | 独立 Dialog 标题，不用于普通页面卡片 |
+| 传统页面标题 | 20sp | `Ng.Title` 的 View 基线。悬浮栏按上表 |
+| 弹窗标题 | 按外壳 | View `Ng.DialogTitle` 为 24sp。Compose 按弹窗变体核对 |
 | 卡片／设置项标题 | 16sp | 功能入口、Provider、模型和设置项 |
 | 紧凑管理卡标题 | 14sp | 三行管理卡等需要为长标题保留宽度的密集列表 |
 | 超密矩阵标题／摘要 | 11sp／10sp | `COMPACT_GRID` 双列选择矩阵；只用于至少 48dp 高且整卡可点的短信息项 |
 | 抽屉紧凑标题 | 17sp | `NgLongListBottomSheet` 的 compact 标题 |
 | body | 15sp | 表单内容和必要正文 |
 | summary／label | 13sp | 摘要、字段标签、分组标题和辅助信息 |
-| button | 14sp | 小型主次按钮；弹窗按钮按既有资源使用 17sp |
+| button | 14sp | 普通小按钮。17sp 仅指 View `Ng.DialogButton`，Compose 操作按组件取值 |
 | tag | 12sp | 状态标签 |
 | mono | 跟随对应正文层级 | URL、日志、代码、JSON 使用等宽字体 |
 
@@ -223,12 +293,34 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 - 同一组件内使用相同的视觉尺寸、viewBox、留白和线宽；来源不同不能导致图标忽大忽小。
 - 书籍详情更多菜单的主项与子项沿用 20dp 图标槽，图形在 24 单位视口内按最长边 18 单位等比居中；保留原图形比例，分享、置顶等内部留白差异在菜单专用资源中校准，不改其它页面使用的原资源。
 - 书籍详情横屏与竖屏共用窗口背景、`bookDetailStyle` 内容玻璃卡和 `LIGHT_GLASS` 底部按钮；横屏主体最多 1280dp 居中，摘要／内容双栏独立滚动，底部操作覆盖主体宽度。横屏不得额外铺不透明背景、跳过简介卡片或改用实底操作栏。
-- 工具栏图标使用 48dp 点击区域；常规内容图标使用统一容器，当前设置入口基准为 36dp 容器和 7dp 内边距。
+- 先核对宿主变体。大触控顶栏为 48dp 槽，标准悬浮栏使用下节已有几何，不把槽宽当作图标大小或实测命中范围。设置图标容器为 36dp，内边距 7dp。
 - 主题设置抽屉的恢复、分享、保存等头部操作统一使用 44／48dp 触控区、36dp 可见圆形承载面和 20dp 图标；承载色沿用听书播放器顶部按钮的 `#88FFFFF9` 半透明暖白，不使用 `surfaceContainer` 灰底。
 - Provider Logo 保留品牌原色，不强制套主题 tint；通用操作图标跟随 `ng_on_surface` 或当前主题强调色。
 - 同一页面中不同语义不能因为“暂时找不到图标”重复使用同一图标；先列为待替换项，再从 Iconify 查找或单独设计。
 - 禁止使用字符、Emoji 或随意缩放的位图代替正式操作图标。
 - 纯图标按钮必须提供 `contentDescription`；不能依靠隐藏文字占位实现居中。
+
+### 悬浮顶栏与田字菜单
+
+- 悬浮顶栏的页面级「更多」只要会展开菜单，无论有几项，均用 [`ic_grid_menu`](../app/src/main/res/drawable/ic_grid_menu.xml) 的四个空心方格。禁止用竖三点、横三点、实心格或文字替画。
+- 悬浮栏返回复用 `NgFloatingToolbarBackButton` 的 `ic_chevron_left_search`。同时核对标题态、搜索态、编辑态和下级页。传统 `TitleBar` 保留原导航事件和自定义图标。阅读搜索的上一条、下一条仍用方向箭头。
+- 刷新、筛选和定位等直接动作使用原语义图标。卡片内仅作用于一项的更多、普通工具栏、编辑器和弹窗的按钮分别核对。不要全局替换三点。
+- [标题与搜索栏](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSearchBar.kt)由一个宿主绘制。普通设置先查 `ConfigActivity`，它已处理返回与状态栏避让。自有顶栏的页面要核对显示、退出与恢复，不重复画栏或累加安全区。
+- 标准设置页左右各 16dp。栏高 52dp，上下留 8/4dp，`CONTROL` 材质，默认圆角 12dp。返回槽 32×36dp，内用 24dp 的 `ic_chevron_left_search`，再留 12dp 到标题。右端留 8dp，`NgFloatingToolbarActionButton` 默认 36dp 槽内放 20dp 图标。`LARGE_TOUCH_TARGETS` 需按原页的栏和按钮组合核对。
+- 更多按钮与[菜单](../app/src/main/java/io/legado/app/ui/design/components/compose/NgExpandableActionMenu.kt)同一锚点，`NgPopupToggleState` 管开关，先收菜单再分发原动作。朗读引擎用 `SIDE_SLIDE`，按内容测宽，12dp 圆角、行高至少 44dp、右距 8dp、锚点下方间隔 16dp。检查短菜单、长文案、分屏、重复点击和返回。不要套用旧 View 弹窗宽度或书架专用定宽。
+
+#### 更多菜单的材质
+
+- 对照[目录规则](../app/src/main/java/io/legado/app/ui/book/toc/rule/TxtTocRuleScreen.kt)的顶栏、行尾和底栏批量菜单。操作菜单默认使用[柔雾玻璃和弱化亮边](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionMenuSurface.kt)。保留各入口的定位、圆角、滚动和原有操作。带尖角的菜单共用一个外轮廓，底沿和尖角连接处不再叠加白色描边。
+- 普通操作菜单用 `NgExpandableActionMenu`，自定义菜单项用 `NgActionDropdownMenu`。独立弹层在弹出前取得宿主，只对背景做虚化。传统工具栏用 [NgActionMenuFrame](../app/src/main/java/io/legado/app/ui/design/components/view/NgActionMenuFrame.kt) 复用相同的底色和亮边。检查浅色、深色、无虚化时的文字对比，以及墨水屏的不透明背景。
+- 阅读浮窗保留阅读配色和透明度设置。选字黑白模式、横向纯图标栏、表单下拉和专用筛选面板沿用各自样式。复用操作菜单组件的纯文字单选用 `NgActionMenuMaterial.STANDARD`。
+
+#### 更多菜单的图标与宽度
+
+- 以[书源管理](../app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceManageScreen.kt)与[批量操作](../app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceManageBottomDock.kt)为准。页面更多保留田字，单项操作通常使用竖三点，底栏图文入口沿用横三点。调整图形时保留原有点击范围及拖动柄。
+- 操作行优先复用 \`ic_menu_tabler_*\`。20dp 图标位内的可见长边通常约 15 至 16.5dp，已经校准过留白和笔画。删除沿用 \`ic_book_info_delete\`，选中区间用 \`ic_select_interval\`，选中圈和展开箭头沿用 NG 资源。品牌、系统应用图标和纯文字选择项分别处理。
+- [公共操作菜单](../app/src/main/java/io/legado/app/ui/design/components/compose/NgExpandableActionMenu.kt)使用 \`NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT\` 时只测已展开的层级。单层文字两侧各留 12dp，图文相隔 10dp。可选项设 \`reserveIndicatorSpace = true\`，预留右侧选中圈。量完文案和图形后再留 2dp，向上取 4dp 倍数。常规范围 96 至 240dp，仍受窗口和分栏限制。已有专用最小宽度使用 \`minContentWidth\`，需要同宽进入子页的菜单保留整组测宽。
+- 带尖角的批量菜单同时给出 \`bottomPointerEndOffset\` 和 \`bottomPointerAnchorX\`，分别表示尖角距菜单尾端和距按钮起始边的距离。原先指向横三点或整个操作段中心的两种对齐目标应各自保留。自有弹层用 [NgIconMenuItem 和 rememberNgIconMenuWidth](../app/src/main/java/io/legado/app/ui/design/components/compose/NgIconMenu.kt) 保留原有测宽和定位。
 
 ## 页面模式
 
@@ -238,10 +330,10 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 
 结构：
 
-- 外层使用现有 `TitleBar`。
+- 先复用宿主的标题栏。已用悬浮栏的设置页遵循上面的顶栏规则。
 - 页面根布局不使用实色背景，让主题背景图片或渐变可以透出。
-- 内容区使用 MD3 grouped list 风格：一个圆角分组承载多个行式设置项。
-- 普通设置入口不使用独立卡片；卡片只用于 provider、prompt、skill、模型等二级列表内容。
+- `NgSettingsGroup` 只做分组和间距。朗读设置的图标入口各自使用 `NgSettingsItem` 承载面。
+- 禁止再包一层大卡。已有连续表单行和普通管理卡各自沿用原变体。
 - 可直接操作的开关使用右侧 `Switch`。
 - 进入二级页面的入口使用右侧箭头。
 
@@ -260,7 +352,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 结构：
 
 - 顶部搜索统一使用 `NgSearchBar`，需要搜索的列表不再自行组合图标与 EditText。
-- 列表操作放在 TitleBar；只有一种独立新增操作时可直接执行，同时存在新增类型和查看选项时统一收进一个 `NgMenuPopup` 更多菜单，不在搜索框旁再放孤立按钮。
+- 区分直接动作和页面菜单。现有独立动作保留原行为，新增及查看选项等菜单按宿主选择，悬浮栏详见[田字菜单](#悬浮顶栏与田字菜单)。
 - 管理型列表默认突出可用内容；已禁用项可默认隐藏，并通过菜单中的可勾选“显示已禁用”临时展开。该状态只影响当前页面展示，不隐式改写偏好。
 - 搜索在可见性过滤之后执行；隐藏禁用项时，搜索不能把禁用项重新带回列表。
 - 支持拖拽排序的过滤列表必须把可见顺序合并回完整数据，保留隐藏项及其相对位置，禁止直接保存过滤后的 Adapter 数据。
@@ -307,7 +399,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 - 不显示用户看不懂的隐藏风险逻辑；需要用户判断时，优先展示可对比的内容变化。
 - 如果有风险或校验失败，才用明确、可理解的文本解释。
 
-各入口的思考深度设置共用 `AiModelReasoningControls`。弹窗使用中等字重标题、约占滑轨宽度三分之一的大仪表盘、当前档名和主题色流动滑轨。设置卡片和聊天输入栏用同一仪表盘的紧凑尺寸。可选档位由当前模型提供，指针只按手动强度的顺序分布。「自动」显示 A，「关闭」显示灰色短横并停止流动。模型支持自定义预算时沿用预算入口，缺少可调能力时在打开前给出短提示。
+各入口的思考深度设置共用 `AiModelReasoningControls`。弹窗使用 18/24sp、400 的居中标题、约占滑轨宽度三分之一的大仪表盘、当前档名和主题色流动滑轨。设置卡片和聊天输入栏用同一仪表盘的紧凑尺寸。可选档位由当前模型提供，指针只按手动强度的顺序分布。「自动」显示 A，「关闭」显示灰色短横并停止流动。模型支持自定义预算时沿用预算入口，缺少可调能力时在打开前给出短提示。
 
 适用：
 
@@ -316,9 +408,83 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 - 整段删除确认
 - 标题优化确认
 
+### 弹窗任务表
+
+先判断当前任务属于选择、填写、确认还是查看。菜单只提供动作，确认窗只负责一次决定，操作较多时不要把菜单、详情和确认堆在同一白框里。先检查窗口宿主。普通确认、输入和选项优先用下表中的专用组件，更多动作或自定义内容用[通用面板](../app/src/main/java/io/legado/app/ui/design/components/compose/NgDialogPanel.kt)。
+
+| 用户要做的事 | 优先查的实际调用 | 检查重点 |
+| --- | --- | --- |
+| 普通删除、清空、移除或未保存退出 | [NgConfirmationDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgConfirmationDialog.kt)、`NgDiscardChangesDialog`，参照订阅源管理和编辑页 | 标题和正文居中，等宽双按钮。左侧取消或继续编辑，右侧写明删除、移除或放弃并退出。按业务回调区分动作，不能照搬“是／否”的位置 |
+| 一到两个操作的提示 | `NgMessageContent`、`showNgMessageDialog`，参照压缩数据库、阅读进度同步和权限说明 | 短句居中。授权详情、错误与长文左对齐。按原条件显示操作，分别核对否、返回和点遮罩的后果 |
+| 日志、代码、富文本和长列表 | `NgDialogPanel`，参照网络日志、规则帮助、远程传输结果 | 标题居中，正文左对齐，底部操作固定。独立滚动区用 `scrollBody = false`，窄屏验证末行与选择复制 |
+| 多个操作或附带选择 | `NgPanelAction`、`NgPanelButtons`，参照远程书籍、阅读预设冲突、书签 | 保留条件、顺序和按钮启用状态。三项放不下时分行，不能截断动作名称 |
+| 同一弹窗调整多个参数 | `NgDialogPanel`，参照模拟追读、规则订阅 | 开关和日期用 `NgFormSwitchRow`、`NgDialogValueRow` 的 `NgFormDensity.COMPACT`，14sp 常规字重，保留触控区。相邻输入框需有可见标签 |
+| 带图验证码 | `SourceActionDialogHeader` 与 `NgDialogPanel` | 保留图片点击、刷新、键盘确认、书源菜单。复核加载中与输入法弹出时的操作区 |
+| 服务器类型及同类单选 | `NgFormSelectRow(END_ANCHORED_CONTENT)`，参照规则订阅、WebDAV 服务器配置 | 菜单宽度按选项计算，在触发行右端展开。账号、密码、地址的原输入行为和存储键保持不变 |
+| 紧凑等待 | `NgDialogProgress`，参照书架添加和批量管理 | 进度与说明同排，不自行增加取消或替调用方关闭窗口 |
+| 填写一个短值 | [NgInputDialogContent](../app/src/main/java/io/legado/app/ui/design/components/compose/NgInputDialog.kt)，参照朗读引擎导入与书源新建分组 | 标题居中，输入和报错左对齐。分别检查空值、禁用、键盘动作、取消及原有候选 |
+| 多行或带专用操作的编辑弹窗 | [NgEditorDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgDialog.kt)，参照自定义 Hosts、添加模型和导入书单 | 标题保留单行省略。底部用 NgFormActionButton，按原顺序等宽平铺，主操作填充。三个按钮检查窄屏长标签。章节标题沿用阅读页外框，标题直接写「编辑章节标题」。下方复用 44dp 的 DIALOG_UNDERLINE，16sp 左对齐，取消独立标签，底部单个确认按钮占满一行 |
+| 比较两种处理结果 | `TtsImportConflictDialogContent` | `NgDialogPanel`。不能覆盖时只提供另存副本，保留原确认顺序 |
+| 调整即时生效的参数 | `TtsVoiceParamsDialogContent` | `NgDialogPanel` 承载参数滑杆，“完成”关闭。不可将即时写入伪装成可取消的草稿 |
+| 点选即生效的普通单选 | [NgSingleChoiceDialogContent](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSingleChoiceDialog.kt)，参照语言与操作权限 | 短选项用等宽 Dock，长选项、带说明或较多项用可滚动列表。保留原值与关闭顺序，不增加确认键 |
+| 普通多选设置 | [NgMultiChoiceDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgMultiChoiceDialog.kt)，参照自动分组与恢复忽略列表 | 左侧圆形复选框，点整行切换。按原入口决定是否有取消、确认按钮 |
+| 点一行执行或进入下一步 | [NgActionListDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionListDialog.kt)，参照 MCP 服务地址、主题背景、导入默认规则 | 用 NgActionListRow 展示可点操作。没有当前值或选中标记，保留原有取消入口和执行时机 |
+
+**弹窗共用标题**　普通删除、未保存退出、单行输入、点选生效的单选、普通多选和带专用操作的编辑窗复用 [NgActionDialogTitle](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionDialog.kt)。标题居中，字号 18sp、行高 24sp、字重 400。普通确认、单行输入与单选的长标题可换行。自定义 Hosts、手动添加模型、导入书单与编辑章节标题沿用单行省略。保持各自窗口、正文和操作区，其他弹窗继续按对应变体处理。
+
+**普通删除与退出**　沿用阅读页的玻璃外框和等宽按钮。常规屏幕两侧留 20dp，分屏沿用面板边距。外圆角 24dp，上方与左右内边距 20dp，底部 16dp。正文 15/21sp、400，与标题间隔 16dp。操作区距正文 18dp，按钮间隔 8dp，`NgFormActionButton` 使用 OUTLINE 和 PRIMARY，14sp 常规字重。保留名称、数量和重要后果，短句直接写全，不拼接换行、空行或单独一行的数量。长名称自然折行，超长内容可滚动，操作区保留。
+
+普通 Compose 页面用 `NgConfirmationDialog`，未保存退出用 `NgDiscardChangesDialog`。已有窗口用 `NgConfirmationContent`，避免再开一层窗口。命令式入口用 `showNgConfirmationDialog`，阅读页用 `showReadActionConfirmation` 保留阅读主题和遮罩。确认回调和关闭顺序由原入口决定，分别验证点取消、返回键、遮罩、确认。需要勾选、选择删除方式、预览或另有保存操作的窗口单独核对，保留原有操作与风险说明。
+
+**阅读页恢复默认**　阅读预设和高亮规则的单项与整组恢复共用确认窗，段评气泡从阅读页继承配色并传入 `readFloatingGlassStyle()`。正文写清会删除或保留的内容。恢复内置高亮会保留自定义规则，不能照搬清空预设的提示。
+
+**带「删除源文件」的确认**　书籍详情、书架单本和批量管理共用 [BookRemovalConfirmation](../app/src/main/java/io/legado/app/ui/book/manage/BookRemovalConfirmation.kt)。复用确认正文和等宽按钮，复选行居中，圆框和文字只切换一次。单本展示书名，批量展示当前选择数量。勾选状态和确认回调由原入口持有。验收按入口分别检查本地与在线分支，圆框改完仍需单独检查标题、正文和按钮。
+
+**紧凑编辑窗**　替换净化、字典、TXT 目录规则、直链上传、画风和源变量复用 [NgCompactEditorDialog 的编辑布局](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCompactEditor.kt)。参照添加模型和确认窗，标题相对整个窗口居中，编辑内容或导入默认在左，拷贝与粘贴在右。标题放不下时工具移至下一行。表单滚动，标题和底部等宽按钮固定。直链上传保留「测试」，源变量保留顶栏保存。阅读页「内容」仅在当前书为本地 TXT 时显示「TXT 目录规则」，与该行上方的分隔线一起显示或隐藏。点击进入全局多选管理。「我的 → 规则管理」入口不受书籍类型限制。本地 TXT 的阅读目录工具和独立章节列表菜单另设「本书目录规则」，复用管理页单选，确认后才回传规则。无需独立列表弹窗。全屏规则页无论从哪里进入，都使用应用配色。页内的新建、编辑和导入窗跟随管理页。
+
+[编辑字段](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCompactEditorField.kt)标签 13/16sp，正文 15/20sp，左对齐，聚焦时强调下划线。短内容按最少行数展示，输入后扩至各字段原有行数上限。替换净化与字典继续保留原生输入、代码编辑目标和选区，超时仍为数字。阅读页选文新建与编辑生效规则跟随阅读配色。目录规则管理和本书拆章用不同的入口。取消返回时保留原选择，在线书不写回目录地址。分别核对普通与预填、软键盘、取消、未保存退出、重新打开和保存。状态和提交时机仍由各入口负责。
+
+**点选生效的单选**　普通 Compose 页面用 `NgActionDialogWindow` 承载 `NgSingleChoiceDialogContent`，已有 `ComponentDialog` 直接使用内容。阅读页传入 `readFloatingGlassStyle()`。与确认、输入共用 `NgActionDialogSurface`，标题到选项间隔 16dp。保持选项原文、顺序和稳定的业务值。返回或点遮罩不提交，选中后沿用入口原有的提交、关闭和刷新顺序。
+
+- 两三个无说明的选项都能完整排在一行时，复用阅读内容中「简繁转换」的 `NgSegmentedChoiceRow`。按窗口可用宽度和当前字体测量两种字重。等宽 Dock 高 42dp、圆角 12dp、内缩 4dp，选中块用主题主色、圆角 9dp。文字 13sp，常规 400，选中 500。
+- 文字放不下、带说明或选项更多时用列表。名称 16/22sp、说明 13/18sp，均为常规 400，左对齐。行高至少 48dp，含说明至少 64dp，选中时浅色底、右侧 `ic_check`。所有行预留相同的图标宽度，长内容可换行。
+- 日间 Dock 用白色底板和外观页的白字选中配色。列表选中名称按主色和玻璃底色检查对比度。自定义主题可以把正文设成深色、辅助色设成白色，复核时要同时看实心选中块与浅色选中行。
+- 复制地址、选择恢复文件等后续操作没有当前值。需要点保存、关闭才提交、多选或试听的窗口也保留各自流程。
+
+**动作列表**　Compose 入口用 NgActionListDialog。已有 ComponentDialog 或 showNgActionDialog 宿主只放 NgActionListContent。沿用确认窗外框，标题 18/24sp、400、居中，标题到列表 16dp。无标题时上下各留 16dp。原来有取消按钮的入口保留通栏 NgDialogSecondaryButton，距列表 18dp，日间白底描边，夜间保留深色底。列表单独滚动。
+
+整行按按钮处理。名称 16/22sp，说明 13/18sp，字重均为 400。单行至少 48dp，带说明至少 64dp，行间 4dp。说明由调用方提供。保留导出格式已有的两个图标。对照有图与无图、长文件名、同名项、窄屏和大字号。动作自己决定关闭顺序，例如点选备份文件直接恢复，点选默认上传规则只回填草稿。返回与点遮罩均不代替选项点击。
+
+**圆形复选框**　参照 AI 消息导出。未选为空心圆，选中为主题色实心圆加白勾，部分选中为圆内短横线。禁用时减淡标记并保留勾选状态。
+
+- 普通复选框用 `NgCheckbox`，圆直径 20dp。原有紧凑位置用 `NgCheckboxVariant.COMPACT`，圆直径 17dp，保留原槽宽和滑选区域。字典规则和 TXT 目录规则用 `NgCheckboxVariant.RULE_LIST`，圆直径同为 17dp，保留 48dp 点击和滑选区域。整行已处理切换时传 `onCheckedChange = null`。
+- 三态全选、已有手势的紧凑行用 `NgCircularSelectionIndicator`，保留父级操作、勾选语义与可用状态。旧 View 用 `ThemeCheckBox`。单选、开关和筛选标签仍用各自的组件。
+
+**普通多选设置**　复用 `NgMultiChoiceDialog`。每项传入稳定的业务值、名称、当前勾选状态和可选说明。多选与单选共用 `NgChoiceDialogRow` 的文字、浅色选中底和行距。多选在左侧显示紧凑圆形复选框，整行只响应一次切换。名称和说明维持 400 字重，长说明自然换行。
+
+- 自动分组由入口暂存选择，至少勾选一项才能确认。底部取消和确认等宽，返回、点遮罩或取消都不提交。
+- 恢复忽略列表由入口逐项更新内存，关闭时保存。不传 `onConfirm`，不显示底部按钮。原有页面销毁时的保存处理仍由业务层负责。
+**带筛选或导入操作的多选窗**　保留原来的窗口宿主。使用 [NgChoiceDialogList](../app/src/main/java/io/legado/app/ui/design/components/compose/NgChoiceDialogList.kt) 限制列表高度并独立滚动，底部复用 `NgActionDialogButtons`。普通文字行用 `NgChoiceDialogRow`，需要文件名、状态标签或编辑按钮时用 `NgChoiceDialogItem`。列表仅显示入口提供的状态，不代替业务选择或提交。已在书架、订阅导入状态使用 `NgStatusTag(highContrastText = true)`，保留状态色并核对日夜两种底色上的小字对比度。
+
+- 搜索范围共用 `NgChoiceDialogDock`。分组多选，书源单选，两页选择各自保留，确认只提交当前页。「全部书源」直接应用。窄屏文字放不下时将它放在取消、确认上方。
+- 压缩包内书籍与导入订阅源共用 `NgDialogSelectAllRow`。只选部分时显示横线，点全选补齐可选项。已在书架的条目仍打开原书，不计入全选。长书名最多两行，尽量保留后缀。
+- 订阅源预览的数量仍可触发全选，开关即时记忆。编辑和点注释不改变勾选。分组沿用现有输入弹窗，主按钮显示「导入」。
+
+**单行输入**　普通 Compose 页面使用 `NgActionDialogWindow(onDismiss)` 承载 `NgInputDialogContent`。已有 `ComponentDialog` 或 `DialogFragment` 直接使用内容，非分屏常规窗口水平留白沿用 `NG_ACTION_DIALOG_MARGIN_DP`。阅读页传入 `readFloatingGlassStyle()`。外框、居中标题和双按钮与普通确认共用 [NgActionDialogContent](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionDialog.kt)。输入区 44dp，16sp 常规字重，输入与提示从左边起。报错紧跟输入线，12/15sp。候选与附加操作放在 `afterField` 中，长内容随输入区滚动，底部按钮保持可见。
+
+校验、草稿、自动聚焦、键盘类型与完成回调、关闭和提交顺序由入口持有。区分提交禁用、取消禁用和输入禁用。书架与书源分组保留各自按确认后校验的行为。带密码的入口保留遮蔽和密码键盘。涉及额外操作、单按钮、多行编辑或专门验证流程时先对照原页，保留现有控件和行为，另行确认样式。
+
+**自定义面板**　`NgActionDialogWindow` 负责普通 Compose 窗口。已有独立窗口只使用 `NgDialogPanel` 内容，避免叠加宽度和边距。标题用 `NgActionDialogTitle`，短句用 `NgDialogBody`，长文、文件路径和帮助靠左。带操作图标的标题用 `NgChoiceDialogHeader` 或在两侧预留等宽区域。阅读弹窗传阅读配色和 `readFloatingGlassStyle()`，漫画保留漫画面板，跳转全屏页继续用全局主题。
+
+正文较短时允许内容和标题一起滚动。已有懒列表、代码编辑器、WebView 或可滚动文本控件时，关闭面板的纵向滚动并约束内容高度。`NgPanelButtons` 按可用宽度和实际字号排布操作。默认间隔 8dp，按钮高 36dp，日间可用的描边按钮是白底，放大字号时检查行高和底部留白。即时生效的设置不增加虚假的保存或取消。`NgPanelAction` 只传递事件，关窗和写入顺序由调用方决定。
+
+- 旧 `NgDialogVariant` 的默认标题和按钮存在多套尺寸。排查存量时可读 [NgDialog.kt](../app/src/main/java/io/legado/app/ui/design/components/compose/NgDialog.kt)，新增弹窗按上表选组件。
+- [窗口工具](../app/src/main/java/io/legado/app/ui/widget/dialog/NgDialog.kt)负责窗口几何。`ComponentDialog + ComposeView` 使用 `applyNgWindow()`，默认左右 16dp、遮罩 0.55。居中操作面板显式传入 `NG_ACTION_DIALOG_MARGIN_DP` 取 20dp。墨水屏关闭背景变暗。Compose `Dialog`、`NgPaneDialog` 核对各自宽度与分屏边界，不叠加窗口边距。
+- 管理对象时，首要动作明确，改名、查看引用、移除等按作用域排列。短菜单、可展开行或操作面板的选用仍需看实际页面。删除入口和最终风险确认分开。不可用项、空态、重名与超长影响清单仍要能处理。
+
 ### 通用弹窗外壳
 
-用于逐步统一日志、代码查看、导入预览、确认和输入类弹窗。
+以下为 View 与 XML 的弹窗基线，适用于日志、代码查看、导入预览、确认和输入。Compose 先查[弹窗任务表](#弹窗任务表)。
 
 结构：
 
@@ -372,7 +538,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 结构：
 
 - 分组标题。
-- 一个低透明圆角分组容器。
+- 朗读设置的 Compose 分组只排版，设置项各自绘制材质。连续表单分组沿用自身承载面。
 - 每行左侧图标，中间标题 + 摘要，右侧箭头、Switch 或当前值。
 - 每行使用现有半透明 18dp 圆角设置项，组内以 6dp 间距分开；分组顶部和底部各保留 8dp。
 
@@ -389,8 +555,8 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 当前真实规格：
 
 - 设置项最小高度 64dp，内边距为 start 16dp、top/bottom 10dp、end 14dp。
-- 图标容器 36dp、图标内边距 7dp、圆角 14dp；图标使用当前主题原始强调色。
-- 标题 16sp，摘要 13sp，间距 4dp，均单行省略。
+- 图标容器 36dp、内边距 7dp、圆角 14dp。由 `NgSettingsIcon` 处理日夜语义色。
+- 标题 16/19sp，摘要 13/16sp，间距 4dp，均为常规字重。标题单行省略，摘要按组件的 `summaryMaxLines` 处理。
 - 尾部只使用 `Chevron`、`Switch`、`Value`、`Custom` 具名类型；业务页面不再手写标题／摘要／尾部结构。
 
 约束：
@@ -537,7 +703,8 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 已确认 Variant：
 
 - Primary：主题强调色实底，文字、图标和进度指示固定使用白色；一个操作组最多一个主按钮。
-- Secondary：高不透明白底、1dp 主题强调色描边、主题强调色文字；View 使用 `NgSecondaryButtonView`。
+- Secondary 使用高不透明白底、1dp 主题强调色描边和主题强调色文字。View 侧使用 `NgSecondaryButtonView`。
+- 居中弹窗的「取消」「测试」「全部书源」等次操作复用 [NgDialogSecondaryButton](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionDialog.kt)。日间可用态为实白底，夜间保留宿主的深色表面。阅读页按自己的日夜状态取色。外层列表和内层编辑窗都要实拍，松手后从文字和描边之间取样核对。禁用态单独核对。
 - Danger：只用于明确的删除或不可逆操作；确认弹窗使用错误色实底时前景固定为白色，底部操作栏可沿用 Secondary 承载面并改用错误色描边／图文；不能把普通取消、禁用做成危险按钮。
 - Disabled：保留原轮廓和尺寸，统一降低表面、描边和文字强度。
 
@@ -603,7 +770,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 
 ### ActionPopup
 
-用于标题栏新增类型、更多操作和短选择菜单。
+此节是通过 `NgMenuPopup` 绑定的传统工具栏与短选择浮窗。Compose 页面级悬浮菜单先查[悬浮顶栏与田字菜单](#悬浮顶栏与田字菜单)。
 
 推荐实现：
 
@@ -614,7 +781,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 冻结规格：
 
 - 18dp 圆角、44dp 最小行高、8dp elevation。
-- 宽度按最长文案自适应，限制在 152dp 到 280dp，并保留屏幕边缘 8dp 安全距离。
+- 传统工具栏按最长文案、图标和选中状态测宽，常规范围 96 至 280dp。阅读页的玻璃菜单保留 14sp 文案，宽度为 136 至 240dp。两者都受可用窗口限制，屏幕两边各预留 8dp。
 - 菜单项可包含图标、标题、选中状态和分组分隔线；选中状态统一使用右侧实心圆环，不使用对勾。
 - `NgIconActionPopup` 仅用于 2～4 个无需文字也能辨认的高频动作：横向排列，12dp 小圆角，左右各保留 4dp、上下不额外增高，每项 44dp 点击区、20dp 图标；整体高度与阅读亮度调节栏同为 44dp。材质消费调用页的 `NgThemeSnapshot` 与悬浮玻璃色值，必须补齐 `contentDescription` 和长按提示。书源启用／禁用状态由顶栏书源名称承担，图标栏只表达可执行动作，不在“启用”按钮后绘制选中承载面；书源启用时显示圆圈斜线的“禁用”，禁用后显示圆圈勾选的“启用”。
 
@@ -663,6 +830,8 @@ Provider 试点冻结规格：
 “主题设置 > 抽屉外观”统一控制。水平边距为 0 时抽屉全宽且只保留顶部圆角；边距大于
 0 时使用完整圆角。业务页面不得再自行写死抽屉色值、透明度、外边距或圆角。
 
+阅读配色以当前承载界面为准。直接叠在阅读页上的弹窗和抽屉跟随阅读配色。跳转到全屏页面后，页面和它打开的弹窗使用应用主题，不按跳转来源覆盖配色。
+
 阅读界面有独立的浮层外观体系：阅读样式、更多配置、阅读信息、阅读目录／书签和
 EPUB 排版沿用 `ReadDrawerStyle.themeSnapshot()` 与 `NgGlassSurface + readFloatingGlassStyle()`。
 这些阅读浮层的配色、透明度和主色强度由阅读浮层配置负责；“跟随应用配色”不代表
@@ -685,7 +854,7 @@ View 根节点不得再叠加私有抽屉背景或固定圆角。
 冻结外壳：
 
 - 统一使用 `NgBottomDrawerSurface`／`NgDrawerPalette` 派生的 NG 抽屉材质，不嵌入主题、阅读预设、封面或业务页面背景图。
-- 顶部圆角 28dp，默认展开到屏幕高度约 88%，由 BottomSheet 处理返回、拖拽和安全区。
+- 旧长列表外壳的基准是顶部圆角 28dp、展开约屏高的 88%。Compose 使用实际宿主和抽屉外观配置，不在业务页强制这两个数值。
 - 搜索复用 44dp `NgSearchBar`；Compose 长列表复用 `NgLongDrawerHeader` 的 12dp 紧凑提示线、42dp 标题栏、17sp Medium 标题与 40dp 尾部操作区，普通标题区为 54dp、20sp。
 - 只有搜索、没有其它过滤条件的简单长列表，可以在 compact 标题栏使用 40dp 搜索图标，点击后展开搜索框。
 - 简单长列表展开搜索时也使用透明筛选承载层和无描边白色搜索卡片；推荐由 `NgLongListBottomSheet.useCompactFilterSearchPanel()` 统一处理容器显隐，页面不得另画一套描边搜索框。
