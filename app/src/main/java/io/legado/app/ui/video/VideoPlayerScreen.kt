@@ -42,6 +42,7 @@ import io.legado.app.help.gsyVideo.VideoPlaybackState
 import io.legado.app.model.VideoPlay
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgMessageContent
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -193,7 +194,7 @@ fun VideoPlayerScreen(
                         Column(Modifier.align(Alignment.Center).widthIn(max = 360.dp).padding(horizontal = 20.dp)
                             .background(Color.Black.copy(alpha = .8f), RoundedCornerShape(12.dp)).padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("暂时无法播放", color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+                            Text("暂时无法播放", color = Color.White, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
                             Text(error, Modifier.padding(top = 6.dp), color = Color.White.copy(alpha = .8f),
                                 fontSize = 12.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             VideoTextAction("重试") { VideoPlaybackBridge.retry() }
@@ -314,7 +315,7 @@ private fun ChapterStrip(chapters: List<BookChapter>, selected: Int, onSelect: (
                 .clip(RoundedCornerShape(8.dp)).background(if (selected == index) colors.selectedContainer else colors.cell)
                 .clickable { onSelect(index) }.padding(6.dp), contentAlignment = Alignment.Center) {
                 Text(chapter.title, color = if (selected == index) colors.onAccent else colors.content,
-                    fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium,
+                    style = NgContentTypography.captionName,
                     maxLines = if (volume) 1 else 2, overflow = TextOverflow.Ellipsis)
             }
         }

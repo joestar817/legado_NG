@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -53,7 +55,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,6 +68,7 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -111,6 +116,8 @@ internal fun BookshelfFloatingDock(
         else -> Color.White.copy(alpha = 0.68f)
     }
     val materialStyle = rememberBookshelfDockStyle(surfaceColor, dockBorderColor)
+    val search = stringResource(R.string.search)
+    val sizes = rememberDockSizes(groups, search)
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -125,7 +132,7 @@ internal fun BookshelfFloatingDock(
             NgVisualSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(58.dp),
+                    .height(sizes.height),
                 role = NgMaterialRole.TOP_NAVIGATION,
                 cornerRadius = 12.dp,
                 shape = shape,
@@ -139,11 +146,13 @@ internal fun BookshelfFloatingDock(
                     if (searchPosition == BookshelfFloatingDockSearchPosition.LEFT) {
                         DockAction(
                             iconRes = R.drawable.ic_bookshelf_dock_search,
-                            label = stringResource(R.string.search),
+                            label = search,
+                            sizes = sizes,
                             onClick = onSearchClick
                         )
                     }
                     GroupTrack(
+                        sizes = sizes,
                         groups = groups,
                         selectedIndex = selectedIndex,
                         onGroupClick = onGroupClick,
@@ -153,7 +162,8 @@ internal fun BookshelfFloatingDock(
                     if (searchPosition == BookshelfFloatingDockSearchPosition.RIGHT) {
                         DockAction(
                             iconRes = R.drawable.ic_bookshelf_dock_search,
-                            label = stringResource(R.string.search),
+                            label = search,
+                            sizes = sizes,
                             onClick = onSearchClick
                         )
                     }
@@ -163,18 +173,57 @@ internal fun BookshelfFloatingDock(
     }
 }
 
+private data class DockSizes(val iconSlot: Dp, val height: Dp, val searchWidth: Dp, val groupWidth: Dp)
+
+private val dockSymbolStyle: TextStyle
+    @Composable get() = LocalTextStyle.current.copy(
+        fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
+    )
+
+@Composable
+private fun rememberDockSizes(groups: List<BookshelfDockGroup>, search: String): DockSizes {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = NgContentTypography.smallSummary
+    val symbolStyle = dockSymbolStyle
+    val firstSymbol = remember(groups) {
+        groups.firstOrNull { it.builtInIconRes() == null }?.name?.firstDisplayGrapheme()
+    }
+    // 自定义分组用首字作图标。整栏共用同一行高，滑动或切换分组时不重算。
+    return remember(density, measurer, labelStyle, symbolStyle, search, firstSymbol) {
+        with(density) {
+            val label = measurer.measure(search, labelStyle, maxLines = 1).size
+            val iconSlot = if (firstSymbol == null) {
+                28.dp
+            } else {
+                // 同时包含界面文字，避免首个自定义分组是英文时低估中文首字的行高。
+                val line = measurer.measure(firstSymbol + search, symbolStyle, maxLines = 1).size
+                maxOf(28.dp, line.height.toDp())
+            }
+            DockSizes(
+                iconSlot = iconSlot,
+                height = maxOf(58.dp, iconSlot + label.height.toDp() + 2.dp),
+                searchWidth = maxOf(48.dp, label.width.toDp() + 4.dp),
+                groupWidth = maxOf(MIN_GROUP_ITEM_WIDTH, labelStyle.fontSize.toDp() * 3 + 6.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun DockAction(
+    sizes: DockSizes,
     @DrawableRes iconRes: Int,
     label: String,
     onClick: () -> Unit
 ) {
     val contentColor = floatingDockInactiveContentColor()
     DockItemContent(
+        iconSlot = sizes.iconSlot,
         label = label,
         contentColor = contentColor,
         modifier = Modifier
-            .width(48.dp)
+            .width(sizes.searchWidth)
             .fillMaxHeight()
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
@@ -190,6 +239,7 @@ private fun DockAction(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupTrack(
+    sizes: DockSizes,
     groups: List<BookshelfDockGroup>,
     selectedIndex: Int,
     onGroupClick: (Int) -> Unit,
@@ -198,14 +248,14 @@ private fun GroupTrack(
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxHeight()) {
         if (groups.isEmpty()) return@BoxWithConstraints
-        val visibleItemCount = (maxWidth.value / MIN_GROUP_ITEM_WIDTH.value)
+        val visibleItemCount = (maxWidth.value / sizes.groupWidth.value)
             .toInt()
             .coerceAtLeast(1)
         val scrollable = groups.size > visibleItemCount
         val itemWidth = if (scrollable) {
             maxWidth / visibleItemCount.toFloat()
         } else {
-            minOf(MIN_GROUP_ITEM_WIDTH, maxWidth)
+            minOf(sizes.groupWidth, maxWidth)
         }
         val listState = rememberLazyListState()
         val snapFlingBehavior = rememberSnapFlingBehavior(listState, SnapPosition.Start)
@@ -227,6 +277,7 @@ private fun GroupTrack(
                     key = { _, item -> item.groupId }
                 ) { index, group ->
                     GroupItem(
+                        iconSlot = sizes.iconSlot,
                         group = group,
                         selected = index == selectedIndex,
                         width = itemWidth,
@@ -242,6 +293,7 @@ private fun GroupTrack(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GroupItem(
+    iconSlot: Dp,
     group: BookshelfDockGroup,
     selected: Boolean,
     width: Dp,
@@ -254,6 +306,7 @@ private fun GroupItem(
         floatingDockInactiveContentColor()
     }
     DockItemContent(
+        iconSlot = iconSlot,
         label = group.name,
         contentColor = contentColor,
         labelWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
@@ -277,6 +330,7 @@ private fun GroupItem(
 
 @Composable
 private fun DockItemContent(
+    iconSlot: Dp,
     label: String,
     contentColor: Color,
     modifier: Modifier = Modifier,
@@ -289,7 +343,7 @@ private fun DockItemContent(
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(iconSlot),
             contentAlignment = Alignment.Center
         ) {
             iconContent()
@@ -297,15 +351,14 @@ private fun DockItemContent(
         Text(
             text = label,
             color = contentColor,
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            style = NgContentTypography.smallSummary,
             fontWeight = labelWeight,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(14.dp)
+                .heightIn(min = 14.dp)
         )
     }
 }
@@ -337,9 +390,8 @@ private fun GroupIcon(group: BookshelfDockGroup, selected: Boolean) {
         Text(
             text = remember(group.name) { group.name.firstDisplayGrapheme() },
             color = iconTint,
-            fontSize = 18.sp,
-            lineHeight = 22.sp,
-            fontWeight = FontWeight.Medium,
+            style = dockSymbolStyle,
+            maxLines = 1,
             modifier = Modifier.offset(y = (-1).dp)
         )
     }

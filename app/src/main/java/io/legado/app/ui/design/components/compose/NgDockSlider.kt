@@ -87,8 +87,8 @@ private fun BoundLabel(text: String) {
         text = text,
         color = Color(NgTheme.colors.onSurfaceVariant),
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 10.sp,
-            lineHeight = 12.sp,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
             fontWeight = FontWeight.Normal
         )
     )

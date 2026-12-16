@@ -513,7 +513,7 @@ private fun ContentEditorTopBar(
                     text = chapterTitle,
                     color = contentColor,
                     fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

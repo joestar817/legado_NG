@@ -83,7 +83,7 @@ class RssFavoritesDialog() : DialogFragment() {
                             text = stringResource(R.string.favorite),
                             color = Color(NgTheme.colors.onSurface),
                             fontSize = 20.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
                         NgFormField(
                             label = stringResource(R.string.title),

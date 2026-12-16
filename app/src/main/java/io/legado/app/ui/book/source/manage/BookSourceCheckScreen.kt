@@ -49,6 +49,7 @@ import io.legado.app.model.CheckSourceResultKind
 import io.legado.app.model.CheckSourceStage
 import io.legado.app.model.CheckSourceTaskState
 import io.legado.app.model.CheckSourceTaskStatus
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
@@ -480,10 +481,9 @@ private fun BookSourceCheckResultRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.sourceName,
+                    modifier = Modifier.weight(1f, fill = false),
                     color = Color(NgTheme.colors.onSurface),
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = NgContentTypography.cardName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -545,8 +545,7 @@ private fun CheckSourceTypeTag(sourceType: Int) {
             text = text,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
             color = Color(NgTheme.colors.primary),
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
+            style = NgContentTypography.compactLabel,
             maxLines = 1,
         )
     }

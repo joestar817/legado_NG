@@ -55,6 +55,7 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
@@ -334,8 +335,7 @@ private fun ChangeChapterSourceHeader(
             text = title,
             modifier = Modifier.weight(1f),
             color = Color(colors.onSurface),
-            fontSize = 19.sp,
-            fontWeight = FontWeight.Bold,
+            style = NgContentTypography.chapterName,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

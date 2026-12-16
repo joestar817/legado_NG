@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -107,6 +109,7 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
@@ -925,8 +928,7 @@ private fun SearchResultList(
                         Text(
                             text = target.chapterTitle,
                             color = contentColor,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = NgContentTypography.chapterName,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -1064,11 +1066,11 @@ private fun SearchChapterFastNavigator(
     var lastDraggedOrdinal by remember { mutableStateOf<Int?>(null) }
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val chapterTitleStyle = TextStyle(
-        fontFamily = NgTheme.fontFamily,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.Medium,
+    val chapterTitleStyle = NgContentTypography.denseListName
+    val countStyle = LocalTextStyle.current.copy(
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Normal,
     )
     val trackInsetPx = with(density) { 12.dp.toPx() }
     val latestTargets by rememberUpdatedState(targets)
@@ -1197,7 +1199,7 @@ private fun SearchChapterFastNavigator(
 
         draggedOrdinal?.let { ordinal ->
             val target = targets.getOrNull(ordinal) ?: return@let
-            val measuredTitleWidthPx = remember(target.chapterTitle, chapterTitleStyle) {
+            val measuredTitleWidthPx = remember(textMeasurer, target.chapterTitle, chapterTitleStyle) {
                 textMeasurer.measure(
                     text = AnnotatedString(target.chapterTitle),
                     style = chapterTitleStyle,
@@ -1221,8 +1223,36 @@ private fun SearchChapterFastNavigator(
                 minBubbleWidthPx,
                 maxBubbleWidthPx,
             )
-            val bubbleHeight = if (titleWraps) 80.dp else 64.dp
-            val bubbleHeightPx = with(density) { bubbleHeight.toPx() }
+            val count = stringResource(R.string.search_chapter_result_count, target.resultCount)
+            val titleLines = if (titleWraps) 2 else 1
+            val startPadding = 14.dp
+            val endPadding = 20.dp
+            val dotSize = 6.dp
+            val dotGap = 8.dp
+            val countGap = 2.dp
+            // 章名和命中数共用文字起点。按实际行框计算高度，再决定指针与气泡位置。
+            val bubbleHeightPx = remember(
+                textMeasurer, density, target.chapterTitle, count, chapterTitleStyle, countStyle, bubbleWidthPx, titleLines,
+            ) {
+                with(density) {
+                    val textWidth = bubbleWidthPx.roundToInt() - startPadding.roundToPx() - endPadding.roundToPx() -
+                        dotSize.roundToPx() - dotGap.roundToPx()
+                    val textBounds = Constraints(maxWidth = textWidth.coerceAtLeast(1))
+                    val titleHeight = textMeasurer.measure(
+                        target.chapterTitle, style = chapterTitleStyle, maxLines = titleLines,
+                        overflow = TextOverflow.Ellipsis, constraints = textBounds,
+                    ).size.height
+                    val countHeight = textMeasurer.measure(
+                        count, style = countStyle, maxLines = 1, constraints = textBounds,
+                    ).size.height
+                    val minHeight = if (titleWraps) 80.dp else 64.dp
+                    maxOf(
+                        minHeight.roundToPx(),
+                        titleHeight + countGap.roundToPx() + countHeight + 16.dp.roundToPx(),
+                    ).toFloat()
+                }
+            }
+            val bubbleHeight = with(density) { bubbleHeightPx.toDp() }
             val bubbleMarginPx = with(density) { 8.dp.toPx() }
             val preferredTailCenterPx = bubbleHeightPx * 0.72f
             val bubbleTopPx = (pointerCenterYPx - preferredTailCenterPx).coerceIn(
@@ -1254,7 +1284,7 @@ private fun SearchChapterFastNavigator(
                     shadowElevation = 3.dp,
                     depthEdge = Color.Transparent,
                 ),
-                contentPadding = PaddingValues(start = 14.dp, end = 20.dp),
+                contentPadding = PaddingValues(start = startPadding, end = endPadding),
             ) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -1272,27 +1302,26 @@ private fun SearchChapterFastNavigator(
                                 .then(
                                     if (titleWraps) Modifier.offset(y = 6.dp) else Modifier
                                 )
-                                .size(6.dp)
+                                .size(dotSize)
                                 .clip(CircleShape)
                                 .background(accentColor),
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(dotGap))
                         Text(
                             text = target.chapterTitle,
                             color = Color(NgTheme.colors.onSurface),
                             style = chapterTitleStyle,
-                            maxLines = if (titleWraps) 2 else 1,
+                            maxLines = titleLines,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Text(
-                        text = stringResource(
-                            R.string.search_chapter_result_count,
-                            target.resultCount,
-                        ),
+                        text = count,
                         color = mutedColor.copy(alpha = 0.82f),
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 14.dp, top = 2.dp),
+                        style = countStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = dotSize + dotGap, top = countGap),
                     )
                 }
             }

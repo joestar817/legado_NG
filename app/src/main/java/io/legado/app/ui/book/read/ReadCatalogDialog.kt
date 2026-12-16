@@ -122,6 +122,7 @@ import io.legado.app.ui.book.toc.TocViewModel
 import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
 import io.legado.app.ui.design.components.compose.LocalNgPaneBounds
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgDrawerThemeProvider
 import io.legado.app.ui.design.components.compose.NgBookCover
@@ -1434,8 +1435,8 @@ private fun CompactCatalogBookHeader(book: Book, contentColor: Color, mutedColor
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(book.name, color = contentColor, fontSize = 16.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(book.name, color = contentColor, style = NgContentTypography.listName,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (book.author.isNotBlank()) {
                 Spacer(Modifier.height(5.dp))
                 Text(book.author, color = mutedColor, fontSize = 12.sp,
@@ -2037,8 +2038,7 @@ internal fun NgCatalogChapterRow(
                     Text(
                         text = wordCount,
                         color = if (current) currentChapterColor else mutedColor.copy(alpha = 0.82f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                        style = NgContentTypography.smallSummary,
                         maxLines = 1,
                     )
                 }
@@ -2121,8 +2121,8 @@ internal fun DenseCatalogChapterRow(
                 } else {
                     if (wordCount != null) {
                         Spacer(Modifier.width(8.dp))
-                        Text(wordCount, color = mutedColor, fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(wordCount, color = mutedColor, style = NgContentTypography.smallSummary,
+                            maxLines = 1)
                     }
                     if (showCacheState && !cached && !chapter.isVolume) {
                         Spacer(Modifier.width(6.dp))
@@ -2462,8 +2462,7 @@ internal fun NgCatalogBookmarkCard(
             text = bookmark.chapterName,
             modifier = Modifier.fillMaxWidth(),
             color = contentColor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            style = NgContentTypography.compactCardName,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -2527,7 +2526,7 @@ internal fun NgCatalogBookmarkCard(
                         text = stringResource(R.string.bookmark_note),
                         color = Color(NgTheme.colors.secondary),
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.weight(1f))
                     Icon(

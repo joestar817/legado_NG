@@ -45,11 +45,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import java.util.UUID
@@ -247,7 +247,7 @@ private fun HomeWidgetPreviewCard(
         if (selected == null) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f), color = Color(NgTheme.colors.onSurface),
-                    fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                    fontSize = 14.sp, lineHeight = 20.sp, fontWeight = NgContentTypography.nameWeight)
             }
             if (inUse != null) {
                 Text(stringResource(if (inUse) R.string.home_widget_in_use else R.string.home_widget_not_in_use),
@@ -257,7 +257,7 @@ private fun HomeWidgetPreviewCard(
         } else {
             Text(title, Modifier.fillMaxWidth().padding(top = 8.dp),
                 color = Color(NgTheme.colors.onSurface), textAlign = TextAlign.Center,
-                fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                fontSize = 14.sp, lineHeight = 20.sp, fontWeight = NgContentTypography.nameWeight)
         }
     }
 }

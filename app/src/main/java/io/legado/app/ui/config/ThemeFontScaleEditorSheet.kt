@@ -99,7 +99,7 @@ internal fun ThemeFontScaleEditorSheet(
                         color = Color(snapshot.colors.onSurface),
                         fontSize = 21.sp,
                         lineHeight = 25.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center
                     )
                     NgThemeSheetSaveButton(

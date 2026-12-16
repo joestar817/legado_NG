@@ -55,6 +55,7 @@ import io.legado.app.help.ai.AiExternalSearchStore
 import io.legado.app.help.ai.AiWebRoutingMode
 import io.legado.app.ui.design.components.NgStatusTagSpec
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFloatingTabBar
 import io.legado.app.ui.design.components.compose.NgFloatingTabBarVariant
@@ -343,9 +344,7 @@ private fun AssistantWebServiceCard(
                 Text(
                     text = service.displayName,
                     color = ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
-                    fontSize = 16.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                    style = NgContentTypography.cardName,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     tags.forEach { NgStatusTag(it) }

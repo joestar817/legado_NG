@@ -57,6 +57,7 @@ import io.legado.app.ui.book.read.config.ReadChoicePopup
 import io.legado.app.ui.book.read.config.ReadConfigDock
 import io.legado.app.ui.book.read.config.ReadMoreConfigOption
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgMangaPanelTheme
 import kotlin.math.roundToInt
@@ -149,7 +150,7 @@ private fun MangaTopMenu(state: MangaReaderState, onAction: (MangaAction) -> Uni
     NgGlassSurface(Modifier.statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp)
         .fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         style = NgGlassDefaults.mangaPanelStyle(), role = NgMaterialRole.MANGA_PANEL) {
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             MangaIcon(R.drawable.ic_chevron_left_search, "返回") { onAction(MangaAction.BACK) }
             Text(state.bookName, Modifier.weight(1f).padding(start = 6.dp).clickable { onAction(MangaAction.INFO) },
                 fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -159,17 +160,18 @@ private fun MangaTopMenu(state: MangaReaderState, onAction: (MangaAction) -> Uni
         }
         if (AppConfig.showReadTitleBarAddition) {
             MangaDivider(Modifier.padding(horizontal = 10.dp))
-            Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 10.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(state.chapterName, Modifier.weight(1f).combinedClickable(
                     onClick = { onAction(MangaAction.OPEN_WEB) }, onLongClick = { onAction(MangaAction.WEB_MODE) }),
-                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(NgTheme.colors.onSurface))
-                Box(Modifier.widthIn(max = 144.dp).fillMaxHeight()
+                    style = NgContentTypography.captionName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = Color(NgTheme.colors.onSurface))
+                Box(Modifier.widthIn(max = 144.dp).heightIn(min = 28.dp)
                     .semantics { if (!state.sourceEnabled) stateDescription = sourceDisabledDescription }
                     .clickable(enabled = state.sourceAvailable, role = Role.Button) { sourceMenuExpanded = true },
                     contentAlignment = Alignment.CenterEnd) {
                     Text(state.sourceName,
-                        fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        style = NgContentTypography.captionName,
                         color = Color(if (state.sourceEnabled) NgTheme.colors.secondary else NgTheme.colors.onSurfaceVariant),
                         textDecoration = if (state.sourceEnabled) TextDecoration.None else TextDecoration.LineThrough,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)

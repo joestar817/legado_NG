@@ -74,6 +74,7 @@ import io.legado.app.help.ai.sharedModelEfforts
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgFormField
@@ -467,9 +468,7 @@ private fun AiModelIntro(
                         text = model.safeDisplayName().ifBlank { info.name?.value ?: model.displayName() },
                         modifier = Modifier.fillMaxWidth().padding(end = if (officialPage != null) 24.dp else 0.dp),
                         color = Color(NgTheme.colors.onSurface),
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = NgContentTypography.cardName,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

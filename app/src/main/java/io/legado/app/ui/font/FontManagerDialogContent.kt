@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,6 +33,7 @@ import io.legado.app.help.font.FontFileEntry
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgCheckboxVariant
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDotsLoadingIndicator
 import io.legado.app.ui.design.components.compose.ngDialogContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
@@ -75,9 +75,7 @@ internal fun FontManagerDialogContent(
                 "本地字体",
                 Modifier.weight(1f),
                 color = Color(colors.onSurface),
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NgContentTypography.longListHeader,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -239,8 +237,7 @@ private fun FontManagerDialogRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                asset.name, color = Color(colors.onSurface), fontSize = 15.sp,
-                lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+                asset.name, color = Color(colors.onSurface), style = NgContentTypography.compactCardName,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(

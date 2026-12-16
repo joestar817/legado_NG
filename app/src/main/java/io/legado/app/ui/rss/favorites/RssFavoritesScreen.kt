@@ -31,13 +31,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.RssStar
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
@@ -198,7 +198,7 @@ private fun RssFavoriteRow(
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = NgContentTypography.nameWeight,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )

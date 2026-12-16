@@ -65,11 +65,11 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
@@ -319,10 +319,8 @@ internal fun AiModelSelectionSheet(
                 text = state.title,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
                 color = ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
+                style = NgContentTypography.longListHeader,
                 letterSpacing = 0.sp,
-                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -736,10 +734,8 @@ private fun AiModelSelectionCard(
                 Text(
                     text = model.name,
                     color = ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
-                    fontSize = 16.sp,
-                    lineHeight = 19.sp,
+                    style = NgContentTypography.listName,
                     letterSpacing = 0.sp,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

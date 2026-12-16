@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -324,9 +325,13 @@ private fun NgBookshelfManageCoverCard(
         .joinToString(" · ")
     val cardColor = colorResource(R.color.ng_surface_card).copy(alpha = 1f)
 
+    // 保留原来的 76dp 基线。大字号时由书名、说明和缓存行共同决定卡片高度。
+    val minCardHeight = 76.dp
+    val verticalInset = 7.dp
+    val minContentHeight = minCardHeight - verticalInset * 2
     val cardModifier = modifier
         .fillMaxWidth()
-        .height(76.dp)
+        .heightIn(min = minCardHeight)
         .clip(shape)
         .then(
             if (selected) {
@@ -345,8 +350,8 @@ private fun NgBookshelfManageCoverCard(
     val cardContent: @Composable BoxScope.() -> Unit = {
         Row(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
+                .fillMaxWidth()
+                .padding(start = 10.dp, top = verticalInset, bottom = verticalInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -365,7 +370,7 @@ private fun NgBookshelfManageCoverCard(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .heightIn(min = minContentHeight)
                     .padding(start = 12.dp, top = 1.dp, bottom = 1.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -375,7 +380,7 @@ private fun NgBookshelfManageCoverCard(
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 15.sp,
                     lineHeight = 18.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -427,7 +432,7 @@ private fun NgBookshelfManageCoverCard(
             Box(
                 modifier = dragHandleModifier
                     .width(32.dp)
-                    .fillMaxHeight()
+                    .heightIn(min = minContentHeight)
                     .semantics {
                         if (dragHandleEnabled) contentDescription = dragHandleContentDescription
                     },

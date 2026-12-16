@@ -3,7 +3,7 @@ package io.legado.app.ui.book.bgm
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -14,9 +14,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.legado.app.help.bgm.MusicPlatform
 import io.legado.app.help.bgm.MusicTrack
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Catalogue metadata only: a badge never grants or denies playback. */
@@ -33,9 +33,9 @@ internal fun BgmTrackVipBadge(track: MusicTrack) {
     val decoration = if (track.platform == MusicPlatform.QQ) {
         Modifier.background(color.copy(alpha = .1f), shape)
     } else Modifier.border(.6.dp, color.copy(alpha = .8f), shape)
-    Box(Modifier.height(14.dp).then(decoration).padding(horizontal = 4.dp)
+    Box(Modifier.heightIn(min = 14.dp).then(decoration).padding(horizontal = 4.dp)
         .clearAndSetSemantics { contentDescription = "VIP歌曲" }, Alignment.Center) {
-        Text("VIP", color = color, fontSize = 10.sp, lineHeight = 12.sp,
+        Text("VIP", color = color, style = NgContentTypography.compactLabel,
             maxLines = 1, softWrap = false)
     }
 }

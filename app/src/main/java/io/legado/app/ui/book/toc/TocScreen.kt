@@ -73,6 +73,7 @@ import io.legado.app.help.book.isVideo
 import io.legado.app.help.config.NgThemeModeStore
 import io.legado.app.ui.book.read.CatalogVipIcon
 import io.legado.app.ui.design.components.compose.NgBookCover
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -330,9 +331,7 @@ private fun TocBookIdentity(book: Book, compact: Boolean) {
                 text = if (book.author.isBlank()) book.name else "${book.name} · ${book.author}",
                 modifier = Modifier.weight(1f),
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NgContentTypography.compactCardName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -343,9 +342,7 @@ private fun TocBookIdentity(book: Book, compact: Boolean) {
             Text(
                 text = book.name,
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 16.sp,
-                lineHeight = 22.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = NgContentTypography.headerName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -811,9 +808,7 @@ private fun TocBookmarkRow(
         Text(
             text = bookmark.chapterName,
             color = colorResource(R.color.primaryText),
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = NgContentTypography.compactCardName,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

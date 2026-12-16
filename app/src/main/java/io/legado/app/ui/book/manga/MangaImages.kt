@@ -296,7 +296,8 @@ private fun MangaContinuousImages(ui: MangaReaderState, onPage: (BaseMangaPage) 
                     if (ui.horizontal) modifier.height(viewportHeight / ui.scale.coerceAtMost(1f)) else modifier,
                     imageRatios = imageRatios)
                 else if (page is ReaderLoading) Box(modifier.height(if (page.isVolume) viewportHeight else 96.dp), Alignment.Center) {
-                    Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp, lineHeight = 20.sp)
                 }
             }
             // Rebase a visible tail onto newly appended chapter content instead of anchoring past it.

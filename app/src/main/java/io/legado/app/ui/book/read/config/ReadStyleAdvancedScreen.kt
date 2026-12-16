@@ -946,7 +946,7 @@ internal fun AdvancedEditorHeader(
             modifier = Modifier.padding(start = 2.dp).weight(1f),
             color = contentColor,
             fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1014,7 +1014,7 @@ private fun AdvancedSectionLabel(label: String, accentColor: Color) {
         modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
         color = accentColor,
         fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
     )
 }
 

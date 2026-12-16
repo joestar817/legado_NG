@@ -20,7 +20,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -37,6 +36,7 @@ import io.legado.app.help.bgm.BgmPlaybackState
 import io.legado.app.help.bgm.BgmPlaybackStatus
 import io.legado.app.help.bgm.BgmRepository
 import io.legado.app.help.bgm.BgmSettings
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.LocalNgPaneBounds
 import io.legado.app.ui.design.components.compose.NgSlider
@@ -75,12 +75,13 @@ internal fun BgmListeningDock(
     LaunchedEffect(canSeek) { if (!canSeek) seekPosition = null }
 
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp)) {
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             BgmCover(track?.coverUrl.orEmpty(), Modifier.size(42.dp), cornerRadius = 7.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(track?.title ?: "未选择音乐", color = Color(NgTheme.colors.onSurface), fontSize = 15.sp,
-                    lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                Text(track?.title ?: "未选择音乐", color = Color(NgTheme.colors.onSurface),
+                    style = NgContentTypography.compactCardName,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis, fontFamily = NgTheme.fontFamily)
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -142,7 +143,7 @@ private fun ListeningAction(icon: Int, description: String, enabled: Boolean, on
 
 @Composable
 private fun ListeningTime(text: String) {
-    Text(text, color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 10.sp, lineHeight = 14.sp,
+    Text(text, color = Color(NgTheme.colors.onSurfaceVariant), style = NgContentTypography.smallSummary,
         maxLines = 1, modifier = Modifier.widthIn(min = 24.dp))
 }
 

@@ -166,7 +166,7 @@ internal fun ThemeInterfaceFontEditorSheet(
                             tint = Color(NgTheme.colors.primary).copy(alpha = if (customTab) 1f else .38f))
                     }
                     Text(stringResource(R.string.interface_font), Modifier.weight(1f), color = color,
-                        fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        fontSize = 21.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                     Spacer(Modifier.width(44.dp))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -201,19 +201,23 @@ internal fun ThemeInterfaceFontEditorSheet(
                     }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(rows, key = { it.uri }) { font ->
-                        val fontTypeface by produceState<Typeface?>(
-                            font.uri.takeIf { it in NgInterfaceFontStore.systemChoices }?.let(NgInterfaceFontStore::systemTypeface),
-                            font.uri,
-                            if (choice == font.uri) fontRevision else 0L,
-                            loadingList,
-                        ) {
-                            if (loadingList) return@produceState
-                            value = runCatching { NgInterfaceFontStore.load(context, font.uri).typeface }
-                                .onFailure { if (it is CancellationException) throw it }.getOrNull()
-                        }
-                        val displayedTypeface = fontTypeface
-                        val displayedFontFamily = remember(displayedTypeface) {
-                            displayedTypeface?.let(::FontFamily)
+                        val selected = choice == font.uri
+                        val displayedFontFamily = if (customTab && selected) {
+                            // 已选字体已随主题生效。同一文件重新加载时，名称和示例直接跟随当前界面字体。
+                            NgTheme.fontFamily
+                        } else {
+                            val fontTypeface by produceState<Typeface?>(
+                                font.uri.takeIf { it in NgInterfaceFontStore.systemChoices }
+                                    ?.let(NgInterfaceFontStore::systemTypeface),
+                                font.uri,
+                                loadingList,
+                            ) {
+                                if (loadingList) return@produceState
+                                value = runCatching { NgInterfaceFontStore.load(context, font.uri).typeface }
+                                    .onFailure { if (it is CancellationException) throw it }.getOrNull()
+                            }
+                            val preview = fontTypeface
+                            remember(preview) { preview?.let(::FontFamily) }
                         }
                         val file = font.source
                         val deleteAction: (@Composable () -> Unit)? = if (file != null && customTab) {
@@ -258,7 +262,7 @@ internal fun ThemeInterfaceFontEditorSheet(
                         NgManagementListCard(
                             title = font.name,
                             trailingContent = deleteAction,
-                            selected = choice == font.uri,
+                            selected = selected,
                             containerColor = ngDrawerContentCardColor(),
                             titleColor = Color(NgTheme.colors.onSurface),
                             titleFontFamily = displayedFontFamily,

@@ -37,6 +37,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.bgm.*
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -97,7 +98,7 @@ internal fun BgmListeningLayout(
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("背景音乐", Modifier.weight(1f), color = Color(NgTheme.colors.onSurface),
-                    fontFamily = NgTheme.fontFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    fontFamily = NgTheme.fontFamily, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 NgSwitchControl(settings.enabled, { BgmRepository.setEnabled(it) },
                     enabled = settings.queue.isNotEmpty(),
                     modifier = Modifier.semantics { contentDescription = "启用背景音乐" })
@@ -230,7 +231,7 @@ internal fun BgmListeningQueue(
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(track.title, color = Color(if (selected) NgTheme.colors.primary else NgTheme.colors.onSurface),
-                                fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                                style = NgContentTypography.compactCardName, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, fontFamily = NgTheme.fontFamily)
                             Spacer(Modifier.height(4.dp))
                             Row(verticalAlignment = Alignment.CenterVertically,

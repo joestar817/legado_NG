@@ -98,7 +98,7 @@ internal fun BgmListeningLibraryHeader(
             verticalAlignment = Alignment.CenterVertically) {
             if (playlist != null) {
                 BgmListeningToolbarAction(R.drawable.ic_chevron_left_search, "返回歌单", onBack, enabled)
-                BgmText(playlist.title, Modifier.weight(1f), strong = true)
+                BgmText(playlist.title, Modifier.weight(1f))
                 BgmText("${playlist.trackCount} 首", Modifier.padding(start = 8.dp, end = 4.dp), secondary = true)
                 menu()
             } else {

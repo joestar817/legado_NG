@@ -75,6 +75,7 @@ import io.legado.app.ui.design.components.compose.NgActionListDialog
 import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
@@ -688,7 +689,7 @@ private fun NgMd3ThemeImportPreviewSheet(
                     color = Color(snapshot.colors.onSurface),
                     fontSize = 20.sp,
                     lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 Column(
                     modifier = Modifier
@@ -703,7 +704,7 @@ private fun NgMd3ThemeImportPreviewSheet(
                         color = Color(snapshot.colors.onSurface),
                         fontSize = 18.sp,
                         lineHeight = 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = NgContentTypography.nameWeight,
                     )
                     ThemeColorPreview(
                         lightColors = intArrayOf(light.primary, light.secondary, light.background),

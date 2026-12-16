@@ -119,6 +119,7 @@ import io.legado.app.ui.design.components.compose.NgActionListDialog
 import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -757,7 +758,7 @@ private fun BookInfoHeroCard(
                         color = colorResource(R.color.primaryText),
                         fontSize = if (landscape) 18.sp else 17.sp,
                         lineHeight = if (landscape) 24.sp else 22.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = if (landscape) 2 else 1,
                         overflow = if (landscape) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
@@ -1031,7 +1032,7 @@ internal fun BookInfoIntro(
                     color = colorResource(R.color.primaryText),
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
             }
             state.introRevision
@@ -1148,7 +1149,7 @@ private fun BookInfoCharacterHeader(
                 color = titleColor,
                 fontSize = if (overArtwork) 10.sp else 15.sp,
                 lineHeight = if (overArtwork) 12.sp else 18.sp,
-                fontWeight = if (overArtwork) FontWeight.Medium else FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1168,7 +1169,7 @@ private fun BookInfoCharacterHeader(
                     color = linkColor,
                     fontSize = if (overArtwork) 10.sp else 13.sp,
                     lineHeight = if (overArtwork) 12.sp else 16.sp,
-                    fontWeight = if (overArtwork) FontWeight.Medium else FontWeight.SemiBold,
+                    fontWeight = if (overArtwork) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                 )
                 Icon(
@@ -1341,7 +1342,7 @@ private fun BookInfoCharacterCard(
                         color = Color.White,
                         fontSize = 18.sp,
                         lineHeight = 20.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = NgContentTypography.nameWeight,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1351,8 +1352,7 @@ private fun BookInfoCharacterCard(
                             modifier = Modifier.background(Color(0xA33E567C), CircleShape)
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                             color = Color.White,
-                            fontSize = 10.sp,
-                            lineHeight = 11.sp,
+                            style = NgContentTypography.compactLabel,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1417,7 +1417,7 @@ private fun BookInfoOtherWorks(
                 modifier = Modifier.weight(1f),
                 color = colorResource(R.color.primaryText),
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
             )
             IconButton(
                 onClick = { onEvent(BookInfoUiEvent.RefreshOtherWorks) },

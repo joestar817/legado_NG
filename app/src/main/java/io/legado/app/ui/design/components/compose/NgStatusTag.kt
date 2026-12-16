@@ -3,7 +3,6 @@ package io.legado.app.ui.design.components.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,7 +35,7 @@ import io.legado.app.ui.design.theme.NgTheme
 @Composable
 fun NgStatusTag(
     spec: NgStatusTagSpec,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     NgStatusTag(
         text = spec.text.toString(),
@@ -120,11 +120,10 @@ fun NgStatusTag(
             Color(NgColorMath.readableContentColor(background, stronger))
         }
     } else labelColor
-    val height = if (wrapText) Modifier.heightIn(min = metrics.height.dp)
-        else Modifier.height(metrics.height.dp)
+    // 单行标签也可以随字体增高。是否允许换行仍由 wrapText 决定。
     Box(
         modifier = modifier
-            .then(height)
+            .heightIn(min = metrics.height.dp)
             .defaultMinSize(minWidth = metrics.minWidth.dp)
             .clip(RoundedCornerShape(metrics.cornerRadius.dp))
             .background(containerColor)
@@ -135,6 +134,7 @@ fun NgStatusTag(
             text = text,
             color = contentColor,
             fontSize = metrics.textSize.sp,
+            fontWeight = FontWeight.Normal,
             lineHeight = metrics.lineHeight.sp,
             maxLines = if (wrapText) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis

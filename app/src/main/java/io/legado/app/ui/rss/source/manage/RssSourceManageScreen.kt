@@ -6,14 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +51,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.RssSource
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -494,22 +494,15 @@ private fun RssSourceManagePanel(
         }
     )
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 14.dp, top = 4.dp, end = 14.dp, bottom = 8.dp)
     ) {
         val headerHeight = 44.dp
         val dividerHeight = 0.6.dp
-        val bodyHeight = if (orderedSources.isEmpty()) {
-            132.dp
-        } else {
-            70.dp * orderedSources.size.toFloat() +
-                dividerHeight * (orderedSources.size - 1).coerceAtLeast(0).toFloat()
-        }
-        val panelHeight = minOf(maxHeight, headerHeight + dividerHeight + bodyHeight)
         NgGlassSurface(
-            modifier = Modifier.fillMaxWidth().height(panelHeight),
+            modifier = Modifier.fillMaxWidth(),
             role = NgMaterialRole.CONTENT,
             shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
             style = NgGlassDefaults.bookDetailStyle(
@@ -520,7 +513,7 @@ private fun RssSourceManagePanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(headerHeight)
+                    .heightIn(min = headerHeight)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -530,7 +523,7 @@ private fun RssSourceManagePanel(
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 15.sp,
                     lineHeight = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -551,12 +544,12 @@ private fun RssSourceManagePanel(
             if (orderedSources.isEmpty()) {
                 RssEmptyState(
                     text = stringResource(R.string.empty),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.height(132.dp)
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(1f, fill = false)
                         .ngSlideSelect(
                             state = slideSelectState,
                             enabled = orderedSources.isNotEmpty() &&
@@ -632,7 +625,7 @@ private fun RssSourceManageRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp),
+                .heightIn(min = 70.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NgCheckbox(
@@ -644,7 +637,7 @@ private fun RssSourceManageRow(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .heightIn(min = 70.dp)
                     .then(bodyDragModifier ?: Modifier),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -659,9 +652,7 @@ private fun RssSourceManageRow(
                     Text(
                         text = source.sourceName,
                         color = Color(NgTheme.colors.onSurface),
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = NgContentTypography.compactListName,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -670,6 +661,7 @@ private fun RssSourceManageRow(
                         modifier = Modifier.padding(top = 2.dp),
                         color = Color(NgTheme.colors.onSurfaceVariant),
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.Normal,
                         lineHeight = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis

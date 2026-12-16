@@ -73,6 +73,7 @@ import io.legado.app.ui.book.search.SearchBookCover
 import io.legado.app.ui.book.search.SearchCoverBitmapCache
 import io.legado.app.ui.book.search.SearchResultCard
 import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
@@ -850,7 +851,7 @@ private fun ExploreContentToolbar(
             modifier = Modifier.weight(1f),
             color = colorResource(R.color.primaryText),
             fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -983,12 +984,10 @@ private fun ExploreBookGridCard(
         Text(
             text = book.name,
             color = colorResource(R.color.primaryText),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            style = NgContentTypography.captionName,
             maxLines = 2,
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 18.sp
         )
         Text(
             text = book.author,

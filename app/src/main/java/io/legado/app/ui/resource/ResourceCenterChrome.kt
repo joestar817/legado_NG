@@ -39,6 +39,7 @@ import io.legado.app.R
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgButtonShapeVariant
 import io.legado.app.ui.design.components.compose.NgButton
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgDotsLoadingIndicator
 import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
@@ -139,7 +140,8 @@ internal fun ResourceCollectionTabs(
     val titleStyle = LocalTextStyle.current.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium)
     val titleSize = textMeasurer.measure("资源库", titleStyle).size
     val badgeText = if (updatesCount > 99) "99+" else updatesCount.toString()
-    val badgeSize = textMeasurer.measure(badgeText, LocalTextStyle.current.copy(fontSize = 10.sp)).size
+    val badgeStyle = NgContentTypography.compactLabel
+    val badgeSize = textMeasurer.measure(badgeText, badgeStyle, maxLines = 1).size
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         val tabWidth = maxWidth / 3
         val titleWidth = minOf(with(density) { titleSize.width.toDp() }, tabWidth - 8.dp)
@@ -181,7 +183,7 @@ internal fun ResourceCollectionTabs(
                                 .width(badgeWidth).clearAndSetSemantics {},
                             containerColor = Color(NgTheme.colors.primary),
                             contentColor = Color.White,
-                        ) { Text(badgeText, color = Color.White, fontSize = 10.sp, maxLines = 1) }
+                        ) { Text(badgeText, color = Color.White, style = badgeStyle, maxLines = 1) }
                     }
                     if (showLoading) {
                         val indicatorX = if (decorationAbove) 4.dp else (tabWidth - titleWidth) / 2 - 20.dp

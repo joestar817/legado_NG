@@ -216,7 +216,7 @@ internal fun BgmOnlineLibraryScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             BgmCover(playlist.coverUrl, Modifier.size(64.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                BgmText(playlist.title, strong = true)
+                                BgmText(playlist.title)
                                 BgmText("${playlist.trackCount} 首", secondary = true)
                             }
                         }

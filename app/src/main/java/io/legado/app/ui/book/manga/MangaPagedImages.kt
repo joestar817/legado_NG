@@ -348,7 +348,8 @@ private fun MangaPagedSurface(ui: MangaReaderState, index: Int, height: androidx
     val page = ui.pages.getOrNull(index)
     if (page is MangaPage) MangaImage(page, ui, height, modifier, paged = true)
     else Box(modifier.background(colorResource(R.color.book_ant_10)), Alignment.Center) {
-        if (page is ReaderLoading) Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        if (page is ReaderLoading) Text(page.mMessage.orEmpty(), color = Color.White, fontWeight = FontWeight.Normal,
+            fontSize = 14.sp, lineHeight = 20.sp)
         else Row(Modifier.clickable(enabled = ui.tailRetry, onClick = onRetryTail), verticalAlignment = Alignment.CenterVertically) {
             if (ui.tailLoading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
             Text(ui.tailMessage, Modifier.padding(8.dp), color = Color.White, fontSize = 14.sp)

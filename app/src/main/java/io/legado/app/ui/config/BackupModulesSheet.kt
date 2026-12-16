@@ -37,7 +37,7 @@ internal fun BackupModulesSheet(onDismiss: () -> Unit) {
         NgBottomDrawerSurface(Modifier.fillMaxWidth()) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Text("备份清单", color = Color(NgTheme.colors.onSurface), fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 16.dp))
+                    fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 16.dp))
                 NgCompactSettingsGroup {
                     BackupModule.entries.forEachIndexed { index, module ->
                         val checked = module.id in selected

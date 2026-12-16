@@ -71,6 +71,7 @@ import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgCheckboxVariant
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFilterChipGroup
 import io.legado.app.ui.design.components.compose.NgFilterChipItem
@@ -640,9 +641,7 @@ private fun RuleImportRow(
                     .weight(1f)
                     .padding(start = 8.dp, end = 8.dp),
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
+                style = NgContentTypography.compactListName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

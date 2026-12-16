@@ -73,6 +73,7 @@ import io.legado.app.ui.book.read.aloud.ReadAloudFireMotionBackground
 import io.legado.app.ui.book.read.aloud.ReadAloudFluidMotionBackground
 import io.legado.app.ui.book.read.aloud.ReadAloudProgressSlider
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgAppTheme
@@ -343,7 +344,7 @@ private fun AudioCoverPage(
                 color = Color(NgTheme.colors.onSurface),
                 fontSize = 20.sp,
                 lineHeight = 25.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -710,7 +711,7 @@ private fun AudioDockAction(
             text = label,
             modifier = Modifier.padding(start = 4.dp),
             color = Color(NgTheme.colors.onSurface).copy(alpha = 0.78f),
-            fontSize = 10.sp,
+            style = NgContentTypography.smallSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

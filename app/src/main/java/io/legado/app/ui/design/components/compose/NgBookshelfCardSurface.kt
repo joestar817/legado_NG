@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -42,7 +42,7 @@ fun NgBookshelfCardSurface(
                 if (pressed) colorResource(R.color.ng_surface_pressed) else solid,
             ).border(0.6.dp, colorResource(R.color.ng_bookshelf_list_card_stroke), shape),
         ) {
-            Box(Modifier.fillMaxSize().padding(contentPadding), content = content)
+            Box(Modifier.fillMaxWidth().padding(contentPadding), content = content)
         }
         return
     }
@@ -70,6 +70,6 @@ fun NgBookshelfCardSurface(
         } else NgVisualSystem.TRANSPARENT_GLASS,
         liquidSpecOverride = spec,
     ) {
-        Box(Modifier.fillMaxSize().padding(contentPadding), content = content)
+        Box(Modifier.fillMaxWidth().padding(contentPadding), content = content)
     }
 }

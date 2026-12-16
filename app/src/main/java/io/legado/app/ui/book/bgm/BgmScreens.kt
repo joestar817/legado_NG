@@ -40,6 +40,7 @@ import io.legado.app.help.bgm.*
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgTheme
 
@@ -91,7 +92,11 @@ internal fun BgmText(text: String, modifier: Modifier = Modifier, secondary: Boo
     strong: Boolean = false, maxLines: Int = 1) {
     Text(text, modifier, color = Color(if (secondary) NgTheme.colors.onSurfaceVariant else NgTheme.colors.onSurface),
         fontSize = if (secondary) 13.sp else 16.sp, lineHeight = if (secondary) 18.sp else 22.sp,
-        fontWeight = if (strong) FontWeight.Medium else FontWeight.Normal,
+        fontWeight = when {
+            strong -> FontWeight.Medium
+            secondary -> FontWeight.Normal
+            else -> NgContentTypography.nameWeight
+        },
         maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 }
 
@@ -330,13 +335,14 @@ internal fun BgmPlaylistRow(playlist: MusicPlaylist, onClick: () -> Unit, last: 
     enabled: Boolean = true, trailing: (@Composable () -> Unit)? = null) {
     val listening = LocalBgmListeningMode.current
     Column(Modifier.bgmListSurface(last = last)) {
-        Row(Modifier.fillMaxWidth().height(if (listening) 60.dp else 64.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        Row(Modifier.fillMaxWidth().heightIn(min = if (listening) 60.dp else 64.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             BgmCover(playlist.coverUrl, Modifier.size(if (listening) 40.dp else 44.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(playlist.title, color = Color(NgTheme.colors.onSurface), fontSize = 15.sp,
-                    lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(playlist.title, color = Color(NgTheme.colors.onSurface), style = NgContentTypography.compactListName,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${playlist.trackCount} 首", color = Color(NgTheme.colors.onSurfaceVariant),
                     fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
             }
@@ -370,8 +376,9 @@ internal fun BgmTrackRow(track: MusicTrack, checked: Boolean, onToggle: () -> Un
                     }
                 } else Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(track.title, color = Color(if (previewing) NgTheme.colors.primary else NgTheme.colors.onSurface), fontSize = 15.sp,
-                        lineHeight = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(track.title, color = Color(if (previewing) NgTheme.colors.primary else NgTheme.colors.onSurface),
+                        style = NgContentTypography.compactListName,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(track.artist.ifBlank { if (track.platform == MusicPlatform.LOCAL) "本地音频" else track.platform.bgmTitle() } +
                         if (compactMetadata && track.durationMs > 0) " · ${track.durationMs / 60000}:${(track.durationMs / 1000 % 60).toString().padStart(2, '0')}" else "",
                         color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 12.sp,

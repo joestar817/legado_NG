@@ -414,7 +414,7 @@ private fun BookSourceDebugPhaseRow(
                         color = Color(NgTheme.colors.onSurface),
                         fontSize = 15.sp,
                         lineHeight = 19.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

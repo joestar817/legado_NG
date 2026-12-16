@@ -155,7 +155,7 @@ private fun PlaylistConfirmationPreview(state: BgmPlaylistDialogState) {
         BgmCover(playlist?.coverUrl.orEmpty(), Modifier.size(48.dp),
             cornerRadius = 8.dp, placeholder = Icons.Rounded.MusicNote)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BgmText(playlist?.title.orEmpty(), strong = true, maxLines = 2)
+            BgmText(playlist?.title.orEmpty(), maxLines = 2)
             if (summary.isNotEmpty()) Text(summary, color = Color(NgTheme.colors.onSurfaceVariant),
                 fontSize = 12.sp, lineHeight = 18.sp)
         }

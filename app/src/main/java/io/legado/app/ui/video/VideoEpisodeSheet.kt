@@ -55,6 +55,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
@@ -301,7 +302,7 @@ private fun EpisodeTile(item: VideoEpisodeItem<BookChapter>, current: Boolean, c
             }
             listOfNotNull(volumeTitle, item.chapter.tag).filter { it.isNotBlank() }
                 .joinToString(" · ").takeIf { it.isNotBlank() }?.let {
-                Text(it, Modifier.padding(top = 3.dp), color = colors.muted, fontSize = 10.sp,
+                Text(it, Modifier.padding(top = 3.dp), color = colors.muted, style = NgContentTypography.smallSummary,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

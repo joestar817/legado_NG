@@ -7,7 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.colorResource
@@ -98,10 +97,21 @@ fun NgManagementListCard(
         if (compactLine) 12.dp else if (isCompactGrid) NgTheme.shapes.smallDp.dp else NgTheme.shapes.largeDp.dp
     )
     val resolvedContainerColor = containerColor ?: ngDrawerContentCardColor()
-    Row(
+    val selectionWidth = when {
+        !selected -> 0.dp
+        compactLine || isCompactGrid -> 4.dp
+        else -> 6.dp
+    }
+    val leadingWidth = if (compactLine || isCompactGrid) 44.dp else 58.dp
+    val trailingWidth = when {
+        trailingContent != null -> if (isCompactGrid) 30.dp else 36.dp
+        trailing != NgManagementTrailing.NONE && onTrailingClick != null -> 36.dp
+        isCompactGrid -> 6.dp
+        else -> 14.dp
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .heightIn(min = if (compactLine) 48.dp else if (isCompactGrid) 54.dp else 70.dp)
             .clip(shape)
             .background(resolvedContainerColor)
@@ -126,49 +136,24 @@ fun NgManagementListCard(
                     Modifier
                 }
             ),
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.CenterStart,
     ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .width(if (compactLine || isCompactGrid) 4.dp else 6.dp)
-                    .fillMaxHeight()
-                    .background(Color(NgTheme.colors.primary))
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(if (compactLine || isCompactGrid) 44.dp else 58.dp)
-                .fillMaxHeight()
-                .then(
-                    if (onLeadingClick != null) {
-                        Modifier.clickable(onClick = onLeadingClick)
-                    } else {
-                        Modifier
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            leading()
-        }
+        // 让中间的名称和标签按实际换行决定高度。两侧操作区跟随最终高度，不预估行数。
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .padding(
-                    start = if (isCompactGrid) 0.dp else 4.dp,
+                    start = selectionWidth + leadingWidth + if (isCompactGrid) 0.dp else 4.dp,
+                    end = trailingWidth,
                     top = if (compactLine || isCompactGrid) 6.dp else 10.dp,
                     bottom = if (compactLine || isCompactGrid) 6.dp else 10.dp,
                 ),
             verticalArrangement = Arrangement.Center
         ) {
-            Row(
-                modifier = if (isProviderTwoRow) Modifier.heightIn(min = 24.dp) else Modifier,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            NgManagementTitleRow(headerTags, isProviderTwoRow) { titleModifier ->
                 Text(
                     text = title,
-                    // 提供商名称先按自然宽度排版，状态 Tag 使用剩余宽度。
-                    modifier = if (isProviderTwoRow) Modifier else Modifier.weight(1f),
+                    modifier = titleModifier,
                     color = titleColor ?: colorResource(R.color.ng_on_surface),
                     fontFamily = titleFontFamily,
                     fontSize = if (compactLine) 16.sp else if (isCompactGrid) {
@@ -178,25 +163,16 @@ fun NgManagementListCard(
                     },
                     lineHeight = if (isCompactGrid) 14.sp else 19.sp,
                     letterSpacing = 0.sp,
-                    fontWeight = titleFontWeight ?: if (compactLine) FontWeight.Normal else if (isCompactGrid) FontWeight.Medium else FontWeight.Bold,
+                    fontWeight = titleFontWeight ?: NgContentTypography.nameWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (headerTags.isNotEmpty()) {
-                    Spacer(Modifier.width(if (isProviderTwoRow) 4.dp else 8.dp))
-                    NgStatusTagRow(
-                        tags = headerTags,
-                        header = true,
-                        modifier = if (isProviderTwoRow) Modifier.weight(1f, fill = false) else Modifier,
-                        providerRow = isProviderTwoRow,
-                    )
-                }
             }
             if (detailTags.isNotEmpty()) {
                 Spacer(Modifier.height(if (isCompactGrid) 3.dp else 6.dp))
                 NgStatusTagRow(
                     tags = detailTags,
-                    header = false,
+                    modifier = Modifier.fillMaxWidth(),
                     providerRow = isProviderTwoRow,
                     leadingTag = inlineSummaryTag,
                 )
@@ -216,30 +192,42 @@ fun NgManagementListCard(
                         NgTheme.typography.summarySp.sp
                     },
                     lineHeight = if (isCompactGrid) 12.sp else 16.sp,
+                    fontWeight = FontWeight.Normal,
                     letterSpacing = 0.sp,
                     maxLines = if (isMultilineSummary) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        if (trailingContent != null) {
+        Row(Modifier.matchParentSize(), verticalAlignment = Alignment.CenterVertically) {
+            if (selected) {
+                Box(Modifier.width(selectionWidth).fillMaxHeight().background(Color(NgTheme.colors.primary)))
+            }
             Box(
                 modifier = Modifier
-                    .width(if (isCompactGrid) 30.dp else 36.dp)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center
+                    .width(leadingWidth)
+                    .fillMaxHeight()
+                    .then(if (onLeadingClick != null) Modifier.clickable(onClick = onLeadingClick) else Modifier),
+                contentAlignment = Alignment.Center,
             ) {
-                trailingContent()
+                leading()
             }
-        } else if (trailing != NgManagementTrailing.NONE && onTrailingClick != null) {
-            NgManagementTrailingIcon(
-                trailing = trailing,
-                contentDescription = trailingContentDescription,
-                modifier = trailingModifier,
-                onClick = onTrailingClick
-            )
-        } else {
-            Spacer(Modifier.width(if (isCompactGrid) 6.dp else 14.dp))
+            Spacer(Modifier.weight(1f))
+            if (trailingContent != null) {
+                Box(
+                    modifier = Modifier.width(trailingWidth).fillMaxHeight(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    trailingContent()
+                }
+            } else if (trailing != NgManagementTrailing.NONE && onTrailingClick != null) {
+                NgManagementTrailingIcon(
+                    trailing = trailing,
+                    contentDescription = trailingContentDescription,
+                    modifier = trailingModifier,
+                    onClick = onTrailingClick,
+                )
+            }
         }
     }
 }
@@ -373,55 +361,61 @@ fun NgManagementLeadingText(
     }
 }
 
+/** 能排下时保持提供商名称紧跟状态、技能标签靠右。空间不足时，状态整组另起一行。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NgManagementTitleRow(
+    tags: List<NgStatusTagSpec>,
+    providerRow: Boolean,
+    title: @Composable (Modifier) -> Unit,
+) {
+    val header = if (providerRow) Modifier.heightIn(min = 24.dp) else Modifier
+    if (tags.isEmpty()) {
+        Box(header.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            title(Modifier)
+        }
+        return
+    }
+    require(tags.all { it.style == NgStatusTagStyle.COMPACT }) {
+        "Header tags must use COMPACT style"
+    }
+    FlowRow(
+        modifier = header.fillMaxWidth(),
+        horizontalArrangement = if (providerRow) Arrangement.spacedBy(4.dp) else Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        title(Modifier.align(Alignment.CenterVertically).padding(end = if (providerRow) 0.dp else 8.dp))
+        NgStatusTagRow(
+            tags = tags,
+            modifier = Modifier.align(Alignment.CenterVertically),
+            providerRow = providerRow,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NgStatusTagRow(
     tags: List<NgStatusTagSpec>,
-    header: Boolean,
-    modifier: Modifier = Modifier,
-    providerRow: Boolean = false,
+    modifier: Modifier,
+    providerRow: Boolean,
     leadingTag: NgStatusTagSpec? = null,
 ) {
-    if (header) {
-        require(tags.all { it.style == NgStatusTagStyle.COMPACT }) {
-            "Header tags must use COMPACT style"
-        }
+    val gap = if (providerRow) 4.dp else when (tags.first().style) {
+        NgStatusTagStyle.INLINE -> 4.dp
+        NgStatusTagStyle.COMPACT -> 6.dp
+        NgStatusTagStyle.REGULAR, NgStatusTagStyle.TTS_ROLE -> 8.dp
     }
-    Row(
-        modifier = modifier
-            .then(
-                if (!header) Modifier.fillMaxWidth()
-                else if (providerRow) Modifier
-                else Modifier.widthIn(max = 198.dp)
-            )
-            .clipToBounds(),
-        verticalAlignment = Alignment.CenterVertically
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (leadingTag != null) {
-            NgStatusTag(spec = leadingTag, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.width(4.dp))
+            NgStatusTag(spec = leadingTag, modifier = Modifier.align(Alignment.CenterVertically))
         }
-        tags.forEachIndexed { index, tag ->
-            if (index > 0) {
-                Spacer(
-                    Modifier.width(
-                        if (providerRow) 4.dp else when (tag.style) {
-                            NgStatusTagStyle.INLINE -> 4.dp
-                            NgStatusTagStyle.COMPACT -> 6.dp
-                            NgStatusTagStyle.REGULAR,
-                            NgStatusTagStyle.TTS_ROLE -> 8.dp
-                        }
-                    )
-                )
-            }
-            val tagModifier = Modifier.widthIn(
-                max = if (providerRow) 120.dp else when (tag.style) {
-                    NgStatusTagStyle.INLINE -> 72.dp
-                    NgStatusTagStyle.COMPACT -> 96.dp
-                    NgStatusTagStyle.REGULAR,
-                    NgStatusTagStyle.TTS_ROLE -> 120.dp
-                }
-            )
-            NgStatusTag(spec = tag, modifier = tagModifier)
+        tags.forEach { tag ->
+            NgStatusTag(spec = tag, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
 }

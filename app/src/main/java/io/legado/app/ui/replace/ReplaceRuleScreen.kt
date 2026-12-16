@@ -48,6 +48,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -762,8 +763,7 @@ private fun ReplaceRuleSectionRow(
                 .background(Color(NgTheme.colors.selectedContainer).copy(alpha = 0.62f))
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             color = Color(NgTheme.colors.onSurfaceVariant),
-            fontSize = 10.sp,
-            lineHeight = 14.sp,
+            style = NgContentTypography.smallSummary,
             maxLines = 1,
         )
         Box(

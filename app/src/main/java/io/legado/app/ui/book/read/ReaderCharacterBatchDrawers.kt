@@ -50,6 +50,7 @@ import io.legado.app.ui.book.character.rememberBookCharacterSilhouetteStyle
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
@@ -230,8 +231,7 @@ internal fun ReaderCharacterReviewDrawer(
                                             form.name,
                                             modifier = Modifier.weight(1f, fill = false),
                                             color = Color(colors.onSurface),
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            style = NgContentTypography.listName,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -316,8 +316,7 @@ private fun CharacterBatchName(name: String) {
     Text(
         name,
         color = Color(NgTheme.colors.onSurface),
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Medium,
+        style = NgContentTypography.listName,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )

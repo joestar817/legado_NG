@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -347,7 +348,8 @@ internal fun AiImageWaitCard(wait: AiChatImageWait) {
                 }
             }
             Text(stringResource(R.string.ai_image_elapsed, elapsed),
-                modifier = Modifier.align(Alignment.End), style = MaterialTheme.typography.labelMedium)
+                modifier = Modifier.align(Alignment.End), style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Normal)
         }
     }
 }

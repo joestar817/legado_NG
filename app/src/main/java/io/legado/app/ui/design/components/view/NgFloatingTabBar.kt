@@ -199,14 +199,26 @@ class NgFloatingTabBar @JvmOverloads constructor(
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 minWidth = 16.dp
+                minHeight = 16.dp
+                maxLines = 1
                 setPadding(3.dp, 0, 3.dp, 0)
-                textSize = 9f
+                textSize = NgThemeResolver.resolve(context).typography.denseBadgeSp.toFloat()
             }
         } else {
             null
         }
         val iconHost = if (icon != null && badge != null) {
-            FrameLayout(context).apply {
+            object : FrameLayout(context) {
+                override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+                    super.onLayout(changed, left, top, right, bottom)
+                    // 宽角标遮住图标时，尽量保留下方三分之二，不越出原点击区。
+                    if (badge.width > width / 2) {
+                        val overlap = badge.bottom - icon.top - icon.height / 3
+                        val room = (height - icon.bottom).coerceAtLeast(0)
+                        icon.offsetTopAndBottom(overlap.coerceIn(0, room))
+                    }
+                }
+            }.apply {
                 addView(
                     icon,
                     FrameLayout.LayoutParams(
@@ -219,7 +231,7 @@ class NgFloatingTabBar @JvmOverloads constructor(
                     badge,
                     FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.WRAP_CONTENT,
-                        16.dp,
+                        FrameLayout.LayoutParams.WRAP_CONTENT,
                         Gravity.TOP or Gravity.END
                     )
                 )
@@ -233,14 +245,19 @@ class NgFloatingTabBar @JvmOverloads constructor(
             contentDescription = item.contentDescription
             isClickable = true
             isFocusable = true
-            setPadding(10.dp, 0, 10.dp, 0)
-            iconHost?.let {
-                val size = if (badge != null) {
-                    maxOf(32.dp, item.iconSizeDp.dp)
+            if (badge == null) setPadding(10.dp, 0, 10.dp, 0)
+            iconHost?.let { host ->
+                val iconSize = item.iconSizeDp.dp
+                if (badge == null) {
+                    addView(host, LayoutParams(iconSize, iconSize))
                 } else {
-                    item.iconSizeDp.dp
+                    // “99+”随系统字体增大时，借用当前标签内的留白，保留图标大小和水平中心。
+                    val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                    badge.measure(free, free)
+                    host.minimumWidth = maxOf(32.dp, iconSize + badge.measuredWidth)
+                    host.minimumHeight = maxOf(32.dp, iconSize + badge.measuredHeight)
+                    addView(host, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
                 }
-                addView(it, LayoutParams(size, size))
             }
             label?.let {
                 addView(
@@ -285,7 +302,7 @@ class NgFloatingTabBar @JvmOverloads constructor(
             content.badge?.apply {
                 setTextColor(colors.onPrimary)
                 background = GradientDrawable().apply {
-                    cornerRadius = 8.dp.toFloat()
+                    cornerRadius = maxOf(8.dp, content.badge.measuredHeight / 2).toFloat()
                     setColor(colors.primary)
                 }
             }

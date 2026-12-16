@@ -62,6 +62,7 @@ import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgButton
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDefaultBookCover
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
@@ -611,9 +612,7 @@ private fun ReadRecordRow(
             Text(
                 text = item.record.bookName,
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Medium,
+                style = NgContentTypography.compactListName,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -656,7 +655,7 @@ private fun ReadRecordRow(
                     Text(
                         text = stringResource(R.string.read_record_last_read, item.lastReadText),
                         color = Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.82f),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         lineHeight = 15.sp,
                     )
                 }

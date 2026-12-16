@@ -31,6 +31,7 @@ import io.legado.app.ui.book.import.ImportSelectionDock
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
@@ -232,7 +233,9 @@ private fun LocalAudioRow(entry: LocalAudioEntry, checked: Boolean, added: Boole
                     Text(info, color = if (entry.error.isBlank()) secondary else Color(NgTheme.colors.error),
                         fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (recursive && entry.relativePath.contains('/')) Text(entry.relativePath.substringBeforeLast('/'),
-                        color = secondary, fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = secondary,
+                        style = NgContentTypography.smallSummary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

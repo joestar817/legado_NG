@@ -40,11 +40,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.book.bookmark.AllBookmarkFilter
 import io.legado.app.ui.book.bookmark.BookmarkNoteFilter
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import java.util.Locale
@@ -72,26 +74,24 @@ internal fun CatalogBookmarkFilterPanel(
     val hasConditions = filter.isActive || query.isNotBlank()
     val compact = variant == CatalogBookmarkToolsVariant.READING_COMPACT_SIDE
     val readingTools = variant != CatalogBookmarkToolsVariant.STANDARD
-    val labelSize = if (compact) 10.sp else 11.sp
     val noteLabel = stringResource(R.string.bookmark_note)
     val colorLabel = stringResource(R.string.all_bookmark_filter_color)
     val allLabel = stringResource(R.string.all)
     val autoExpandLabel = stringResource(R.string.bookmark_auto_expand_notes)
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(fontFamily = NgTheme.fontFamily, fontSize = labelSize, lineHeight = 16.sp)
-    val labelWidth = with(density) {
-        maxOf(textMeasurer.measure(noteLabel, labelStyle, maxLines = 1).size.width,
-            textMeasurer.measure(colorLabel, labelStyle, maxLines = 1).size.width).toDp()
-    }.coerceAtLeast(28.dp)
-    val allWidth = (with(density) {
-        textMeasurer.measure(allLabel, labelStyle.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1).size.width.toDp()
-    } + if (compact) 12.dp else 16.dp).coerceAtLeast(if (compact) 36.dp else 44.dp)
+    val labelStyle = NgContentTypography.smallSummary.copy(lineHeight = 16.sp)
+    val chipStyle = if (compact) NgContentTypography.smallSummary else labelStyle
+    val activeChipStyle = chipStyle.copy(fontWeight = FontWeight.SemiBold)
+    fun textWidth(text: String, style: TextStyle) = with(density) {
+        textMeasurer.measure(text, style = style, maxLines = 1, softWrap = false).size.width.toDp()
+    }
+    val labelWidth = maxOf(28.dp, textWidth(noteLabel, labelStyle), textWidth(colorLabel, labelStyle))
+    val allTextWidth = maxOf(textWidth(allLabel, chipStyle), textWidth(allLabel, activeChipStyle))
+    val allWidth = if (compact) (allTextWidth + 12.dp).coerceAtLeast(36.dp)
+        else (allTextWidth + 16.dp).coerceAtLeast(44.dp)
     val colorTargetWidth = if (compact) 30.dp else 44.dp
-    val autoExpandWidth = with(density) {
-        textMeasurer.measure(autoExpandLabel, labelStyle, maxLines = 1).size.width.toDp()
-    } + 30.dp // Checkbox, text gap and horizontal padding.
+    val autoExpandWidth = textWidth(autoExpandLabel, labelStyle) + 30.dp // Checkbox, text gap and horizontal padding.
     val autoExpandSwitch: @Composable (Modifier) -> Unit = { actionModifier ->
         CatalogToolSwitch(autoExpandLabel, autoExpandNotes, modifier = actionModifier, compact = true,
             onCheckedChange = onAutoExpandNotesChanged)
@@ -125,7 +125,7 @@ internal fun CatalogBookmarkFilterPanel(
                     Modifier.clip(RoundedCornerShape(14.dp)).background(cardColor)
                         .padding(horizontal = 10.dp, vertical = 4.dp))) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(noteLabel, color = muted, fontSize = labelSize,
+                        Text(noteLabel, color = muted, style = labelStyle, maxLines = 1,
                             modifier = Modifier.width(labelWidth))
                         Spacer(Modifier.width(6.dp))
                         FlowRow(Modifier.weight(1f).selectableGroup(),
@@ -139,6 +139,7 @@ internal fun CatalogBookmarkFilterPanel(
                                         BookmarkNoteFilter.WITHOUT_NOTE -> R.string.all_bookmark_filter_without_note
                                     }),
                                     selected = filter.noteFilter == option,
+                                    style = if (filter.noteFilter == option) activeChipStyle else chipStyle,
                                     compact = compact,
                                     onClick = { onFilterChanged(filter.copy(noteFilter = option)) },
                                 )
@@ -152,7 +153,7 @@ internal fun CatalogBookmarkFilterPanel(
                         verticalAlignment = if (readingTools) Alignment.Top else Alignment.CenterVertically) {
                         Box(Modifier.width(labelWidth).heightIn(min = 44.dp),
                             contentAlignment = Alignment.CenterStart) {
-                            Text(colorLabel, color = muted, fontSize = labelSize)
+                            Text(colorLabel, color = muted, style = labelStyle, maxLines = 1)
                         }
                         Spacer(Modifier.width(6.dp))
                         FlowRow(Modifier.weight(1f).selectableGroup(),
@@ -160,6 +161,7 @@ internal fun CatalogBookmarkFilterPanel(
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                             maxItemsInEachRow = colorItemsPerRow) {
                             CatalogBookmarkFilterChip(allLabel, filter.color == null,
+                                style = if (filter.color == null) activeChipStyle else chipStyle,
                                 modifier = Modifier.width(allWidth).align(Alignment.CenterVertically),
                                 compact = compact) {
                                 onFilterChanged(filter.copy(color = null))
@@ -202,7 +204,7 @@ internal fun CatalogBookmarkFilterPanel(
 }
 
 @Composable
-private fun CatalogBookmarkFilterChip(label: String, selected: Boolean,
+private fun CatalogBookmarkFilterChip(label: String, selected: Boolean, style: TextStyle,
     modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     // Keep the touch target separate from the compact selection background.
     // An explicit line height keeps the text chip aligned with the 44dp swatch targets.
@@ -217,9 +219,7 @@ private fun CatalogBookmarkFilterChip(label: String, selected: Boolean,
             .padding(horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 4.dp else 6.dp), contentAlignment = Alignment.Center) {
             Text(label, color = Color(if (selected) NgTheme.colors.primary else NgTheme.colors.onSurfaceVariant),
-                fontSize = if (compact) 10.sp else 11.sp,
-                lineHeight = if (compact) 14.sp else 16.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

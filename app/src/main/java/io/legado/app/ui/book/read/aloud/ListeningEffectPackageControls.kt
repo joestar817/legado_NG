@@ -71,6 +71,7 @@ import io.legado.app.help.resource.LISTENING_EFFECT_RESOURCE_TYPE
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgTheme
@@ -367,7 +368,8 @@ private fun ListeningEffectPackageCard(
         Text(pack.name, modifier = Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 17.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color(colors.onSurface))
         if (selected) {
-            Text(stringResource(R.string.listening_effect_using), fontSize = 10.sp, lineHeight = 13.sp, color = Color(colors.primary))
+            Text(stringResource(R.string.listening_effect_using),
+                style = NgContentTypography.compactLabel, color = Color(colors.primary))
         }
     }
 }

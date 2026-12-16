@@ -59,7 +59,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -70,6 +69,7 @@ import io.legado.app.help.ai.saveAiImageWorksToAlbum
 import io.legado.app.ui.design.components.NgButtonShapeVariant
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgButton
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -197,8 +197,7 @@ internal fun AiImageWorksSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) 
             ) {
                 Text(
                     text = stringResource(if (managing) R.string.ai_image_works_manage else R.string.ai_image_works),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = NgContentTypography.longListHeader,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(

@@ -3,7 +3,7 @@ package io.legado.app.ui.book.source.manage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -26,6 +26,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogDivider
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
@@ -147,7 +148,7 @@ private fun BookSourceSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .heightIn(min = 64.dp)
             .clickable(
                 enabled = enabled,
                 role = Role.Switch,
@@ -164,8 +165,7 @@ private fun BookSourceSwitchRow(
                 text = tag,
                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                 color = tagContentColor.copy(alpha = if (enabled) 1f else 0.45f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                style = NgContentTypography.compactLabel,
                 maxLines = 1,
             )
         }

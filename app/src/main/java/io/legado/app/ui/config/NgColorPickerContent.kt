@@ -608,7 +608,7 @@ private fun NgPickerPreview(color: Int, label: String, modifier: Modifier = Modi
             label,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.3f)),
             color = Color.White,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             lineHeight = 16.sp,
             textAlign = TextAlign.Center,
             maxLines = 1,

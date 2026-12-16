@@ -28,13 +28,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.bgm.MusicTrack
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Online rows share artwork and audition controls while management keeps its selection semantics. */
@@ -113,8 +113,8 @@ internal fun BgmOnlineTrackRow(
                 Spacer(Modifier.width(if (listening) 6.dp else 12.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(titleText, color = if (previewing) primary else content,
-                        fontFamily = NgTheme.fontFamily, fontSize = 15.sp, lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        fontFamily = NgTheme.fontFamily, style = NgContentTypography.compactCardName,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(artistText, Modifier.weight(1f, fill = false), color = secondary,

@@ -225,7 +225,7 @@ private fun SearchResultControls(
                         } ?: stringResource(R.string.search_content),
                         color = contentColor,
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

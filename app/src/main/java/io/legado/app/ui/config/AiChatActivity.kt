@@ -27,6 +27,7 @@ import io.legado.app.ui.design.components.compose.NgActionListDialog
 import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.web.mcp.McpPreciseBookSearch
 
@@ -2399,6 +2400,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Normal,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -3040,7 +3042,7 @@ private fun AiTokenActivityCard(tokenActivityPerDay: Map<LocalDate, Long>) {
                     text = "Token 活动",
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TokenActivityMode.entries.forEach { item ->
@@ -3415,17 +3417,7 @@ private fun GlobalMessageSearchPage(
         if (keyword != null && results != null) {
             if (results.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                        contentColor = colorResource(R.color.ng_on_surface),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.ai_chat_find_empty),
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+                    AiChatSearchStatus(R.string.ai_chat_find_empty)
                 }
             } else {
                 LazyColumn(
@@ -3475,7 +3467,7 @@ private fun GlobalSearchResultRow(
                 Text(
                     text = result.sessionTitle.ifBlank { "新聊天" },
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = NgContentTypography.nameWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -3489,6 +3481,7 @@ private fun GlobalSearchResultRow(
                 Text(
                     text = "$role · $time",
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -3905,7 +3898,7 @@ private fun DrawerHistoryGroupHeader(
                 text = group.title,
                 modifier = Modifier.weight(1f),
                 color = primaryContentColor,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -3989,7 +3982,7 @@ private fun DrawerFavoriteContent(
                             Text(
                                 text = item.title,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = NgContentTypography.nameWeight,
                                 color = if (useStandardChatDrawerStyle) drawerPrimaryContentColor()
                                     else drawerAccentContentColor(),
                                 maxLines = 1,
@@ -4023,7 +4016,7 @@ private fun DrawerSectionTitle(
     Text(
         text = text,
         color = if (standardStyle) drawerSecondaryContentColor() else drawerAccentContentColor(),
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         style = MaterialTheme.typography.bodySmall,
         modifier = modifier.padding(horizontal = if (standardStyle) 11.dp else 6.dp, vertical = 3.dp),
     )
@@ -4731,7 +4724,8 @@ private fun RikkaMessageItem(
                     Text(
                         text = message.meta,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -4854,7 +4848,8 @@ private fun ContextCompactionEventItem(
                     formatContextTokenValue(record.afterTokens),
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Normal
             )
         }
     }
@@ -4894,7 +4889,7 @@ private fun ChatInteractionBlock(
                 Text(
                     text = interaction.title,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
             }
             if (interaction.description.isNotBlank()) {
@@ -5144,7 +5139,7 @@ private fun InteractionMultiTagStance(
                 Text(
                     text = item.label,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = item.description,
@@ -5238,7 +5233,7 @@ private fun ResolvedInteractionContent(
                 Text(
                     text = item.itemLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 if (item.description.isNotBlank()) {
                     Text(
@@ -7132,7 +7127,8 @@ private fun WebSources(activity: AiWebActivity, usageProviderId: String?) {
                 activity.providerLabel
             }
             providerLabel?.let { label ->
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(label, style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             activity.sources.forEach { source ->
                 val url = source.url.webUrl() ?: return@forEach
@@ -7632,6 +7628,7 @@ private fun ContextUsageDialog(
                     text = "已压缩 $compactionCount 次",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal,
                 )
             }
             Row(verticalAlignment = Alignment.Bottom) {
@@ -7673,14 +7670,16 @@ private fun ContextUsageDialog(
                         "距自动压缩 ${formatContextTokenValue(remainingTokens)}"
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Normal
                 )
             }
             if (hasMeasuredUsage) {
                 Text(
                     text = "基于最近一次接口 usage 校准；会话累计见下方。",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Normal
                 )
             }
 
@@ -7715,7 +7714,8 @@ private fun ContextUsageDialog(
                 text = "占窗口 $localPercentValue%",
                 modifier = Modifier.align(Alignment.End),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Normal
             )
             categories.forEach { category ->
                 ContextBreakdownRow(
@@ -7750,7 +7750,8 @@ private fun ContextUsageDialog(
                             formatContextTokenValue(record.afterTokens),
                         modifier = Modifier.align(Alignment.End),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Normal
                     )
                 }
             }
@@ -7937,7 +7938,8 @@ private fun RikkaChatInput(
                         }
                     }
                     if (imageImporting) Text(stringResource(R.string.ai_image_importing),
-                        style = MaterialTheme.typography.labelMedium)
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Normal)
                     if (inputNotice != null) {
                         inputNotice()
                     } else {
@@ -8360,7 +8362,7 @@ private fun AiChatContextPreviewSheet(
                 Text(
                     text = "上下文内容",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = "这些内容会随下一条消息一次性发送给 AI，可在输入框中移除。",
@@ -8387,7 +8389,7 @@ private fun AiChatContextPreviewSheet(
                                 Text(
                                     text = attachment.title,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = NgContentTypography.nameWeight
                                 )
                                 Text(
                                     text = attachment.subtitle,
@@ -8477,7 +8479,11 @@ private fun AiChatInternalMcpSheet(
                     if (!selectionEnabled) {
                         modules.flatMap { it.capabilities }.forEach { capability ->
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(capability.title, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    capability.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = NgContentTypography.nameWeight,
+                                )
                                 Text(capability.description, style = MaterialTheme.typography.bodySmall)
                             }
                         }
@@ -8655,7 +8661,7 @@ private fun AiChatInputAttachmentSheet(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
                 if (description != null) {
@@ -8729,7 +8735,7 @@ private fun AiChatAttachmentSheetSection(
                             Text(
                                 text = attachment.title,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = NgContentTypography.nameWeight,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )

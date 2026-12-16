@@ -69,27 +69,32 @@ class NgLazyReorderState internal constructor(
     val isDragging: Boolean
         get() = draggedKey != null
 
-    var draggedOffset by mutableFloatStateOf(0f)
-        private set
+    // 手指带动的是视口中的位置。换位或滚动后，以同一个 key 的实际新位置计算平移量。
+    private var draggedTop by mutableFloatStateOf(0f)
+    val draggedOffset: Float
+        get() {
+            val key = draggedKey ?: return 0f
+            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return 0f
+            return draggedTop - item.offset
+        }
 
     private var lastTargetIndex = -1
     private var scrollJob: Job? = null
 
     internal fun start(key: Any) {
-        if (listState.layoutInfo.visibleItemsInfo.any { it.key == key }) {
-            draggedKey = key
-            draggedOffset = 0f
-            lastTargetIndex = -1
-        }
+        val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
+        draggedKey = key
+        draggedTop = item.offset.toFloat()
+        lastTargetIndex = -1
     }
 
     internal fun dragBy(deltaY: Float) {
         val key = draggedKey ?: return
-        draggedOffset += deltaY
+        draggedTop += deltaY
 
         val layoutInfo = listState.layoutInfo
         val dragged = layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
-        val draggedCenter = dragged.offset + draggedOffset + dragged.size / 2f
+        val draggedCenter = draggedTop + dragged.size / 2f
         val target = layoutInfo.visibleItemsInfo.firstOrNull { item ->
             item.key != key &&
                 draggedCenter >= item.offset &&
@@ -97,12 +102,11 @@ class NgLazyReorderState internal constructor(
         }
 
         if (target != null && target.index != lastTargetIndex) {
-            draggedOffset += dragged.offset - target.offset
             lastTargetIndex = target.index
             onMove(dragged.index, target.index)
         }
 
-        val top = dragged.offset + draggedOffset
+        val top = draggedTop
         val bottom = top + dragged.size
         val overscroll = when {
             top < layoutInfo.viewportStartOffset -> top - layoutInfo.viewportStartOffset
@@ -113,8 +117,7 @@ class NgLazyReorderState internal constructor(
         scrollJob?.cancel()
         if (overscroll != 0f) {
             scrollJob = scope.launch {
-                val consumed = listState.scrollBy(overscroll)
-                draggedOffset += consumed
+                listState.scrollBy(overscroll)
             }
         }
     }
@@ -124,7 +127,7 @@ class NgLazyReorderState internal constructor(
         scrollJob?.cancel()
         scrollJob = null
         draggedKey = null
-        draggedOffset = 0f
+        draggedTop = 0f
         lastTargetIndex = -1
         if (hadDrag) {
             onFinished()
@@ -182,7 +185,7 @@ fun Modifier.ngReorderHandle(
                 // LazyColumn 重排或回收拖动项时会直接取消当前 pointerInput。
                 // 此时 detectDragGestures 不保证调用 onDragCancel，必须在协程退出时
                 // 再做一次幂等收尾，避免页面作用域中的边缘滚动任务继续存活。
-                state.finish()
+                if (state.draggedKey == key) state.finish()
             }
         }
 }
@@ -219,7 +222,7 @@ fun Modifier.ngReorderAfterLongPress(
                     }
                 )
             } finally {
-                state.finish()
+                if (state.draggedKey == key) state.finish()
             }
         }
 }

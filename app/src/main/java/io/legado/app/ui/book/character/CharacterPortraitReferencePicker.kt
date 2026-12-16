@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormNavigationRow
 import io.legado.app.ui.design.theme.NgTheme
@@ -174,8 +175,7 @@ private fun PortraitReferenceTile(
                             .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 4.dp, vertical = 1.dp),
                         color = Color.White,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
+                        style = NgContentTypography.compactLabel,
                         maxLines = 1,
                     )
                 }

@@ -77,7 +77,7 @@ internal fun BgmAccountProfileContent(
                 text = profile.nickname.ifBlank { "用户 ${profile.userId}" },
                 modifier = Modifier.fillMaxWidth(),
                 color = foreground, fontSize = 20.sp, lineHeight = 26.sp,
-                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))

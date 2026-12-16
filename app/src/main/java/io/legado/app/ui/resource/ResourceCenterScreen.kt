@@ -59,6 +59,7 @@ import io.legado.app.ui.design.components.NgFilterChipGroupVariant
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgChoiceDialogRow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgMessageContent
@@ -807,8 +808,9 @@ private fun ResourceCard(entry: ResourceEntry, state: ResourceCenterState, grid:
         if (grid) {
             Column(Modifier.padding(10.dp)) {
                 ResourcePreview(entry, state, Modifier.fillMaxWidth().height(88.dp), variant = ResourcePreviewVariant.COMPACT_GRID)
-                Text(entry.item.name, Modifier.padding(top = 8.dp), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
-                    color = Color(NgTheme.colors.onSurface), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.item.name, Modifier.padding(top = 8.dp), style = NgContentTypography.compactCardName,
+                    color = Color(NgTheme.colors.onSurface),
+                    maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                 ResourceSummary(entry, state, modifier = Modifier.padding(top = 4.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), horizontalArrangement = Arrangement.End) {
                     ResourceCardAction(entry, state, onAction)
@@ -818,7 +820,9 @@ private fun ResourceCard(entry: ResourceEntry, state: ResourceCenterState, grid:
             Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ResourcePreview(entry, state, Modifier.size(56.dp), variant = ResourcePreviewVariant.COMPACT_LIST)
                 Column(Modifier.weight(1f).padding(start = 10.dp, end = 8.dp)) {
-                    Text(entry.item.name, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = Color(NgTheme.colors.onSurface),
+                    Text(entry.item.name,
+                        style = NgContentTypography.compactCardName,
+                        color = Color(NgTheme.colors.onSurface),
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     ResourceSummary(entry, state)
@@ -985,7 +989,7 @@ private fun ResourceDetail(entry: ResourceEntry, state: ResourceCenterState, onA
                     ResourcePreview(entry, state, Modifier.size(48.dp), variant = ResourcePreviewVariant.COMPACT_LIST)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(entry.item.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(NgTheme.colors.onSurface))
+                    Text(entry.item.name, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color(NgTheme.colors.onSurface))
                     if (entry.item.author.isNotBlank()) {
                         Text(entry.item.author, Modifier.padding(top = 6.dp), fontSize = 14.sp, color = Color(NgTheme.colors.onSurfaceVariant))
                     }

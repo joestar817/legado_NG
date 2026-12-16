@@ -386,6 +386,7 @@ private fun BookshelfFolderGridBookItem(
                     color = Color.White,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
+                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
@@ -404,6 +405,7 @@ private fun BookshelfFolderGridBookItem(
                 color = Color(NgTheme.colors.onSurface),
                 fontSize = 12.sp,
                 lineHeight = 15.sp,
+                fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -451,7 +453,7 @@ private fun BookshelfFolderListBookItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(rowHeight)
+            .heightIn(min = rowHeight)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

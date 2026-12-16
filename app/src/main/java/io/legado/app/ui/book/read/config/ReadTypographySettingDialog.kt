@@ -295,7 +295,7 @@ internal object ReadTypographySettingDialog {
             color = color,
             style = TextStyle(
                 fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Medium,
                 fontFamily = NgTheme.fontFamily,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),

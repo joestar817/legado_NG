@@ -59,6 +59,7 @@ import io.legado.app.help.ai.AiExternalSearchTool
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -232,9 +233,7 @@ private fun DebugSearchResults(
                         text = searchDebugHitTitle(hit),
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         color = Color(NgTheme.colors.primary),
-                        fontWeight = FontWeight(650),
-                        fontSize = 16.5.sp,
-                        lineHeight = 22.sp,
+                        style = NgContentTypography.headerName,
                     )
                     if (hit.snippet.isNotBlank()) {
                         Text(
@@ -360,9 +359,8 @@ private fun FetchHistory(
                                     })
                                 },
                             modifier = Modifier.weight(1f),
-                            fontWeight = FontWeight.Bold,
+                            style = NgContentTypography.headerName,
                             color = Color(NgTheme.colors.onSurface),
-                            fontSize = 16.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

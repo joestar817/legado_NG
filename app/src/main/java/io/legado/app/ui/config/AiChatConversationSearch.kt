@@ -1,5 +1,6 @@
 package io.legado.app.ui.config
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -336,6 +337,23 @@ private fun ChatSearchIcon() {
 }
 
 @Composable
+internal fun AiChatSearchStatus(@StringRes status: Int, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+        contentColor = colorResource(R.color.ng_on_surface),
+    ) {
+        Text(
+            text = stringResource(status),
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
 internal fun AiChatConversationSearchResults(
     search: AiChatConversationSearchState,
     results: AiChatSearchMatches?,
@@ -361,18 +379,10 @@ internal fun AiChatConversationSearchResults(
             else -> null
         }
         if (status != null) {
-            Surface(
+            AiChatSearchStatus(
+                status,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                contentColor = colorResource(R.color.ng_on_surface),
-            ) {
-                Text(
-                    text = stringResource(status),
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+            )
         } else if (results != null) {
             Text(
                 text = pluralStringResource(
@@ -441,7 +451,7 @@ private fun ChatSearchResultCard(
                         text = if (match.isUser) stringResource(R.string.ai_chat_find_you)
                         else assistantModel?.label ?: stringResource(R.string.ai_assistant),
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

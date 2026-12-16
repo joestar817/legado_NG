@@ -22,6 +22,7 @@ import io.legado.app.utils.getPrefString
 import io.legado.app.utils.putPrefString
 import io.noties.markwon.Markwon
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.UUID
@@ -290,7 +291,8 @@ internal class FontReloadFixture(val context: Context, useContentUri: Boolean) :
 
     fun replaceSource() {
         val stamp = source.lastModified()
-        source.writeBytes(updatedBytes)
+        // The preview can still have this file mapped. Replace the same-length payload without truncating it.
+        RandomAccessFile(source, "rw").use { it.write(updatedBytes) }
         assertTrue(source.setLastModified(stamp))
     }
 

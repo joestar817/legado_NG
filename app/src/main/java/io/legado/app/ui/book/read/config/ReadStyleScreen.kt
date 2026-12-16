@@ -105,6 +105,7 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgCheckbox
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
@@ -1122,7 +1123,7 @@ private fun TitleColorChoice(
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = contentColor.copy(alpha = 0.65f), fontSize = 10.sp, lineHeight = 14.sp, maxLines = 1)
+        Text(label, color = contentColor.copy(alpha = 0.65f), style = NgContentTypography.smallSummary, maxLines = 1)
         Spacer(Modifier.width(2.dp))
         Box(
             Modifier.size(18.dp).clip(CircleShape).background(Color(color))
@@ -1492,8 +1493,8 @@ internal fun HighlightAssociationPage(
             Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(presetName, Modifier.weight(1f), color = accentColor, fontSize = 14.sp,
-                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(presetName, Modifier.weight(1f), color = accentColor, fontSize = 14.sp, lineHeight = 18.sp,
+                fontWeight = NgContentTypography.nameWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.read_highlight_linked_count, overview.linkedRuleIds.size),
                 color = contentColor.copy(alpha = 0.62f), fontSize = 12.sp)
@@ -2149,7 +2150,7 @@ private fun EditorHeader(
             modifier = Modifier.padding(start = 2.dp).weight(1f),
             color = contentColor,
             fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
         )
         Box(Modifier.size(width = if (allowEInk) 186.dp else 140.dp, height = 42.dp)) {
             ReadStyleModeSelector(
@@ -2297,7 +2298,7 @@ private fun EditorSectionLabel(label: String, accentColor: Color) {
         modifier = Modifier.padding(top = 12.dp, bottom = 9.dp),
         color = accentColor,
         fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
     )
 }
 

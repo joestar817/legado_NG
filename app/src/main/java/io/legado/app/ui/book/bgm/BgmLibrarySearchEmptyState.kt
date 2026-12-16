@@ -88,7 +88,7 @@ internal fun BgmLibrarySearchEmptyState(
         Text(message, Modifier.fillMaxWidth(),
             color = if (addingSongs) onSurface else Color(NgTheme.colors.onSurfaceVariant),
             fontSize = if (addingSongs) 15.sp else 13.sp, lineHeight = if (addingSongs) 22.sp else 18.sp,
-            fontWeight = if (addingSongs) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center)
         if (addingSongs) {
             Spacer(Modifier.height(6.dp))

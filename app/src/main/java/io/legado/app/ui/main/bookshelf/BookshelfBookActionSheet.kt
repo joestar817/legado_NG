@@ -179,7 +179,7 @@ class BookshelfBookActionSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(102.dp)
+                .heightIn(min = 102.dp)
                 .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -196,7 +196,7 @@ class BookshelfBookActionSheet(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .offset(y = (-3).dp)
+                    .padding(bottom = 6.dp)
                     .clickable { dismissThen { callback.onDetail(book) } },
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -205,7 +205,7 @@ class BookshelfBookActionSheet(
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 16.sp,
                     lineHeight = 22.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -215,7 +215,7 @@ class BookshelfBookActionSheet(
                         text = book.getRealAuthor(),
                         modifier = Modifier.weight(1f, fill = false),
                         color = Color(NgTheme.colors.onSurfaceVariant),
-                        fontSize = 13.5.sp,
+                        fontSize = 13.sp,
                         lineHeight = 18.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -232,7 +232,7 @@ class BookshelfBookActionSheet(
                 Text(
                     text = headerSummary(),
                     color = Color(NgTheme.colors.onSurfaceVariant),
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     lineHeight = 18.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -327,7 +327,7 @@ class BookshelfBookActionSheet(
     ) {
         Column(
             modifier = modifier
-                .height(74.dp)
+                .heightIn(min = 74.dp)
                 .clickable(enabled = action.enabled, onClick = action.onClick),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -405,7 +405,7 @@ class BookshelfBookActionSheet(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(45.dp)
+                .heightIn(min = 45.dp)
                 .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
                 .alpha(if (enabled) 1f else 0.48f)
                 .padding(start = 16.dp, end = 18.dp),
@@ -483,7 +483,7 @@ class BookshelfBookActionSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .heightIn(min = 46.dp)
                     .padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -367,6 +368,7 @@ private fun BookmarkBookHeader(item: BookmarkTimelineItem.Header, onToggle: () -
         Text(
             text = bookmarkGroupTitle(
                 bookName = item.book.bookName,
+                nameWeight = NgContentTypography.nameWeight,
                 bookAuthor = item.book.bookAuthor,
                 primary = primary,
                 secondary = secondary,
@@ -402,11 +404,12 @@ private fun BookmarkBookHeader(item: BookmarkTimelineItem.Header, onToggle: () -
 
 private fun bookmarkGroupTitle(
     bookName: String,
+    nameWeight: FontWeight,
     bookAuthor: String,
     primary: Color,
     secondary: Color,
 ): AnnotatedString = buildAnnotatedString {
-    pushStyle(SpanStyle(color = primary, fontWeight = FontWeight.Bold))
+    pushStyle(SpanStyle(color = primary, fontWeight = nameWeight))
     append(bookName)
     pop()
     if (bookAuthor.isNotBlank()) {
@@ -472,7 +475,7 @@ private fun BookmarkTimelineCard(
                     color = contentColor,
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = NgContentTypography.nameWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

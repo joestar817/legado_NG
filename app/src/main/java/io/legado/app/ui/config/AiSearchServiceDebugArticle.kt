@@ -109,7 +109,7 @@ internal fun SearchDebugArticleScreen(
                     color = Color(colors.onSurface),
                     fontSize = 22.sp,
                     lineHeight = 28.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                 )
                 SearchDebugSource(record.siteName, record.address)
                 Row(

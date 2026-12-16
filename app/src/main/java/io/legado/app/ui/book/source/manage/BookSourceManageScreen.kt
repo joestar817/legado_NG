@@ -11,12 +11,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,14 +48,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
@@ -63,6 +71,7 @@ import io.legado.app.model.CheckSourceTaskState
 import io.legado.app.model.CheckSourceTaskStatus
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgCheckboxVariant
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -79,6 +88,8 @@ import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.splitNotBlank
+import java.text.BreakIterator
+import java.util.Locale
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -1000,7 +1011,7 @@ private fun BookSourceSectionHeader(
                 Box(
                     modifier = Modifier
                         .widthIn(min = 28.dp)
-                        .height(20.dp)
+                        .heightIn(min = 20.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color(NgTheme.colors.surfaceContainerLow)),
                     contentAlignment = Alignment.Center,
@@ -1053,7 +1064,7 @@ private fun BookSourceManageRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .heightIn(min = 52.dp)
                 .clickable {
                     onAction(BookSourceManageAction.SelectionChanged(source, !selected))
                 },
@@ -1066,66 +1077,14 @@ private fun BookSourceManageRow(
                 },
                 variant = NgCheckboxVariant.COMPACT,
             )
-            Row(
+            BookSourceNameAndTags(
+                source = source,
+                titleColor = titleColor,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .heightIn(min = 52.dp)
                     .then(bodyDragModifier ?: Modifier),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(start = 2.dp, end = 4.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = source.bookSourceName,
-                        color = titleColor,
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    source.formatTagLabel()?.let { labelRes ->
-                        BookSourceMiniTag(
-                            text = stringResource(labelRes),
-                            containerColor = Color(NgTheme.colors.primaryContainer),
-                            contentColor = Color(NgTheme.colors.primary),
-                        )
-                    }
-                    BookSourceMiniTag(
-                        text = stringResource(source.typeTagLabel()),
-                        containerColor = Color(NgTheme.colors.primaryContainer),
-                        contentColor = Color(NgTheme.colors.primary),
-                    )
-                    if (source.hasSearchUrl) {
-                        BookSourceMiniTag(
-                            text = stringResource(R.string.book_source_capability_search_short),
-                            containerColor = colorResource(
-                                if (source.enabled) R.color.ng_success_container else R.color.ng_error_container
-                            ),
-                            contentColor = colorResource(
-                                if (source.enabled) R.color.ng_success else R.color.ng_error
-                            ),
-                        )
-                    }
-                    if (source.hasExploreUrl) {
-                        BookSourceMiniTag(
-                            text = stringResource(R.string.book_source_capability_explore_short),
-                            containerColor = colorResource(
-                                if (source.enabledExplore) R.color.ng_info_container else R.color.ng_error_container
-                            ),
-                            contentColor = colorResource(
-                                if (source.enabledExplore) R.color.ng_info else R.color.ng_error
-                            ),
-                        )
-                    }
-                }
-            }
+            )
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -1259,19 +1218,117 @@ private fun sourceMenuItems(
     )
 }
 
+/** 优先给书源名留出四个汉字的空间。窄屏或大字号下把能力标签移到下一行。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BookSourceMiniTag(
+internal fun BookSourceNameAndTags(
+    source: BookSourcePart,
+    titleColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val name = source.bookSourceName
+    val nameStyle = NgContentTypography.denseListName
+    val textMeasurer = rememberTextMeasurer(cacheSize = 1)
+    // 只有略去后面的内容时才预留省略号，按实际字体和字距计算前四个字的宽度。
+    val minNameWidth = remember(name, nameStyle, textMeasurer) {
+        val iterator = BreakIterator.getCharacterInstance(Locale.ROOT).apply { setText(name) }
+        val end = iterator.next(4)
+        val sample = if (end == BreakIterator.DONE || end == name.length) name else name.take(end) + "…"
+        textMeasurer.measure(sample, style = nameStyle, maxLines = 1, softWrap = false).size.width
+    }
+    Layout(
+        modifier = modifier,
+        content = {
+            Text(
+                text = name,
+                modifier = Modifier.padding(start = 2.dp, end = 4.dp),
+                color = titleColor,
+                style = nameStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                source.formatTagLabel()?.let { labelRes ->
+                    BookSourceMiniTag(
+                        text = stringResource(labelRes),
+                        containerColor = Color(NgTheme.colors.primaryContainer),
+                        contentColor = Color(NgTheme.colors.primary),
+                    )
+                }
+                BookSourceMiniTag(
+                    text = stringResource(source.typeTagLabel()),
+                    containerColor = Color(NgTheme.colors.primaryContainer),
+                    contentColor = Color(NgTheme.colors.primary),
+                )
+                if (source.hasSearchUrl) {
+                    BookSourceMiniTag(
+                        text = stringResource(R.string.book_source_capability_search_short),
+                        containerColor = colorResource(
+                            if (source.enabled) R.color.ng_success_container else R.color.ng_error_container
+                        ),
+                        contentColor = colorResource(
+                            if (source.enabled) R.color.ng_success else R.color.ng_error
+                        ),
+                    )
+                }
+                if (source.hasExploreUrl) {
+                    BookSourceMiniTag(
+                        text = stringResource(R.string.book_source_capability_explore_short),
+                        containerColor = colorResource(
+                            if (source.enabledExplore) R.color.ng_info_container else R.color.ng_error_container
+                        ),
+                        contentColor = colorResource(
+                            if (source.enabledExplore) R.color.ng_info else R.color.ng_error
+                        ),
+                    )
+                }
+            }
+        },
+    ) { children, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val labels = children[1].measure(loose)
+        val remaining = loose.maxWidth - labels.width
+        val inline = remaining >= minNameWidth + 2.dp.roundToPx() + 4.dp.roundToPx()
+        val titleConstraints = if (inline && constraints.hasBoundedWidth) loose.copy(maxWidth = remaining) else loose
+        val title = children[0].measure(titleConstraints)
+        val gap = 2.dp.roundToPx()
+        val contentHeight = if (inline) maxOf(title.height, labels.height) else title.height + gap + labels.height
+        val height = constraints.constrainHeight(contentHeight + if (inline) 0 else 8.dp.roundToPx())
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else {
+            constraints.constrainWidth(title.width + labels.width)
+        }
+        layout(width, height) {
+            if (inline) {
+                title.placeRelative(0, (height - title.height) / 2)
+                labels.placeRelative(width - labels.width, (height - labels.height) / 2)
+            } else {
+                val top = (height - contentHeight) / 2
+                title.placeRelative(0, top)
+                labels.placeRelative(0, top + title.height + gap)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BookSourceMiniTag(
     text: String,
     containerColor: Color,
     contentColor: Color,
 ) {
-    Surface(shape = RoundedCornerShape(5.dp), color = containerColor) {
+    Surface(
+        modifier = Modifier.align(Alignment.CenterVertically),
+        shape = RoundedCornerShape(5.dp),
+        color = containerColor,
+    ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
             color = contentColor,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
+            style = NgContentTypography.compactLabel,
             maxLines = 1,
         )
     }

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgBookCover
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgIconButton
 import io.legado.app.ui.design.theme.NgTheme
 import java.time.Instant
@@ -390,7 +391,7 @@ private fun HomeUpdatesSmallBooks(
             Text(stringResource(R.string.home_updates_page,
                 homeUpdatesClampedPage(pager?.currentPage ?: 0, books.size) + 1, pages),
                 modifier = Modifier.padding(top = 4.dp), color = secondary,
-                fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1)
+                style = NgContentTypography.smallSummary, maxLines = 1)
         }
     }
 }

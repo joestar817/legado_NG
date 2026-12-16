@@ -384,13 +384,15 @@ private fun ImportDialog(candidate: PetImportCandidate, state: PetManagerState, 
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (previous == null) {
                     PetPreview(candidate, 0, Modifier.fillMaxWidth().height(150.dp), load = candidate::readPreview)
-                    Text(candidate.manifest.name, Modifier.align(Alignment.CenterHorizontally), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(NgTheme.colors.onSurface))
+                    Text(candidate.manifest.name, Modifier.align(Alignment.CenterHorizontally), fontSize = 22.sp,
+                        fontWeight = FontWeight.Medium, color = Color(NgTheme.colors.onSurface))
                     Text(listOfNotNull(version, candidate.info?.author).joinToString(" · "), Modifier.align(Alignment.CenterHorizontally), color = Color(NgTheme.colors.onSurfaceVariant))
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         PetPreview(candidate, 0, Modifier.size(76.dp), load = candidate::readPreview)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(candidate.manifest.name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(NgTheme.colors.onSurface))
+                            Text(candidate.manifest.name, fontSize = 20.sp,
+                                fontWeight = FontWeight.Medium, color = Color(NgTheme.colors.onSurface))
                             Text("本地导入", color = Color(NgTheme.colors.onSurfaceVariant))
                         }
                     }

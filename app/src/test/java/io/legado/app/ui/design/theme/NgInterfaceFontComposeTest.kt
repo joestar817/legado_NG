@@ -160,15 +160,15 @@ class NgInterfaceFontComposeTest {
             composeRule.setContent {
                 NgAppTheme(updateSystemBars = false) {
                     Text("live-interface-text")
-                    if (visible.value) ThemeInterfaceFontEditorSheet {
+                    if (visible.value) ThemeInterfaceFontEditorSheet(onDismissRequest = {
                         dismissed.set(true)
                         visible.value = false
-                    }
+                    })
                 }
             }
             waitForFontRow("selected-reload-font")
             composeRule.onNodeWithContentDescription(context.getString(R.string.save)).assertDoesNotExist()
-            composeRule.onNodeWithContentDescription("字体管理").assertExists()
+            composeRule.onNodeWithContentDescription(context.getString(R.string.add_font_directory)).assertExists()
             fixture.replaceSource()
             fixture.provider.entered = CountDownLatch(1)
             fixture.provider.returned = CountDownLatch(1)
@@ -187,7 +187,9 @@ class NgInterfaceFontComposeTest {
                 assertTrue(visible.value)
                 composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(isSelected())
                 composeRule.onNode(hasText("selected-reload-font") and isSelected()).assertIsSelected()
-                val titleFont = selectedLayout("selected-reload-font").layoutInput.style.fontFamily
+                val titleStyle = selectedLayout("selected-reload-font").layoutInput.style
+                assertEquals(FontWeight.Normal, titleStyle.fontWeight)
+                val titleFont = titleStyle.fontFamily
                 val sampleResults = mutableListOf<TextLayoutResult>()
                 composeRule.onNode(hasText("Aa") and hasAnyAncestor(isSelected()), useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
@@ -195,6 +197,7 @@ class NgInterfaceFontComposeTest {
                     }
                 assertSame(nativeTypeface(titleFont),
                     nativeTypeface(sampleResults.single().layoutInput.style.fontFamily))
+                assertSame(NgThemeRuntimeAssets.appTypeface(context), nativeTypeface(titleFont))
                 assertSame(NgThemeRuntimeAssets.appTypeface(context),
                     nativeTypeface(layout("live-interface-text").layoutInput.style.fontFamily))
                 assertNull(preferences.getString("ngInterfaceFont.file", null))
@@ -221,7 +224,7 @@ class NgInterfaceFontComposeTest {
             composeRule.setContent {
                 NgAppTheme(updateSystemBars = false) {
                     Text("live-interface-text")
-                    if (visible.value) ThemeInterfaceFontEditorSheet { visible.value = false }
+                    if (visible.value) ThemeInterfaceFontEditorSheet(onDismissRequest = { visible.value = false })
                 }
             }
             waitForFontRow("selected-reload-font")
@@ -238,16 +241,17 @@ class NgInterfaceFontComposeTest {
                 composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
                 composeRule.onNodeWithText(serifLabel).performClick()
                 composeRule.waitUntil(5_000) { preferences.getString("ngInterfaceFont.choice", null) == "serif" }
+                // Preferences are published before the sheet has observed the new font revision.
+                waitForFontRow(serifLabel)
                 composeRule.waitForIdle()
                 val applied = fixture.savedPreferences()
                 composeRule.onNodeWithText(serifLabel).assertIsSelected()
-                assertEquals(Typeface.SERIF, nativeTypeface(layout("live-interface-text").layoutInput.style.fontFamily))
+                assertEquals(FontFamily.Serif, layout("live-interface-text").layoutInput.style.fontFamily)
                 assertTrue(visible.value)
                 fixture.provider.gate!!.countDown()
                 composeRule.waitUntil(5_000) { fixture.provider.returned.count == 0L }
                 composeRule.waitForIdle()
-                assertEquals(Typeface.SERIF,
-                    nativeTypeface(layout("live-interface-text").layoutInput.style.fontFamily))
+                assertEquals(FontFamily.Serif, layout("live-interface-text").layoutInput.style.fontFamily)
                 assertEquals(applied, fixture.savedPreferences())
                 // Closing is not a rollback now: the last successful selection remains installed.
                 composeRule.runOnIdle { visible.value = false }
@@ -275,7 +279,7 @@ class NgInterfaceFontComposeTest {
             composeRule.setContent {
                 NgAppTheme(updateSystemBars = false) {
                     Text("live-interface-text")
-                    if (visible.value) ThemeInterfaceFontEditorSheet { visible.value = false }
+                    if (visible.value) ThemeInterfaceFontEditorSheet(onDismissRequest = { visible.value = false })
                 }
             }
             try {

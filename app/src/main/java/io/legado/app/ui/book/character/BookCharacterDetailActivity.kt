@@ -352,7 +352,7 @@ private fun BookCharacterDetail(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(character.name, Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.32f),
-                        color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (role.isNotEmpty()) {
                         val leadColor = when (character.roleTag) {
@@ -482,7 +482,7 @@ internal fun BookCharacterDetailAction(
                 color = color,
                 fontSize = 13.sp,
                 lineHeight = 16.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

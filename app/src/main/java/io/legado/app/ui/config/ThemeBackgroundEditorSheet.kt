@@ -47,6 +47,7 @@ import io.legado.app.R
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgActionBarButton
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
@@ -116,7 +117,7 @@ internal fun ThemeBackgroundEditorSheet(
                         color = Color(snapshot.colors.onSurface),
                         fontSize = 21.sp,
                         lineHeight = 25.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                     NgThemeSheetSaveButton(
                         onClick = onSave,
@@ -142,7 +143,7 @@ internal fun ThemeBackgroundEditorSheet(
                             color = Color(snapshot.colors.onSurface),
                             fontSize = 16.sp,
                             lineHeight = 20.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = NgContentTypography.nameWeight
                         )
                     }
                     Text(

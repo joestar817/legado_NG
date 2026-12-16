@@ -6,9 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -58,13 +57,6 @@ fun NgManagementDrawerPanel(
 object NgReorderableSwitchRowDefaults {
     val rowHeight = 62.dp
     val dividerThickness = 0.6.dp
-
-    fun contentHeight(itemCount: Int) = if (itemCount <= 0) {
-        0.dp
-    } else {
-        rowHeight * itemCount.toFloat() +
-            dividerThickness * (itemCount - 1).toFloat()
-    }
 }
 
 /**
@@ -88,13 +80,13 @@ fun NgReorderableSwitchRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(NgReorderableSwitchRowDefaults.rowHeight),
+                .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = dragHandleModifier
                     .width(42.dp)
-                    .fillMaxHeight(),
+                    .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -113,9 +105,7 @@ fun NgReorderableSwitchRow(
                 Text(
                     text = title,
                     color = Color(colors.onSurface),
-                    fontSize = 15.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = NgContentTypography.compactListName,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -124,6 +114,7 @@ fun NgReorderableSwitchRow(
                     modifier = Modifier.padding(top = 2.dp),
                     color = Color(colors.onSurfaceVariant),
                     fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
                     lineHeight = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -137,7 +128,7 @@ fun NgReorderableSwitchRow(
             Box(
                 modifier = Modifier
                     .width(38.dp)
-                    .fillMaxHeight()
+                    .heightIn(min = NgReorderableSwitchRowDefaults.rowHeight)
                     .clickable(role = Role.Button, onClick = onNavigate),
                 contentAlignment = Alignment.Center,
             ) {

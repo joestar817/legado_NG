@@ -9,11 +9,9 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -64,7 +62,6 @@ import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgManagementDrawerPanel
 import io.legado.app.ui.design.components.compose.NgReorderableSwitchRow
-import io.legado.app.ui.design.components.compose.NgReorderableSwitchRowDefaults
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderHandle
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
@@ -346,50 +343,40 @@ private fun ColumnScope.GroupManageListContent(
         onActionClick = onCreate,
         centerTitle = true,
     )
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .weight(1f, fill = false),
-    ) {
-        val panelHeight = minOf(
-            maxHeight,
-            NgReorderableSwitchRowDefaults.contentHeight(orderedGroups.size),
-        )
-        if (panelHeight > 0.dp) {
-            NgManagementDrawerPanel(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(panelHeight),
+    if (orderedGroups.isNotEmpty()) {
+        NgManagementDrawerPanel(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                state = reorderState.listState,
             ) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = reorderState.listState,
-                ) {
-                    itemsIndexed(
-                        items = orderedGroups,
-                        key = { _, group -> group.groupId },
-                    ) { index, group ->
-                        NgReorderableSwitchRow(
-                            title = group.groupName,
-                            summary = stringResource(
-                                if (group.isBuiltIn()) R.string.group_type_builtin
-                                else R.string.group_type_custom
-                            ),
-                            checked = group.show,
-                            onCheckedChange = { checked ->
-                                onShowChanged(group.copy(show = checked))
-                            },
-                            onNavigate = { onEdit(group) },
-                            dragHandleModifier = Modifier.ngReorderHandle(
-                                state = reorderState,
-                                key = group.groupId,
-                                enabled = true,
-                                contentDescription = dragDescription,
-                            ),
-                            modifier = Modifier.ngDraggedItem(reorderState, group.groupId),
-                            showDivider = index != orderedGroups.lastIndex,
-                        )
-                    }
+                itemsIndexed(
+                    items = orderedGroups,
+                    key = { _, group -> group.groupId },
+                ) { index, group ->
+                    NgReorderableSwitchRow(
+                        title = group.groupName,
+                        summary = stringResource(
+                            if (group.isBuiltIn()) R.string.group_type_builtin
+                            else R.string.group_type_custom
+                        ),
+                        checked = group.show,
+                        onCheckedChange = { checked ->
+                            onShowChanged(group.copy(show = checked))
+                        },
+                        onNavigate = { onEdit(group) },
+                        dragHandleModifier = Modifier.ngReorderHandle(
+                            state = reorderState,
+                            key = group.groupId,
+                            enabled = true,
+                            contentDescription = dragDescription,
+                        ),
+                        modifier = Modifier.ngDraggedItem(reorderState, group.groupId),
+                        showDivider = index != orderedGroups.lastIndex,
+                    )
                 }
             }
         }

@@ -164,7 +164,7 @@ private fun PlaylistChoiceRow(
     ) {
         cover()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BgmText(title, strong = true)
+            BgmText(title)
             if (subtitle != null) BgmText(subtitle, secondary = true)
         }
     }
