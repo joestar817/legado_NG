@@ -23,6 +23,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.bgm.*
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.cnCompare
 
@@ -453,6 +454,7 @@ private fun LibraryMenu(
     Box {
         if (compact) BgmTrackActionButton(anchorIcon, "更多", menuState::onAnchorClick, enabled)
         else BgmIconButton(anchorIcon, "更多", menuState::onAnchorClick, enabled = enabled)
+        if (variant == NgExpandableActionMenuVariant.DROPDOWN && !rememberNgMenuOpened(menuState.expanded)) return@Box
         NgExpandableActionMenu(menuState.expanded, menuState::onDismissRequest,
             actions.mapIndexed { index, action ->
                 NgExpandableActionMenuItem(index + 1, 0, action.icon, title = action.title, danger = action.danger, enabled = enabled)

@@ -2,7 +2,9 @@ package io.legado.app.ui.widget
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Build
 import android.transition.Slide
 import android.graphics.drawable.Drawable
@@ -11,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.text.TextPaint
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -29,7 +32,10 @@ import io.legado.app.help.config.NgThemeRuntimeAssets
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.fitNgMenuWidth
 import io.legado.app.ui.design.components.compose.resolveNgFloatingGlassStyle
+import io.legado.app.ui.design.components.view.NgActionMenuFrame
+import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.design.theme.NgThemeSnapshot
+import io.legado.app.ui.design.theme.findActivity
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatColor
@@ -48,6 +54,36 @@ data class NgActionPopupItem(
     val hasSubMenu: Boolean = false
 )
 
+/** 经典工具栏和阅读浮窗只复用文字宽度。每次打开仍读取当前标题、可见项和选中状态。 */
+internal class NgActionTitleWidths(
+    val typeface: Typeface?,
+    val sizePx: Float,
+    configuration: Configuration,
+) {
+    val configuration = Configuration(configuration)
+    private val paint = TextPaint().apply {
+        typeface = this@NgActionTitleWidths.typeface
+        textSize = sizePx
+    }
+    private val widths = LruCache<String, Float>(48)
+
+    fun measure(title: String): Float =
+        widths.get(title) ?: paint.measureText(title).also { widths.put(title, it) }
+}
+
+internal fun Context.ngActionTitleWidths(textSizeSp: Float): NgActionTitleWidths {
+    val decor = findActivity()?.window?.peekDecorView()
+    val font = NgThemeRuntimeAssets.appTypeface(this)
+    val size = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, resources.displayMetrics)
+    val cached = decor?.getTag(R.id.ng_action_menu_title_widths) as? NgActionTitleWidths
+    if (cached != null && cached.typeface === font && cached.sizePx == size &&
+        cached.configuration == resources.configuration
+    ) return cached
+    return NgActionTitleWidths(font, size, resources.configuration).also {
+        decor?.setTag(R.id.ng_action_menu_title_widths, it)
+    }
+}
+
 private fun resolveActionMenuWidth(
     context: Context,
     items: List<NgActionPopupItem>,
@@ -58,16 +94,13 @@ private fun resolveActionMenuWidth(
     headerTitle: CharSequence? = null,
 ): Int {
     val metrics = context.resources.displayMetrics
-    val paint = TextPaint().apply {
-        typeface = NgThemeRuntimeAssets.appTypeface(context)
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSizeSp, metrics)
-    }
+    val titleWidths = context.ngActionTitleWidths(textSizeSp)
     val itemWidth = items.maxOfOrNull { item ->
         val title = item.title ?: item.titleRes.takeIf { it != 0 }?.let(context::getString).orEmpty()
         val trailing = if (item.checked || item.reserveIndicatorSpace || item.hasSubMenu) indicatorWidthDp else 0
-        paint.measureText(title.toString()) / metrics.density + 54f + trailing
+        titleWidths.measure(title.toString()) / metrics.density + 54f + trailing
     } ?: 0f
-    val headerWidth = headerTitle?.let { paint.measureText(it.toString()) / metrics.density + 24f } ?: 0f
+    val headerWidth = headerTitle?.let { titleWidths.measure(it.toString()) / metrics.density + 24f } ?: 0f
     val limit = (metrics.widthPixels / metrics.density - 16f).coerceIn(1f, maxWidthDp.toFloat())
     val width = fitNgMenuWidth(maxOf(itemWidth, headerWidth).dp, minWidthDp.dp, limit.dp)
     return (width.value * metrics.density).roundToInt()
@@ -79,6 +112,7 @@ class NgActionPopup(
     private val widthDp: Int = 0,
     private val themeSnapshot: NgThemeSnapshot? = null,
     headerTitle: CharSequence? = null,
+    glassStyle: NgGlassStyle? = null,
     onItemClick: (NgActionPopupItem) -> Unit
 ) : PopupWindow(
     if (widthDp > 0) widthDp.dpToPx() else resolveActionMenuWidth(
@@ -89,15 +123,18 @@ class NgActionPopup(
 ) {
 
     init {
+        val snapshot = themeSnapshot ?: NgThemeResolver.resolve(context)
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 6.dpToPx(), 0, 6.dpToPx())
-            background = GradientDrawable().apply {
-                setColor(
-                    themeSnapshot?.colors?.surfaceContainerHigh
-                        ?: context.getCompatColor(R.color.ng_surface_card)
-                )
-                cornerRadius = 18.dpToPx().toFloat()
+            if (snapshot.isEInk) {
+                background = GradientDrawable().apply {
+                    setColor(
+                        themeSnapshot?.colors?.surfaceContainerHigh
+                            ?: context.getCompatColor(R.color.ng_surface_card)
+                    )
+                    cornerRadius = 18.dpToPx().toFloat()
+                }
             }
         }
         headerTitle?.takeIf { it.isNotBlank() }?.let { title ->
@@ -112,7 +149,7 @@ class NgActionPopup(
                 onItemClick(item)
             })
         }
-        contentView = panel
+        contentView = if (snapshot.isEInk) panel else NgActionMenuFrame(panel, snapshot, 18.dp, glassStyle)
         isFocusable = true
         isOutsideTouchable = true
         setBackgroundDrawable(ColorDrawable(0x00000000))
@@ -153,6 +190,7 @@ class NgActionPopup(
                 .coerceAtMost(rootBottom - popupHeight - margin)
                 .coerceAtLeast(rootTop + margin)
         }
+        (contentView as? NgActionMenuFrame)?.bindBackdrop(anchor)
         showAtLocation(anchor.rootView, Gravity.NO_GRAVITY, x, y)
     }
 
@@ -196,6 +234,7 @@ class NgActionPopup(
                 .coerceAtMost(rootBottom - popupHeight - margin)
                 .coerceAtLeast(rootTop + margin)
         }
+        (contentView as? NgActionMenuFrame)?.bindBackdrop(anchorRoot)
         showAtLocation(windowRoot, Gravity.NO_GRAVITY, x, y)
     }
 
@@ -468,8 +507,7 @@ class NgIconActionPopup(
 /**
  * 阅读页专用的纵向悬浮工具菜单。
  *
- * 复用阅读页浮动工具的玻璃材质，但保留文字和勾选反馈；菜单本身只负责展示，
- * 具体动作仍交给原来的 MenuItem 回调处理。
+ * 共用操作菜单材质，保留阅读浮窗的色彩、透明度、定位和 MenuItem 回调。
  */
 class NgReadingActionPopup(
     context: Context,
@@ -489,18 +527,20 @@ class NgReadingActionPopup(
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, PANEL_VERTICAL_PADDING_DP.dpToPx(), 0, PANEL_VERTICAL_PADDING_DP.dpToPx())
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(
-                    glassStyle.containerTop.toArgb(),
-                    glassStyle.containerBottom.toArgb()
-                )
-            ).apply {
-                cornerRadius = CORNER_RADIUS_DP.dpToPx().toFloat()
-                setStroke(
-                    glassStyle.borderWidth.value.dpToPx().roundToInt().coerceAtLeast(1),
-                    glassStyle.borderColor.toArgb()
-                )
+            if (themeSnapshot.isEInk) {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(
+                        glassStyle.containerTop.toArgb(),
+                        glassStyle.containerBottom.toArgb()
+                    )
+                ).apply {
+                    cornerRadius = CORNER_RADIUS_DP.dpToPx().toFloat()
+                    setStroke(
+                        glassStyle.borderWidth.value.dpToPx().roundToInt().coerceAtLeast(1),
+                        glassStyle.borderColor.toArgb()
+                    )
+                }
             }
         }
         items.forEach { item ->
@@ -512,7 +552,7 @@ class NgReadingActionPopup(
                 onItemClick(item)
             })
         }
-        contentView = ScrollView(context).apply {
+        val scroll = ScrollView(context).apply {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(
@@ -522,6 +562,9 @@ class NgReadingActionPopup(
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             )
+        }
+        contentView = if (themeSnapshot.isEInk) scroll else {
+            NgActionMenuFrame(scroll, themeSnapshot, CORNER_RADIUS_DP.dp, glassStyle)
         }
         isFocusable = true
         isOutsideTouchable = true
@@ -565,6 +608,7 @@ class NgReadingActionPopup(
         height = contentView.measuredHeight.coerceAtMost(availableHeight)
         val x = (rootRight - width - margin).coerceAtLeast(rootLeft + margin)
         val y = availableTop + ((availableHeight - height) / 2).coerceAtLeast(0)
+        (contentView as? NgActionMenuFrame)?.bindBackdrop(anchor)
         showAtLocation(root, Gravity.NO_GRAVITY, x, y)
     }
 

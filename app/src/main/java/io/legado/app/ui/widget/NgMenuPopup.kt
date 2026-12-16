@@ -3,12 +3,14 @@ package io.legado.app.ui.widget
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.PopupWindow
 import androidx.annotation.DrawableRes
 import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.appcompat.widget.ActionMenuView
@@ -26,19 +28,31 @@ private typealias OverflowPopupPresenter = (
     menu: Menu,
     itemIds: List<Int>,
     onItemClick: (MenuItem) -> Unit
-) -> Unit
+) -> PopupWindow?
 
 object NgMenuPopup {
 
     private const val DEFAULT_WIDTH_DP = 0
 
-    private data class NativeOverflowBinding(
+    private class NativeOverflowBinding(
         val menu: Menu,
         val includeSubMenus: Boolean,
         val prepareMenu: () -> Unit,
         val onItemClick: (MenuItem) -> Unit,
         val popupPresenter: OverflowPopupPresenter?
-    )
+    ) {
+        val dragListener = NgOverflowMenuTouchListener(::open)
+
+        fun open(anchor: View): PopupWindow? {
+            val ids = preparedOverflowItemIds(menu, includeSubMenus, prepareMenu)
+            if (ids.isEmpty()) return null
+            return if (popupPresenter != null) {
+                popupPresenter.invoke(anchor, menu, ids, onItemClick)
+            } else {
+                show(anchor = anchor, menu = menu, itemIds = ids, onItemClick = onItemClick)
+            }
+        }
+    }
 
     fun bindToolbarMenu(
         context: Context,
@@ -78,7 +92,7 @@ object NgMenuPopup {
             onItemClick = onItemClick,
             popupPresenter = { anchor, popupMenu, itemIds, click ->
                 val items = popupMenu.toPopupItems(itemIds = itemIds)
-                if (items.isNotEmpty()) {
+                if (items.isEmpty()) null else {
                     val themeSnapshot = themeSnapshotProvider()
                     NgReadingActionPopup(
                         context = anchor.context,
@@ -88,7 +102,7 @@ object NgMenuPopup {
                             ?: resolveNgFloatingGlassStyle(themeSnapshot),
                     ) { item ->
                         (item.payload as? MenuItem)?.let(click)
-                    }.show(anchor)
+                    }.also { it.show(anchor) }
                 }
             }
         )
@@ -102,13 +116,13 @@ object NgMenuPopup {
         includeInvisible: Boolean = false,
         headerTitle: CharSequence? = null,
         onItemClick: (MenuItem) -> Unit
-    ) {
+    ): NgActionPopup? {
         val items = menu.toPopupItems(
             itemIds = itemIds,
             includeInvisible = includeInvisible
         )
-        if (items.isEmpty()) return
-        NgActionPopup(
+        if (items.isEmpty()) return null
+        return NgActionPopup(
             context = anchor.context,
             items = items,
             widthDp = widthDp,
@@ -128,7 +142,7 @@ object NgMenuPopup {
                     )
                 }
             }
-        }.show(anchor)
+        }.also { it.show(anchor) }
     }
 
     fun Menu.toPopupItems(
@@ -258,31 +272,28 @@ object NgMenuPopup {
         )
         if (!hasLayoutListener) {
             toolbar.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                (view as? Toolbar)?.bindNativeOverflowClick()
+                (view as? Toolbar)?.bindNativeOverflowButton()
             }
         }
-        toolbar.post { toolbar.bindNativeOverflowClick() }
+        toolbar.post { toolbar.bindNativeOverflowButton() }
     }
 
-    private fun Toolbar.bindNativeOverflowClick() {
+    private fun Toolbar.bindNativeOverflowButton() {
         val binding = getTag(R.id.menu_more) as? NativeOverflowBinding ?: return
-        findActionMenuView()?.findNativeOverflowButton()?.setOnClickListener { anchor ->
-            val visibleIds = preparedOverflowItemIds(
-                binding.menu, binding.includeSubMenus, binding.prepareMenu
-            )
-            if (visibleIds.isEmpty()) return@setOnClickListener
-            binding.popupPresenter?.invoke(
-                anchor,
-                binding.menu,
-                visibleIds,
-                binding.onItemClick
-            ) ?: show(
-                    anchor = anchor,
-                    menu = binding.menu,
-                    itemIds = visibleIds,
-                    onItemClick = binding.onItemClick
-                )
+        val button = findActionMenuView()?.findNativeOverflowButton() ?: return
+        button.setOnClickListener { binding.open(it) }
+        // AppCompat 另有拖出按钮打开原生菜单的触摸监听。布局更新时复用同一个手势状态。
+        button.setOnTouchListener(binding.dragListener)
+    }
+
+    internal fun dispatchMenuKey(toolbar: Toolbar?, event: KeyEvent): Boolean {
+        if (toolbar == null || event.keyCode != KeyEvent.KEYCODE_MENU) return false
+        val binding = toolbar.getTag(R.id.menu_more) as? NativeOverflowBinding ?: return false
+        if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+            val button = toolbar.findActionMenuView()?.findNativeOverflowButton()
+            if (button != null && button.isShown && button.isEnabled) binding.open(button)
         }
+        return true
     }
 
     private fun ViewGroup.findActionMenuView(): ActionMenuView? {

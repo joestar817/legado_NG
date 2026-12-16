@@ -75,6 +75,7 @@ import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVar
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgVisualSurface
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.ngBackdropPrimaryTextStyle
 import io.legado.app.ui.design.theme.ngBackdropSecondaryTextStyle
@@ -467,6 +468,7 @@ private fun ExploreSourceMenu(
     onDismiss: () -> Unit,
     onAction: (Int) -> Unit
 ) {
+    if (!rememberNgMenuOpened(expanded)) return
     val items = remember(source.hasLoginUrl) {
         buildList {
             add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_menu_tabler_edit))

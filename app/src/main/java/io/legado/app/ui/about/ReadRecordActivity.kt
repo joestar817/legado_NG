@@ -13,11 +13,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.room.withTransaction
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.data.appDb
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.ui.book.search.SearchActivity
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.getInt
@@ -34,9 +34,9 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /** 阅读记录。页面渲染使用 Compose，数据与跳转行为沿用原实现。 */
-class ReadRecordActivity : BaseActivity<ComposeActivityBinding>() {
+class ReadRecordActivity : BaseActivity<NgActionMenuHostBinding>() {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu: Boolean = false
 
     private var items by mutableStateOf<List<ReadRecordUiItem>>(
@@ -64,7 +64,7 @@ class ReadRecordActivity : BaseActivity<ComposeActivityBinding>() {
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 ReadRecordScreen(
                     items = items,

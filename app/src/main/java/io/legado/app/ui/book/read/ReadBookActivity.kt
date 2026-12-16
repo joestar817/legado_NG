@@ -591,6 +591,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 )
             ),
             themeSnapshot = binding.readMenu.currentThemeSnapshot(),
+            glassStyle = binding.readMenu.currentFloatingGlassStyle(),
         ) { item ->
             when (item.itemId) {
                 R.id.menu_chapter_change_source -> showChapterChangeSource()
@@ -620,6 +621,7 @@ class ReadBookActivity : BaseReadBookActivity(),
                 )
             ),
             themeSnapshot = binding.readMenu.currentThemeSnapshot(),
+            glassStyle = binding.readMenu.currentFloatingGlassStyle(),
         ) { item ->
             when (item.itemId) {
                 R.id.menu_refresh_dur -> refreshContentDur()

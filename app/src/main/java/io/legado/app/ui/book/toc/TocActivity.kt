@@ -9,7 +9,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
@@ -30,6 +29,7 @@ import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.book.bookmark.BookmarkDialog
 import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.utils.SelectDirectoryContract
@@ -53,11 +53,11 @@ internal fun TocUiState.withBookSnapshot(book: Book): TocUiState = copy(
 )
 
 /** 目录／书签。页面渲染使用 Compose，业务协议沿用原实现。 */
-class TocActivity : VMBaseActivity<ComposeActivityBinding, TocViewModel>(
+class TocActivity : VMBaseActivity<NgActionMenuHostBinding, TocViewModel>(
     toolBarTheme = Theme.Dark,
 ) {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<TocViewModel>()
     override val bindNgToolbarMenu: Boolean = false
 
@@ -99,7 +99,7 @@ class TocActivity : VMBaseActivity<ComposeActivityBinding, TocViewModel>(
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 TocScreen(state = uiState.copy(reversing = viewModel.isReversing), onEvent = ::handleUiEvent)
             }

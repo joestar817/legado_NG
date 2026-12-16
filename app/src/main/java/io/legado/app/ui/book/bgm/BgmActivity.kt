@@ -6,14 +6,14 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.bgm.BgmPreviewController
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 
 /** Management and the player's explicit music selection share catalogue rendering, not actions. */
-class BgmActivity : BaseActivity<ComposeActivityBinding>() {
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+class BgmActivity : BaseActivity<NgActionMenuHostBinding>() {
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu = false
     private val model by viewModels<BgmViewModel>()
     private lateinit var preview: BgmPreviewController
@@ -23,7 +23,7 @@ class BgmActivity : BaseActivity<ComposeActivityBinding>() {
         preview = BgmPreviewController(this)
         model.configurePlaybackSelection(selectingForPlayback)
         binding.composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        binding.composeView.setContent { NgAppTheme { BgmContent(model, preview, selectingForPlayback, ::finish) } }
+        binding.setContent { NgAppTheme { BgmContent(model, preview, selectingForPlayback, ::finish) } }
     }
 
     override fun onStop() {

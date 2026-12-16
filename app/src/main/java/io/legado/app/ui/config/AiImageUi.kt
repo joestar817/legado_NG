@@ -94,6 +94,7 @@ import io.legado.app.help.ai.imageFileExtension
 import io.legado.app.help.ai.imageMimeType
 import io.legado.app.help.ai.saveAiImageToAlbum
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.widget.compose.NgFunctionMenu
 import io.legado.app.ui.widget.compose.NgFunctionMenuAction
 import io.legado.app.ui.widget.compose.NgFunctionMenuVariant
@@ -256,6 +257,7 @@ internal fun AiImageAttachmentMenuButton(
         ) {
             Icon(Icons.Rounded.Add, stringResource(R.string.ai_image_attach))
         }
+        if (!rememberNgMenuOpened(menu.expanded)) return@Box
         NgFunctionMenu(
             expanded = menu.expanded,
             onDismissRequest = menu::onDismissRequest,

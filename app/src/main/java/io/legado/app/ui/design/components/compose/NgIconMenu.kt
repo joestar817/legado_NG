@@ -21,10 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +33,17 @@ import kotlin.math.ceil
 /** 图标、文字、留白和尾部状态分别取整。多留 2dp 后按 4dp 取整，最后遵守窗口上限。 */
 internal fun fitNgMenuWidth(content: Dp, minWidth: Dp, maxWidth: Dp): Dp =
     (ceil((content.value + 2f) / 4f) * 4f).dp.coerceAtLeast(minWidth).coerceAtMost(maxWidth)
+
+/**
+ * 行内下拉首次点开才创建，随后随该行保留，交给弹层自行完成退场和快速重开。
+ * 侧滑菜单需要在收起时初始化位移，不经过这里。
+ */
+@Composable
+internal fun rememberNgMenuOpened(expanded: Boolean): Boolean {
+    val opened = remember { mutableStateOf(false) }
+    if (expanded) SideEffect { opened.value = true }
+    return expanded || opened.value
+}
 
 /** 列表滚动时不测量未打开的菜单。退出动画继续使用最后一次显示的宽度。 */
 @Composable
@@ -65,7 +76,7 @@ internal fun NgIconMenuItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+        Icon(ngActionMenuPainter(iconRes), contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
         Text(text, style = textStyle, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -81,13 +92,20 @@ internal fun rememberNgIconMenuWidth(
     expanded: Boolean = true,
 ): Dp = rememberOpenMenuWidth(expanded, minWidth) {
     val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
+    val measurer = ngActionMenuTextMeasurer()
+    val layoutDirection = LocalLayoutDirection.current
+    val resolver = LocalFontFamilyResolver.current
     val pane = LocalNgPaneBounds.current
     val available = pane?.let { with(density) { it.width.toDp() } }
         ?: LocalConfiguration.current.screenWidthDp.dp
     val limit = (available - 16.dp).coerceAtLeast(1.dp).coerceAtMost(maxWidth)
-    remember(labels, textStyle, density, measurer, fixedWidth, minWidth, limit) {
-        val longest = labels.maxOfOrNull { measurer.measure(it, textStyle, maxLines = 1).size.width } ?: 0
+    remember(labels, textStyle, density, layoutDirection, resolver, measurer, fixedWidth, minWidth, limit) {
+        val longest = labels.maxOfOrNull { label ->
+            measurer.measure(
+                label, textStyle, maxLines = 1, density = density,
+                layoutDirection = layoutDirection, fontFamilyResolver = resolver,
+            ).size.width
+        } ?: 0
         fitNgMenuWidth(with(density) { longest.toDp() } + fixedWidth, minWidth, limit)
     }
 }

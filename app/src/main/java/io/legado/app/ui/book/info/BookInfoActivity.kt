@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ViewGroup
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.widget.text.ScrollTextView
 import android.view.textclassifier.TextClassifier
 import android.webkit.WebResourceRequest
@@ -30,7 +31,6 @@ import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgInterfaceFontMarkwonPlugin
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
@@ -138,7 +138,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class BookInfoActivity :
-    VMBaseActivity<ComposeActivityBinding, BookInfoViewModel>(toolBarTheme = Theme.Dark),
+    VMBaseActivity<NgActionMenuHostBinding, BookInfoViewModel>(toolBarTheme = Theme.Dark),
     ChangeBookSourceDialog.CallBack,
     ChangeCoverDialog.CallBack {
 
@@ -225,7 +225,7 @@ class BookInfoActivity :
     private val expandedOtherWorksKeys = linkedSetOf<String>()
     private val book get() = viewModel.getBook(false)
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<BookInfoViewModel>()
     override val bindNgToolbarMenu: Boolean = false
     private var uiState by mutableStateOf(
@@ -302,7 +302,7 @@ class BookInfoActivity :
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 BookInfoScreen(
                     state = uiState,
@@ -664,7 +664,7 @@ class BookInfoActivity :
                 book.lastCheckTime = System.currentTimeMillis()
                 viewModel.saveBook(book)
                 WebDavBookLocation.fromBook(book)?.let { uploaded ->
-                    binding.root.longSnackbar(getString(R.string.export_upload_success),
+                    binding.composeView.longSnackbar(getString(R.string.export_upload_success),
                         getString(R.string.webdav_view_cloud)) { RemoteBookActivity.open(this@BookInfoActivity, uploaded) }
                 }
             } catch (e: CancellationException) {
@@ -920,7 +920,7 @@ class BookInfoActivity :
                     }
 
                     else -> {
-                        binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
+                        binding.composeView.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
                             openUrl(uri)
                         }
                         true

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +39,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgFloatingActionMenuSurface
 import io.legado.app.ui.design.components.compose.NgGlassStyle
-import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.popupVisibleBoundsInWindow
@@ -84,7 +83,8 @@ internal fun ReadChoicePopup(
         )
     }
     if (expanded) {
-        val width = if (options.any { it.iconRes != 0 }) {
+        val actionMenu = options.any { it.iconRes != 0 }
+        val width = if (actionMenu) {
             rememberNgIconMenuWidth(options.map { it.label })
         } else {
             menuWidth
@@ -98,6 +98,7 @@ internal fun ReadChoicePopup(
                 BoxWithConstraints {
                     ReadChoicePopupContent(
                         options = options,
+                        actionMenu = actionMenu,
                         selectedValue = selectedValue,
                         contentColor = contentColor,
                         onDismissRequest = onDismissRequest,
@@ -112,6 +113,7 @@ internal fun ReadChoicePopup(
             } else {
                 ReadChoicePopupContent(
                     options = options,
+                    actionMenu = actionMenu,
                     selectedValue = selectedValue,
                     contentColor = contentColor,
                     onDismissRequest = onDismissRequest,
@@ -129,6 +131,7 @@ internal fun ReadChoicePopup(
 @Composable
 private fun ReadChoicePopupContent(
     options: List<ReadMoreConfigOption>,
+    actionMenu: Boolean,
     selectedValue: String?,
     contentColor: Color,
     onDismissRequest: () -> Unit,
@@ -184,9 +187,10 @@ private fun ReadChoicePopupContent(
             }
         }
     }
-    NgGlassSurface(
+    NgFloatingActionMenuSurface(
         modifier = Modifier.width(menuWidth),
-        shape = RoundedCornerShape(12.dp),
+        cornerRadius = 12.dp,
+        actionMenu = actionMenu,
         style = style,
         role = role,
     ) {

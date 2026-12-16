@@ -15,11 +15,11 @@ import io.legado.app.data.entities.RssSource
 import io.legado.app.ui.association.ImportRssSourceDialog
 import io.legado.app.ui.book.manage.BookSourceExportSheet
 import io.legado.app.ui.book.manage.BookSourceUploadDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
-import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.utils.ACache
 import io.legado.app.utils.CreateFileContract
@@ -51,9 +51,9 @@ private sealed interface SourceDeleteRequest {
 
 /** 订阅源管理。选择、筛选、拖排、导入导出和批量动作均保留，UI 使用 Compose。 */
 class RssSourceActivity :
-    VMBaseActivity<RssComposeBinding, RssSourceViewModel>() {
+    VMBaseActivity<NgActionMenuHostBinding, RssSourceViewModel>() {
 
-    override val binding by viewBinding(RssComposeBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<RssSourceViewModel>()
 
     private val importRecordKey = "rssSourceRecordKey"
@@ -83,7 +83,7 @@ class RssSourceActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.root.setContent {
+        binding.setContent {
             NgAppTheme {
                 RssSourceManageScreen(
                     sources = sources,

@@ -18,9 +18,9 @@ import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.help.source.sortUrls
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.login.SourceLoginActivity
-import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.ui.rss.read.ReadRss
 import io.legado.app.ui.rss.source.edit.RssSourceEditActivity
 import io.legado.app.ui.widget.dialog.VariableDialog
@@ -40,10 +40,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** RSS 分类与文章页。分类、五种布局、刷新和翻页均由单一 Compose 页面承载。 */
-class RssSortActivity : VMBaseActivity<RssComposeBinding, RssSortViewModel>(),
+class RssSortActivity : VMBaseActivity<NgActionMenuHostBinding, RssSortViewModel>(),
     VariableDialog.Callback {
 
-    override val binding by viewBinding(RssComposeBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<RssSortViewModel>()
 
     private var sorts by mutableStateOf<List<Pair<String, String>>>(emptyList())
@@ -76,7 +76,7 @@ class RssSortActivity : VMBaseActivity<RssComposeBinding, RssSortViewModel>(),
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         selectedSort = savedInstanceState?.getInt(CURRENT_POSITION, 0) ?: 0
-        binding.root.setContent {
+        binding.setContent {
             NgAppTheme {
                 val source = viewModel.rssSource
                 RssArticlesScreen(

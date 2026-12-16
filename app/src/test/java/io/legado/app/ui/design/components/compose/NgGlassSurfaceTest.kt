@@ -313,6 +313,73 @@ class NgGlassSurfaceTest {
         assertEquals(0.dp, style.shadowElevation)
     }
 
+    @Test
+    fun actionMenuKeepsAFrostedBodyWhenLiquidGlassIsAvailable() {
+        val snapshot = NgThemeResolver.resolve(lightInput().copy(accentColor = 0xFF008871.toInt()))
+        val style = resolveNgActionMenuGlassStyle(snapshot)
+        val spec = ngActionMenuLiquidSpec(dark = false)
+
+        // 没有实时背景时不能直接透出列表文字，有虚化时才降低遮盖度。
+        assertTrue(style.containerTop.alpha >= 0.96f)
+        assertTrue(style.containerBottom.alpha >= 0.96f)
+        assertEquals(0.80f, style.containerTop.alpha * spec.surfaceAlphaScale, 0.01f)
+        assertEquals(0.80f, style.containerBottom.alpha * spec.surfaceAlphaScale, 0.01f)
+        assertEquals(Color(snapshot.colors.onSurface), style.contentColor)
+        assertTrue(spec.blurRadius > spec.refractionHeight)
+        assertTrue(spec.refractionAmount > 0.dp)
+        assertEquals(0.dp, style.borderWidth)
+        assertEquals(0.dp, spec.highlightWidth)
+    }
+
+    @Test
+    fun actionMenuFollowsTheThemeAndLeavesInkScreensOpaque() {
+        val day = resolveNgActionMenuGlassStyle(NgThemeResolver.resolve(lightInput()))
+        val dark = NgThemeResolver.resolve(
+            lightInput().copy(isDark = true, bottomBackground = 0xFF181B1A.toInt())
+        )
+        val night = resolveNgActionMenuGlassStyle(dark)
+        assertNotEquals(day.containerTop, night.containerTop)
+        assertEquals(Color(dark.colors.onSurface), night.contentColor)
+        assertTrue(night.surfaceGloss.alpha < day.surfaceGloss.alpha)
+        assertTrue(ngActionMenuLiquidSpec(true).surfaceAlphaScale > ngActionMenuLiquidSpec(false).surfaceAlphaScale)
+
+        val ink = resolveNgActionMenuGlassStyle(NgThemeResolver.resolve(lightInput().copy(isEInk = true)))
+        assertEquals(1f, ink.containerBottom.alpha, 0.001f)
+        assertEquals(0f, ink.edgeHighlight.alpha, 0.001f)
+        assertEquals(0.dp, ink.shadowElevation)
+    }
+
+    @Test
+    fun readerActionMenusShareTheDefaultFinishAndRespectReadingPreferences() {
+        val snapshot = NgThemeResolver.resolve(lightInput())
+        val menu = resolveNgActionMenuGlassStyle(snapshot)
+        val defaults = resolveNgFloatingGlassStyle(snapshot, transparencyPercent = 0, primaryStrengthPercent = 50)
+        assertEquals(menu, resolveNgActionMenuGlassStyle(snapshot, defaults))
+
+        val floating = resolveNgFloatingGlassStyle(snapshot, transparencyPercent = 30, primaryStrengthPercent = 75)
+        val custom = resolveNgActionMenuGlassStyle(snapshot, floating)
+        assertTrue(custom.containerTop.alpha < menu.containerTop.alpha)
+        assertEquals(floating.containerBottom.copy(alpha = 1f), custom.containerBottom.copy(alpha = 1f))
+        assertEquals(menu.contentColor, custom.contentColor)
+        assertEquals(menu.borderWidth, custom.borderWidth)
+    }
+
+    @Test
+    fun liquidMenuAppliesTheTintOnceWithoutAddingASecondEdge() {
+        for (dark in listOf(false, true)) {
+            val snapshot = NgThemeResolver.resolve(lightInput().copy(isDark = dark))
+            val standard = resolveNgActionMenuGlassStyle(snapshot)
+            val spec = ngActionMenuLiquidSpec(dark)
+            val liquid = resolveNgLiquidGlassStyle(standard, spec)
+            assertEquals(standard.containerTop.alpha * spec.surfaceAlphaScale, liquid.containerTop.alpha, 0.005f)
+            assertEquals(standard.containerBottom.alpha * spec.surfaceAlphaScale, liquid.containerBottom.alpha, 0.005f)
+            assertEquals(standard.contentColor, liquid.contentColor)
+            assertEquals(0.dp, liquid.highlightWidth)
+            assertEquals(0.dp, liquid.borderWidth)
+            assertEquals(0.dp, liquid.shadowElevation)
+        }
+    }
+
     private fun lightInput() = NgLegacyThemeInput(
         primaryColor = 0xFFFFF1E8.toInt(),
         accentColor = 0xFFF78E66.toInt(),

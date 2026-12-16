@@ -38,7 +38,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -107,6 +106,7 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.ReadFloatingAppearanceState
 import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDismissibleDrawer
@@ -750,7 +750,7 @@ private fun SearchInputRow(
             val applyLabel = stringResource(R.string.search_apply_replace)
             val regexLabel = stringResource(R.string.search_support_regex)
             val optionStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
-            DropdownMenu(
+            NgActionDropdownMenu(
                 expanded = settingsExpanded,
                 onDismissRequest = onSettingsDismiss,
                 modifier = Modifier.width(

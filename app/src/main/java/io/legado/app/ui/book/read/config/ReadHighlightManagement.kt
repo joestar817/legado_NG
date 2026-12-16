@@ -298,21 +298,22 @@ internal fun HighlightManagedRuleRow(
     onAction: (HighlightRuleMenuAction) -> Unit,
 ) {
     var expanded by remember(rule.id) { mutableStateOf(false) }
-    val copyLabel = stringResource(R.string.read_highlight_copy_action)
-    val exportLabel = stringResource(R.string.export_str)
-    val restoreLabel = stringResource(R.string.restore_default)
-    val deleteLabel = stringResource(R.string.delete)
-    val options = buildList {
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.COPY.name, copyLabel, R.drawable.ic_menu_tabler_copy))
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.EXPORT.name, exportLabel, R.drawable.ic_menu_tabler_file_export))
-        if (canRestore) add(ReadMoreConfigOption(HighlightRuleMenuAction.RESTORE.name, restoreLabel, R.drawable.ic_menu_tabler_restore))
-        add(ReadMoreConfigOption(HighlightRuleMenuAction.DELETE.name, deleteLabel, R.drawable.ic_book_info_delete))
-    }
     HighlightOverviewRuleRow(
         rule = rule, usesLinkedRules = usesLinkedRules, usedByCurrent = usedByCurrent,
         onlyThisBook = onlyThisBook, contentColor = contentColor, accentColor = accentColor,
         onEdit = onEdit, onEnabledChanged = onEnabledChanged, onManage = { expanded = true },
-        manageMenu = {
+        manageMenu = menu@{
+            if (!expanded) return@menu
+            val copyLabel = stringResource(R.string.read_highlight_copy_action)
+            val exportLabel = stringResource(R.string.export_str)
+            val restoreLabel = stringResource(R.string.restore_default)
+            val deleteLabel = stringResource(R.string.delete)
+            val options = buildList {
+                add(ReadMoreConfigOption(HighlightRuleMenuAction.COPY.name, copyLabel, R.drawable.ic_menu_tabler_copy))
+                add(ReadMoreConfigOption(HighlightRuleMenuAction.EXPORT.name, exportLabel, R.drawable.ic_menu_tabler_file_export))
+                if (canRestore) add(ReadMoreConfigOption(HighlightRuleMenuAction.RESTORE.name, restoreLabel, R.drawable.ic_menu_tabler_restore))
+                add(ReadMoreConfigOption(HighlightRuleMenuAction.DELETE.name, deleteLabel, R.drawable.ic_book_info_delete))
+            }
             ReadChoicePopup(
                 expanded = expanded, options = options, selectedValue = null,
                 onDismissRequest = { expanded = false },

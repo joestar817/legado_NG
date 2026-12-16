@@ -22,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgInterfaceFontMarkwonPlugin
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.BookType
@@ -79,7 +80,6 @@ import kotlinx.coroutines.withContext
 import android.widget.FrameLayout
 import android.provider.Settings
 import androidx.compose.runtime.*
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.gsyVideo.VideoPlaybackBridge
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
@@ -87,9 +87,9 @@ import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
 
-class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerViewModel>(imageBg = false),
+class VideoPlayerActivity : VMBaseActivity<NgActionMenuHostBinding, VideoPlayerViewModel>(imageBg = false),
     RssFavoritesDialog.Callback {
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<VideoPlayerViewModel>()
     private val introContainer by lazy { FrameLayout(this) }
     private var presentation by mutableStateOf(VideoPresentation.WINDOW)
@@ -167,7 +167,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
             intro.startsWith("<useweb>") || intro.startsWith("<usehtml>") || intro.startsWith("<md>")
         }?.let(::showBookIntro)
         viewModel.upStarMenuData.observe(this) { revision++ }
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme(updateSystemBars = false) {
                 VideoPlayerScreen(this, presentation, revision, introContainer, ::changePresentation,
                     { onBackPressedDispatcher.onBackPressed() }, ::handleAction, ::selectEpisode)
@@ -429,7 +429,7 @@ class VideoPlayerActivity : VMBaseActivity<ComposeActivityBinding, VideoPlayerVi
                     }
 
                     else -> {
-                        binding.root.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
+                        binding.composeView.longSnackbar(R.string.jump_to_another_app, R.string.confirm) {
                             openUrl(uri)
                         }
                         true

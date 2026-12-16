@@ -9,13 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.TxtTocRule
 import io.legado.app.ui.association.ImportTxtTocRuleDialog
 import io.legado.app.ui.association.RuleDeleteConfirmDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.utils.CreateFileContract
@@ -35,12 +35,12 @@ import kotlinx.coroutines.launch
 
 /** TXT目录规则。主页面顶栏、列表、选择和拖排均使用Compose。 */
 class TxtTocRuleActivity :
-    VMBaseActivity<ComposeActivityBinding, TxtTocRuleViewModel>(),
+    VMBaseActivity<NgActionMenuHostBinding, TxtTocRuleViewModel>(),
     TxtTocRuleEditDialog.Callback,
     TxtTocRuleOnlineImportDialog.Callback {
 
     override val viewModel by viewModels<TxtTocRuleViewModel>()
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu: Boolean = false
 
     private var rules by mutableStateOf<List<TxtTocRule>>(
@@ -71,7 +71,7 @@ class TxtTocRuleActivity :
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 TxtTocRuleScreen(
                     rules = rules,

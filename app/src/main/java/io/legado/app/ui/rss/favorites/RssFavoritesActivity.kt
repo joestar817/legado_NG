@@ -9,8 +9,8 @@ import io.legado.app.base.BaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssStar
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.ui.rss.read.ReadRss
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
@@ -21,16 +21,16 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 
 /** RSS 收藏夹。分组与收藏数据链不变，页面和确认框使用 Compose。 */
-class RssFavoritesActivity : BaseActivity<RssComposeBinding>() {
+class RssFavoritesActivity : BaseActivity<NgActionMenuHostBinding>() {
 
-    override val binding by viewBinding(RssComposeBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     private var groups by mutableStateOf<List<String>>(emptyList())
     private var selectedGroup by mutableStateOf<String?>(null)
     private var stars by mutableStateOf<List<RssStar>>(emptyList())
     private var starsJob: Job? = null
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.root.setContent {
+        binding.setContent {
             NgAppTheme {
                 RssFavoritesScreen(
                     groups = groups,

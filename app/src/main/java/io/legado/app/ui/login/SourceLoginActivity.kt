@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppConst
 import io.legado.app.data.entities.BaseSource
@@ -31,6 +30,7 @@ import io.legado.app.help.http.BookSourceCookieStore
 import io.legado.app.help.http.CookieStore
 import io.legado.app.help.webView.PooledWebView
 import io.legado.app.help.webView.WebViewPool
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.openUrl
@@ -39,9 +39,9 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.launch
 
 class SourceLoginActivity :
-    VMBaseActivity<ComposeActivityBinding, SourceLoginViewModel>(imageBg = false) {
+    VMBaseActivity<NgActionMenuHostBinding, SourceLoginViewModel>(imageBg = false) {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<SourceLoginViewModel>()
 
     private var pooledWebView: PooledWebView? = null
@@ -52,7 +52,7 @@ class SourceLoginActivity :
     private val snackbarHostState = SnackbarHostState()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 currentWebView?.let { webView ->
                     SourceWebViewLoginScreen(

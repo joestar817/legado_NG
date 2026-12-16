@@ -1046,7 +1046,6 @@ private fun BookSourceManageRow(
     modifier: Modifier,
     bodyDragModifier: Modifier?,
 ) {
-    val menuState = remember(source.bookSourceUrl) { NgPopupToggleState() }
     val titleColor = Color(NgTheme.colors.onSurface).copy(
         alpha = if (source.enabled) 1f else 0.52f,
     )
@@ -1143,53 +1142,7 @@ private fun BookSourceManageRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Box {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            if (menuState.expanded) {
-                                Color(NgTheme.colors.selectedContainer)
-                            } else {
-                                Color.Transparent
-                            }
-                        )
-                        .clickable { menuState.onAnchorClick() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.menu),
-                        tint = if (menuState.expanded) {
-                            Color(NgTheme.colors.primary)
-                        } else {
-                            Color(NgTheme.colors.onSurface)
-                        },
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                NgExpandableActionMenu(
-                    expanded = menuState.expanded,
-                    onDismissRequest = menuState::onDismissRequest,
-                    items = sourceMenuItems(source, manualSort),
-                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
-                    onItemClick = {
-                        menuState.close()
-                        onAction(
-                            when (it.itemId) {
-                                R.id.menu_edit -> BookSourceManageAction.Edit(source)
-                                R.id.menu_top -> BookSourceManageAction.Top(source)
-                                R.id.menu_bottom -> BookSourceManageAction.Bottom(source)
-                                R.id.menu_login -> BookSourceManageAction.Login(source)
-                                R.id.menu_search -> BookSourceManageAction.Search(source)
-                                R.id.menu_debug_source -> BookSourceManageAction.Debug(source)
-                                else -> BookSourceManageAction.Delete(source)
-                            }
-                        )
-                    },
-                )
-            }
+            BookSourceRowMenu(source, manualSort, onAction)
             Spacer(Modifier.width(4.dp))
         }
         if (showDivider) {
@@ -1203,6 +1156,69 @@ private fun BookSourceManageRow(
 }
 
 @Composable
+private fun BookSourceRowMenu(
+    source: BookSourcePart,
+    manualSort: Boolean,
+    onAction: (BookSourceManageAction) -> Unit,
+) {
+    // 滚动时不为途经的每一行创建弹窗。首次点击后保留状态，交给菜单完成退出动画和防重开。
+    var state by remember(source.bookSourceUrl) { mutableStateOf<NgPopupToggleState?>(null) }
+    val expanded = state?.expanded == true
+    Box {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(
+                    if (expanded) {
+                        Color(NgTheme.colors.selectedContainer)
+                    } else {
+                        Color.Transparent
+                    }
+                )
+                .clickable {
+                    val menu = state ?: NgPopupToggleState().also { state = it }
+                    menu.onAnchorClick()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.menu),
+                tint = if (expanded) {
+                    Color(NgTheme.colors.primary)
+                } else {
+                    Color(NgTheme.colors.onSurface)
+                },
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        val menuState = state ?: return@Box
+        NgExpandableActionMenu(
+            expanded = expanded,
+            onDismissRequest = menuState::onDismissRequest,
+            items = remember(source.hasSearchUrl, source.hasLoginUrl, manualSort) {
+                sourceMenuItems(source, manualSort)
+            },
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+            onItemClick = {
+                menuState.close()
+                onAction(
+                    when (it.itemId) {
+                        R.id.menu_edit -> BookSourceManageAction.Edit(source)
+                        R.id.menu_top -> BookSourceManageAction.Top(source)
+                        R.id.menu_bottom -> BookSourceManageAction.Bottom(source)
+                        R.id.menu_login -> BookSourceManageAction.Login(source)
+                        R.id.menu_search -> BookSourceManageAction.Search(source)
+                        R.id.menu_debug_source -> BookSourceManageAction.Debug(source)
+                        else -> BookSourceManageAction.Delete(source)
+                    }
+                )
+            },
+        )
+    }
+}
+
 private fun sourceMenuItems(
     source: BookSourcePart,
     manualSort: Boolean,

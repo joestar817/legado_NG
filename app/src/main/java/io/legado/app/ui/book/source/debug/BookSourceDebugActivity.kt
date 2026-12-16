@@ -7,11 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.help.source.clearExploreKindsCache
 import io.legado.app.help.source.exploreKinds
 import io.legado.app.ui.about.NetworkLogDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.widget.dialog.CodeDialog
@@ -23,9 +23,9 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.launch
 
 class BookSourceDebugActivity :
-    VMBaseActivity<ComposeActivityBinding, BookSourceDebugModel>() {
+    VMBaseActivity<NgActionMenuHostBinding, BookSourceDebugModel>() {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<BookSourceDebugModel>()
 
     private val timelineState = BookSourceDebugTimelineState()
@@ -44,7 +44,7 @@ class BookSourceDebugActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 BookSourceDebugScreen(
                     query = query,

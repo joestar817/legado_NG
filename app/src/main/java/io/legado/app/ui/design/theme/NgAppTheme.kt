@@ -36,6 +36,8 @@ import io.legado.app.help.config.NgInterfaceFontStore
 import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.help.config.NgVisualSystemStore
 import io.legado.app.help.config.resolveThemeNightMode
+import io.legado.app.ui.design.components.compose.LocalNgActionMenuHost
+import io.legado.app.ui.design.components.compose.rememberNgActionMenuHost
 import io.legado.app.utils.isNightMode
 
 private val LocalNgThemeSnapshot = staticCompositionLocalOf<NgThemeSnapshot> {
@@ -120,6 +122,7 @@ fun rememberNgThemeContext(): NgThemeContext {
 @Composable
 fun NgThemeContextProvider(context: NgThemeContext, content: @Composable () -> Unit) {
     CompositionLocalProvider(
+        LocalNgActionMenuHost provides rememberNgActionMenuHost(),
         LocalNgThemeSnapshot provides context.snapshot,
         LocalNgVisualSystem provides context.visualSystem,
     ) {
@@ -163,6 +166,7 @@ fun NgAppTheme(
         }
     }
     CompositionLocalProvider(
+        LocalNgActionMenuHost provides rememberNgActionMenuHost(),
         LocalNgThemeSnapshot provides resolvedSnapshot,
         LocalNgVisualSystem provides visualSystem,
     ) {

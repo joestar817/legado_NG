@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.res.painterResource
 import io.legado.app.ui.config.NgThemeSheetActionButton
+import io.legado.app.ui.design.components.compose.ngActionMenuBackdrop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 import androidx.compose.foundation.layout.*
@@ -334,6 +335,7 @@ private fun PortraitActionsMenu(anchor: IntRect, isCover: Boolean, onDismiss: ()
     val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
     val width = rememberNgIconMenuWidth(labels, textStyle = style)
     NgPaneAwareDropdownMenu(
+        frostedSource = ngActionMenuBackdrop(),
         expanded = true, onDismissRequest = onDismiss, modifier = Modifier.width(width),
         offset = DpOffset(0.dp, 4.dp), endAnchored = true, anchorBoundsInRoot = anchor,
         shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp), containerColor = ngDrawerContentCardColor(),

@@ -10,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
@@ -19,6 +18,7 @@ import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.ui.association.ImportReplaceRuleDialog
 import io.legado.app.ui.association.RuleDeleteConfirmDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.replace.edit.ReplaceRuleEditDialog
@@ -38,11 +38,11 @@ import kotlinx.coroutines.launch
 
 /** 替换净化规则管理。 */
 class ReplaceRuleActivity :
-    VMBaseActivity<ComposeActivityBinding, ReplaceRuleViewModel>(),
+    VMBaseActivity<NgActionMenuHostBinding, ReplaceRuleViewModel>(),
     ReplaceRuleEditDialog.Callback,
     ReplaceRuleOnlineImportDialog.Callback {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<ReplaceRuleViewModel>()
     override val bindNgToolbarMenu: Boolean = false
 
@@ -77,7 +77,7 @@ class ReplaceRuleActivity :
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 ReplaceRuleScreen(
                     rules = rules,

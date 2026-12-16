@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
@@ -22,6 +21,7 @@ import io.legado.app.model.remote.WebDavBookLocation
 import io.legado.app.model.remote.webDavBookKey
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.SelectDirectoryContract
@@ -37,7 +37,7 @@ import kotlin.coroutines.resume
 
 /** 以 Compose 呈现远程书籍目录，沿用既有 WebDAV 与导入逻辑。 */
 class RemoteBookActivity :
-    VMBaseActivity<ComposeActivityBinding, RemoteBookViewModel>(),
+    VMBaseActivity<NgActionMenuHostBinding, RemoteBookViewModel>(),
     ServersDialog.Callback {
 
     companion object {
@@ -53,7 +53,7 @@ class RemoteBookActivity :
             }
     }
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<RemoteBookViewModel>()
     override val bindNgToolbarMenu: Boolean = false
 
@@ -117,7 +117,7 @@ class RemoteBookActivity :
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 val statuses by viewModel.statuses.collectAsState()
                 val loading by viewModel.loading.collectAsState()

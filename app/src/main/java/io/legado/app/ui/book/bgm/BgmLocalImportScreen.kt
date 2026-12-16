@@ -34,6 +34,7 @@ import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -50,6 +51,7 @@ internal fun BgmLocalActions(actions: List<BgmLocalAction>, enabled: Boolean = t
     Box {
         if (toolbar) NgFloatingToolbarActionButton(anchorIcon, anchorDescription, menu::onAnchorClick, enabled = enabled)
         else BgmTrackActionButton(anchorIcon, anchorDescription, menu::onAnchorClick, enabled)
+        if (!toolbar && !rememberNgMenuOpened(menu.expanded)) return@Box
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest,
             actions.mapIndexed { index, item -> NgExpandableActionMenuItem(index + 1, 0, item.icon,
                 title = item.title, danger = item.danger, checked = item.checked == true,

@@ -67,6 +67,7 @@ import io.legado.app.ui.design.components.compose.ngReorderAfterLongPress
 import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.splitNotBlank
 
@@ -784,24 +785,10 @@ private fun ReplaceRuleSectionRow(
 }
 
 @Composable
-private fun ReplaceRuleRow(
-    rule: ReplaceRule,
-    selected: Boolean,
-    inSection: Boolean,
-    showDivider: Boolean,
-    onSelectionChange: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onToggleEnabled: (Boolean) -> Unit,
-    onMoveToTop: () -> Unit,
-    onMoveToBottom: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-    bodyDragModifier: Modifier?,
-) {
-    val menuState = remember(rule.id) { NgPopupToggleState() }
-    val menuItems = remember(rule.id, rule.isEnabled) {
+private fun replaceRuleMenuItems(enabled: Boolean): List<NgExpandableActionMenuItem> =
+    remember(enabled) {
         buildList {
-            if (rule.isEnabled) {
+            if (enabled) {
                 add(
                     NgExpandableActionMenuItem(
                         ROW_ACTION_DISABLE,
@@ -850,6 +837,23 @@ private fun ReplaceRuleRow(
             )
         }
     }
+
+@Composable
+private fun ReplaceRuleRow(
+    rule: ReplaceRule,
+    selected: Boolean,
+    inSection: Boolean,
+    showDivider: Boolean,
+    onSelectionChange: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onMoveToTop: () -> Unit,
+    onMoveToBottom: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    bodyDragModifier: Modifier?,
+) {
+    val menuState = remember(rule.id) { NgPopupToggleState() }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -914,10 +918,11 @@ private fun ReplaceRuleRow(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+                if (!rememberNgMenuOpened(menuState.expanded)) return@Box
                 NgExpandableActionMenu(
                     expanded = menuState.expanded,
                     onDismissRequest = menuState::onDismissRequest,
-                    items = menuItems,
+                    items = replaceRuleMenuItems(rule.isEnabled),
                     widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     onItemClick = { item ->
                         menuState.close()

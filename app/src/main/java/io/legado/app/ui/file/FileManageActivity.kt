@@ -10,17 +10,17 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.FileProvider
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.AppConst
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.openFileUri
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import java.io.File
 
-class FileManageActivity : VMBaseActivity<ComposeActivityBinding, FileManageViewModel>() {
+class FileManageActivity : VMBaseActivity<NgActionMenuHostBinding, FileManageViewModel>() {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<FileManageViewModel>()
     override val bindNgToolbarMenu: Boolean = false
 
@@ -50,7 +50,7 @@ class FileManageActivity : VMBaseActivity<ComposeActivityBinding, FileManageView
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 FileManageScreen(
                     files = files,

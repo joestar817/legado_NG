@@ -81,6 +81,7 @@ import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.NgSurface
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgThemeSnapshot
@@ -569,6 +570,7 @@ private fun ChangeBookSourceResultRow(
                     }
                 }
             }
+            if (!rememberNgMenuOpened(actionMenuExpanded)) return@Box
             NgExpandableActionMenu(
                 expanded = actionMenuExpanded,
                 onDismissRequest = { actionMenuExpanded = false },

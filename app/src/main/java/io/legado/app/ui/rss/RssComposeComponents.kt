@@ -1,7 +1,5 @@
 package io.legado.app.ui.rss
 
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -19,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -27,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.PopupProperties
-import androidx.viewbinding.ViewBinding
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
 import io.legado.app.help.glide.ImageLoader
@@ -40,25 +36,6 @@ import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.theme.NgTheme
-
-class RssComposeBinding private constructor(
-    private val composeView: ComposeView
-) : ViewBinding {
-    override fun getRoot() = composeView
-
-    companion object {
-        fun inflate(inflater: LayoutInflater): RssComposeBinding {
-            return RssComposeBinding(
-                ComposeView(inflater.context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                }
-            )
-        }
-    }
-}
 
 @Immutable
 data class RssToolbarAction(

@@ -7,6 +7,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Bundle
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
@@ -384,6 +385,15 @@ abstract class BaseActivity<VB : ViewBinding>(
         ngThemeGradientBackground = null
         ReadAloudMiniPlayer.detach(this)
         super.onDestroy()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // 在 AppCompat 将菜单键转给原生溢出菜单之前，优先分发给已绑定的 NG 工具栏。
+        if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+            val toolbar = findViewById<TitleBar>(R.id.title_bar)?.toolbar
+            if (NgMenuPopup.dispatchMenuKey(toolbar, event)) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {

@@ -9,16 +9,16 @@ import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.help.source.sortUrls
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.launch
 
 class RssSourceDebugActivity :
-    VMBaseActivity<RssComposeBinding, RssSourceDebugModel>() {
+    VMBaseActivity<NgActionMenuHostBinding, RssSourceDebugModel>() {
 
-    override val binding by viewBinding(RssComposeBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<RssSourceDebugModel>()
 
     private var query by mutableStateOf("")
@@ -28,7 +28,7 @@ class RssSourceDebugActivity :
     private var sourceDialog by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.root.setContent {
+        binding.setContent {
             NgAppTheme {
                 RssSourceDebugScreen(
                     query = query,

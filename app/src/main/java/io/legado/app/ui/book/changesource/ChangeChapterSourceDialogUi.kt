@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,11 +54,13 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.launch
 
@@ -479,9 +480,10 @@ private fun ChangeChapterSourceRow(
                 }
             }
         }
+        if (!rememberNgMenuOpened(menuExpanded)) return@Box
         val actions = ChangeChapterSourceAction.entries
         val labels = actions.map { stringResource(it.labelRes) }
-        DropdownMenu(
+        NgActionDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = menuExpanded)),

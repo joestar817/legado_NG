@@ -27,6 +27,7 @@ import io.legado.app.ui.design.components.compose.NgActionListDialog
 import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.web.mcp.McpPreciseBookSearch
 
 import android.content.Context
@@ -4161,6 +4162,7 @@ private fun DrawerMoreMenu(
                 tint = contentColor
             )
         }
+        if (!rememberNgMenuOpened(expanded)) return@Box
         NgFunctionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
@@ -4208,6 +4210,7 @@ private fun DrawerGroupMoreMenu(
                 tint = contentColor
             )
         }
+        if (!rememberNgMenuOpened(expanded)) return@Box
         NgFunctionMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 
 /** Only the listening drawer opts in; full-screen management keeps its existing geometry. */
@@ -186,6 +187,7 @@ internal fun BgmListeningTrackActions(actions: List<BgmSelectionAction>, enabled
     LaunchedEffect(enabled) { if (!enabled) menu.close() }
     Box {
         BgmTrackActionButton(R.drawable.ic_more_vert, "更多", menu::onAnchorClick, enabled)
+        if (!rememberNgMenuOpened(menu.expanded)) return@Box
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest,
             items = actions.mapIndexed { index, action ->
                 NgExpandableActionMenuItem(index + 1, 0, action.icon, title = action.title,

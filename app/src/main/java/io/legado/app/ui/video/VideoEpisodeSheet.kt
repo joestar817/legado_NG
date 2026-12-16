@@ -54,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import io.legado.app.R
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
@@ -171,7 +172,7 @@ internal fun VideoEpisodeSheet(
                                 val order = if (descending) "正序" else "倒序"
                                 val layout = if (grid) "列表" else "网格"
                                 val locate = "定位当前集"
-                                DropdownMenu(
+                                NgActionDropdownMenu(
                                     menu, { menu = false }, containerColor = colors.cell,
                                     modifier = Modifier.width(rememberNgIconMenuWidth(listOf(order, layout, locate), expanded = menu)),
                                 ) {

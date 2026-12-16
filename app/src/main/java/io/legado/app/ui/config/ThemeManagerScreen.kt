@@ -94,6 +94,7 @@ import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgThemeResolver
 import kotlin.math.roundToInt
@@ -412,6 +413,7 @@ private fun NgThemeManagementCard(
                 ) {
                     Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more), Modifier.size(20.dp), tint = secondaryText)
                 }
+                if (!rememberNgMenuOpened(menuState.expanded)) return@Box
                 NgExpandableActionMenu(
                     expanded = menuState.expanded, onDismissRequest = menuState::onDismissRequest,
                     items = menuItems,

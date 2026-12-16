@@ -14,8 +14,8 @@ import io.legado.app.data.entities.RuleSub
 import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.association.ImportReplaceRuleDialog
 import io.legado.app.ui.association.ImportRssSourceDialog
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.rss.RssComposeBinding
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -27,9 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 规则订阅管理。业务与导入对话框保持原实现，可见列表和编辑器使用 Compose。 */
-class RuleSubActivity : BaseActivity<RssComposeBinding>() {
+class RuleSubActivity : BaseActivity<NgActionMenuHostBinding>() {
 
-    override val binding by viewBinding(RssComposeBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     private var items by mutableStateOf<List<RuleSub>>(
         emptyList(),
         referentialEqualityPolicy()
@@ -40,7 +40,7 @@ class RuleSubActivity : BaseActivity<RssComposeBinding>() {
     )
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.root.setContent {
+        binding.setContent {
             NgAppTheme {
                 RuleSubScreen(items = items, onAction = ::handleAction)
                 editingItem?.let { item ->

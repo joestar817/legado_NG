@@ -72,8 +72,10 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.help.config.TextSelectionColorMode
+import io.legado.app.ui.design.components.compose.NgFloatingActionMenuSurface
 import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.ngActionMenuPainter
 import io.legado.app.ui.design.theme.NgTheme
 
 internal const val TEXT_SELECTION_TOOLBAR_HEIGHT_DP = 52
@@ -871,10 +873,7 @@ internal fun TextSelectionMoreMenu(
     colorMode: TextSelectionColorMode,
     onLongClick: () -> Unit,
 ) {
-    TextSelectionMenuSurface(
-        colorMode = colorMode,
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    val items: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -889,6 +888,15 @@ internal fun TextSelectionMoreMenu(
             }
             Spacer(Modifier.height(MORE_PANEL_VERTICAL_PADDING_DP.dp))
         }
+    }
+    if (colorMode == TextSelectionColorMode.FOLLOW_FLOATING && !NgTheme.snapshot.isEInk) {
+        NgFloatingActionMenuSurface(
+            modifier = Modifier.fillMaxSize(),
+            cornerRadius = textSelectionMenuCornerRadius,
+            style = readFloatingGlassStyle(),
+        ) { items() }
+    } else {
+        TextSelectionMenuSurface(colorMode, Modifier.fillMaxSize(), content = items)
     }
 }
 
@@ -1016,6 +1024,7 @@ private fun MoreActionItem(
             action = action,
             sizeDp = 20,
             iconRes = selectionMenuIcon(action.iconRes),
+            menuIcon = true,
         )
         Spacer(Modifier.width(10.dp))
         Text(
@@ -1059,6 +1068,7 @@ private fun ActionIcon(
     sizeDp: Int,
     contentDescription: String? = null,
     @DrawableRes iconRes: Int = action.iconRes,
+    menuIcon: Boolean = false,
 ) {
     val iconBitmap = action.iconBitmap
     if (iconBitmap != null) {
@@ -1069,7 +1079,7 @@ private fun ActionIcon(
         )
     } else {
         Icon(
-            painter = painterResource(iconRes),
+            painter = if (menuIcon) ngActionMenuPainter(iconRes) else painterResource(iconRes),
             contentDescription = contentDescription,
             modifier = Modifier.size(sizeDp.dp),
             tint = LocalContentColor.current,

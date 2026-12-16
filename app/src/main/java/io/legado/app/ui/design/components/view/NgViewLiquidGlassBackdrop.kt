@@ -27,6 +27,7 @@ import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.help.config.NgVisualSystemStore
+import io.legado.app.ui.design.components.compose.NgActionMenuHost
 import io.legado.app.ui.design.components.compose.NgLiquidGlassDefaults
 import io.legado.app.ui.design.components.compose.NgLiquidGlassSpec
 import io.legado.app.ui.design.components.compose.NgMaterialRole
@@ -59,6 +60,7 @@ internal class NgViewLiquidGlassRenderer(
             owner.invalidate()
         }
 
+    var menuHost: NgActionMenuHost? = null
     var role: NgMaterialRole = NgMaterialRole.NAVIGATION
     var specOverride: NgLiquidGlassSpec? = null
     var visualSystemOverride: NgVisualSystem? = null
@@ -280,10 +282,11 @@ internal class NgViewLiquidGlassRenderer(
             (padding + sourceLocation[0] - ownerLocation[0] - source.scrollX).toFloat(),
             (padding + sourceLocation[1] - ownerLocation[1] - source.scrollY).toFloat(),
         )
-        if (source is NgBackdropSourceLayout) {
-            source.drawForBackdrop(canvas)
-        } else {
-            source.draw(canvas)
+        val menu = menuHost
+        when {
+            source is NgBackdropSourceLayout -> source.drawForBackdrop(canvas)
+            menu != null && menu.owner === source -> menu.drawForeground(canvas)
+            else -> source.draw(canvas)
         }
         canvas.restoreToCount(saveCount)
     }

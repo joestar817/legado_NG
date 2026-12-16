@@ -11,8 +11,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.pet.PetLocalManager
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.resource.ResourceCenterActivity
 import io.legado.app.utils.toastOnUi
@@ -22,9 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class PetManagerActivity : BaseActivity<ComposeActivityBinding>() {
+class PetManagerActivity : BaseActivity<NgActionMenuHostBinding>() {
     companion object { const val PLUGIN_ID = "pluginId" }
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu: Boolean = false
     private val model by viewModels<PetManagerViewModel>()
     private val importZip = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -36,7 +36,7 @@ class PetManagerActivity : BaseActivity<ComposeActivityBinding>() {
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         lifecycleScope.launch { model.events.collect { toastOnUi(it) } }
         binding.composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 val state by model.state.collectAsState()
                 PetManagerScreen(

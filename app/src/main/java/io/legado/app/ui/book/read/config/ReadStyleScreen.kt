@@ -55,7 +55,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,6 +103,7 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
+import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
@@ -124,6 +124,7 @@ import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
 import io.legado.app.ui.design.components.compose.ngSliderStepValue
 import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -1274,7 +1275,7 @@ private fun PresetManagementPage(state: ReadStyleUiState, contentColor: Color, a
             Box {
                 Text("更多", Modifier.clickable { moreExpanded = true }.padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
                 val labels = if (state.onlyThisBook) listOf("恢复当前预设") else listOf("恢复当前预设", "清空并恢复预设")
-                DropdownMenu(
+                NgActionDropdownMenu(
                     expanded = moreExpanded, onDismissRequest = { moreExpanded = false },
                     modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = moreExpanded)),
                 ) {
@@ -1316,10 +1317,11 @@ private fun PresetManagementPage(state: ReadStyleUiState, contentColor: Color, a
                                     Modifier.clickable { menu = true }.padding(horizontal = 12.dp, vertical = 8.dp).size(20.dp),
                                     tint = contentColor,
                                 )
+                                if (!rememberNgMenuOpened(menu)) return@Box
                                 val followGlobal = item.index == -1
                                 val lastLabel = if (followGlobal) "跟随全局" else "删除"
                                 val labels = listOf("编辑", "复制", "导出", lastLabel)
-                                DropdownMenu(
+                                NgActionDropdownMenu(
                                     expanded = menu, onDismissRequest = { menu = false },
                                     modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = menu)),
                                 ) {

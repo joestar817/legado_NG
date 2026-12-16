@@ -72,6 +72,7 @@ import io.legado.app.data.entities.rule.ExploreKind.Type
 import io.legado.app.ui.book.search.SearchBookCover
 import io.legado.app.ui.book.search.SearchCoverBitmapCache
 import io.legado.app.ui.book.search.SearchResultCard
+import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
@@ -657,6 +658,7 @@ private fun ExploreSectionDropdown(
                 items = items,
                 modifier = exploreDropdownMenuBounds(),
                 width = preferredMenuWidth,
+                material = NgActionMenuMaterial.STANDARD,
                 onItemClick = { item ->
                     menuState.close()
                     onSelectSection(item.itemId)

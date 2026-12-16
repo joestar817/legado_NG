@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -87,6 +86,7 @@ import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.book.read.config.ReadConfigDialogSurface
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgActionDialogTitle
+import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormField
 import io.legado.app.ui.design.components.compose.NgFormFieldVariant
@@ -555,7 +555,7 @@ private fun ContentEditorOverflowMenu(
 ) {
     val reset = stringResource(R.string.reset)
     val copy = stringResource(R.string.copy_all)
-    DropdownMenu(
+    NgActionDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(rememberNgIconMenuWidth(listOf(reset, copy), expanded = expanded)),

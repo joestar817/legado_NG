@@ -16,14 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.help.bgm.*
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 
-class BgmLocalImportActivity : BaseActivity<ComposeActivityBinding>() {
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+class BgmLocalImportActivity : BaseActivity<NgActionMenuHostBinding>() {
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu = false
     private val model by viewModels<BgmLocalImportViewModel>()
     private lateinit var preview: BgmPreviewController
@@ -32,7 +32,7 @@ class BgmLocalImportActivity : BaseActivity<ComposeActivityBinding>() {
         preview = BgmPreviewController(this)
         model.initialize(intent.getStringExtra(ROOT), intent.getStringExtra(RELOCATE), intent.getBooleanExtra(SCAN, false))
         binding.composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        binding.composeView.setContent { NgAppTheme {
+        binding.setContent { NgAppTheme {
             val state by model.state.collectAsState()
             val previewState by preview.state.collectAsState()
             var previewTrack by remember { mutableStateOf<MusicTrack?>(null) }

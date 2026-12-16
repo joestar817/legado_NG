@@ -14,7 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStateAtLeast
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import io.legado.app.R
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.base.VMBaseActivity
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.AppConst
@@ -37,6 +36,7 @@ import io.legado.app.ui.association.ImportBookSourceDialog
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.book.source.debug.BookSourceDebugActivity
 import io.legado.app.ui.code.CodeEditActivity
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.components.compose.NgDiscardChangesDialog
 import io.legado.app.ui.source.edit.SourceEditorField
 import io.legado.app.ui.source.edit.SourceEditorHost
@@ -77,10 +77,10 @@ import java.io.File
 import java.util.ArrayDeque
 
 class BookSourceEditActivity :
-    VMBaseActivity<ComposeActivityBinding, BookSourceEditViewModel>(imageBg = false),
+    VMBaseActivity<NgActionMenuHostBinding, BookSourceEditViewModel>(imageBg = false),
     VariableDialog.Callback {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val viewModel by viewModels<BookSourceEditViewModel>()
 
     private val editor get() = viewModel.editor
@@ -353,7 +353,7 @@ class BookSourceEditActivity :
     }
 
     private fun initView() {
-        binding.composeView.setContent {
+        binding.setContent {
             SourceEditorHost {
                 BookSourceEditScreen(
                     controls = editor.controls,

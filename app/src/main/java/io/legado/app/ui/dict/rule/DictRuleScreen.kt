@@ -66,6 +66,7 @@ import io.legado.app.ui.design.components.compose.ngReorderAfterLongPress
 import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 
 private const val TOP_ACTION_ADD = 0x57300001
@@ -514,6 +515,7 @@ private fun DictRuleMoreAction(
                 modifier = Modifier.size(20.dp),
             )
         }
+        if (!rememberNgMenuOpened(menuState.expanded)) return@Box
         NgExpandableActionMenu(
             expanded = menuState.expanded,
             onDismissRequest = menuState::onDismissRequest,

@@ -57,10 +57,12 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.help.config.ReadThemeMode
 import io.legado.app.help.config.ReadFloatingTool
+import io.legado.app.ui.design.components.compose.NgFloatingActionMenuSurface
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
+import io.legado.app.ui.design.components.compose.ngActionMenuPainter
 import io.legado.app.ui.design.components.compose.popupVisibleBoundsInWindow
 import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.theme.NgTheme
@@ -650,9 +652,9 @@ private fun AiPanel(
         textStyle = labelStyle,
         minWidth = 140.dp,
     )
-    NgGlassSurface(
+    NgFloatingActionMenuSurface(
         modifier = modifier.width(width),
-        shape = RoundedCornerShape(12.dp),
+        cornerRadius = 12.dp,
         style = readFloatingGlassStyle(),
         contentPadding = PaddingValues(vertical = 4.dp)
     ) {
@@ -697,7 +699,7 @@ private fun AiActionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = painterResource(iconRes),
+            painter = ngActionMenuPainter(iconRes),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = Color(NgTheme.colors.primary)

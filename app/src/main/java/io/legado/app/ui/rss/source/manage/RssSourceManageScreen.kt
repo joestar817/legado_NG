@@ -71,6 +71,7 @@ import io.legado.app.ui.design.components.compose.ngReorderAfterLongPress
 import io.legado.app.ui.design.components.compose.ngSlideSelect
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.components.compose.rememberNgLazySlideSelectState
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 
@@ -698,6 +699,7 @@ private fun RssSourceManageRow(
                         modifier = Modifier.size(20.dp)
                     )
                 }
+                if (!rememberNgMenuOpened(menuExpanded)) return@Box
                 NgExpandableActionMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },

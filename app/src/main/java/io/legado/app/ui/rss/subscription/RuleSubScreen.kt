@@ -54,6 +54,7 @@ import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderHandle
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.rss.RssPageScaffold
 import io.legado.app.ui.rss.RssToolbarAction
 
@@ -158,7 +159,7 @@ internal fun RuleSubScreen(
                             tint = Color.Unspecified
                         )
                     },
-                    trailingContent = {
+                    trailingContent = menuAnchor@{
                         NgManagementTrailingIcon(
                             trailing = NgManagementTrailing.MORE,
                             contentDescription = stringResource(R.string.menu),
@@ -170,6 +171,7 @@ internal fun RuleSubScreen(
                             ),
                             onClick = { menuExpanded = true }
                         )
+                        if (!rememberNgMenuOpened(menuExpanded)) return@menuAnchor
                         NgExpandableActionMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },

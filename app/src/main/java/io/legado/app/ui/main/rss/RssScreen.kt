@@ -47,6 +47,7 @@ import io.legado.app.help.glide.OkHttpModelLoader
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.ngBackdropPrimaryTextStyle
 
@@ -213,6 +214,7 @@ private fun RssSourceMenu(
     onDismiss: () -> Unit,
     onAction: (Int) -> Unit
 ) {
+    if (!rememberNgMenuOpened(expanded)) return
     val items = remember(source.loginUrl) {
         buildList {
             add(NgExpandableActionMenuItem(R.id.menu_edit, R.string.edit, R.drawable.ic_menu_tabler_edit))

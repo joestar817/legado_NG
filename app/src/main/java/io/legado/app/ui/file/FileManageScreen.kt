@@ -55,6 +55,7 @@ import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.ConvertUtils
 import java.util.Locale
@@ -438,6 +439,7 @@ private fun FileManageRow(
                     modifier = Modifier.size(20.dp),
                 )
             }
+            if (!rememberNgMenuOpened(menuExpanded)) return@Box
             NgExpandableActionMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.*
+import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
 import io.legado.app.ui.design.theme.NgTheme
 
 internal data class BgmSelectionAction(
@@ -166,6 +167,7 @@ internal fun BgmSortMenu(
         NgFloatingToolbarActionButton(R.drawable.ic_swap_vert, "排序", menu::onAnchorClick, enabled = enabled)
         NgExpandableActionMenu(menu.expanded, menu::onDismissRequest,
             items = bgmSortMenuItems(options, selectedIndex, loadedOnly),
+            material = NgActionMenuMaterial.STANDARD,
             onItemClick = { item ->
                 menu.close()
                 if (enabled && item.itemId in 1..options.size) onSelect(item.itemId - 1)

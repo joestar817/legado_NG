@@ -48,6 +48,7 @@ import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.main.AiChatButtonView
 import kotlinx.coroutines.CancellationException
@@ -253,6 +254,7 @@ private fun PetRow(pet: PetLocalRecord, state: PetManagerState, onDetail: () -> 
                 IconButton(onClick = { menu = true }, enabled = !state.busy, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_more_vert), "${pet.displayName()}更多操作", Modifier.size(20.dp), tint = Color(NgTheme.colors.onSurface))
                 }
+                if (!rememberNgMenuOpened(menu)) return@Box
                 NgExpandableActionMenu(expanded = menu, onDismissRequest = { menu = false },
                     widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
                     items = listOf(

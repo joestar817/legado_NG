@@ -51,6 +51,7 @@ import io.legado.app.help.ai.resolveModelGenerationRoute
 import io.legado.app.help.ai.usesAccountLogin
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
@@ -259,6 +260,7 @@ private fun <T> GenerationTestSelector(
         }
         NgExpandableActionMenu(
             expanded = expanded && enabled,
+            material = NgActionMenuMaterial.STANDARD,
             onDismissRequest = { expanded = false },
             items = options.mapIndexed { index, (value, label) ->
                 NgExpandableActionMenuItem(

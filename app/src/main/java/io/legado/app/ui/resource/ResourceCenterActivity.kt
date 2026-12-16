@@ -1,5 +1,6 @@
 package io.legado.app.ui.resource
 
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.pet.PetManagerActivity
 import io.legado.app.help.resource.PetManagementActions
 
@@ -18,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.help.config.AppConfig
@@ -51,19 +51,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ResourceCenterActivity : BaseActivity<ComposeActivityBinding>() {
+class ResourceCenterActivity : BaseActivity<NgActionMenuHostBinding>() {
     companion object {
         internal const val BACKGROUND_LIBRARY_OWNER = "backgroundLibraryOwner"
     }
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     override val bindNgToolbarMenu: Boolean = false
     private val resourceSession by viewModels<ResourceCenterSessionViewModel>()
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         resourceSession.start()
         binding.composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 val state by ResourceRepository.state.collectAsState()
                 val scope = rememberCoroutineScope()
