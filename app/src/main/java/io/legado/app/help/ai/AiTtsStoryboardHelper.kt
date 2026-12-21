@@ -79,14 +79,31 @@ object AiTtsStoryboardHelper {
         '『' to listOf('』'),
         '"' to listOf('"', '”')
     )
+    private val asymmetricQuoteOpeners = quotePairs.entries
+        .filter { it.key != it.value }
+        .associate { (open, close) -> close to open }
     private val sentencePunctuation = "。！？!?；;"
-    private val thoughtCues = listOf("心想", "心道", "暗道", "想道", "心里想", "心中想", "心里暗道", "心中暗道")
-    private val femaleAddresses = listOf(
-        "小妹妹", "妹妹", "小姑娘", "姑娘", "小姐", "女士", "女侠", "夫人", "娘子"
+    private val opensLetterToRead = Regex(
+        """(?:^|[。！？!?])([\p{IsHan}·]{2,5})的(?:桌上|案上|手[边邊]|面前|[书書]桌上)[^。！？]{0,30}一封信[^。！？]{0,34}[他她](?:忙忙|连忙|連忙|随手|隨手|便|就)?(?:拆[开開]|[撕展打][开開]|[摊攤][开開])(?:信封|信纸|信紙|信)?(?:念|[读讀])道[：:]$""",
     )
-    private val maleAddresses = listOf(
-        "小弟弟", "弟弟", "小公子", "公子", "少爷", "先生", "小哥", "大哥", "大叔", "老爷"
+    private val letterFarewell = Regex("""(?:再[见見]|此致|敬[礼禮]|保重|[顺順][祝颂頌][^。！？!?]{0,12})[。！？!?]?$""")
+    private val directRecital = Regex(
+        """(?:我且|我[来來]|我就|我再|[让讓]我)(?:念|[读讀]|背|[诵誦])(?:[给給][你您]听|[给給][你您]聽|一段|一遍|原文)?[：:]$""",
     )
+    private val recitedQuotation = Regex(
+        """[^“”‘’『』。！？!?]{1,24}(?:曰|云|雲|[说說](?:道)?)[：:](?:‘[^‘’“”『』]{2,240}’|『[^‘’“”『』]{2,240}』)(?:[^“”‘’『』]{0,50}(?:‘[^‘’“”『』]{2,240}’|『[^‘’“”『』]{2,240}』))*[。！？!?]?$""",
+    )
+    private val traditionalDirectReport = Regex(
+        """^(?!(?:[書书]|信上|信中|文中|字幕|[標标]題|[條条]例|公告|[說说]明))(?!(?:那[時时]|[當当][時时])?人[說说]$)[^：:]{1,39}[說問講](?:道)?$""",
+    )
+    private val reportsDirectSpeech = Regex("""(?!(?:書|书|書上|书上|信上|信中|文中|字幕|標題|标题|條例|条例|公告|說明|说明))[\p{IsHan}·]{1,13}(?:再|又|便)?[说說](?:道)?""")
+    private val explanatoryAside = Regex("""[（(][這这](?:是|指的是|是指)[^（）()。！？!?:：]{2,32}(?:器具|工具|物件|意思|称呼|稱呼|叫法)[^（）()]{0,100}[）)]""")
+    private val firmSentenceEnd = Regex("""[。！？!?]+""")
+    private val continuesFirstPersonThought = Regex(
+        """^(?:(?:但|可是|然而)?我(?:希望|也希望|不[願愿]意|不想|想|[願愿]意|盼|总覺得|總覺得|总觉得)|""" +
+            """[他她][们們](?:應該|应该|应当|應當)|[这這](?:正如|好比|就像|也就是))""",
+    )
+    private val thoughtCues = listOf("心想", "心道", "暗道", "想道", "心里想", "心中想", "心里暗道", "心中暗道", "暗忖")
     private val colonDialogueCues = listOf(
         "说", "说道", "问", "问道", "喊", "喊道", "叫", "叫道", "道", "开口",
         "吐槽", "坦言", "回答", "答道", "回道", "回复", "说了句", "喊上一句", "补了一句"
@@ -97,6 +114,12 @@ object AiTtsStoryboardHelper {
     )
     private val narratedQuoteShortCues = listOf(
         "一句", "一声", "一串", "几个字", "两个字", "三个字", "四个字", "五个字"
+    )
+    private val femaleAddresses = listOf(
+        "小妹妹", "妹妹", "小姑娘", "姑娘", "小姐", "女士", "女侠", "夫人", "娘子"
+    )
+    private val maleAddresses = listOf(
+        "小弟弟", "弟弟", "小公子", "公子", "少爷", "先生", "小哥", "大哥", "大叔", "老爷"
     )
     private val textLeakKeys = setOf(
         "text", "input", "content", "sourceText", "source_text", "output", "ranges", "start", "end"
@@ -1122,37 +1145,172 @@ object AiTtsStoryboardHelper {
         return results
     }
 
-    private fun buildCandidateUnits(paragraphs: List<ContextParagraph>): List<CandidateUnit> {
-        val texts = paragraphs.associate { it.paragraphIndex to it.text }
+    internal fun buildCandidateUnits(
+        paragraphs: List<ContextParagraph>,
+        basic: Boolean = false,
+        chapterTitle: String? = null,
+    ): List<CandidateUnit> {
+        val heading = chapterTitle?.trim()?.takeIf(String::isNotEmpty)
+        val body = if (basic && heading != null && paragraphs.firstOrNull()?.text?.trim() == heading) {
+            paragraphs.drop(1)
+        } else paragraphs
+        val asides = if (basic) buildMap {
+            for (paragraph in body) {
+                val notes = StoryboardNarrationEvidence.editorialAsideRanges(paragraph.text)
+                if (notes.isNotEmpty()) put(paragraph.paragraphIndex, notes)
+            }
+        } else emptyMap()
+        // Skip notes during delimiter matching while keeping each offset in the original paragraph.
+        val scanningParagraphs = if (asides.isEmpty()) body else body.map { paragraph ->
+            val notes = asides[paragraph.paragraphIndex] ?: return@map paragraph
+            val chars = paragraph.text.toCharArray()
+            notes.forEach { chars.fill(' ', it.first, it.last + 1) }
+            paragraph.copy(text = chars.concatToString())
+        }
+        val texts = scanningParagraphs.associate { it.paragraphIndex to it.text }
+        val englishProse by lazy { BasicStoryboardProtocol.isEnglishSource(scanningParagraphs) }
+        val hasClassicalDialogue = basic && scanningParagraphs.asSequence()
+            .flatMap { paragraph -> classicalQuotedReport.findAll(paragraph.text) }.take(3).count() == 3
         val units = arrayListOf<CandidateUnit>()
-        paragraphs.forEach { paragraph ->
+        val quotePrefixes = mutableMapOf<Int, Int>()
+        // A stage label must start with an uppercase letter, even in a bilingual chapter.
+        val hasStageLabels = basic && scanningParagraphs.any { line ->
+            line.text.firstOrNull { !it.isWhitespace() }?.isUpperCase() == true
+        }
+        val stagedDialogue = if (hasStageLabels) {
+            StoryboardEnglishSpeechEvidence.labelledStageDialogue(scanningParagraphs)
+        } else emptyMap()
+        val dashDialogue = if (basic) BasicStoryboardSource.conventionalDashDialogue(scanningParagraphs) else emptyMap()
+        if (basic) {
+            addReadLetters(scanningParagraphs, texts, units, quotePrefixes)
+            addReadIncompleteQuotes(scanningParagraphs, texts, units, quotePrefixes)
+        }
+        scanningParagraphs.forEachIndexed { position, paragraph ->
             val text = paragraph.text
-            val quoteSpans = findQuoteSpans(text)
-            quoteSpans.forEach { span ->
-                val preview = text.substring(span.start, span.end)
-                val roleHint = quoteRoleHint(text, span.start, span.end)
+            val freeStart = quotePrefixes.remove(paragraph.paragraphIndex) ?: 0
+            val staged = stagedDialogue[paragraph.paragraphIndex]
+            if (staged != null && freeStart == 0) {
+                val (first, last) = staged.first() to staged.last()
                 units += makeUnit(
-                    kind = if (roleHint == "narrator") "quote_reference" else span.kind,
+                    kind = "labelled_stage_dialogue",
+                    roleHint = "character",
+                    ranges = staged,
+                    textPreview = staged.joinToString("\n") { text.substring(it.start, it.end) },
+                    cueBefore = contextBefore(texts, paragraph.paragraphIndex, first.start),
+                    cueAfter = contextAfter(texts, paragraph.paragraphIndex, last.end),
+                )
+                return@forEachIndexed
+            }
+            val dashStart = dashDialogue[paragraph.paragraphIndex]?.takeIf { freeStart == 0 }
+            val reopened = if (basic && freeStart == 0 && dashStart == null) {
+                reopenedQuote(text, scanningParagraphs.getOrNull(position + 1)?.takeUnless { it.paragraphIndex in quotePrefixes })
+            } else {
+                null
+            }
+            val quoteStart = if (basic && freeStart == 0 && dashStart == null && reopened == null) {
+                recoverStrayParagraphQuote(text, scanningParagraphs.getOrNull(position - 1)?.text) ?: freeStart
+            } else freeStart
+            val quoteSpans = when {
+                dashStart != null -> listOf(UnitSpan(dashStart, text.trimEnd().length, "dash_dialogue", "character"))
+                reopened != null -> listOf(reopened.first)
+                basic -> {
+                    val quoteText = if ('\'' in text && englishProse) {
+                        StoryboardEnglishQuotes.normalizeAsciiSingleQuotes(text)
+                    } else text
+                    findQuoteSpans(quoteText, quoteStart, basic, sourceText = text).flatMap { splitExchangedReplies(text, it) }
+                }
+                else -> findQuoteSpans(text, freeStart, basic)
+            }
+            quoteSpans.forEach { span ->
+                val continuation = if (reopened != null) {
+                    listOf(reopened.second)
+                } else if (basic && span.kind == "quote_unclosed") {
+                    val lead = text.take(span.start).ifBlank { scanningParagraphs.getOrNull(position - 1)?.text.orEmpty() }
+                    val open = text[span.start]
+                    val continuedEnglish = if (open in "\"“" && englishProse) {
+                        StoryboardEnglishQuotes.reopenedRanges(
+                            scanningParagraphs, position, span.start, span.end,
+                        ) { line, start, delimiter -> findNextQuoteClose(line, start, delimiter, recoverNested = true) }
+                    } else emptyList()
+                    continuedEnglish.ifEmpty { continuedQuoteRanges(
+                        scanningParagraphs, position, open, performedVoiceLead.containsMatchIn(lead.trimEnd().takeLast(90)),
+                    ) }.ifEmpty {
+                        quotedRecitalContinuation(scanningParagraphs, position, span)
+                    }.takeUnless { ranges -> ranges.any { it.paragraphIndex in quotePrefixes } }.orEmpty()
+                } else {
+                    emptyList()
+                }
+                continuation.forEach { quotePrefixes[it.paragraphIndex] = it.end }
+                val ranges = listOf(TextRange(paragraph.paragraphIndex, span.start, span.end)) + continuation
+                val preview = ranges.joinToString("\n") { texts.getValue(it.paragraphIndex).substring(it.start, it.end) }
+                val roleHint = if (basic || span.kind == "bracket") span.roleHint
+                    else quoteRoleHint(text, span.start, span.end)
+                units += makeUnit(
+                    kind = when {
+                        roleHint == "narrator" -> "quote_reference"
+                        continuation.isNotEmpty() -> "quote"
+                        else -> span.kind
+                    },
                     roleHint = roleHint,
-                    ranges = listOf(TextRange(paragraph.paragraphIndex, span.start, span.end)),
+                    ranges = ranges,
                     textPreview = preview,
                     cueBefore = contextBefore(texts, paragraph.paragraphIndex, span.start),
-                    cueAfter = contextAfter(texts, paragraph.paragraphIndex, span.end)
+                    cueAfter = ranges.last().let { contextAfter(texts, it.paragraphIndex, it.end) }
                 )
             }
-            findColonUnits(text, quoteSpans).forEach { span ->
-                val preview = text.substring(span.start, span.end)
+            val authoredEpilogue = hasClassicalDialogue && position == scanningParagraphs.lastIndex &&
+                writtenClassicalEpilogue.containsMatchIn(text.trimStart())
+            val colonSpans = if (authoredEpilogue) emptyList()
+                else findColonUnits(text, quoteSpans, basic, quoteStart, hasClassicalDialogue)
+            colonSpans.forEach { originalSpan ->
+                val oralEnd = if (basic && originalSpan.kind == "dialogue_colon" && originalSpan.aside == null) {
+                    StoryboardUnquotedVoiceEvidence.translationStartsAfter(text, originalSpan.start, originalSpan.end)
+                } else null
+                val span = oralEnd?.let { originalSpan.copy(end = it) } ?: originalSpan
+                val ranges = span.aside?.let { aside ->
+                    listOf(
+                        TextRange(paragraph.paragraphIndex, span.start, aside.first),
+                        TextRange(paragraph.paragraphIndex, aside.last + 1, span.end),
+                    )
+                } ?: listOf(TextRange(paragraph.paragraphIndex, span.start, span.end))
+                val preview = ranges.joinToString("\n") { text.substring(it.start, it.end) }
                 units += makeUnit(
                     kind = span.kind,
                     roleHint = span.roleHint,
-                    ranges = listOf(TextRange(paragraph.paragraphIndex, span.start, span.end)),
+                    ranges = ranges,
                     textPreview = preview,
                     cueBefore = contextBefore(texts, paragraph.paragraphIndex, span.start),
                     cueAfter = contextAfter(texts, paragraph.paragraphIndex, span.end)
                 )
             }
         }
-        return units.sortedWith(compareBy<CandidateUnit> {
+        if (basic) {
+            BasicStoryboardSource.supplementalUnits(scanningParagraphs, units).forEach { (ranges, kind, roleHint) ->
+                val first = ranges.first()
+                val last = ranges.last()
+                units += makeUnit(
+                    kind, roleHint, ranges,
+                    ranges.joinToString("\n") { texts.getValue(it.paragraphIndex).substring(it.start, it.end) },
+                    contextBefore(texts, first.paragraphIndex, first.start),
+                    contextAfter(texts, last.paragraphIndex, last.end),
+                )
+            }
+        }
+        val candidates = if (asides.isEmpty()) units else {
+            val original = paragraphs.associate { it.paragraphIndex to it.text }
+            units.mapNotNull { unit ->
+                val ranges = unit.ranges.flatMap { range ->
+                    val notes = asides[range.paragraphIndex] ?: return@flatMap listOf(range)
+                    rangesAroundEditorialAsides(range, notes)
+                }
+                if (ranges.isEmpty()) null else makeUnit(
+                    unit.kind, unit.roleHint, ranges,
+                    ranges.joinToString("\n") { original.getValue(it.paragraphIndex).substring(it.start, it.end) },
+                    unit.cueBefore, unit.cueAfter,
+                )
+            }
+        }
+        return candidates.sortedWith(compareBy<CandidateUnit> {
             it.ranges.firstOrNull()?.paragraphIndex ?: 0
         }.thenBy {
             it.ranges.firstOrNull()?.start ?: 0
@@ -1161,44 +1319,585 @@ object AiTtsStoryboardHelper {
         })
     }
 
-    private fun findQuoteSpans(text: String): List<UnitSpan> {
+    private fun splitExchangedReplies(text: String, span: UnitSpan): List<UnitSpan> {
+        val original = listOf(span)
+        if (span.kind != "quote" || span.end - span.start !in 28..220 ||
+            !conversationStillInProgress.containsMatchIn(text.drop(span.end).take(14))
+        ) return original
+        val content = text.substring(span.start + 1, span.end - 1)
+        if (content.any { it in "“”「」『』\"" }) return original
+        val report = embeddedRejoinder.findAll(content).singleOrNull() ?: return original
+        val before = content.take(report.range.first)
+        val reply = content.drop(report.range.last + 1)
+        if (!requestsAnException.containsMatchIn(before) || !respondsToBothParticipants.containsMatchIn(reply)) return original
+        return listOf(span.copy(end = span.start + 1 + report.range.first),
+            span.copy(start = span.start + 2 + report.range.last))
+    }
+
+    private val conversationStillInProgress = Regex("""^(?:正[说說][话話][间間]|正[谈談][话話][间間]|[说說][话話][间間]|正[说說][着著])""")
+    private val embeddedRejoinder = Regex(
+        """(?<=[。！？!?])[\p{IsHan}·]{2,8}?(?:[答问問](?:道|曰)?|[说說](?:道)?|道)[，,](?=(?:如何|怎[么麼]能|哪[能里裡]|不行|不能|不成))""",
+    )
+    private val requestsAnException = Regex(
+        """(?:能不能|能否|可否|可能|可不可以|[还還]能)[^。！？!?]{0,15}(?:求|[请請]|通融|少|[减減])""",
+    )
+    private val respondsToBothParticipants = Regex("""(?:你|您)[^。！？!?]{3,100}我""")
+
+    private fun rangesAroundEditorialAsides(range: TextRange, notes: List<IntRange>): List<TextRange> = buildList {
+        var start = range.start
+        for (note in notes) {
+            if (note.last < start) continue
+            if (note.first >= range.end) break
+            if (start < note.first) add(range.copy(start = start, end = note.first))
+            start = note.last + 1
+        }
+        if (start < range.end) add(range.copy(start = start))
+    }
+
+
+    private fun addReadLetters(
+        paragraphs: List<ContextParagraph>,
+        texts: Map<Int, String>,
+        units: MutableList<CandidateUnit>,
+        quotePrefixes: MutableMap<Int, Int>,
+    ) {
+        for ((position, intro) in paragraphs.withIndex()) {
+            if (intro.paragraphIndex in quotePrefixes) continue
+            val who = letterReaderInNarration(intro.text) ?: continue
+            val readerEnds = Regex("^\\s*" + Regex.escape(who) +
+                "(?:喜[欢歡]得|高[兴興]得|跳了起来|跳了起來|念完|[读讀]完|念罢|念罷|抬起[头頭]|放下信)")
+            val last = (position + 2..minOf(position + 7, paragraphs.lastIndex)).firstOrNull { at ->
+                letterFarewell.containsMatchIn(paragraphs[at - 1].text.trimEnd()) &&
+                    readerEnds.containsMatchIn(paragraphs[at].text)
+            } ?: continue
+            val content = paragraphs.subList(position + 1, last)
+            if (content.any { it.text.isBlank() || it.text.any(quotePairs::containsKey) } ||
+                content.sumOf { it.text.length } > 600
+            ) continue
+            content.forEach { quotePrefixes[it.paragraphIndex] = it.text.length }
+            val ranges = content.map { TextRange(it.paragraphIndex, 0, it.text.length) }
+            units += makeUnit(
+                kind = "read_letter",
+                roleHint = "character",
+                ranges = ranges,
+                textPreview = content.joinToString("\n") { it.text },
+                cueBefore = contextBefore(texts, ranges.first().paragraphIndex, 0),
+                cueAfter = contextAfter(texts, ranges.last().paragraphIndex, ranges.last().end),
+            )
+        }
+    }
+
+    private fun addReadIncompleteQuotes(
+        paragraphs: List<ContextParagraph>,
+        texts: Map<Int, String>,
+        units: MutableList<CandidateUnit>,
+        quotePrefixes: MutableMap<Int, Int>,
+    ) {
+        for ((position, lead) in paragraphs.withIndex()) {
+            if (lead.paragraphIndex in quotePrefixes || incompleteQuoteReader(lead.text) == null) continue
+            val ranges = arrayListOf<TextRange>()
+            for (next in position + 1..minOf(position + 3, paragraphs.lastIndex)) {
+                val paragraph = paragraphs[next]
+                val text = paragraph.text.trimEnd()
+                val start = text.indexOfFirst { !it.isWhitespace() }
+                if (paragraph.paragraphIndex in quotePrefixes || start < 0 || text.length - start > 100 ||
+                    text.any(quotePairs::containsKey)
+                ) break
+                val close = text.indexOfFirst { it == '”' || it == '」' || it == '』' }
+                if (close >= 0 && close != text.lastIndex) break
+                ranges += TextRange(paragraph.paragraphIndex, start, text.length)
+                if (close < 0) continue
+                val first = ranges.first()
+                ranges.forEach { quotePrefixes[it.paragraphIndex] = it.end }
+                units += makeUnit(
+                    kind = "read_incomplete_quote", roleHint = "character", ranges = ranges,
+                    textPreview = ranges.joinToString("\n") {
+                        texts.getValue(it.paragraphIndex).substring(it.start, it.end)
+                    },
+                    cueBefore = contextBefore(texts, first.paragraphIndex, first.start),
+                    cueAfter = contextAfter(texts, paragraph.paragraphIndex, text.length),
+                )
+                break
+            }
+        }
+    }
+
+    private val introducesIncompleteReadAloud = Regex(
+        """(?:^|[，,。！？!?])(女老[师師]|男老[师師]|老[师師]|[教敎]授|教[员員]|班[长長]|[领領][读讀]人)""" +
+            """[^。！？：“”]{0,60}[，,]?(?:[读讀][着著]|念[着著]|念道|[读讀]道|朗[读讀])[：:]\s*$""",
+    )
+
+    internal fun incompleteQuoteReader(text: String): String? =
+        introducesIncompleteReadAloud.find(text.trimEnd())?.groupValues?.get(1)
+
+    internal fun letterReaderInNarration(text: String): String? =
+        opensLetterToRead.find(text.trimEnd())?.groupValues?.get(1)
+
+    internal fun unitRangesForParagraph(
+        paragraphIndex: Int,
+        units: Collection<CandidateUnit>,
+    ): List<Pair<CandidateUnit, TextRange>> = buildList {
+        units.forEach { unit ->
+            unit.ranges.forEach { range ->
+                if (range.paragraphIndex == paragraphIndex) add(unit to range)
+            }
+        }
+    }.sortedBy { it.second.start }
+
+    private val bracketedMessage = Regex("【[^【】]{1,360}】")
+
+    private fun findQuoteSpans(
+        text: String,
+        freeStart: Int,
+        recoverInvertedOpening: Boolean,
+        sourceText: String = text,
+    ): List<UnitSpan> {
         val spans = arrayListOf<UnitSpan>()
-        var index = 0
+        val firstText = text.indexOfFirst { !it.isWhitespace() }
+        var index = freeStart
+        if (recoverInvertedOpening && firstText >= freeStart && text[firstText].isUpperCase()) {
+            StoryboardEnglishSpeechEvidence.leadingSpeechMissingOpening(text, firstText)?.let { end ->
+                spans += UnitSpan(firstText, end, "quote", "character")
+                index = end
+            }
+        }
         while (index < text.length) {
             val open = text[index]
-            if (open !in quotePairs) {
+            // 只标出范围。系统播报、屏幕文字或普通术语由分镜模型区分。
+            if (open == '【') {
+                val bracket = bracketedMessage.matchAt(text, index)
+                if (bracket != null) {
+                    index = bracket.range.last + 1
+                    spans += UnitSpan(bracket.range.first, index, "bracket", "character")
+                    continue
+                }
+            }
+            if (recoverInvertedOpening && open in asymmetricQuoteOpeners) {
+                val paragraphStart = index == firstText
+                val afterSentence = index > 0 && text[index - 1] in "。！？!?"
+                val afterReport = !paragraphStart && !afterSentence &&
+                    invertedSpeechReport.containsMatchIn(text.substring((index - 22).coerceAtLeast(freeStart), index))
+                if (paragraphStart || afterSentence || afterReport) {
+                    val close = findQuoteDelimiter(text, open, index + 1)
+                    val normalOpen = text.indexOf(asymmetricQuoteOpeners.getValue(open), index + 1)
+                    if (close > index + 1 && normalOpen !in index + 1 until close) {
+                        val thought = afterSentence && brokenInlineThought(text, index, close)
+                        val reported = afterReport && close - index in 3..125 && text[close - 1] in "。！？!?" &&
+                            (index + 1 until close).any { text[it].isLetterOrDigit() }
+                        if (thought || reported || paragraphStart && text.substring(index + 1, close).any(Char::isLetterOrDigit)) {
+                            spans += UnitSpan(index, close + 1, "quote", if (thought) "thought" else "character")
+                            index = close + 1
+                            continue
+                        }
+                    }
+                }
+            }
+            if (open !in quotePairs || open == '‘' && sourceText[index] == open &&
+                StoryboardEnglishQuotes.isElidedOpening(text, index, recoverInvertedOpening)
+            ) {
                 index++
                 continue
             }
-            val close = findNextQuoteClose(text, index + 1, open)
+            val account = if (recoverInvertedOpening && open in "“「") BasicStoryboardSource.inlineOralAccount(text, index) else null
+            if (account != null) {
+                spans += UnitSpan(index, account.quotedTurns.first().first, "inline_oral_account", "character", accountEnd = account.end)
+                for (quote in account.quotedTurns) {
+                    spans += UnitSpan(quote.first, quote.last + 1, "inline_oral_dialogue", "character")
+                }
+                index = account.end
+                continue
+            }
+            val close = findNextQuoteClose(text, index + 1, open, recoverInvertedOpening)
             if (close < 0) {
-                spans += UnitSpan(index, text.length, "quote_unclosed", "character")
+                val thoughtBoundary = if (recoverInvertedOpening && index == firstText) {
+                    thoughtReportAfterMissingClose.find(text, index + 1)?.range?.first
+                        ?.takeIf { it - index in 6..150 }
+                } else null
+                spans += if (thoughtBoundary == null) UnitSpan(index, text.length, "quote_unclosed", "character")
+                    else UnitSpan(index, thoughtBoundary, "quote", "thought")
                 break
             }
-            spans += UnitSpan(index, close + 1, "quote", "character")
-            index = close + 1
+            if (recoverInvertedOpening && open == '‘' && text[close] == open) {
+                val reportStart = StoryboardEnglishSpeechEvidence.missingQuoteCloseBeforeReport(text, index + 1, close)
+                if (reportStart != null) {
+                    spans += UnitSpan(index, reportStart, "quote", "character")
+                    index = close
+                    continue
+                }
+                val previousEnd = spans.lastOrNull()?.end
+                if (previousEnd != null && StoryboardEnglishQuotes.isReportedElision(text, previousEnd, index, close)) {
+                    spans += UnitSpan(index, text.trimEnd().length, "quote", "character")
+                    break
+                }
+            }
+            if (recoverInvertedOpening && open != '"') {
+                val newOpening = text.indexOf(open, index + 1)
+                val thoughtEnd = if (newOpening in index + 1..close) {
+                    thoughtEndBeforeNewQuotation(text, index, newOpening, open)
+                } else null
+                if (thoughtEnd != null) {
+                    spans += UnitSpan(index, thoughtEnd, "quote", "thought")
+                    index = thoughtEnd
+                    continue
+                }
+            }
+            val boundary = if (recoverInvertedOpening) {
+                val nextOpening = if (open in "「『") text.indexOf(open, index + 1) else -1
+                val expectedClose = quotePairs.getValue(open)
+                val attemptedClose = if (nextOpening in index + 1 until close &&
+                    text.count { it == open } > text.count { it == expectedClose }
+                ) nextOpening else close
+                endAfterBrokenQuotation(text, index, attemptedClose, open)
+                    ?: endAfterEmbeddedTerm(text, index, close, open)
+            } else null
+            val end = boundary ?: (close + 1)
+            spans += UnitSpan(index, end, "quote", "character")
+            index = end
+            if (recoverInvertedOpening && open == '‘' && boundary == null && text[close] == '’') {
+                val strandedClose = findQuoteDelimiter(text, '’', end)
+                if (strandedClose - end in 8..360 && findQuoteDelimiter(text, '‘', end) !in end until strandedClose) {
+                    val resumedStart = StoryboardEnglishSpeechEvidence.resumedQuoteWithoutOpening(text, end, strandedClose)
+                    if (resumedStart != null) {
+                        spans += UnitSpan(resumedStart, strandedClose + 1, "english_reported_continuation", "character")
+                        index = strandedClose + 1
+                    }
+                }
+            }
         }
         return spans
     }
 
-    private fun findNextQuoteClose(text: String, start: Int, open: Char): Int {
-        return quoteCloseCandidates[open]
-            .orEmpty()
-            .map { text.indexOf(it, start) }
-            .filter { it >= 0 }
-            .minOrNull()
-            ?: -1
+    private fun brokenInlineThought(text: String, open: Int, close: Int): Boolean {
+        if (close - open !in 12..140 || !brokenThoughtStarts.matchesAt(text, open + 1) ||
+            text[close - 1] !in "。！？!?"
+        ) return false
+        val before = text.substring((open - 70).coerceAtLeast(0), open)
+        val after = text.substring(close + 1).trimStart()
+        return inferredThoughtBeforeMissingOpening.containsMatchIn(before) &&
+            returnsToThirdPersonAfterThought.containsMatchIn(after)
     }
 
-    private fun findColonUnits(text: String, quoteSpans: List<UnitSpan>): List<UnitSpan> {
+    private val invertedSpeechReport = Regex("""(?:[说說问問答喊叫喝](?:道|曰)?|道|曰)[：:]?\s*$""")
+    private val brokenThoughtStarts = Regex("""我(?:[纵縱]然|即使|既然|倘若|若|[现現]在|[还還]是|[怎豈岂])""")
+    private val inferredThoughtBeforeMissingOpening = Regex(
+        """(?:一[见見]|一看|想到|[闻聞]言|一听|一聽)(?:便|已|才)?(?:知道|知|[认認]出|料想|猜到|明白)[^“”「」]{3,59}[。！？!?]$""",
+    )
+    private val returnsToThirdPersonAfterThought = Regex(
+        """^(?:于是|於是|随后|隨後|当下|當下|片刻后|片刻後|少顷|少頃|接[着著])[\u3400-\u9fff]{2,14}""",
+    )
+
+    private val immediateThoughtReport = Regex(
+        """(?:[他她]|[\p{IsHan}·]{2,12}?)(?:一[边邊])?(?:(?:在)?心[中里裏裡]|暗暗|暗自|默默)?""" +
+            """(?:想(?:[着著道])?|暗[道忖]|思[忖索])[，,：:]\s*$""",
+    )
+    private val thirdPersonResumesAfterThought = Regex(
+        """(?<=[。！？!?])(?:于是|於是|因此|[随隨]后|隨後|接[着著]|[这這][时時]|当下|當下|然而)""" +
+            """[他她](?:(?:又|便|就|才|却|卻|立刻|[马馬]上)){0,2}(?:把|[将將]|[转轉]身|[抬低]起?[头頭]|收起|站起|走到)""",
+    )
+    private val audibleAfterClosedQuote = Regex(
+        """^\s*(?:[他她]|[\p{IsHan}·]{2,10}?)(?:[对對向朝][\p{IsHan}·]{1,12}?)?""" +
+            """(?:[低轻輕高]声|[低輕高]聲)?(?:[说說问問答喊叫](?:道|了[一声聲]+)?|道)[，,。！？!?；;]""",
+    )
+
+    private fun thoughtEndBeforeNewQuotation(text: String, start: Int, next: Int, open: Char): Int? {
+        val lead = text.substring((start - 34).coerceAtLeast(0), start)
+        if (!immediateThoughtReport.containsMatchIn(lead)) return null
+        val close = quotePairs.getValue(open)
+        if (text.count { it == open } <= text.count { it == close }) return null
+        val gap = text.substring(start + 1, next)
+        val transition = thirdPersonResumesAfterThought.find(gap) ?: return null
+        if (transition.range.first !in 6..180) return null
+        val nextClose = text.indexOf(close, next + 1)
+        if (nextClose <= next + 1 || text.indexOf(open, next + 1) in next + 1 until nextClose) return null
+        val before = gap.substring(transition.range.first).trimEnd()
+        val after = text.substring(nextClose + 1).take(42)
+        if (!freshAudibleReport.containsMatchIn(before) && !audibleAfterClosedQuote.containsMatchIn(after)) return null
+        return start + 1 + transition.range.first
+    }
+
+    private val thoughtReportAfterMissingClose = Regex(
+        """(?<=[。！？!?…])(?:在[^，,。！？“”]{2,16}[，,])?[他她](?:[在於于]心[中里裏]|暗暗|默默)(?:地)?(?:想|思索)(?:[着著了道])?[，,。]""",
+    )
+    private val narrativeAfterMissingClose = Regex(
+        """(?<=[。！？!?])\s*(?:口(?:[里裏裡头頭])?(?:虽|雖)(?:如此|[这這]样)[说說]|[说說]完(?:[这這][句番][话話])?[,，]|[话話]音(?:一落|[刚剛]落)[,，])""",
+    )
+    private val nextSpeakerAfterMissingClose = Regex(
+        """(?<=[。！？!?])[ 　]*(?![我你您他她它])([\p{IsHan}·]{2,7}?)(?:又|便)?(?:[说說问問答]道|[笑叹嘆告问問答][曰云雲]|道)[：:]\s*$""",
+    )
+    private val narrativePerception = Regex(
+        """^\s*(?![我你您他她它])([\p{IsHan}·]{2,7}?)(?:[闻聞]得|[听聽][得到见見]|看[到见見]|[见見]到|望[见見])""",
+    )
+    private val writtenSourceCitedInNarration = Regex(
+        """(?:[书書]中|[书書]上|[圣聖]人|古人|俗[话話]|常言)(?:[说說讲講]|道)(?:得好)?$""",
+    )
+
+    private fun recoverStrayParagraphQuote(text: String, previous: String?): Int? {
+        val start = text.indexOfFirst { !it.isWhitespace() }
+        val open = text.getOrNull(start) ?: return null
+        if (open !in "「“") return null
+        val firstSpeech = text.indexOf(open, start + 1)
+        if (firstSpeech - start !in 16..260) return null
+        val lead = text.substring(start + 1, firstSpeech)
+        val observer = narrativePerception.find(lead)?.groupValues?.get(1) ?: return null
+        val report = nextSpeakerAfterMissingClose.find(lead) ?: return null
+        if (report.groupValues[1] == observer || firmSentenceEnd.findAll(lead).take(2).count() < 2) return null
+        val narration = lead.take(report.range.first)
+        if (narration.indices.any { i -> narration[i] in "：:" &&
+                !writtenSourceCitedInNarration.containsMatchIn(narration.substring(previousBoundary(narration, i), i))
+            }
+        ) return null
+        val close = quotePairs.getValue(open)
+        if (lead.any { it in quotePairs || it in asymmetricQuoteOpeners } ||
+            text.count { it == open } != text.count { it == close } + 1
+        ) return null
+        if (previous != null && (previous.trimEnd().lastOrNull() in listOf('：', ':') ||
+                previous.count { it == open } > previous.count { it == close })
+        ) return null
+        val firstClose = text.indexOf(close, firstSpeech + 1)
+        if (firstClose < 0 || text.indexOf(open, firstSpeech + 1) in firstSpeech + 1 until firstClose) return null
+        val secondSpeech = text.indexOf(open, firstClose + 1)
+        if (secondSpeech - firstClose !in 4..24 || text.indexOf(close, secondSpeech + 1) < 0) return null
+        val replyLead = "。" + text.substring(firstClose + 1, secondSpeech)
+        return firstSpeech.takeIf { nextSpeakerAfterMissingClose.find(replyLead)?.groupValues?.get(1) == observer }
+    }
+
+    private val speechReportBeforeOpening = Regex("""(?:[说說问問答]道|[奏禀稟][曰云雲道]|道|曰)[：:]\s*$""")
+    private val freshAudibleReport = Regex(
+        """(?:[低轻輕高]低?|[急疾]忙|才|便|突然|[这這]时)?(?:[念吟诵誦]道|[说說问問答叫喊]道|[开開]口(?:[说說问問]|道)|朗[读讀])\s*[：:]\s*$""",
+    )
+
+    private fun endAfterBrokenQuotation(text: String, opening: Int, other: Int, open: Char): Int? {
+        if (other <= opening + 1 || text[other] != open || open == '"') return null
+        val proposed = text.substring(opening + 1, other)
+        val narrative = narrativeAfterMissingClose.find(proposed)?.takeIf { freshAudibleReport.containsMatchIn(proposed) }
+        val resumption = narrative ?: nextSpeakerAfterMissingClose.find(proposed)
+            ?.takeIf { speechReportBeforeOpening.containsMatchIn(text.substring((opening - 26).coerceAtLeast(0), opening)) }
+            ?: return null
+        if (resumption.range.first !in 4..135 ||
+            text.indexOf(quotePairs.getValue(open), other + 1) < 0
+        ) return null
+        return opening + 1 + resumption.range.first
+    }
+
+
+    private val introducesQuotedTerm = Regex("""(?:所[称稱引]|所[谓謂]|[术術][语語]|借用|引用|[说說]到的)$""")
+    private val quotedTermSentenceEnd = Regex("""^(?:的|之)(?:[意义義]|意思|[说說]法|[词詞][义義]|用法)[。！？!?]""")
+    private val newSpeakerAfterTerm = Regex(
+        """^[\p{IsHan}·]{2,12}(?:[^。！？!?「」『』“”]{0,35})?(?:[问問答说說][道曰]|[发發][问問]|[回答应應]|[奏禀稟]道)[：:]$""",
+    )
+
+    private fun endAfterEmbeddedTerm(text: String, opening: Int, closer: Int, open: Char): Int? {
+        if (closer - opening !in 7..210 || text.getOrNull(closer) != quotePairs[open]) return null
+        val nested = text.lastIndexOf(open, closer - 1)
+        if (nested - opening < 5 || closer - nested !in 2..19 ||
+            !introducesQuotedTerm.containsMatchIn(text.substring(opening + 1, nested).takeLast(16)) ||
+            (nested + 1 until closer).any { !text[it].isLetterOrDigit() }
+        ) return null
+        val after = quotedTermSentenceEnd.find(text.substring(closer + 1).take(15)) ?: return null
+        val end = closer + after.value.length + 1
+        val next = text.indexOf(open, end)
+        if (next - end !in 4..55 || !newSpeakerAfterTerm.matches(text.substring(end, next).trim())) return null
+        return end
+    }
+
+    private fun reopenedQuote(text: String, next: ContextParagraph?): Pair<UnitSpan, TextRange>? {
+        if (next == null) return null
+        val start = text.indexOfFirst { !it.isWhitespace() }
+        val open = text.getOrNull(start) ?: return null
+        if (open !in "“‘「『" || next.text.firstOrNull { !it.isWhitespace() } != open) return null
+        val closer = quotePairs.getValue(open)
+        var depth = 1
+        var nested = false
+        for (i in start + 1 until text.length) {
+            if (open == '‘' && isApostrophe(text, i)) continue
+            when (text[i]) {
+                open -> {
+                    nested = true
+                    depth++
+                }
+                closer -> if (--depth == 0) return null
+            }
+        }
+        if (!nested || depth != 1 || text.trimEnd().lastOrNull() !in listOf('。', '！', '？', '.', '!', '?', '…')) {
+            return null
+        }
+        val nextStart = next.text.indexOf(open)
+        val nextEnd = findNextQuoteClose(next.text, nextStart + 1, open, recoverNested = true)
+        if (nextEnd <= nextStart + 1 || next.text.getOrNull(nextEnd) != closer ||
+            next.text[nextEnd - 1] !in "。！？，!?…" || next.text.substring(nextEnd + 1).isNotBlank()
+        ) return null
+        return UnitSpan(start, text.length, "quote", "character") to TextRange(next.paragraphIndex, nextStart, nextEnd + 1)
+    }
+
+    private val performedVoiceLead = Regex(
+        """(?:唱|哼|吟|朗[诵誦])(?:[着著道起了]|了起来|了起來)?\s*[：:]$""",
+    )
+    private val endingVocalEllipsis = Regex("[…⋯.]{2,}")
+
+    private fun continuedQuoteRanges(
+        paragraphs: List<ContextParagraph>,
+        position: Int,
+        open: Char,
+        performed: Boolean,
+    ): List<TextRange> {
+        val closer = quotePairs.getValue(open)
+        val ranges = arrayListOf<TextRange>()
+        for (nextPosition in position + 1 until paragraphs.size) {
+            val (paragraphIndex, text) = paragraphs[nextPosition]
+            val quote = text.indices.firstOrNull { index ->
+                (text[index] == closer || text[index] in quotePairs) && !isApostrophe(text, index)
+            } ?: -1
+            if (quote < 0) {
+                if (text.none(Char::isLetterOrDigit)) return emptyList()
+                ranges += TextRange(paragraphIndex, 0, text.length)
+                continue
+            }
+            val end = when {
+                text[quote] == closer -> quote
+                text[quote] == open || text.take(quote).none(Char::isLetterOrDigit) -> return emptyList()
+                else -> nestedContinuationClose(text, quote, open) ?: return emptyList()
+            }
+            val beforeClose = text.take(end)
+            val endsWithVocalEllipsis = performed && ranges.isNotEmpty() &&
+                endingVocalEllipsis.matches(beforeClose.trim()) && text.drop(end + 1).isBlank()
+            if (!endsWithVocalEllipsis && beforeClose.none(Char::isLetterOrDigit)) return emptyList()
+            ranges += TextRange(paragraphIndex, 0, end + 1)
+            return ranges
+        }
+        return emptyList()
+    }
+
+    private fun nestedContinuationClose(text: String, first: Int, outer: Char): Int? {
+        val close = quotePairs.getValue(outer)
+        val prefix = text.take(first)
+        if (freshAudibleReport.containsMatchIn(prefix)) return null
+        var cursor = first
+        while (cursor < text.length) {
+            val quote = text[cursor]
+            if (quote == close) return cursor
+            if (quote == outer) return null
+            if (quote in quotePairs) {
+                val end = findQuoteDelimiter(text, quotePairs.getValue(quote), cursor + 1)
+                if (end <= cursor + 1 || end - cursor > 120 || text.substring(cursor + 1, end).any {
+                        it in quotePairs || it == close
+                    }) return null
+                cursor = end
+            }
+            cursor++
+        }
+        return null
+    }
+
+    private fun quotedRecitalContinuation(
+        paragraphs: List<ContextParagraph>,
+        position: Int,
+        span: UnitSpan,
+    ): List<TextRange> {
+        val line = paragraphs[position].text
+        if (!directRecital.containsMatchIn(line.substring(span.start, span.end).trimEnd())) return emptyList()
+        val quotation = paragraphs.getOrNull(position + 1) ?: return emptyList()
+        val next = paragraphs.getOrNull(position + 2)?.text.orEmpty().trimStart()
+        if (quotation.text.length !in 18..800 || next.firstOrNull() != line[span.start] ||
+            !recitedQuotation.matches(quotation.text.trim())
+        ) return emptyList()
+        return listOf(TextRange(quotation.paragraphIndex, 0, quotation.text.length))
+    }
+
+    private fun findNextQuoteClose(text: String, start: Int, open: Char, recoverNested: Boolean): Int {
+        val fallback = quoteCloseCandidates[open].orEmpty()
+            .map { findQuoteDelimiter(text, it, start) }.filter { it >= 0 }.minOrNull() ?: -1
+        if (recoverNested && fallback >= start && open in "“‘" && text[fallback] == open) {
+            inlineQuotedLabelClose(text, start, fallback, open)?.let { return it }
+            if (open == '‘') StoryboardEnglishQuotes.closeAfterElision(text, fallback)?.let { return it }
+        }
+        if (recoverNested && open == '"' && text.getOrNull(fallback) == open) {
+            StoryboardEnglishQuotes.nestedStraightTitleClose(text, start, fallback)?.let { return it }
+        }
+        if (!recoverNested || fallback < 0 || open == '"' ||
+            (start until fallback).none { text[it] in quotePairs && text[it] !in listOf(open, '"') } ||
+            text.indexOf(quotePairs.getValue(open), fallback + 1) < 0
+        ) return fallback
+        return balancedQuoteClose(text, start, open).takeIf { it > fallback } ?: fallback
+    }
+
+    private fun findQuoteDelimiter(text: String, delimiter: Char, start: Int): Int =
+        if (delimiter == '‘' || delimiter == '’') StoryboardEnglishQuotes.findSingleQuote(text, delimiter, start)
+        else text.indexOf(delimiter, start)
+
+    private fun isApostrophe(text: String, index: Int): Boolean =
+        text[index] in "‘’" && StoryboardEnglishQuotes.isApostrophe(text, index)
+
+    private val anotherSpeechReport = Regex(
+        """[。！？!?]\s*[\p{IsHan}]{1,12}(?:[问問说說答]|[问問说說答]道|[开開]口道)$""",
+    )
+
+    private fun inlineQuotedLabelClose(text: String, start: Int, first: Int, open: Char): Int? {
+        val close = quotePairs.getValue(open)
+        val delimiters = charArrayOf(open, close)
+        var previous = start
+        var innerStart = first
+        while (true) {
+            val lead = text.substring(previous, innerStart).trimEnd()
+            if (lead.lastOrNull()?.let { it in sentencePunctuation } == true || freshAudibleReport.containsMatchIn(lead) ||
+                anotherSpeechReport.containsMatchIn(lead)
+            ) return null
+            val innerEnd = text.indexOfAny(delimiters, innerStart + 1)
+            if (innerEnd - innerStart !in 2..32 || text[innerEnd] != close ||
+                (innerStart + 1 until innerEnd).any { !text[it].isLetterOrDigit() && text[it] !in " ·-" }
+            ) return null
+            val next = text.indexOfAny(delimiters, innerEnd + 1)
+            if (next < 0 || next - innerEnd > 240) return null
+            if (text[next] == close) return next
+            previous = innerEnd + 1
+            innerStart = next
+        }
+    }
+
+    private fun balancedQuoteClose(text: String, start: Int, open: Char): Int {
+        val expected = ArrayDeque<Char>()
+        expected.addLast(quotePairs.getValue(open))
+        for (index in start until text.length) {
+            val character = text[index]
+            if (isApostrophe(text, index)) continue
+            if (character == expected.last()) {
+                expected.removeLast()
+                if (expected.isEmpty()) return index
+                continue
+            }
+            if (character in asymmetricQuoteOpeners) return -1
+            val close = quotePairs[character] ?: continue
+            if (close == expected.last() || character == '"' || expected.size >= 8) return -1
+            expected.addLast(close)
+        }
+        return -1
+    }
+
+    private fun findColonUnits(
+        text: String,
+        quoteSpans: List<UnitSpan>,
+        basic: Boolean,
+        freeStart: Int,
+        hasClassicalDialogue: Boolean,
+    ): List<UnitSpan> {
         val results = arrayListOf<UnitSpan>()
         val quoteMask = BooleanArray(text.length)
         quoteSpans.forEach { span ->
-            for (index in span.start until span.end.coerceAtMost(text.length)) {
+            for (index in span.start until (span.accountEnd ?: span.end).coerceAtMost(text.length)) {
                 if (index >= 0) quoteMask[index] = true
             }
         }
-        var index = 0
+        if (basic) {
+            val explicit = BasicStoryboardSource.framedMentalRanges(text, freeStart)
+            val reflective = BasicStoryboardSource.sourceFirstPersonThoughts(text, freeStart)
+            (explicit + reflective).forEach { span ->
+                if (span.none { quoteMask[it] }) {
+                    val kind = if (span in explicit) "framed_thought" else "thought_colon"
+                    results += UnitSpan(span.first, span.last + 1, kind, "thought")
+                    for (offset in span) quoteMask[offset] = true
+                }
+            }
+        }
+        var index = freeStart
         while (index < text.length) {
             if (quoteMask[index] || text[index] !in "：:") {
                 index++
@@ -1208,17 +1907,46 @@ object AiTtsStoryboardHelper {
                 index++
                 continue
             }
-            val prefixStart = previousBoundary(text, index)
-            val roleHint = colonRoleHint(text.substring(prefixStart, index))
+            val prefixStart = maxOf(freeStart, previousBoundary(text, index))
+            val prefix = text.substring(prefixStart, index)
+            val firstPersonThought = basic && BasicStoryboardSource.introducesFirstPersonThought(prefix)
+            val classicalSpeech = hasClassicalDialogue && isClassicalSpeechLead(prefix)
+            val roleHint = if (firstPersonThought || basic && BasicStoryboardSource.collectiveSilentPrayer(prefix)) {
+                "thought"
+            } else {
+                colonRoleHint(prefix) ?: "character".takeIf {
+                    classicalSpeech ||
+                        basic && (traditionalDirectReport.matches(prefix.trim()) || participantsTellSomeone.matches(prefix.trim()))
+                }
+            }
             var speechStart = index + 1
             while (speechStart < text.length && text[speechStart].isWhitespace()) {
                 speechStart++
             }
-            if (roleHint == null || speechStart >= text.length || text[speechStart] in quotePairs) {
+            if (roleHint == null || speechStart >= text.length || quoteMask[speechStart] || text[speechStart] in quotePairs) {
                 index++
                 continue
             }
-            val speechEnd = if (roleHint == "thought") text.length else nextSentenceEnd(text, speechStart)
+            // Independently marked quotation ranges still delimit an unquoted turn.
+            val limit = if (basic) {
+                quoteSpans.firstOrNull { it.start >= speechStart }?.start ?: text.length
+            } else {
+                text.length
+            }
+            val aside = if (basic && roleHint == "character" && limit == text.length &&
+                reportsDirectSpeech.matches(prefix.trim())
+            ) speechAside(text, speechStart) else null
+            val closingQuote = if (basic && roleHint == "character") {
+                closingQuoteWithoutOpening(text, speechStart, limit)
+            } else null
+            var speechEnd = when {
+                firstPersonThought -> firstPersonThoughtEnd(text, speechStart, limit)
+                aside != null || roleHint == "thought" && !basic -> text.length
+                closingQuote != null -> closingQuote
+                classicalSpeech && roleHint == "character" -> classicalSpeechEnd(text, speechStart, limit)
+                else -> minOf(nextSentenceEnd(text, speechStart), limit)
+            }
+            if (basic && speechEnd < limit && text[speechEnd] in asymmetricQuoteOpeners) speechEnd++
             if (speechEnd <= speechStart) {
                 index++
                 continue
@@ -1226,12 +1954,69 @@ object AiTtsStoryboardHelper {
             results += UnitSpan(
                 speechStart,
                 speechEnd,
-                if (roleHint == "thought") "thought_colon" else "dialogue_colon",
-                roleHint
+                when {
+                    roleHint == "thought" -> "thought_colon"
+                    classicalSpeech -> "unquoted_report_clause"
+                    else -> "dialogue_colon"
+                },
+                roleHint,
+                aside,
             )
             index = speechEnd
         }
         return results
+    }
+
+    private fun closingQuoteWithoutOpening(text: String, speechStart: Int, limit: Int): Int? {
+        val closing = text.indexOfAny(charArrayOf('」', '』', '”'), speechStart)
+        if (closing - speechStart !in 3..360 || closing >= limit || text[closing - 1] !in "。！？!?…") return null
+        if (text.substring(speechStart, closing).any { it in quotePairs }) return null
+        return closing + 1
+    }
+
+    private fun isClassicalSpeechLead(prefix: String): Boolean {
+        val clause = prefix.trim().takeLast(44)
+        return classicalSpokenLead.containsMatchIn(clause) && !classicalWrittenLead.containsMatchIn(clause)
+    }
+
+    private fun classicalSpeechEnd(text: String, start: Int, limit: Int): Int {
+        var end = minOf(nextSentenceEnd(text, start), limit)
+        repeat(3) {
+            val next = minOf(nextSentenceEnd(text, end), limit)
+            if (end == limit || next <= end || next - start > 220) return end
+            val sentence = text.substring(end, next).trimStart()
+            if (!classicalSpeechContinuing.containsMatchIn(sentence) || sentence.any { it in "：:" }) return end
+            end = next
+        }
+        return end
+    }
+
+    private val classicalQuotedReport = Regex("""[曰云雲][：:]\s*[「『“]""")
+    private val classicalSpokenLead = Regex("""(?:^|[。！？!?；;，,」』”])\s*[\p{IsHan}·]{0,16}(?:曰|[云雲])$""")
+    private val classicalWrittenLead = Regex(
+        """(?:題|题|添|批|榜|[铭銘]|名|注|署|書|书|詩|诗|經|经|篇|卷|序|傳|传|碑|史|諺|谚|俗|古[语語]|文中|信中|某[書书]|所謂|所谓|舊說|旧说)(?:[中亦又]?)?(?:曰|[云雲])$""",
+    )
+    private val writtenClassicalEpilogue = Regex(
+        """^[\p{IsHan}·]{2,13}(?:[敘叙述撰]而?[歎嘆叹]|[撰著]後[記记]|[评評]曰)[曰]?[：:](?=[^“「『])""",
+    )
+    private val classicalSpeechContinuing = Regex("""^(?:若|苟|今|吾|予|汝|[尔爾]|君|卿|[况況]|且|但)""")
+
+    private fun firstPersonThoughtEnd(text: String, start: Int, limit: Int): Int {
+        var end = firmSentenceEnd.find(text, start)?.range?.last?.plus(1)?.coerceAtMost(limit) ?: limit
+        while (end < limit && continuesFirstPersonThought.containsMatchIn(text.substring(end, limit).trimStart())) {
+            end = firmSentenceEnd.find(text, end)?.range?.last?.plus(1)?.coerceAtMost(limit) ?: limit
+        }
+        return end
+    }
+
+    private fun speechAside(text: String, start: Int): IntRange? {
+        if (text.length - start !in 35..500) return null
+        val aside = explanatoryAside.findAll(text, start).singleOrNull() ?: return null
+        val rest = text.substring(aside.range.last + 1).trimStart()
+        if (aside.range.first - start < 5 || rest.firstOrNull() !in listOf('，', ',') ||
+            firmSentenceEnd.find(rest)?.range?.last != rest.lastIndex
+        ) return null
+        return aside.range
     }
 
     private fun isRatioOrTimeColon(text: String, index: Int): Boolean {
@@ -1263,9 +2048,14 @@ object AiTtsStoryboardHelper {
         return text.length
     }
 
+    private val participantsTellSomeone = Regex(
+        """^(?:我[们們]|咱[们們]|我[两兩二三四]人)(?:便|遂|就|又|一起|一同)?(?:告[诉訴]|[转轉]告|告知)[他她你您](?:[们們])?$""",
+    )
+
     private fun colonRoleHint(prefix: String): String? {
         val value = prefix.trim().trim('“', '”', '‘', '’', '"', '\'', '，', ',', '。', ':', '：')
         if (value.isBlank() || value.length > 40) return null
+        if (value == "系统" || value == "系統") return "character"
         if (thoughtCues.any { value.takeLast(16).contains(it) }) return "thought"
         if ((value.takeLast(16).contains("心里") || value.takeLast(16).contains("心中")) &&
             value.endsWith("想")
@@ -1324,7 +2114,7 @@ object AiTtsStoryboardHelper {
         return (current + "\n" + next.take(40)).trim().take(limit)
     }
 
-    private fun makeUnit(
+    internal fun makeUnit(
         kind: String,
         roleHint: String,
         ranges: List<TextRange>,
@@ -2853,7 +3643,9 @@ object AiTtsStoryboardHelper {
         val start: Int,
         val end: Int,
         val kind: String,
-        val roleHint: String
+        val roleHint: String,
+        val aside: IntRange? = null,
+        val accountEnd: Int? = null,
     )
 
     private data class StoryboardRequest(

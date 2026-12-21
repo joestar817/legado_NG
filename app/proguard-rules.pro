@@ -64,6 +64,11 @@
 -keep class * extends io.legado.app.help.JsExtensions{*;}
 # 数据类
 -keep class **.data.entities.**{*;}
+
+# Gson reads legacy storyboard links with missing optional fields. Preserve the real constructors.
+-keepclassmembers,allowobfuscation class io.legado.app.ui.book.character.StoryboardIdentityLink {
+    <init>(...);
+}
 # hutool-core hutool-crypto
 -keep class
 !cn.hutool.core.util.RuntimeUtil,

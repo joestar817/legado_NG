@@ -88,7 +88,16 @@ data class StoryboardSegment(
     @SerializedName("emotion_intensity")
     val emotionIntensity: Float? = null,
     @SerializedName("expressive_confidence")
-    val expressiveConfidence: Float? = null
+    val expressiveConfidence: Float? = null,
+    @SerializedName("speakerAgeBand")
+    val speakerAgeBand: String? = null,
+    @SerializedName("voiceGenderHint")
+    val voiceGenderHint: String? = null,
+    /** 本次播放按原文位置解析的声龄，不回写人物资料。 */
+    @SerializedName("voiceStage")
+    val voiceStage: String? = null,
+    /** AI 明确标出的客串只在当前版本的本章内复用，不进入全书角色表或分镜文件。 */
+    @Transient val guestToken: String? = null,
 ) {
     object SpeakerGender {
         const val MALE = "male"
