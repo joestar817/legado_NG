@@ -34,6 +34,31 @@ class TtsVoiceDrawerTabsTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
+    fun engineVoiceIsSelectedDirectlyWithoutAnExtraSaveStep() {
+        val engine = TtsEngineSetting(id = "e1", name = "测试引擎", type = TtsEngineType.SCRIPT)
+        val card = TtsVoiceOption(engine, TtsVoice("01", "云健"), false).toDrawerCard(false)
+        val group = TtsVoiceDrawerGroup(engine.id, engine.name, listOf(card))
+        var selected: TtsVoiceOption? = null
+        val snapshot = NgThemeResolver.resolve(NgLegacyThemeInput(
+            primaryColor = 0xFFFFF1E8.toInt(), accentColor = 0xFF008577.toInt(),
+            backgroundColor = 0xFFFFF9F5.toInt(), bottomBackground = 0xFFFFF1E8.toInt(),
+            errorColor = 0xFFB3261E.toInt(), isDark = false, isEInk = false,
+        ))
+        composeRule.setContent {
+            NgAppTheme(snapshot = snapshot, updateSystemBars = false) {
+                TtsVoiceSelectionDrawerContent(
+                    title = "单人朗读", searchHint = "搜索", emptyText = "暂无声音",
+                    state = TtsVoiceDrawerState(loading = false, groups = listOf(group)),
+                    onSelect = { selected = it }, onPreview = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("保存").assertDoesNotExist()
+        composeRule.onNodeWithText("云健").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(card.option, selected) }
+    }
+
+    @Test
     fun selectedVoiceOpensFirstAndOtherTabsStillScrollAndSwipe() {
         val opened = mutableListOf<String>()
         val groups = (1..7).map { number ->

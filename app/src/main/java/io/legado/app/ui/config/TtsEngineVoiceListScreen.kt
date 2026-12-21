@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,19 +75,33 @@ import kotlinx.coroutines.launch
 internal data class TtsEngineVoiceListItemUiModel(
     val id: String,
     val previewKey: String?,
-    val name: String,
-    val genderLabel: String?,
-    val languageLabels: List<String>,
-    val style: String?,
+    override val name: String,
+    override val genderLabel: String?,
+    override val languageLabels: List<String>,
+    override val style: String?,
     val tags: List<String>,
     val checked: Boolean,
     val dimmed: Boolean,
     val canEditParams: Boolean = false,
     val hasVoiceParams: Boolean = false,
-)
+    override val category: TtsVoiceCategory,
+) : TtsVoiceListEntry {
+    override val key: String get() = id
+}
+
+@Immutable
+internal data class TtsEngineVoiceFilter(
+    val query: String,
+    val languages: Set<String>,
+    val genders: Set<String>,
+) {
+    val active: Boolean get() = query.isNotBlank() || languages.isNotEmpty() || genders.isNotEmpty()
+}
 
 @Immutable
 internal data class TtsEngineVoiceListScreenState(
+    val engineId: String? = null,
+    val filter: TtsEngineVoiceFilter? = null,
     val items: List<TtsEngineVoiceListItemUiModel> = emptyList(),
     val preview: TtsVoicePreviewStatus = TtsVoicePreviewStatus(
         key = null,
@@ -112,10 +126,51 @@ internal fun TtsEngineVoiceListScreen(
     onAction: (TtsEngineVoiceListAction) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
+    grouped: Boolean = false,
 ) {
+    val showVoice: @Composable (TtsEngineVoiceListItemUiModel, Boolean?) -> Unit = { item, last ->
+        TtsEngineVoiceListCard(
+            item = item,
+            compactLast = last,
+            previewState = state.preview.takeIf { it.key == item.previewKey }
+                ?.state
+                ?: TtsVoicePreviewState.IDLE,
+            onCheckedChange = {
+                onAction(TtsEngineVoiceListAction.EnabledChanged(item.id, it))
+            },
+            onPreview = { onAction(TtsEngineVoiceListAction.Preview(item.id)) },
+            onPreviewStyle = {
+                onAction(TtsEngineVoiceListAction.PreviewStyle(item.id))
+            },
+            onEditParams = {
+                onAction(TtsEngineVoiceListAction.EditParams(item.id))
+            },
+        )
+    }
+    val sections = remember(state.items) { state.items.voiceSections() }
+    // 切换布局和搜索时，原列表与展开组各自保留位置。
+    val normalGroups = remember(state.engineId, state.filter == null && sections.isEmpty()) {
+        TtsVoiceGroupState(sections)
+    }
+    val groupState = if (state.filter != null) {
+        remember(state.engineId, state.filter) { TtsVoiceGroupState(sections) }
+    } else normalGroups
+    val flat = if (state.filter != null) {
+        remember(state.engineId, state.filter) { LazyListState() }
+    } else listState
+    if (grouped) {
+        TtsVoiceGroupedList(
+            sections = sections,
+            state = groupState,
+            drawer = false,
+            modifier = modifier,
+            row = showVoice,
+        )
+        return
+    }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        state = listState,
+        state = flat,
         contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -124,22 +179,7 @@ internal fun TtsEngineVoiceListScreen(
             key = TtsEngineVoiceListItemUiModel::id,
             contentType = { "tts_voice" },
         ) { item ->
-            TtsEngineVoiceListCard(
-                item = item,
-                previewState = state.preview.takeIf { it.key == item.previewKey }
-                    ?.state
-                    ?: TtsVoicePreviewState.IDLE,
-                onCheckedChange = {
-                    onAction(TtsEngineVoiceListAction.EnabledChanged(item.id, it))
-                },
-                onPreview = { onAction(TtsEngineVoiceListAction.Preview(item.id)) },
-                onPreviewStyle = {
-                    onAction(TtsEngineVoiceListAction.PreviewStyle(item.id))
-                },
-                onEditParams = {
-                    onAction(TtsEngineVoiceListAction.EditParams(item.id))
-                },
-            )
+            showVoice(item, null)
         }
     }
 }
@@ -147,18 +187,43 @@ internal fun TtsEngineVoiceListScreen(
 @Composable
 private fun TtsEngineVoiceListCard(
     item: TtsEngineVoiceListItemUiModel,
+    compactLast: Boolean?,
     previewState: TtsVoicePreviewState,
     onCheckedChange: (Boolean) -> Unit,
     onPreview: () -> Unit,
     onPreviewStyle: () -> Unit,
     onEditParams: () -> Unit,
 ) {
+    val actions: @Composable RowScope.() -> Unit = {
+        NgSwitchControl(
+            checked = item.checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.padding(end = 4.dp),
+        )
+        TtsEngineVoicePreviewButton(
+            state = previewState,
+            onClick = onPreview,
+            onLongClick = onPreviewStyle,
+        )
+    }
+    if (compactLast != null) {
+        TtsCompactVoiceRow(
+            item = item,
+            last = compactLast,
+            drawer = false,
+            dimmed = item.dimmed,
+            marked = item.hasVoiceParams,
+            modifier = if (item.canEditParams) Modifier.clickable(onClick = onEditParams) else Modifier,
+            trailing = actions,
+        )
+        return
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val shape = RoundedCornerShape(18.dp)
     val cardColor = colorResource(R.color.ng_translucent_management_card_surface)
     val cardStrokeColor = colorResource(R.color.ng_translucent_management_card_stroke)
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 70.dp)
@@ -184,18 +249,17 @@ private fun TtsEngineVoiceListCard(
                     Modifier
                 }
             )
-            .padding(end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(end = 12.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 4.dp),
-            verticalArrangement = Arrangement.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(start = 4.dp)
                     .height(28.dp)
                     .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
@@ -243,38 +307,28 @@ private fun TtsEngineVoiceListCard(
                     )
                 }
             }
-            if (item.tags.isNotEmpty()) {
-                Spacer(Modifier.height(5.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(24.dp)
-                        .padding(start = 14.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item.tags.forEachIndexed { index, tag ->
-                        val colors = ttsEngineVoiceTagPalette(index)
-                        TtsEngineVoiceTag(
-                            text = tag,
-                            contentColorRes = colors.first,
-                            containerColorRes = colors.second,
-                        )
-                    }
+            actions()
+        }
+        if (item.tags.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 18.dp, bottom = 6.dp)
+                    .height(24.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item.tags.forEachIndexed { index, tag ->
+                    val colors = ttsEngineVoiceTagPalette(index)
+                    TtsEngineVoiceTag(
+                        text = tag,
+                        contentColorRes = colors.first,
+                        containerColorRes = colors.second,
+                    )
                 }
             }
         }
-        NgSwitchControl(
-            checked = item.checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-        )
-        TtsEngineVoicePreviewButton(
-            state = previewState,
-            onClick = onPreview,
-            onLongClick = onPreviewStyle,
-        )
     }
 }
 
@@ -294,7 +348,7 @@ private fun TtsEngineVoiceGenderIcon(
 }
 
 @Composable
-private fun TtsEngineVoiceLanguageTag(text: String) {
+internal fun TtsEngineVoiceLanguageTag(text: String) {
     Box(
         modifier = Modifier
             .padding(start = 6.dp)
@@ -323,7 +377,7 @@ private fun TtsEngineVoiceTag(
     Box(
         modifier = modifier
             .height(24.dp)
-            .widthIn(max = 116.dp)
+            .widthIn(max = 144.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(colorResource(containerColorRes))
             .padding(horizontal = 8.dp),

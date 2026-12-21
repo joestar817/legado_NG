@@ -98,6 +98,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
     private val sourceMode: Boolean
         get() = screenRoute == TtsEngineConfigRoute.SCRIPT_SOURCE
     private var allVoices: List<TtsVoice> = emptyList()
+    private var voiceCategories: Map<String, TtsVoiceCategory> = emptyMap()
     private var voiceSearchQuery: String = ""
     private var voicePreviewController: TtsVoicePreviewController? = null
     private var voiceParamPanelExpanded by mutableStateOf(false)
@@ -196,6 +197,10 @@ class TtsEngineConfigFragment : BaseFragment(0),
             )
             setContent {
                 NgAppTheme {
+                    val voiceMode = rememberTtsVoiceViewMode(
+                        drawer = false,
+                        searching = voiceControlsState.query.isNotBlank(),
+                    )
                     TtsEngineConfigScreen(
                         route = screenRoute,
                         engineRefreshing = engineRefreshing,
@@ -230,6 +235,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
                         voiceControlsContent = {
                             TtsEngineVoiceControlsScreen(
                                 state = voiceControlsState,
+                                viewMode = voiceMode,
                                 paramPanelState = voiceParamPanelState,
                                 paramPanelExpanded = voiceParamPanelExpanded,
                                 onBack = { onConfigBackPressed() },
@@ -261,6 +267,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
                         voiceListContent = { listState ->
                             TtsEngineVoiceListScreen(
                                 state = voiceListScreenState,
+                                grouped = voiceMode.grouped && voiceControlsState.mode != TtsEngineVoiceControlsMode.SYSTEM,
                                 onAction = ::handleVoiceListAction,
                                 listState = listState,
                             )
@@ -1618,6 +1625,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
 
     private fun setVoiceItems(voices: List<TtsVoice>) {
         allVoices = voices
+        voiceCategories = voices.associate { it.id to it.voiceCategory() }
         pruneVoiceFilters()
         currentDisplayedEngine()?.let(::bindVoiceParams)
         applyVoiceFilter()
@@ -1641,6 +1649,10 @@ class TtsEngineConfigFragment : BaseFragment(0),
             filteredVoices
         }
         voiceListScreenState = voiceListScreenState.copy(
+            engineId = engine?.id,
+            filter = TtsEngineVoiceFilter(
+                query, selectedVoiceLanguageFilters.toSet(), selectedVoiceGenderFilters.toSet(),
+            ).takeIf { it.active },
             items = engine?.let { currentEngine ->
                 displayVoices.map { voice -> voice.toVoiceListItemUiModel(currentEngine) }
             }.orEmpty(),
@@ -1673,6 +1685,7 @@ class TtsEngineConfigFragment : BaseFragment(0),
         }
         return TtsEngineVoiceListItemUiModel(
             id = id,
+            category = voiceCategories.getValue(id),
             previewKey = TtsVoicePreviewController.keyOf(
                 engine = engine,
                 voice = this,

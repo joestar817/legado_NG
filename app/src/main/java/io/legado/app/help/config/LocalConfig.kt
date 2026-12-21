@@ -111,6 +111,18 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
             putBoolean("ttsEngineListShowDisabled", value)
         }
 
+    var ttsVoiceDrawerGrouped: Boolean
+        get() = getBoolean("ttsVoiceDrawerGrouped", true)
+        set(value) {
+            putBoolean("ttsVoiceDrawerGrouped", value)
+        }
+
+    var ttsVoiceManagerGrouped: Boolean
+        get() = getBoolean("ttsVoiceManagerGrouped", true)
+        set(value) {
+            putBoolean("ttsVoiceManagerGrouped", value)
+        }
+
     var deleteBookOriginal: Boolean
         get() = getBoolean("deleteBookOriginal")
         set(value) {
