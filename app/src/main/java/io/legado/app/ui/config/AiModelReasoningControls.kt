@@ -186,6 +186,7 @@ internal fun Context.builtinReasoningSetting(feature: AiBuiltinFeature, provider
     val result = resolveBuiltinTextModel(feature, selection, providers)
     if (selection != null && result is AiTextModelResolution.Unavailable) return AiReasoningSetting(getString(result.reason))
     val choice = (result as? AiTextModelResolution.Available)?.target
+    if (choice != null && feature == AiBuiltinFeature.READ_ALOUD) return AiReasoningSetting(getString(R.string.ai_reasoning_level_off))
     return reasoningSetting(choice?.provider?.reasoningPicker(choice.model, feature), noModel = when (feature) {
         AiBuiltinFeature.READ_ALOUD -> R.string.ai_read_aloud_reasoning_select_model_first
         AiBuiltinFeature.SCENE_ILLUSTRATION -> R.string.ai_scene_illustration_reasoning_select_model_first

@@ -24,12 +24,21 @@ private fun AiModel.textCapabilityIssue(requiresTools: Boolean): Int? = when {
     else -> null
 }
 
-internal fun AiProviderSetting.builtinTextCandidates(feature: AiBuiltinFeature?): List<AiModel> {
+private fun AiBuiltinFeature?.requiresReasoningOff(): Boolean =
+    this == AiBuiltinFeature.READ_ALOUD
+
+internal fun AiProviderSetting.builtinTextCandidates(
+    feature: AiBuiltinFeature?,
+    requireReasoningOff: Boolean = feature.requiresReasoningOff(),
+): List<AiModel> {
     val needsTools = feature.needsTextTools
     val source = modelConfigurationKey()
     val vendor = modelPresetProviderId()
     return mapAvailableCatalogModels { raw ->
-        effectiveModelCapabilities(raw, source, vendor).takeIf { it.textCapabilityIssue(needsTools) == null }
+        effectiveModelCapabilities(raw, source, vendor).takeIf {
+            it.textCapabilityIssue(needsTools) == null &&
+                (!requireReasoningOff || AiTextModel(this, it).withoutReasoning(AiTextParams()) != null)
+        }
     }
 }
 
@@ -48,6 +57,7 @@ internal fun resolveBuiltinTextModel(
     feature: AiBuiltinFeature?,
     selection: AiModelSelection?,
     providers: List<AiProviderSetting> = AiProviderStore.providers(),
+    requireReasoningOff: Boolean = feature.requiresReasoningOff(),
 ): AiTextModelResolution {
     if (selection == null) return AiTextModelResolution.Unavailable(when (feature) {
         AiBuiltinFeature.CHARACTER_CARD -> R.string.ai_character_card_pick_model
@@ -57,7 +67,11 @@ internal fun resolveBuiltinTextModel(
     })
     val provider = providers.firstOrNull { it.id == selection.providerId }
         ?: return AiTextModelResolution.Unavailable(R.string.ai_purify_model_unavailable)
-    return provider.resolveTextModel(selection.modelId, feature.needsTextTools)
+    val resolved = provider.resolveTextModel(selection.modelId, feature.needsTextTools)
+    if (requireReasoningOff && resolved is AiTextModelResolution.Available &&
+        resolved.target.withoutReasoning(AiTextParams()) == null
+    ) return AiTextModelResolution.Unavailable(R.string.ai_read_aloud_requires_reasoning_off)
+    return resolved
 }
 
 internal fun AiBuiltinFeature.selectedTextModel(

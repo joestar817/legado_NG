@@ -6,7 +6,9 @@ import io.legado.app.R
 private val nonChatTags = setOf("text-to-image", "image-to-image", "text-to-video", "image-to-video")
 private val nonChatPrefixes = listOf("nes-", "completion-", "codewise-")
 private val creditMultiplierPattern = Regex("""x([0-9]+(?:\.[0-9]+)?)(?:\s+credits)?""")
-private val workBuddyReasoningPresets = listOf("hy4", "hy4std", "hy4flash", "hy4flashfree").associateWith {
+private val workBuddyReasoningPresets = listOf(
+    "hy4", "hy4std", "hy4flash", "hy4flashfree", "deepseekv4.1flash",
+).associateWith {
     AiModelPreset(reasoningProtocol = AiReasoningProtocol.THINKING, canDisableThinking = true)
 }
 

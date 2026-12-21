@@ -26,6 +26,27 @@ import java.util.concurrent.LinkedBlockingQueue
 @Config(sdk = [35], application = Application::class)
 class AiBuiltinTextEligibilityTest {
     @Test
+    fun compactStoryboardUsesTheSameReasoningOffRequirementForListAndSavedSelection() {
+        ApplicationProvider.getApplicationContext<Application>().injectAsAppCtx()
+        val canTurnOff = AiModel("gpt-5.4")
+        val cannotTurnOff = AiModel("gpt-6.2-sol")
+        val provider = AiDefaultProviders.all().single { it.id == "openai" }
+            .copy(apiKey = "fixture")
+            .withFetchedModels(listOf(canTurnOff, cannotTurnOff))
+        val readAloud = AiBuiltinFeature.READ_ALOUD
+        assertEquals(listOf(canTurnOff.id), provider.builtinTextCandidates(readAloud, requireReasoningOff = true).map { it.id })
+        val selection = AiModelSelection(provider.id, cannotTurnOff.id)
+        assertEquals(
+            AiTextModelResolution.Unavailable(R.string.ai_read_aloud_requires_reasoning_off),
+            resolveBuiltinTextModel(readAloud, selection, listOf(provider), requireReasoningOff = true),
+        )
+        assertEquals(
+            selection,
+            resolveBuiltinTextModel(readAloud, selection, listOf(provider), requireReasoningOff = false).requireModel().selection,
+        )
+    }
+
+    @Test
     fun missingAndRestoredKeyInChapterPurificationAndCharacterCards() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>().also { it.injectAsAppCtx() }
         val requests = LinkedBlockingQueue<Triple<String, String?, Boolean>>()

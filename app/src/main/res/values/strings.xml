@@ -633,6 +633,7 @@
     <string name="ai_read_aloud_reasoning_level">Reasoning depth</string>
     <string name="ai_read_aloud_reasoning_select_model_first">Select a storyboard model first</string>
     <string name="ai_read_aloud_reasoning_unsupported">Current model does not support reasoning depth</string>
+    <string name="ai_read_aloud_requires_reasoning_off">Choose a model that can run without reasoning for read-aloud storyboards</string>
     <string name="ai_read_aloud_reasoning_title">Adjust storyboard reasoning depth</string>
     <string name="ai_read_aloud_storyboard_preload_count">Preload chapters</string>
     <string name="ai_read_aloud_storyboard_preload_summary">Generate AI storyboard for the next %1$d chapters in advance. 0 disables it.</string>

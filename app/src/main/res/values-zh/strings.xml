@@ -662,6 +662,7 @@
     <string name="ai_read_aloud_reasoning_level">思考深度</string>
     <string name="ai_read_aloud_reasoning_select_model_first">请先选择分镜模型</string>
     <string name="ai_read_aloud_reasoning_unsupported">当前模型不支持思考深度调整</string>
+    <string name="ai_read_aloud_requires_reasoning_off">听书分镜需要可关闭推理的模型</string>
     <string name="ai_read_aloud_reasoning_title">调整分镜思考深度</string>
     <string name="ai_read_aloud_storyboard_preload_count">预处理章节数</string>
     <string name="ai_read_aloud_storyboard_preload_summary">提前生成后续 %1$d 章 AI 分镜；0 表示关闭。</string>

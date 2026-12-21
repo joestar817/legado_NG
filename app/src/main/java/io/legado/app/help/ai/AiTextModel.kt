@@ -16,6 +16,18 @@ internal data class AiTextModel(val provider: AiProviderSetting, val model: AiMo
 
     /** A task requiring off must not silently fall back to the provider default. */
     fun withoutReasoning(params: AiTextParams): AiTextParams? {
+        if (provider.isWorkBuddyAccountProvider() &&
+            workBuddyModelPreset(model.id)?.reasoningProtocol == AiReasoningProtocol.THINKING
+        ) {
+            // The account catalog may omit the switch even when the WorkBuddy gateway accepts it.
+            return params.copy(
+                enableThinking = false,
+                disableThinking = true,
+                reasoningEffort = null,
+                assistantReasoningProtocol = AiReasoningProtocol.THINKING,
+                assistantReasoningMaxTokens = null,
+            )
+        }
         val capability = provider.modelReasoning(model, useReasoningOverride = false)
         val choice = when {
             capability.nonReasoningModel -> DEFAULT_REASONING_CHOICE

@@ -59,6 +59,12 @@ object AiManager {
         return textClient.generateText(target.provider, target.model, messages, requestParams)
     }
 
+    internal suspend fun generateTextWithoutReasoning(
+        target: AiTextModel,
+        messages: List<AiMessage>,
+        params: AiTextParams,
+    ): AiTextResult = target.generateWithoutReasoning(textClient, messages, params)
+
     suspend fun listModels(providerId: String): List<AiModel> {
         val setting = AiProviderStore.provider(providerId) ?: error("AI provider not found: $providerId")
         return listModels(setting)
