@@ -209,6 +209,8 @@ object TtsEngineStore {
     const val MIMO_V25_TTS_ID = "mimo_v25_tts"
     const val STEPAUDIO_25_TTS_ID = "stepfun_stepaudio_2_5_tts_v2_manual"
     const val MOSSLAND_TTS_ID = "mossland_moss_tts"
+    const val FISH_AUDIO_ID = "local_fish_userkey_all_v1"
+    const val FISH_NARRATOR_ID = "c787a9ed111c4bd981e4a92ee852deed"
     const val OPTIONS_EXAMPLE_ID = "script_options_example"
     const val STATIC_VOICES_EXAMPLE_ID = "script_static_voices_example"
     const val CUSTOM_HTTP_ID = "custom_http_forwarder"
@@ -228,7 +230,8 @@ object TtsEngineStore {
         "next_edge_proxy.js",
         "mimo_v25_tts.js",
         "stepaudio_25_tts.js",
-        "mossland_tts.js"
+        "mossland_tts.js",
+        "fish_audio.js"
     )
     private val defaultScriptEngineSnapshots by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         loadDefaultScriptEngines()
@@ -627,7 +630,8 @@ object TtsEngineStore {
     suspend fun ensureVoiceCatalog(
         engineId: String,
         forceRefresh: Boolean = false,
-        restartReadAloud: Boolean = false
+        restartReadAloud: Boolean = false,
+        bundledOnly: Boolean = false
     ): TtsEngineSetting {
         if (!forceRefresh) {
             val initial = engine(engineId) ?: error("朗读引擎不存在")
@@ -640,6 +644,7 @@ object TtsEngineStore {
             if (!forceRefresh && latest.effectiveVoices().isNotEmpty()) {
                 return@withLock latest
             }
+            if (bundledOnly && (!latest.isSelectable || !latest.hasBundledCatalog())) return@withLock latest
             check(latest.supportsVoiceFetch()) { "当前朗读引擎不支持获取发音人" }
             val voices = TtsScriptEngineClient.fetchVoices(latest)
             check(voices.isNotEmpty()) { "未获取到发音人" }
@@ -889,6 +894,7 @@ object TtsEngineStore {
         return when (engineId) {
             MICROSOFT_TRANSLATOR_ID -> MICROSOFT_TRANSLATOR_DEFAULT_VOICE_ID
             NEXT_EDGE_PROXY_ID -> NEXT_EDGE_DEFAULT_VOICE_ID
+            FISH_AUDIO_ID -> FISH_NARRATOR_ID
             else -> null
         }
     }
@@ -1186,9 +1192,10 @@ object TtsEngineStore {
     }
 
     private fun TtsEngineSetting.shouldClearVoiceCacheFor(updated: TtsEngineSetting): Boolean {
-        return type == TtsEngineType.SCRIPT &&
-                updated.type == TtsEngineType.SCRIPT &&
-                (script != updated.script || optionValues != updated.optionValues)
+        if (type != TtsEngineType.SCRIPT || updated.type != TtsEngineType.SCRIPT) return false
+        if (script != updated.script) return true
+        // 内置 Fish 的个人密钥只影响合成，换密钥不应清除已加载的本地目录。
+        return optionValues != updated.optionValues && !(id == FISH_AUDIO_ID && hasBundledCatalog())
     }
 
     private fun TtsEngineSetting.forConfigSave(): TtsEngineSetting {
@@ -1461,6 +1468,19 @@ object TtsEngineStore {
     }
 
     private fun defaultScriptEngines(): List<TtsEngineSetting> = defaultScriptEngineSnapshots
+
+    private fun TtsEngineSetting.hasBundledCatalog(): Boolean =
+        (id == NEXT_EDGE_PROXY_ID || id == FISH_AUDIO_ID) &&
+            defaultScriptEngines().any { it.id == id && it.script == script }
+
+    /** 仅预载随包提供的静态目录，不执行用户更换过的脚本。 */
+    internal suspend fun prepareBundledCatalog(engineId: String) {
+        if (engineId != NEXT_EDGE_PROXY_ID && engineId != FISH_AUDIO_ID) return
+        val engine = engine(engineId) ?: return
+        if (engine.isSelectable && engine.effectiveVoices().isEmpty()) {
+            ensureVoiceCatalog(engine.id, bundledOnly = true)
+        }
+    }
 
     private fun loadDefaultScriptEngines(): List<TtsEngineSetting> {
         return appCtx.assets.list(DEFAULT_TTS_ASSET_DIR)
