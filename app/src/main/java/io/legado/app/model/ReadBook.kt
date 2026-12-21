@@ -157,7 +157,7 @@ object ReadBook : CoroutineScope by MainScope() {
     }
 
     @Synchronized
-    fun upData(book: Book) {
+    fun upData(book: Book, keepPlaybackPosition: Boolean = false) {
         releaseAndCancel()
         ReadingRecordTracker.bindBook(ReadingRecordKind.TEXT, book.bookUrl, book.name)
         ReadBook.book = book
@@ -167,7 +167,7 @@ object ReadBook : CoroutineScope by MainScope() {
         } else {
             chapterSize
         }
-        if (durChapterIndex != book.durChapterIndex) {
+        if (!keepPlaybackPosition && durChapterIndex != book.durChapterIndex) {
             durChapterIndex = book.durChapterIndex
             durChapterPos = book.durChapterPos
             clearTextChapter()
@@ -625,6 +625,31 @@ object ReadBook : CoroutineScope by MainScope() {
         durChapterPos = position
         saveRead(true)
         curPageChanged(true)
+    }
+
+    /** 停止朗读或明确改从选区起读时，接管浏览页。已排好的章节无需再次加载并触发页首起读。 */
+    @Synchronized
+    internal fun commitScrollPosition(chapter: TextChapter, position: Int): Boolean {
+        val book = book ?: return false
+        if (!chapter.isCompleted || chapter.chapter.bookUrl != book.bookUrl ||
+            chapter.position !in 0 until chapterSize || tocOrderPausedBookUrl == book.bookUrl
+        ) return false
+        val changeChapter = chapter !== curTextChapter
+        progressNavigationVersion.incrementAndGet()
+        pendingBookmarkNavigation = null
+        if (changeChapter) {
+            clearTextChapter()
+            durChapterIndex = chapter.position
+            curTextChapter = chapter
+        }
+        durChapterPos = position
+        saveRead(pageChanged = !changeChapter)
+        if (changeChapter) {
+            callBack?.upMenuView()
+            loadOrUpContent()
+        }
+        curPageChanged(restartReadAloud = false)
+        return true
     }
 
     fun recycleRecorders(beforeIndex: Int, afterIndex: Int) {
@@ -1179,6 +1204,39 @@ object ReadBook : CoroutineScope by MainScope() {
         job.start()
     }
 
+    /** 朗读时只供滚动浏览的相邻章，不替换播放器使用的当前章，也不触发切章朗读。 */
+    internal suspend fun loadScrollPreview(token: ProgressSyncToken, index: Int): TextChapter? =
+        withContext(IO) {
+            if (!isProgressSyncCurrent(token) || index !in 0 until chapterSize) return@withContext null
+            val book = token.book
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, index) ?: return@withContext null
+            val content = BookHelp.getContent(book, chapter) ?: downloadAwait(book, chapter, token.loadGeneration)
+            ensureActive()
+            if (!isProgressSyncCurrent(token)) return@withContext null
+            val preview = prepareTextChapter(book, chapter, content, token.loadGeneration)
+            preview.layoutChannel.receiveAsFlow().collect()
+            preview.takeIf { isProgressSyncCurrent(token) }
+        }
+
+    private suspend fun prepareTextChapter(
+        book: Book,
+        chapter: BookChapter,
+        content: String,
+        generation: Long,
+    ): TextChapter {
+        val contentProcessor = ContentProcessor.get(book.name, book.origin)
+        val displayTitle = chapter.getDisplayTitle(
+            contentProcessor.getTitleReplaceRules(),
+            book.getUseReplaceRule(),
+            replaceBook = book.toReplaceBook()
+        )
+        val contents = contentProcessor.getContent(book, chapter, content, includeTitle = false)
+        ensureLoadCurrent(book, generation)
+        return ChapterProvider.getTextChapterAsync(
+            CoroutineScope(kotlin.coroutines.coroutineContext), book, chapter, displayTitle, contents, simulatedChapterSize
+        )
+    }
+
     suspend fun contentLoadFinishAwait(
         book: Book,
         chapter: BookChapter,
@@ -1194,18 +1252,7 @@ object ReadBook : CoroutineScope by MainScope() {
             return
         }
         kotlin.runCatching {
-            val contentProcessor = ContentProcessor.get(book.name, book.origin)
-            val displayTitle = chapter.getDisplayTitle(
-                contentProcessor.getTitleReplaceRules(),
-                book.getUseReplaceRule(),
-                replaceBook = book.toReplaceBook()
-            )
-            val contents = contentProcessor
-                .getContent(book, chapter, content, includeTitle = false)
-            ensureLoadCurrent(book, generation)
-            val textChapter = ChapterProvider.getTextChapterAsync(
-                CoroutineScope(kotlin.coroutines.coroutineContext), book, chapter, displayTitle, contents, simulatedChapterSize
-            )
+            val textChapter = prepareTextChapter(book, chapter, content, generation)
             when (val offset = chapter.index - durChapterIndex) {
                 0 -> {
                     withCurrentLoad(book, generation) { curTextChapter?.cancelLayout() }

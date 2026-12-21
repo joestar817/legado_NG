@@ -62,7 +62,9 @@ class ScrollPageDelegate(readView: ReadView) : PageDelegate(readView) {
     }
 
     override fun onScroll() {
-        curPage.scroll((touchY - lastY).toInt())
+        val offset = (touchY - lastY).toInt()
+        if (offset != 0) readView.onManualScroll()
+        curPage.scroll(offset)
     }
 
     override fun onDraw(canvas: Canvas) {

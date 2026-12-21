@@ -28,6 +28,7 @@ import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.book.read.CharacterNameMarks
 import io.legado.app.ui.book.read.page.entities.TextChapter
+import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.ReadNoteMarkerStyle
@@ -64,7 +65,7 @@ import java.io.IOException
 internal class EpubLayoutController(
     private val host: FrameLayout,
     private val blankTap: (Float, Float) -> Unit,
-    private val chapterTurn: (Int) -> Unit,
+    private val chapterTurn: (Int) -> Boolean,
     private val reportPage: (Int, Int, Boolean) -> Unit,
     private val requestViewport: (Boolean) -> Unit,
     private val reportError: (String) -> Unit,
@@ -78,6 +79,8 @@ internal class EpubLayoutController(
     private val animationsEnabled: () -> Boolean,
     private val autoPaging: () -> Boolean = { false },
     private val isScroll: () -> Boolean,
+    private val manualScroll: () -> Unit,
+    private val scrollAloudLine: () -> TextLine?,
     private val scrollAnimationStart: () -> Unit,
     private val scrollAnimationStop: () -> Unit,
     private val publisherStyle: () -> Boolean,
@@ -547,6 +550,7 @@ internal class EpubLayoutController(
                 val horizontal = state?.optString("scrollAxis") == "x"
                 if (state?.optBoolean("scrolled") == true &&
                     (horizontal || kotlin.math.abs(dy) >= kotlin.math.abs(dx))) {
+                    if (dx != 0f || dy != 0f) manualScroll()
                     next.scroll(css(if (horizontal) dx * state.optInt("scrollSign", 1) else dy))
                     true
                 } else false
@@ -1227,12 +1231,17 @@ internal class EpubLayoutController(
         val current = textChapter ?: return
         val view = surface ?: return
         if (view.state == null) return
-        val line = if (BaseReadAloudService.isPlay())
-            current.getPageByReadPos(position())?.lines?.firstOrNull { it.isReadAloud } else null
-        val paragraph = line?.let { active -> current.paragraphs.firstOrNull { it.num == active.paragraphNum } }
+        val scrolling = isScroll() && !autoPaging()
+        val line = when {
+            !BaseReadAloudService.isPlay() -> null
+            scrolling -> scrollAloudLine()
+            else -> current.getPageByReadPos(position())?.lines?.firstOrNull { it.isReadAloud }
+        }
+        val speaking = if (scrolling) line?.textPage?.textChapter ?: current else current
+        val paragraph = line?.let { active -> speaking.paragraphs.firstOrNull { it.num == active.paragraphNum } }
         val ranges = JSONArray()
         documents.forEachIndexed { index, document ->
-            if (paragraph != null && document.chapter === current) {
+            if (paragraph != null && document.chapter === speaking) {
                 val from = maxOf(document.first, paragraph.chapterPosition)
                 val to = minOf(document.last, paragraph.chapterPosition + paragraph.text.length)
                 if (to > from) ranges.put(JSONObject().put("index", index).put("from", from).put("to", to)
@@ -1534,6 +1543,7 @@ internal class EpubLayoutController(
         pendingSelectionHit = null
         val atBoundary = if (scrolled) state.optBoolean(if (direction > 0) "atEnd" else "atStart")
             else state.optInt("pageIndex") + direction !in 0 until state.optInt("pageCount")
+        if (scrolled) manualScroll()
         if (!scrolled) clearFrames(keepPreparedDocument = true)
         if (!atBoundary) {
             if (scrolled) {
@@ -2554,6 +2564,7 @@ internal class EpubLayoutController(
         val currentSurface = surface ?: return false
         val state = currentSurface.readyState ?: return false
         if (isScroll() && state.optBoolean("scrolled")) {
+            manualScroll()
             if (state.optBoolean(if (direction > 0) "atEnd" else "atStart")) {
                 openAtEnd = direction < 0
                 turnChapter(direction, request.timing)
@@ -2937,7 +2948,11 @@ internal class EpubLayoutController(
         chapterTurnTarget = target?.takeIf { it in 0 until (boundBook?.totalChapterNum ?: 0) }
         chapterTiming = timing
         timing?.mark("chapter-request")
-        chapterTurn(direction)
+        if (!chapterTurn(direction)) {
+            // 浏览的相邻章尚未排好，不能等待一个不会到来的切章回调。
+            chapterTurnTarget = null
+            openAtEnd = false
+        }
         // At the book boundary there is no layout-ready callback to resume the queue.
         if (chapterTurnTarget == null) host.post { continueTurns() }
     }

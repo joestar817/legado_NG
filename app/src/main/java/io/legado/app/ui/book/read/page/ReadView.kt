@@ -272,15 +272,22 @@ class ReadView(context: Context, attrs: AttributeSet) :
         if (ReadBook.book?.isEpub == true && epubLayout == null) {
             epubLayout = EpubLayoutController(this,
                 blankTap = { x, y -> startX = x; startY = y; onSingleTapUp() },
-                chapterTurn = { direction ->
+                chapterTurn = turn@{ direction ->
+                    val preview = pageFactory.scrollPreview
+                    if (preview != null && direction in -1..1) {
+                        if (!preview.moveToChapterPosition(preview.currentChapter.position + direction, 0)) return@turn false
+                        upContent(resetPageOffset = false)
+                        return@turn true
+                    }
                     when (direction) {
                         1 -> ReadBook.moveToNextChapter(true)
                         -1 -> ReadBook.moveToPrevChapter(upContent = true, toLast = false)
                         else -> {
-                            val target = ReadBook.durChapterIndex + direction
+                            val target = (preview?.currentChapter?.position ?: ReadBook.durChapterIndex) + direction
                             if (target in 0 until ReadBook.chapterSize) ReadBook.openChapter(target)
                         }
                     }
+                    true
                 },
                 reportPage = { index, count, cover ->
                     curPage.setLayoutPageLabel(index, count)
@@ -305,13 +312,24 @@ class ReadView(context: Context, attrs: AttributeSet) :
                     pageDelegate is HorizontalPageDelegate && pageDelegate !is NoAnimPageDelegate },
                 autoPaging = { autoPager.isRunning },
                 isScroll = { isScroll },
+                manualScroll = ::onManualScroll,
+                scrollAloudLine = { pageFactory.scrollAloudLine },
                 scrollAnimationStart = ::onScrollAnimStart,
                 scrollAnimationStop = ::onScrollAnimStop,
                 publisherStyle = { EpubLayoutPreferences.read(ReadBook.book?.bookUrl).getValue(EpubLayoutPreferences.PUBLISHER) },
-                position = { ReadBook.durChapterPos },
-                neighboringChapters = { listOfNotNull(ReadBook.prevTextChapter, ReadBook.curTextChapter, ReadBook.nextTextChapter) },
+                position = { pageFactory.scrollPreview?.position ?: ReadBook.durChapterPos },
+                neighboringChapters = {
+                    pageFactory.scrollPreview?.let { listOfNotNull(it.prevChapter, it.currentChapter, it.nextChapter) }
+                        ?: listOfNotNull(ReadBook.prevTextChapter, ReadBook.curTextChapter, ReadBook.nextTextChapter)
+                },
                 commitPosition = { chapter, position ->
-                    when (chapter - ReadBook.durChapterIndex) {
+                    val preview = pageFactory.scrollPreview
+                    if (preview != null) {
+                        val changed = preview.currentChapter.position != chapter
+                        if (preview.moveToChapterPosition(chapter, position) && changed) {
+                            post { if (pageFactory.scrollPreview === preview) upContent(resetPageOffset = false) }
+                        }
+                    } else when (chapter - ReadBook.durChapterIndex) {
                         0 -> if (position != ReadBook.durChapterPos) ReadBook.commitContentPosition(position)
                         1 -> ReadBook.moveToNextChapter(true, restartReadAloud = !isScroll, startPosition = position)
                         -1 -> ReadBook.moveToPrevChapter(true, restartReadAloud = !isScroll, startPosition = position)
@@ -345,7 +363,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 openingPreview = { (activity as? ReadBookActivity)?.epubOpeningPreview },
             )
         }
-        epubLayout?.bind(ReadBook.book, currentChapter)
+        epubLayout?.bind(ReadBook.book, pageFactory.scrollPreview?.currentChapter ?: currentChapter)
         epubLayout?.setSelectionEnabled(textSelectAble)
         epubLayout?.setTextHighlights(textHighlights)
         epubLayout?.setCharacterNames(characterNames)
@@ -809,6 +827,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
                     val pixels = distance.toInt()
                     selectionScrollRemainder = distance - pixels
                     if (pixels > 0) {
+                        onManualScroll()
                         curPage.scroll(-direction * pixels)
                         nativeMovingStart = curPage.extendSelectionToVisibleEdge(direction, nativeMovingStart, nativeSelectionX)
                     }
@@ -1059,8 +1078,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
             1 -> turnPage(1)
             2 -> turnPage(-1)
-            3 -> ReadBook.moveToNextChapter(true)
-            4 -> ReadBook.moveToPrevChapter(upContent = true, toLast = false)
+            3 -> pageFactory.scrollPreview?.openAdjacentChapter(1) ?: ReadBook.moveToNextChapter(true)
+            4 -> pageFactory.scrollPreview?.openAdjacentChapter(-1)
+                ?: ReadBook.moveToPrevChapter(upContent = true, toLast = false)
             5 -> ReadAloud.prevParagraph(context)
             6 -> ReadAloud.nextParagraph(context)
             7 -> callBack.addBookmark()
@@ -1122,6 +1142,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 销毁事件
      */
     fun onDestroy() {
+        pageFactory.endScrollPreview()
+        pageFactory.clearScrollHighlight()
         stopNativeSelectionEdge()
         cancelSceneDraftFollow()
         nativeSelectionTurn = false
@@ -1189,6 +1211,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
         if (appliedPageAnim != pageAnim) finishLayoutFrames()
         appliedPageAnim = pageAnim
         isScroll = pageAnim == PageAnim.scrollPageAnim
+        if (!isScroll || isAutoPage) {
+            pageFactory.endScrollPreview()
+            pageFactory.clearScrollHighlight()
+        }
         curPage.setAutoPager(autoPager.takeIf { isScroll })
         curPage.setIsScroll(isScroll)
         when (pageAnim) {
@@ -1225,13 +1251,14 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * @param resetPageOffset 滚动阅读是是否重置位置
      */
     override fun upContent(relativePosition: Int, resetPageOffset: Boolean) {
+        if (isScrollReading) syncScrollHighlight()
         bindEpubLayout()
         post {
             curPage.setContentDescription(pageFactory.curPage.text)
         }
         if (isScroll && !isAutoPage) {
             if (relativePosition == 0) {
-                curPage.setContent(pageFactory.curPage, resetPageOffset)
+                curPage.setContent(pageFactory.curPage, resetPageOffset && pageFactory.scrollPreview == null)
             } else {
                 curPage.invalidateContentView()
             }
@@ -1340,9 +1367,16 @@ class ReadView(context: Context, attrs: AttributeSet) :
      * 从选择位置开始朗读
      */
     suspend fun aloudStartSelect() {
-        if (epubLayout?.active == true) {
+        val preview = pageFactory.scrollPreview
+        if (epubLayout?.active == true || preview != null) {
             val selected = selectionSource.highlightSelection() ?: return
             val bookUrl = ReadBook.book?.bookUrl ?: return
+            if (preview != null) {
+                val target = preview.chapterForSelection(selected.chapterIndex) ?: return
+                if (pageFactory.scrollPreview !== preview) return
+                pageFactory.endScrollPreview()
+                if (!ReadBook.commitScrollPosition(target, selected.chapterPosition)) return
+            }
             val play = {
                 ReadBook.curTextChapter?.takeIf {
                     ReadBook.book?.bookUrl == bookUrl && it.chapter.index == selected.chapterIndex && it.isCompleted
@@ -1355,8 +1389,9 @@ class ReadView(context: Context, attrs: AttributeSet) :
                 Unit
             }
             val start = {
-                epubLayout?.whenChapterReady(selected.chapterIndex) {
-                    if (context.getPrefBoolean(io.legado.app.constant.PreferKey.readAloudByPage)) epubLayout?.prepareReadAloudPages(play)
+                val layout = epubLayout?.takeIf { it.active }
+                if (layout == null) play() else layout.whenChapterReady(selected.chapterIndex) {
+                    if (context.getPrefBoolean(io.legado.app.constant.PreferKey.readAloudByPage)) layout.prepareReadAloudPages(play)
                     else play()
                 }
                 Unit
@@ -1544,6 +1579,66 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
     fun getReadAloudPos(): Pair<Int, TextLine>? {
         return curPage.getReadAloudPos()
+    }
+
+    internal val isScrollReading get() = isScroll && !isAutoPage && ReadBook.book != null
+
+    internal fun onManualScroll() {
+        if (!isScrollReading || pageFactory.scrollPreview != null || !BaseReadAloudService.isRun ||
+            BaseReadAloudService.activeBookUrl != ReadBook.book?.bookUrl
+        ) return
+        pageFactory.startScrollPreview(curPage.textPage)
+        val preview = pageFactory.scrollPreview ?: return
+        epubLayout?.let { layout ->
+            layout.stopFollowingReadAloud()
+            layout.visiblePosition()?.let { (index, position) -> preview.moveToChapterPosition(index, position) }
+        }
+    }
+
+    private fun syncScrollHighlight() {
+        val chapter = ReadBook.curTextChapter?.takeIf {
+            BaseReadAloudService.isPlay() && BaseReadAloudService.activeBookUrl == it.chapter.bookUrl &&
+                it.chapter.bookUrl == ReadBook.book?.bookUrl && it.position == ReadBook.durChapterIndex
+        }
+        pageFactory.updateScrollHighlight(chapter, ReadBook.durChapterPos)
+    }
+
+    internal fun refreshScrollReadAloud() {
+        if (!BaseReadAloudService.isPlay() || BaseReadAloudService.activeBookUrl != ReadBook.book?.bookUrl) return
+        if (pageFactory.scrollPreview == null) {
+            epubLayout?.followReadAloud(ReadBook.durChapterPos)
+            upContent()
+        } else {
+            syncScrollHighlight()
+            epubLayout?.syncAloudHighlight()
+            curPage.invalidateContentView()
+        }
+    }
+
+    internal fun returnToReadAloud() {
+        pageDelegate?.abortAnim()
+        epubLayout?.stopScroll()
+        pageFactory.endScrollPreview()
+        upContent()
+        if (BaseReadAloudService.isPlay()) epubLayout?.followReadAloud(ReadBook.durChapterPos)
+    }
+
+    internal fun clearScrollReadAloud(stopped: Boolean) {
+        pageFactory.clearScrollHighlight()
+        epubLayout?.syncAloudHighlight()
+        curPage.invalidateContentView()
+        if (!stopped) return
+        val preview = pageFactory.scrollPreview
+        pageFactory.endScrollPreview()
+        // 停止后从正在浏览的页继续阅读。暂停时保留两个位置，恢复播放不需要重新起读。
+        if (preview != null && !BaseReadAloudService.isRun &&
+            (preview.currentChapter.position != ReadBook.durChapterIndex || preview.pageIndex != ReadBook.durPageIndex ||
+                ReadBook.book?.isEpub == true && preview.position != ReadBook.durChapterPos)
+        ) {
+            if (!ReadBook.commitScrollPosition(preview.currentChapter, preview.position)) {
+                ReadBook.openChapter(preview.currentChapter.position, preview.position, upContent = false)
+            }
+        }
     }
 
     fun followReadAloud(position: Int) { epubLayout?.followReadAloud(position) }

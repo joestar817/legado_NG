@@ -113,7 +113,10 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             }
             val hasExplicitPosition = bookmark != null || (index >= 0 && chapterPos >= 0)
             when {
-                book != null -> initBook(book, hasExplicitPosition, onBookBound)
+                book != null -> initBook(
+                    book, hasExplicitPosition, onBookBound,
+                    followReadAloud = !hasExplicitPosition && ReadBookActivity.isReadAloudReturn(intent)
+                )
                 else -> {
                     ReadBook.upMsg(context.getString(R.string.no_book))
                     AppLog.put("未找到书籍\nbookUrl:$bookUrl")
@@ -137,12 +140,18 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private suspend fun initBook(book: Book, hasExplicitPosition: Boolean, onBookBound: ((String) -> Unit)?) {
+    private suspend fun initBook(
+        book: Book,
+        hasExplicitPosition: Boolean,
+        onBookBound: ((String) -> Unit)?,
+        followReadAloud: Boolean,
+    ) {
         readingRecordBookKey = book.bookUrl
         val startup = if (book.isEpub) io.legado.app.ui.book.read.epub.EpubStartupTiming("book-init") else null
         val isSameBook = ReadBook.book?.bookUrl == book.bookUrl
         if (isSameBook) {
-            ReadBook.upData(book)
+            // 播放器刚续章时，书架中的进度可能尚未写完。「原文」要继续使用实时章节。
+            ReadBook.upData(book, keepPlaybackPosition = followReadAloud)
         } else {
             ReadBook.resetData(book)
         }

@@ -369,6 +369,18 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // 「原文」复用阅读页时直接使用播放器的实时位置，不重新加载书籍或等待下一段。
+        val followReadAloud = isReadAloudReturn(intent)
+        if (followReadAloud) setIntent(intent)
+        if (followReadAloud && isInitFinish && !bookChanged && binding.readView.isScrollReading &&
+            viewModel.readingRecordBookKey == ReadBook.book?.bookUrl
+        ) {
+            pageChanged = false
+            binding.readView.returnToReadAloud()
+            binding.readMenu.upBookView()
+            return
+        }
+        binding.readView.pageFactory.endScrollPreview()
         resourceFontOpenJob?.cancel()
         resourceFontReady = false
         resourceStyleReady = false
@@ -403,6 +415,9 @@ class ReadBookActivity : BaseReadBookActivity(),
                 }
             }
         }) {
+            if (isReadAloudReturn(intent) && binding.readView.isScrollReading && pageFactory.scrollPreview == null) {
+                binding.readView.refreshScrollReadAloud()
+            }
             if (request != null && ResourceReaderFontRequest.readFrom(this.intent) == request &&
                 ReadBook.book?.bookUrl == request.bookUrl
             ) {
@@ -469,6 +484,10 @@ class ReadBookActivity : BaseReadBookActivity(),
         }
         upSystemUiVisibility()
         viewModel.resetReplaceRuleStateAfterResume()
+        if (isInitFinish && binding.readView.isScrollReading) {
+            if (BaseReadAloudService.isPlay()) binding.readView.refreshScrollReadAloud()
+            else binding.readView.clearScrollReadAloud(stopped = !BaseReadAloudService.isRun)
+        }
         registerReceiver(timeBatteryReceiver, timeBatteryReceiver.filter)
         binding.readView.upTime()
         screenOffTimerStart()
@@ -2057,9 +2076,10 @@ class ReadBookActivity : BaseReadBookActivity(),
      * 更新进度条位置
      */
     private fun upSeekBarProgress() {
+        val preview = pageFactory.scrollPreview
         val progress = when (AppConfig.progressBarBehavior) {
-            "page" -> ReadBook.durPageIndex
-            else /* chapter */ -> ReadBook.durChapterIndex
+            "page" -> preview?.pageIndex ?: ReadBook.durPageIndex
+            else /* chapter */ -> preview?.currentChapter?.position ?: ReadBook.durChapterIndex
         }
         binding.readMenu.setSeekPage(progress)
     }
@@ -2527,7 +2547,7 @@ class ReadBookActivity : BaseReadBookActivity(),
             }
 
             !BaseReadAloudService.isPlay() -> {
-                if (pageChanged) {
+                if (pageChanged && pageFactory.scrollPreview == null) {
                     pageChanged = false
                     startReadAloudFromVisiblePosition()
                 } else {
@@ -2684,11 +2704,12 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun addBookmark() {
         val book = ReadBook.book
-        val page = ReadBook.curTextChapter?.getPage(ReadBook.durPageIndex)
+        val preview = pageFactory.scrollPreview
+        val page = preview?.page ?: ReadBook.curTextChapter?.getPage(ReadBook.durPageIndex)
         if (book != null && page != null) {
             val bookmark = book.createBookMark().apply {
-                chapterIndex = ReadBook.durChapterIndex
-                chapterPos = ReadBook.durChapterPos
+                chapterIndex = preview?.currentChapter?.position ?: ReadBook.durChapterIndex
+                chapterPos = preview?.position ?: ReadBook.durChapterPos
                 chapterName = page.title
                 bookText = page.text.trim()
             }
@@ -2850,7 +2871,9 @@ class ReadBookActivity : BaseReadBookActivity(),
             val keepManualPosition = pageChanged
             if (it == Status.STOP || it == Status.PAUSE) {
                 readView.stopFollowingReadAloud()
-                if (!keepManualPosition) {
+                if (readView.isScrollReading) {
+                    readView.clearScrollReadAloud(stopped = it == Status.STOP)
+                } else if (!keepManualPosition) {
                     ReadBook.curTextChapter?.let { textChapter ->
                         val page = textChapter.getPageByReadPos(ReadBook.durChapterPos)
                         if (page != null) {
@@ -2863,8 +2886,14 @@ class ReadBookActivity : BaseReadBookActivity(),
             if (it == Status.PLAY || it == Status.STOP) {
                 pageChanged = false
             }
+            if (it == Status.PLAY && readView.isScrollReading) readView.refreshScrollReadAloud()
         }
         observeEventSticky<Int>(EventBus.TTS_PROGRESS) { chapterStart ->
+            // 服务已先写入实际播放位置。滚动浏览只更新高亮，不用迟到的事件覆盖位置。
+            if (readView.isScrollReading) {
+                if (BaseReadAloudService.isPlay()) readView.refreshScrollReadAloud()
+                return@observeEventSticky
+            }
             if (pageChanged) {
                 return@observeEventSticky
             }
@@ -2956,6 +2985,16 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     companion object {
         const val RESULT_DELETED = 100
+        internal const val EXTRA_FOLLOW_READ_ALOUD = "followReadAloud"
+
+        internal fun isReadAloudReturn(intent: Intent): Boolean {
+            if (!intent.getBooleanExtra(EXTRA_FOLLOW_READ_ALOUD, false)) return false
+            if (intent.hasExtra("bookmarkTime") || intent.hasExtra("index")) return false
+            val book = ReadBook.book ?: return false
+            return BaseReadAloudService.isRun && BaseReadAloudService.activeBookUrl == book.bookUrl &&
+                intent.getStringExtra("bookUrl") == book.bookUrl && ReadBook.isScroll
+        }
+
         private const val MAIN_JS_IMAGE_CLICK_DEFERRED =
             "__legado_main_js_image_click_deferred__"
     }

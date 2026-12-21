@@ -89,6 +89,7 @@ class ReadMenu @JvmOverloads constructor(
 ) : FrameLayout(context, attrs) {
     var canShowMenu: Boolean = false
     private val callBack: CallBack get() = activity as CallBack
+    private val scrollPreview get() = (activity as? ReadBookActivity)?.pageFactory?.scrollPreview
     private val binding = ViewReadMenuBinding.inflate(LayoutInflater.from(context), this, true)
     private var bottomToolRows = emptyList<List<ReadBottomTool>>()
     private var confirmSkipToChapter: Boolean = false
@@ -588,6 +589,7 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun runMenuIn(anim: Boolean = !AppConfig.isEInkMode) {
+        if (scrollPreview != null) upBookView()
         upFloatingToolSettings()
         floatingPageAnim = ReadBook.pageAnim()
         floatingChineseMode = AppConfig.chineseConverterType
@@ -739,7 +741,12 @@ class ReadMenu @JvmOverloads constructor(
             override fun onStopTrackingTouch(seekBar: SeekBar) {
                 binding.vwMenuBg.setOnClickListener { runMenuOut() }
                 when (AppConfig.progressBarBehavior) {
-                    "page" -> ReadBook.skipToPage(seekBar.progress)
+                    "page" -> {
+                        val chapter = scrollPreview?.currentChapter
+                        if (chapter != null && chapter.position != ReadBook.durChapterIndex) {
+                            ReadBook.openChapter(chapter.position, chapter.getReadLength(seekBar.progress))
+                        } else ReadBook.skipToPage(seekBar.progress)
+                    }
                     "chapter" -> {
                         if (confirmSkipToChapter) {
                             callBack.skipToChapter(seekBar.progress)
@@ -769,10 +776,14 @@ class ReadMenu @JvmOverloads constructor(
         })
 
         //上一章
-        tvPre.setOnClickListener { ReadBook.moveToPrevChapter(upContent = true, toLast = false) }
+        tvPre.setOnClickListener {
+            scrollPreview?.openAdjacentChapter(-1) ?: ReadBook.moveToPrevChapter(upContent = true, toLast = false)
+        }
 
         //下一章
-        tvNext.setOnClickListener { ReadBook.moveToNextChapter(true) }
+        tvNext.setOnClickListener {
+            scrollPreview?.openAdjacentChapter(1) ?: ReadBook.moveToNextChapter(true)
+        }
 
         //目录
         llCatalog.setOnClickListener {
@@ -838,7 +849,8 @@ class ReadMenu @JvmOverloads constructor(
             ?: context.getString(R.string.book_source)
         binding.tvSourceName.text = sourceName
         updateSourceStateStyle()
-        ReadBook.curTextChapter?.let {
+        val preview = scrollPreview
+        (preview?.currentChapter ?: ReadBook.curTextChapter)?.let {
             binding.tvChapterName.text = it.title
             binding.tvChapterName.visible()
             if (!ReadBook.isLocalBook) {
@@ -850,8 +862,9 @@ class ReadMenu @JvmOverloads constructor(
                 binding.tvChapterUrl.gone()
             }
             upSeekBar()
-            binding.tvPre.isEnabled = ReadBook.durChapterIndex != 0
-            binding.tvNext.isEnabled = ReadBook.durChapterIndex != ReadBook.simulatedChapterSize - 1
+            val index = preview?.currentChapter?.position ?: ReadBook.durChapterIndex
+            binding.tvPre.isEnabled = index != 0
+            binding.tvNext.isEnabled = index != ReadBook.simulatedChapterSize - 1
         } ?: let {
             binding.tvChapterName.gone()
             binding.tvChapterUrl.tag = null
@@ -860,18 +873,19 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun upSeekBar() {
+        val preview = scrollPreview
         binding.seekReadPage.apply {
             when (AppConfig.progressBarBehavior) {
                 "page" -> {
-                    ReadBook.curTextChapter?.let {
+                    (preview?.currentChapter ?: ReadBook.curTextChapter)?.let {
                         max = it.pageSize.minus(1)
-                        progress = ReadBook.durPageIndex
+                        progress = preview?.pageIndex ?: ReadBook.durPageIndex
                     }
                 }
 
                 "chapter" -> {
                     max = ReadBook.simulatedChapterSize - 1
-                    progress = ReadBook.durChapterIndex
+                    progress = preview?.currentChapter?.position ?: ReadBook.durChapterIndex
                 }
             }
         }

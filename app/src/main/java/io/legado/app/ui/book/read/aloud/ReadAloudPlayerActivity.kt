@@ -1004,6 +1004,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         ReadBook.book?.let {
             startActivity<io.legado.app.ui.book.read.ReadBookActivity> {
                 putExtra("bookUrl", it.bookUrl)
+                putExtra(io.legado.app.ui.book.read.ReadBookActivity.EXTRA_FOLLOW_READ_ALOUD, true)
             }
         }
         finish()
