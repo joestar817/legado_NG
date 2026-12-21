@@ -38,6 +38,7 @@ internal fun AiServiceListCard(
             text = stringResource(if (enabled) R.string.enabled else R.string.disabled),
             variant = if (enabled) NgStatusTagVariant.SUCCESS else NgStatusTagVariant.WARNING,
             style = NgStatusTagStyle.COMPACT,
+            highContrastTextAtNight = enabled,
         ))
         if (!keyConfigured) {
             add(NgStatusTagSpec(

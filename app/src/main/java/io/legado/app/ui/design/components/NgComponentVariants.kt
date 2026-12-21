@@ -82,5 +82,6 @@ enum class NgFilterChipGroupVariant {
 data class NgStatusTagSpec(
     val text: CharSequence,
     val variant: NgStatusTagVariant,
-    val style: NgStatusTagStyle = NgStatusTagStyle.REGULAR
+    val style: NgStatusTagStyle = NgStatusTagStyle.REGULAR,
+    val highContrastTextAtNight: Boolean = false,
 )

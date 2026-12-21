@@ -2234,6 +2234,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
                             NgStatusTagSpec(
                                 text = getString(R.string.ai_prompt_custom),
                                 variant = NgStatusTagVariant.SUCCESS,
+                                highContrastTextAtNight = true,
                                 style = NgStatusTagStyle.COMPACT,
                             )
                         )

@@ -37,6 +37,8 @@ private data class ReadFloatingStyleSeeds(
 internal object ReadFloatingPalette {
 
     private const val TEXT_MIN_CONTRAST = 4.5
+    private const val WHITE = 0xFFFFFFFF.toInt()
+    private const val BLACK = 0xFF000000.toInt()
     private const val CONTROL_MIN_CONTRAST = 3.0
     private const val INDICATOR_MAX_CONTRAST = 4.2
     private const val INDICATOR_MIN_CHROMA_FRACTION = 0.15
@@ -81,7 +83,7 @@ internal object ReadFloatingPalette {
 
     /**
      * 主色浓度使用三锚点曲线：0% 中性、50% 原生浮窗材质、100% 增强材质。
-     * 两段都线性变化；增强端保留中性承载色，避免整面退化成纯主色。
+     * 夜间增强段仅在没有一种文字色能同时读清两端时，限制较亮一端的亮度。
      */
     fun resolveSurfaceColors(
         snapshot: NgThemeSnapshot,
@@ -121,10 +123,38 @@ internal object ReadFloatingPalette {
             baseBottomTint +
                 (ENHANCED_BOTTOM_TINT_FRACTION - baseBottomTint) * enhanceProgress
         }
+        val top = NgColorMath.blend(neutralTop, colors.surfaceTint, topTint)
+        val bottom = NgColorMath.blend(colors.drawerContainer, colors.surfaceTint, bottomTint)
+        if (!snapshot.isDark || snapshot.isEInk || enhanceProgress == 0f) {
+            return ReadFloatingSurfaceColors(top, bottom)
+        }
         return ReadFloatingSurfaceColors(
-            top = NgColorMath.blend(neutralTop, colors.surfaceTint, topTint),
-            bottom = NgColorMath.blend(colors.drawerContainer, colors.surfaceTint, bottomTint),
+            top = readableNightEndpoint(top, bottom),
+            bottom = readableNightEndpoint(bottom, top),
         )
+    }
+
+    @ColorInt
+    private fun readableNightEndpoint(@ColorInt color: Int, @ColorInt other: Int): Int {
+        // 此端白字可读，或另一端能用黑字时，沿用原渐变和已有文字选色。
+        if (NgColorMath.contrastRatio(WHITE, color) >= TEXT_MIN_CONTRAST ||
+            NgColorMath.contrastRatio(BLACK, other) >= TEXT_MIN_CONTRAST
+        ) return color
+
+        // 黑字在暗端不可读，白字在亮端也不够清楚。找出亮端所需的最小压暗量。
+        val blackWithSameAlpha = color and 0xFF000000.toInt()
+        var low = 0
+        var high = 255
+        while (high - low > 1) {
+            val mid = (low + high) / 2
+            val candidate = NgColorMath.blend(color, blackWithSameAlpha, mid / 255f)
+            if (NgColorMath.contrastRatio(WHITE, candidate) >= TEXT_MIN_CONTRAST) {
+                high = mid
+            } else {
+                low = mid
+            }
+        }
+        return NgColorMath.blend(color, blackWithSameAlpha, high / 255f)
     }
 
     /**
@@ -230,18 +260,24 @@ internal object ReadFloatingPalette {
             semantic.indicator,
             if (snapshot.isDark) 0.28f else 0.14f,
         )
+        val label = NgColorMath.contentColorFor(indicatorContainer)
+        val readableLabel = if (snapshot.isDark && !snapshot.isEInk &&
+            NgColorMath.contrastRatio(label, indicatorContainer) < TEXT_MIN_CONTRAST
+        ) {
+            if (NgColorMath.contrastRatio(WHITE, indicatorContainer) >= TEXT_MIN_CONTRAST) WHITE else BLACK
+        } else label
         return snapshot.copy(
             colors = colors.copy(
                 primary = semantic.indicator,
                 onPrimary = semantic.onIndicator,
                 primaryContainer = indicatorContainer,
-                onPrimaryContainer = NgColorMath.contentColorFor(indicatorContainer),
+                onPrimaryContainer = readableLabel,
                 secondary = semantic.action,
                 onSurface = semantic.content,
                 onSurfaceVariant = semantic.secondaryContent,
                 outline = semantic.outline,
                 outlineVariant = NgColorMath.blend(
-                    resolveSurfaceColors(snapshot, primaryStrengthPercent).bottom,
+                    surfaces.bottom,
                     semantic.outline,
                     0.48f,
                 ),
@@ -346,12 +382,11 @@ internal object ReadFloatingPalette {
             if (candidate != null) return candidate.first
         }
         return if (
-            minimumContrast(0xFF000000.toInt(), backgrounds) >=
-            minimumContrast(0xFFFFFFFF.toInt(), backgrounds)
+            minimumContrast(BLACK, backgrounds) >= minimumContrast(WHITE, backgrounds)
         ) {
-            0xFF000000.toInt()
+            BLACK
         } else {
-            0xFFFFFFFF.toInt()
+            WHITE
         }
     }
 

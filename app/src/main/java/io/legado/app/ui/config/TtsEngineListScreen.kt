@@ -321,7 +321,8 @@ internal fun TtsEngineListItemUiModel.statusTags(
                 NgStatusTagVariant.SUCCESS
             } else {
                 NgStatusTagVariant.WARNING
-            }
+            },
+            highContrastTextAtNight = enabled && statusText == null,
         ),
         NgStatusTagSpec(
             text = engineTypeText,

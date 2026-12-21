@@ -41,7 +41,8 @@ fun NgStatusTag(
         text = spec.text.toString(),
         variant = spec.variant,
         style = spec.style,
-        modifier = modifier
+        modifier = modifier,
+        highContrastTextAtNight = spec.highContrastTextAtNight,
     )
 }
 
@@ -69,6 +70,7 @@ fun NgStatusTag(
     style: NgStatusTagStyle = NgStatusTagStyle.REGULAR,
     wrapText: Boolean = false,
     highContrastText: Boolean = false,
+    highContrastTextAtNight: Boolean = false,
 ) {
     val metrics = when (style) {
         NgStatusTagStyle.REGULAR -> TagMetrics(
@@ -108,8 +110,9 @@ fun NgStatusTag(
         )
     }
     val (containerColor, labelColor) = tagColors(variant)
-    // 在多选窗中，小字直接说明导入状态。仅在调用方指定时增强，保留原有状态色相。
-    val contentColor = if (highContrastText) remember(containerColor, labelColor) {
+    // 仅在调用方指定时增强标签文字，保留原有状态色相和底色。
+    val enhanceText = highContrastText || (highContrastTextAtNight && useStandardNightColors())
+    val contentColor = if (enhanceText) remember(containerColor, labelColor) {
         val background = containerColor.toArgb()
         val ink = labelColor.compositeOver(containerColor).toArgb()
         if (NgColorMath.contrastRatio(ink, background) >= 4.5) {

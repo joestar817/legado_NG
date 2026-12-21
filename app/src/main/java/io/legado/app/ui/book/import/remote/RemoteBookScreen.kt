@@ -630,6 +630,7 @@ private fun RemoteBookDirectoryRow(
             status != null -> NgStatusTag(
                 text = status,
                 variant = NgStatusTagVariant.SUCCESS,
+                highContrastTextAtNight = true,
                 style = NgStatusTagStyle.INLINE,
             )
 

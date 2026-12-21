@@ -20,6 +20,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.ColorUtils
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
+import io.legado.app.help.ai.AiExternalSearchDebugResult
+import io.legado.app.help.ai.AiExternalSearchException
+import io.legado.app.help.ai.AiExternalSearchFailure
 import io.legado.app.model.CheckSourceItemState
 import io.legado.app.model.CheckSourceItemStatus
 import io.legado.app.model.CheckSourceTaskState
@@ -27,9 +30,16 @@ import io.legado.app.model.CheckSourceTaskStatus
 import io.legado.app.ui.book.source.manage.BookSourceCheckScreen
 import io.legado.app.ui.config.AiModelSelectionSheet
 import io.legado.app.ui.config.AiModelSelectionSheetState
+import io.legado.app.ui.config.AiServiceListCard
+import io.legado.app.ui.config.SearchDebugFetchTags
 import io.legado.app.ui.config.TtsCompactVoiceRow
+import io.legado.app.ui.config.TtsEngineListItemUiModel
 import io.legado.app.ui.config.TtsVoiceCategory
 import io.legado.app.ui.config.TtsVoiceListEntry
+import io.legado.app.ui.config.statusTags
+import io.legado.app.ui.design.components.NgStatusTagSpec
+import io.legado.app.ui.design.components.NgStatusTagStyle
+import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgDrawerPalette
@@ -64,6 +74,118 @@ class NgNightForegroundTest {
         val layouts = mutableListOf<TextLayoutResult>()
         performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         return layouts.single().layoutInput.style.color.toArgb()
+    }
+
+    @Test
+    fun onlyEnabledEngineAndServiceLabelsOptIntoNightContrast() {
+        val engine = TtsEngineListItemUiModel(
+            id = "engine", name = "引擎", enabled = true, engineTypeText = "脚本",
+            voiceCountText = "46 个发音人", reorderable = true, deletable = true,
+        )
+        var enabled by mutableStateOf(true)
+        var clicks = 0
+        compose.setContent {
+            NgAppTheme(snapshot = night, updateSystemBars = false) {
+                Column {
+                    NgManagementListCard(
+                        title = engine.name, leading = {},
+                        detailTags = engine.copy(enabled = enabled).statusTags("引擎开启", "引擎关闭"),
+                    )
+                    AiServiceListCard(
+                        title = "服务", host = "example.org", iconRes = R.drawable.ic_ai_capability_tts,
+                        enabled = enabled, keyConfigured = true, onClick = { clicks++ },
+                    )
+                    NgStatusTag(NgStatusTagSpec("自定义", NgStatusTagVariant.SUCCESS))
+                }
+            }
+        }
+        val ink = text("引擎开启").ink()
+        assertTrue(ColorUtils.calculateContrast(ink, appCtx.getColor(R.color.ng_success_container)) >= 4.5)
+        assertEquals(ink, text(appCtx.getString(R.string.enabled)).ink())
+        assertEquals(appCtx.getColor(R.color.ng_success), text("自定义").ink())
+        assertEquals(appCtx.getColor(R.color.ng_info), text("脚本").ink())
+        compose.onNodeWithText("服务").performClick()
+        compose.runOnIdle {
+            assertEquals(1, clicks)
+            enabled = false
+        }
+        assertEquals(appCtx.getColor(R.color.ng_warning), text("引擎关闭").ink())
+        assertEquals(appCtx.getColor(R.color.ng_warning), text(appCtx.getString(R.string.disabled)).ink())
+    }
+
+    @Test
+    fun nightImportAndDebugResultsUseReadableInkWithoutChangingDefaultTags() {
+        val failed = AiExternalSearchDebugResult<Unit>(
+            elapsedMs = 0, response = null, error = AiExternalSearchException(AiExternalSearchFailure.INVALID_QUERY),
+        )
+        compose.setContent {
+            NgAppTheme(snapshot = night, updateSystemBars = false) {
+                Column {
+                    NgStatusTag(
+                        "无效书源", NgStatusTagVariant.ERROR,
+                        style = NgStatusTagStyle.INLINE, highContrastTextAtNight = true,
+                    )
+                    NgStatusTag(
+                        "新增", NgStatusTagVariant.SUCCESS,
+                        style = NgStatusTagStyle.INLINE, highContrastTextAtNight = true,
+                    )
+                    NgStatusTag("原始错误色", NgStatusTagVariant.ERROR)
+                    SearchDebugFetchTags(failed)
+                    SearchDebugFetchTags(AiExternalSearchDebugResult(20, null, data = Unit))
+                }
+            }
+        }
+        val red = text("无效书源").ink()
+        val green = text("新增").ink()
+        assertTrue(ColorUtils.calculateContrast(red, appCtx.getColor(R.color.ng_error_container)) >= 4.5)
+        assertTrue(ColorUtils.calculateContrast(green, appCtx.getColor(R.color.ng_success_container)) >= 4.5)
+        assertEquals(red, text(appCtx.getString(R.string.ai_search_debug_failed)).ink())
+        assertEquals(green, text(appCtx.getString(R.string.ai_search_test_success)).ink())
+        assertEquals(appCtx.getColor(R.color.ng_error), text("原始错误色").ink())
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w375dp-h812dp-notnight-xhdpi")
+    fun nightOnlyStatusTagsKeepTheirDayColors() {
+        compose.setContent {
+            NgAppTheme(snapshot = night.copy(isDark = false), updateSystemBars = false) {
+                Column {
+                    NgStatusTag("无效书源", NgStatusTagVariant.ERROR, highContrastTextAtNight = true)
+                    NgStatusTag("新增", NgStatusTagVariant.SUCCESS, highContrastTextAtNight = true)
+                }
+            }
+        }
+        assertEquals(appCtx.getColor(R.color.ng_error), text("无效书源").ink())
+        assertEquals(appCtx.getColor(R.color.ng_success), text("新增").ink())
+    }
+
+    @Test
+    fun nightTagOptInPreservesCustomDrawersDayAndInk() {
+        val tag = NgStatusTagSpec("启用", NgStatusTagVariant.SUCCESS, highContrastTextAtNight = true)
+        val blue = night.copy(colors = night.colors.copy(surface = 0xFF1C3955.toInt()))
+        compose.setContent {
+            Column {
+                NgDrawerThemeProvider(blue, NgDrawerContentCardStyle.ADAPTIVE, hasThemeProfile = false) {
+                    NgStatusTag(tag)
+                }
+                NgDrawerThemeProvider(night, NgDrawerContentCardStyle.ADAPTIVE, hasThemeProfile = true) {
+                    NgStatusTag(tag.copy(text = "自选颜色"))
+                }
+                NgDrawerThemeProvider(night, NgDrawerContentCardStyle.ADAPTIVE, false, hasBackgroundImage = true) {
+                    NgStatusTag(tag.copy(text = "图片"))
+                }
+                NgAppTheme(snapshot = night.copy(isDark = false), updateSystemBars = false) {
+                    NgStatusTag(tag.copy(text = "日间"))
+                }
+                NgAppTheme(snapshot = night.copy(isEInk = true), updateSystemBars = false) {
+                    NgStatusTag(tag.copy(text = "墨水屏"))
+                }
+            }
+        }
+        assertTrue(ColorUtils.calculateContrast(text("启用").ink(), appCtx.getColor(R.color.ng_success_container)) >= 4.5)
+        for (label in listOf("自选颜色", "图片", "日间", "墨水屏")) {
+            assertEquals(appCtx.getColor(R.color.ng_success), text(label).ink())
+        }
     }
 
     @Test

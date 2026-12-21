@@ -325,15 +325,20 @@ fun NgBottomDrawerSurface(
     }
 }
 
-/** 自适应卡片只替换标准灰底。独立阅读配色和抽屉自选的图片、颜色优先。 */
+/** 独立阅读配色和抽屉自选的图片、颜色优先。 */
 @Composable
-private fun useNightContentCard(adaptive: Boolean): Boolean {
+internal fun useStandardNightColors(): Boolean {
     val theme = NgTheme.snapshot
     return theme.isDark && !theme.isEInk && LocalConfiguration.current.isNightMode &&
         !LocalNgDrawerHasThemeProfile.current && !LocalNgDrawerHasBackgroundImage.current &&
-        LocalNgDialogColorMode.current != NgDialogColorMode.INHERIT_HOST &&
-        (!adaptive || Color(theme.colors.surface) == colorResource(R.color.md_grey_850))
+        LocalNgDialogColorMode.current != NgDialogColorMode.INHERIT_HOST
 }
+
+/** 只有替换自适应卡片底色时才要求原表面为标准灰。 */
+@Composable
+private fun useNightContentCard(adaptive: Boolean): Boolean =
+    useStandardNightColors() &&
+        (!adaptive || Color(NgTheme.colors.surface) == colorResource(R.color.md_grey_850))
 
 @Composable
 internal fun ngThemedCardColor(original: Color): Color =

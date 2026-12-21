@@ -451,6 +451,7 @@ internal fun SearchDebugFetchTags(result: AiExternalSearchDebugResult<*>?) {
         NgStatusTag(
             text = stringResource(if (success) R.string.ai_search_test_success else R.string.ai_search_debug_failed),
             variant = if (success) NgStatusTagVariant.SUCCESS else NgStatusTagVariant.ERROR,
+            highContrastTextAtNight = true,
         )
     }
 }

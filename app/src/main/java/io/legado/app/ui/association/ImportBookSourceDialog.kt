@@ -805,6 +805,7 @@ private fun BookSourceImportRow(
                     NgStatusTag(
                         text = stringResource(R.string.book_source_import_state_invalid),
                         variant = NgStatusTagVariant.ERROR,
+                        highContrastTextAtNight = true,
                         style = NgStatusTagStyle.INLINE,
                     )
                 }
@@ -812,6 +813,7 @@ private fun BookSourceImportRow(
             NgStatusTag(
                 text = stringResource(state.labelRes),
                 variant = state.variant,
+                highContrastTextAtNight = state == BookSourceImportState.NEW,
                 style = NgStatusTagStyle.INLINE,
             )
             TextButton(

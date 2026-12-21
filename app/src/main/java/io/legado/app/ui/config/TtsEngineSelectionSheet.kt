@@ -383,6 +383,7 @@ private fun engineSelectionTags(engine: TtsEngineSetting): List<NgStatusTagSpec>
     NgStatusTagSpec(
         text = if (engine.enabled) "已启用" else "已禁用",
         variant = if (engine.enabled) NgStatusTagVariant.SUCCESS else NgStatusTagVariant.WARNING,
+        highContrastTextAtNight = engine.enabled,
     ),
     NgStatusTagSpec(
         text = when (engine.type) {

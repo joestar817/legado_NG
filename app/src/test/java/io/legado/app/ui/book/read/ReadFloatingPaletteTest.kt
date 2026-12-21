@@ -31,6 +31,35 @@ class ReadFloatingPaletteTest {
     }
 
     @Test
+    fun nightReadingTextAndSelectedTabsRemainReadableAcrossBlueStrengths() {
+        val blue = ReadFloatingPalette.applySeed(baseSnapshot(isDark = true), 0xFF5CCBFF.toInt())
+        for (strength in 0..100) {
+            val colors = ReadFloatingPalette.applySemanticRoles(blue, strength).colors
+            val surfaces = ReadFloatingPalette.resolveSurfaceColors(blue, strength)
+            assertEquals(blue.colors.surfaceTint, colors.surfaceTint)
+            for (ink in listOf(colors.onSurface, colors.onSurfaceVariant, colors.secondary)) {
+                assertTrue("strength=$strength", minContrast(ink, surfaces) >= 4.5)
+            }
+            assertTrue(NgColorMath.contrastRatio(colors.onPrimaryContainer, colors.primaryContainer) >= 4.5)
+        }
+    }
+
+    @Test
+    fun nightContrastGuardLeavesNormalStrengthAndReadableEndpointsAlone() {
+        val base = baseSnapshot(isDark = true)
+        val blue = ReadFloatingPalette.applySeed(base, 0xFF5CCBFF.toInt())
+        assertEquals(
+            ReadFloatingPalette.resolveSurfaceColors(blue),
+            ReadFloatingPalette.resolveSurfaceColors(blue, 50),
+        )
+        val dark = ReadFloatingPalette.applySeed(base, 0xFF392A20.toInt())
+        assertEquals(
+            NgColorMath.blend(dark.colors.drawerContainer, dark.colors.surfaceTint, 0.5f),
+            ReadFloatingPalette.resolveSurfaceColors(dark, 100).bottom,
+        )
+    }
+
+    @Test
     fun zeroSeedKeepsApplicationSnapshotUntouched() {
         val base = baseSnapshot(isDark = false)
 

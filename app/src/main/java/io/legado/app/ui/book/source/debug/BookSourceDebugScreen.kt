@@ -424,9 +424,12 @@ private fun BookSourceDebugPhaseRow(
                         style = NgStatusTagStyle.REGULAR,
                     )
                     Spacer(Modifier.width(6.dp))
+                    val variant = debugStatusVariant(item.status)
                     NgStatusTag(
                         text = item.status.label,
-                        variant = debugStatusVariant(item.status),
+                        variant = variant,
+                        highContrastTextAtNight = variant == NgStatusTagVariant.SUCCESS ||
+                            variant == NgStatusTagVariant.ERROR,
                         style = NgStatusTagStyle.REGULAR,
                     )
                 }

@@ -648,6 +648,7 @@ private fun RuleImportRow(
             NgStatusTag(
                 text = stringResource(row.state.labelRes),
                 variant = row.state.variant,
+                highContrastTextAtNight = row.state == RuleImportState.NEW,
                 style = NgStatusTagStyle.INLINE,
             )
             TextButton(

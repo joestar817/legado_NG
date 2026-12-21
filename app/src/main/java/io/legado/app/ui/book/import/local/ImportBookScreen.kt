@@ -571,6 +571,7 @@ private fun ImportBookDirectoryRow(
             item.isOnBookShelf -> NgStatusTag(
                 text = stringResource(R.string.local_import_on_bookshelf),
                 variant = NgStatusTagVariant.SUCCESS,
+                highContrastTextAtNight = true,
                 style = NgStatusTagStyle.INLINE,
             )
 
