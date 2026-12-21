@@ -1028,7 +1028,6 @@ class HttpReadAloudService : BaseReadAloudService(),
         items: List<SpeakItem>,
         cacheChapter: TextChapter? = null,
         router: ReadAloudTtsRouter? = ttsRouter,
-        globalConcurrency: Int = AppConfig.readAloudWorkerCount,
         routeWarningTracker: RouteWarningTracker,
         onPrepared: suspend (PreparedSpeakAudio) -> Unit = {}
     ) {
@@ -1045,7 +1044,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             ReadAloudAudioTask(
                 cacheKey = fileName,
                 engineKey = routedEngine.id,
-                maxConcurrency = routedEngine.effectiveMaxConcurrency(globalConcurrency),
+                concurrencyLimit = routedEngine::effectiveMaxConcurrency,
                 prepare = {
                     prepareSpeakFileWithFallback(
                         engineV2 = engineV2,
@@ -1059,7 +1058,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
             )
         }
-        prepareReadAloudAudioTasks(tasks, globalConcurrency, onPrepared)
+        prepareReadAloudAudioTasks(tasks, AppConfig.readAloudWorkerCounts, onPrepared)
     }
 
     private suspend fun prepareSpeakFileWithFallback(
