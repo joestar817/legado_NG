@@ -15,7 +15,7 @@
 | 从页面菜单新建或导入 | [朗读引擎](../app/src/main/java/io/legado/app/ui/config/TtsEngineListScreen.kt)、[备份与恢复](../app/src/main/java/io/legado/app/ui/config/BackupConfigScreen.kt) | [悬浮顶栏与田字菜单](#悬浮顶栏与田字菜单) |
 | 在搜索结果上操作整个列表 | [提供商列表](../app/src/main/java/io/legado/app/ui/config/AiProviderListScreen.kt) | `NgFloatingSearchToolbar`，沿用同一菜单，不叠第二个标题栏 |
 | 列表、弹窗或表单里勾选多项 | [AI 消息导出](../app/src/main/java/io/legado/app/ui/config/AiChatActivity.kt)、[书源管理](../app/src/main/java/io/legado/app/ui/book/source/manage/BookSourceManageScreen.kt) | [NgCheckbox](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCheckbox.kt) 与 [NgCircularSelectionIndicator](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCircularSelectionIndicator.kt) |
-| 选择、试听、筛选声音 | [发音人选择](../app/src/main/java/io/legado/app/ui/config/TtsVoiceSelectionDrawer.kt) | `NgBottomDrawerSurface`、`NgLongDrawerHeader`。只取外壳与筛选交互 |
+| 选择、试听、筛选声音 | [发音人选择](../app/src/main/java/io/legado/app/ui/config/TtsVoiceSelectionDrawer.kt) | `NgBottomDrawerSurface`、`NgLongDrawerHeader`。只取外壳与筛选交互，新增的批量操作行待验 |
 | 填一个值、确认一件事或查看列表 | [朗读引擎弹窗](../app/src/main/java/io/legado/app/ui/config/TtsEngineDialogs.kt) | 按[弹窗任务表](#弹窗任务表)选窗口、内容和按钮 |
 
 每次评审记录**参照页面与状态、组件和变体、实际差异、回归动作**。复核步骤见[组件验收清单](NG_COMPONENT_ACCEPTANCE_CHECKLIST.md#同类界面对照检查)。
@@ -209,6 +209,7 @@
 | Compose 文字角色 | 字号/行高与字重 | 适用条件 |
 | --- | --- | --- |
 | 普通悬浮标题、紧凑长列表抽屉标题 | 17/21，500 | 单行省略。两者标题同级，栏高和操作区不同 |
+| 分镜列表标题、章节名 | 17/21，400 | 分镜两处已显式减重。长标题留足返回和尾部按钮位置，不缩字号挤空间 |
 | 设置分组标题 | 13/16，700 | `NgSettingsSectionLabel` 的现值，只用于短分组。先检查分组是否必要、壁纸上的对比度 |
 | 设置行标题、摘要 | 16/19、13/16，均为 400 | `NgSettingsItem`，两行间距 4dp。摘要放当前值或必要状态 |
 | 抽屉顶栏文字动作、弹窗文字动作 | 14/18，500 与 16/20，400 | 分别由 `NgLongDrawerHeader`、`NgDialogTextActionButton` 提供，后者不移作玻璃抽屉的工具条 |
@@ -304,9 +305,9 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 
 - 悬浮顶栏的页面级「更多」只要会展开菜单，无论有几项，均用 [`ic_grid_menu`](../app/src/main/res/drawable/ic_grid_menu.xml) 的四个空心方格。禁止用竖三点、横三点、实心格或文字替画。
 - 悬浮栏返回复用 `NgFloatingToolbarBackButton` 的 `ic_chevron_left_search`。同时核对标题态、搜索态、编辑态和下级页。传统 `TitleBar` 保留原导航事件和自定义图标。阅读搜索的上一条、下一条仍用方向箭头。
-- 刷新、筛选和定位等直接动作使用原语义图标。卡片内仅作用于一项的更多、普通工具栏、编辑器和弹窗的按钮分别核对。不要全局替换三点。
+- 刷新、筛选和定位等直接动作使用原语义图标。卡片内仅作用于一项的更多、普通工具栏、编辑器和弹窗的按钮分别核对。不要全局替换三点。分镜详情的刷新就是直接动作。
 - [标题与搜索栏](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSearchBar.kt)由一个宿主绘制。普通设置先查 `ConfigActivity`，它已处理返回与状态栏避让。自有顶栏的页面要核对显示、退出与恢复，不重复画栏或累加安全区。
-- 标准设置页左右各 16dp。栏高 52dp，上下留 8/4dp，`CONTROL` 材质，默认圆角 12dp。返回槽 32×36dp，内用 24dp 的 `ic_chevron_left_search`，再留 12dp 到标题。右端留 8dp，`NgFloatingToolbarActionButton` 默认 36dp 槽内放 20dp 图标。`LARGE_TOUCH_TARGETS` 需按原页的栏和按钮组合核对。
+- 标准设置页左右各 16dp。栏高 52dp，上下留 8/4dp，`CONTROL` 材质，默认圆角 12dp。返回槽 32×36dp，内用 24dp 的 `ic_chevron_left_search`，再留 12dp 到标题。右端留 8dp，`NgFloatingToolbarActionButton` 默认 36dp 槽内放 20dp 图标。`LARGE_TOUCH_TARGETS` 需按原页的栏和按钮组合核对。分镜详情沿用 8dp 圆角。
 - 更多按钮与[菜单](../app/src/main/java/io/legado/app/ui/design/components/compose/NgExpandableActionMenu.kt)同一锚点，`NgPopupToggleState` 管开关，先收菜单再分发原动作。朗读引擎用 `SIDE_SLIDE`，按内容测宽，12dp 圆角、行高至少 44dp、右距 8dp、锚点下方间隔 16dp。检查短菜单、长文案、分屏、重复点击和返回。不要套用旧 View 弹窗宽度或书架专用定宽。
 
 #### 更多菜单的材质
@@ -429,6 +430,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 | 点选即生效的普通单选 | [NgSingleChoiceDialogContent](../app/src/main/java/io/legado/app/ui/design/components/compose/NgSingleChoiceDialog.kt)，参照语言与操作权限 | 短选项用等宽 Dock，长选项、带说明或较多项用可滚动列表。保留原值与关闭顺序，不增加确认键 |
 | 普通多选设置 | [NgMultiChoiceDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgMultiChoiceDialog.kt)，参照自动分组与恢复忽略列表 | 左侧圆形复选框，点整行切换。按原入口决定是否有取消、确认按钮 |
 | 点一行执行或进入下一步 | [NgActionListDialog](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionListDialog.kt)，参照 MCP 服务地址、主题背景、导入默认规则 | 用 NgActionListRow 展示可点操作。没有当前值或选中标记，保留原有取消入口和执行时机 |
+| 跨标签多选、试听并保存 | `TtsVoiceSelectionSheet`、`TtsVoiceSelectionDrawerContent` | 用长列表抽屉，批量操作、已选状态、试听、提交分层。关闭未保存的抽屉不等于保存 |
 
 **弹窗共用标题**　普通删除、未保存退出、单行输入、点选生效的单选、普通多选和带专用操作的编辑窗复用 [NgActionDialogTitle](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionDialog.kt)。标题居中，字号 18sp、行高 24sp、字重 400。普通确认、单行输入与单选的长标题可换行。自定义 Hosts、手动添加模型、导入书单与编辑章节标题沿用单行省略。保持各自窗口、正文和操作区，其他弹窗继续按对应变体处理。
 
@@ -864,7 +866,7 @@ View 根节点不得再叠加私有抽屉背景或固定圆角。
 - Compose 长列表统一使用 `NgFilterChipGroup` 承载这类多选筛选项；未选中为亮白卡片面，选中读取当前主题 `selectedContainer/primary`，业务页只传可选项、选中 key 和切换事件。批量换源的书源分组筛选同样遵守“未选择即全部”和多分组 OR 匹配，不在业务页另画 Tag。
 - 分组数量较多且不能长期挤压列表首屏时，使用 `NgFilterChipGroupVariant.TWO_ROW_RAIL`：轨道固定 70dp 高度，相邻项目上下组成一列并横向滚动；空选集自然表示全部，不额外占用固定入口。长名称只在自身 Chip 内省略，文字在列宽变化后仍保持胶囊内居中，末端渐隐提示仍可横向浏览。业务页不得用 `FlowRow` 动态增高抽屉。
 - 过滤分组名称确有区分作用时位于独立一行，禁止用固定宽度左侧标签持续挤压每一行 Chip。模型筛选只有厂商一个过滤维度时省略重复的“提供商”标题，使用一行三项的等宽 Tag；Logo 统一为 16dp，长名称单行省略。展开过滤面板或改变过滤条件后，长列表回到顶部，不能截断首个分组或首张卡片。
-- 发音人文本搜索只匹配用户可见名称。语言、性别使用专用过滤项，风格与标签只负责展示和选音语义；引擎名、内部 ID、语言、性别、风格和标签均不参与名称搜索。
+- 引擎内搜索按发音人显示名匹配。跨来源列表仅在卡片展示引擎名（`showSource`）时同时匹配引擎名。检查各入口的提示和实际范围。语言、性别由筛选项控制，内部编号、风格和其他标签不参与名称搜索。
 - 页面内的发音人管理列表也复用同一 `NgSearchBar` 和名称查询规则；无匹配与首次获取只显示短状态，不为搜索、过滤、刷新和批量操作分别堆叠说明文字。
 - 筛选面板遵循朗读模式同源的两层承载：外层使用低透明 `ng_settings_group`，内层搜索框和可点击 Tag 使用高不透明 `ng_surface_card`，均不绘制描边。选中项依靠 `selectedContainer` 与强调色文字表达，禁止外层、搜索、Tag 同时叠加框线。
 - 发音人语言／性别过滤项的未选中态同样使用无描边 `ng_surface_card` 白色承载面；选中态才使用对应语义色，灰色底不得被误用成普通可选项背景。
@@ -873,6 +875,8 @@ View 根节点不得再叠加私有抽屉背景或固定圆角。
 约束：
 
 - 统一的是抽屉背景、圆角、标题、搜索和行为，不强迫模型卡、发音人卡使用同一种内容结构。
+- 批量选择先区分状态、范围操作、跳转和提交。同一已选总数避免重复。全选操作应明确筛选范围，保留范围外的选择。不要在玻璃层用一排 `NgDialogTextActionButton` 充当批量工具栏。
+- 保存只给一个明确入口。若操作需要常驻，先对照 `NgActionBarButton` 或 `NgFormActionButton` 的图标、承载面与禁用态。提交前后、取消和返回分别核对，不改变原单选即时生效的入口。
 - 抽屉背景与内容卡必须形成可见层级，禁止透明／白色抽屉上再放无法分辨边界的白色卡片。
 - 列表内容由业务提供，外壳不接管选择数据、试听或模型能力标签。
 - 引擎、发音人等需要解析配置或查询数据库的长列表，必须先显示抽屉外壳和加载状态，再在后台生成一次展示快照；搜索、筛选和列表重绘只能复用该快照，禁止在主线程或每次查询变化时重复读取 Store。

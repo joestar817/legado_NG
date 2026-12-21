@@ -25,6 +25,7 @@
 
 | 入口与状态 | 参照页与证据 | 组件、变体与覆盖值 | 实际差异与影响 | 回归动作 | 结论 |
 | --- | --- | --- | --- | --- | --- |
+| 示例 · 分镜长章名 | 朗读设置悬浮栏，另有分镜减重要求 | `NgFloatingTitleToolbar`，17/21sp，400，详情圆角 8dp | 保留专门设计，返回位置仍跟设置页对齐 | 长标题、刷新、窄屏统计与返回 | 源码符合，实机另验 |
 
 ### 字重对照
 
@@ -71,7 +72,7 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 | 已通过（AI 设置） | `NgSettingsItemView` | 六项真实设置卡片的 64dp 高度、36dp 图标、16/13sp 文案、动态摘要、Chevron／Switch、整行点击和导航行为 | 朗读设置菜单复验同一组件；`Value`／`Custom` 另行验收 |
 | 已通过（朗读设置） | `NgSettingsItemView` | 三项 Chevron 导航、两个静态摘要、一个异步动态引擎摘要及入口行为 | 校准 Compose 实现；`Value`／`Custom` 另行验收 |
 | 已通过（AI Compose） | Compose `NgSettingsItem`／`NgSettingsGroup`／`NgSettingsIcon` | 一个页面级 ComposeView、六项 View 基线复刻、动态摘要、导航、SwitchCompat 内部桥接 | 朗读设置复验同一 Settings Pattern |
-| 待真机复验（朗读 Compose） | Compose Settings Pattern | 单个透明 ComposeView、三个 Chevron、两个静态摘要、一个异步引擎摘要和三个入口 | 通过后选择下一个同结构页面 |
+| 历史记录（朗读 Compose） | Compose Settings Pattern | 此处三项入口仅是早期版式，基础设置行的验收不覆盖按书选择引擎和发音人的流程 | 按下方朗读设置用例重新核对 |
 | 待真机复验（封面设置 Compose） | Compose Settings Pattern | 单个透明 ComposeView、通用／日间／夜间三组设置、Chevron、Switch、禁用依赖和图片操作回调 | 日夜封面选择／替换／删除、作者禁用态和背景连续性 |
 
 “已通过”表示该组件在当前真实页面可继续复用，不表示相关组件族已经全 App 迁移完成。尤其是通用 SettingsItem、卡片、Tag、Dialog、图片、完整 Compose 页面和主题系统仍处于待验收状态。
@@ -93,7 +94,7 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 | P1 | 输入 `NgTextField` | Outlined、Compact、密码、错误、只读 | TTS 引擎配置、AI 模型编辑、角色编辑 | `Ng.OutlinedField*` | 56/34dp 与当前一致；焦点、键盘、错误和长文本不改变布局 |
 | P1 | 选择控件 `NgSelectionControl` | Switch、Spinner、Segmented、Slider、Checkbox、Radio、FilterChip、ChoiceCard | AI 配置、TTS 参数、角色编辑、朗读模式、长列表筛选、导出格式 | `ThemeSwitch`、`Ng.Spinner*`、`Ng.Segmented*`、Compose `NgSlider`、`NgFilterChipGroup`、`NgChoiceCard` | `NgSlider` 已在主题背景虚化与字体缩放进入 Trial；`NgFilterChipGroup` 已在批量换源抽屉进入 Trial，覆盖 WRAP 与固定 70dp 双排横向轨道、空选即全部、多选和长名称省略；`NgChoiceCard` 已在书架管理导出格式进入 Trial，仍需真机验收横向滑动、互斥反馈与日夜主题 |
 | P1 | 标签与状态 `NgTag/Badge` | Info、Success、Warning、Error、Neutral、性别、语言 | AI Provider/Prompt、TTS 引擎与发音人、角色与发音人 | `Ng.Tag.*`、TTS 专用 `ng_bg_tts_*tag` | 24dp 高度、12sp 文案、颜色只表达状态；长标签不能挤压主标题 |
-| P1 | 弹窗 `NgDialogPanel` | 短确认、输入、选择、参数、长内容 | 朗读引擎及导入冲突 | 先查[弹窗任务表](READING_NG_UI_STYLE.md#弹窗任务表)，再查窗口宿主 | 记录标题对齐、行高和实际字重、内外圆角、间距、按钮类型、危险态与保存时机 |
+| P1 | 弹窗 `NgDialogPanel` | 短确认、输入、选择、参数、长内容 | 朗读引擎、角色、分镜及导入冲突 | 先查[弹窗任务表](READING_NG_UI_STYLE.md#弹窗任务表)，再查窗口宿主 | 记录标题对齐、行高和实际字重、内外圆角、间距、按钮类型、危险态与保存时机 |
 | P1 | BottomSheet | 设置列表、单选、滑杆、长列表 | 发音人、模型、朗读模式、章节目录 | `NgBottomDrawerSurface`、`NgLongDrawerHeader` 或既有 `NgLongListBottomSheet` | 检查用户抽屉外观生效、标题操作、透明筛选层、滚动选中态及底部安全区。旧外壳的 28dp 不覆盖用户设置 |
 | P1 | 图片 `NgImage` | 封面、头像、图标、占位、失败、加载、图片上操作 | 书籍详情、搜索结果、书架、角色页、听书播放器 | 现有封面 ImageView、`ng_bg_read_aloud_player_cover` | 固定比例、裁切、圆角、占位与失败态统一；图片加载不得造成列表跳动 |
 | P2 | 页面状态 `NgContentState` | Loading、Empty、Error、Retry、Progress | 书源调试、网络日志、AI 模型加载、TTS 发音人加载 | `StepLoadingView`、现有空态与错误提示 | 状态转换可见但不闪烁；重试真实可用；错误文案短且不暴露内部协议 |
@@ -122,9 +123,35 @@ Material 3 只作为 Compose 实现底层，不能把 Material 默认外观当�
 
 ### 2. 朗读设置菜单
 
-文件：`fragment_read_aloud_config.xml`、`ReadAloudConfigFragment.kt`。
+现行入口为 `ConfigActivity.kt`、`ReadAloudConfigFragment.kt`、`ReadAloudConfigScreen.kt`。书内配音见 `ReadAloudOperationSheets.kt`、`ReadAloudVoiceActions.kt` 和 `BookCharacterTtsScreen.kt`。
 
-三个现有入口的 View 组件版本已经通过；当前进一步完成单个页面级 `ComposeView` 迁移，仍是两个静态摘要、一个异步动态引擎摘要和三个 Chevron，等待真机复验。
+旧版三个入口的验收只覆盖当时页面。下列任务需要用当前朗读功能复核，条目描述检查目标，不代表功能已经改完。
+
+| 入口 | 对照物 | 通过条件 |
+| --- | --- | --- |
+| 朗读设置 → 默认配音 | `ReadAloudConfigEntry` → `NgSettingsItem` | 一级保留单人朗读和多人朗读。单人直接选音，多人进入二级设置。全局摘要显示实际选择 |
+| 多人朗读 | `MultiReadAloudConfigScreen` → `NgSettingsGroup` | 朗读引擎和默认旁白独立。校验选择、取消、恢复默认和返回一级后的摘要 |
+| 听书 → 朗读模式 | `ModeMainContent` → `ListeningSettingsGroup` | 单人只显示模式卡，主界面选发音人。多人配音区仅有朗读引擎，保留分阶段配音、心声音效和分镜结果 |
+| 朗读引擎 → 选引擎 | `TtsEngineSelectionSheet` → `NgLongDrawerHeader`、`NgManagementListCard` | 搜索、刷新、选择与恢复默认可达。仅改变自动配音来源，保留手选角色与独立旁白 |
+| 角色朗读 → 旁白 | `NarratorCard` → `CharacterCardRow` | 旁白始终置顶，空角色列表也能选择。旁白不参与角色多选或删除。书内恢复默认后随全局设置 |
+| 普通确认、未保存退出、单行输入和专用编辑窗的标题 | `NgActionDialogTitle`，参照订阅源删除、继续编辑、导入书单 | 同宽对照 18/24sp、400、居中。普通确认和输入可换行，四个专用编辑窗单行省略。核对正文、输入区和按钮未跟随标题改动 |
+| 单行命名、链接、数字与密码 | `NgActionDialogWindow`、`NgInputDialogContent`，书源分组、备份、规则导入 | 看同宽下的居中常规标题、左对齐输入线与报错。分别试原值、修改、空值、重名、输入法提交、候选回填、取消重开和返回。禁用提交时仍可按业务要求取消 |
+| 多行或带专用操作的编辑弹窗 | `NgEditorDialog`、`NgActionDialogTitle` | 核对单个确认占一行、双按钮等宽、三按钮完整显示。保留原正文、额外动作、键盘行为及禁用条件。分别验证 Hosts 多行编辑、重复模型、导入书单选择文件。编辑章节标题时检查单行下划线、长章名、空值提示与返回不保存 |
+| 新建、重命名、删除、变更影响 | `NgInputDialogContent`、`TtsImportUrlDialogContent`、`NgConfirmationDialog`、`NgDiscardChangesDialog`、`TtsImportConflictDialogContent` | 分清短输入、简短确认、需要审阅的多项后果。重名、空名、键盘、长清单、取消无写入与确认仅一次分别验证 |
+| 全局与本书选声、角色固定 | `TtsVoiceSelectionSheet`、`TtsVoiceSelectionDrawerContent`、`BookCharacterVoice.kt` | 名称在详情和抽屉同屏比字重。引擎标签可点可滑，点声音直接选用，试听不改变选择。检查搜索、筛选、已选定位、旁白代读与恢复自动 |
+| 播放器与分镜 | `ReadAloudOperationSheets.kt`、`BookStoryboardDetailHeader.kt`、`BookStoryboardCacheScreen.kt` | 本书设置不改全局，单独检查直接刷新、长标题、列表与详情原有圆角、窄屏两组统计及心声标记 |
+
+可在 **WSL 的仓库根目录**运行下列只读命令找出实际调用和覆盖值。按函数上下文判定，匹配次数不作分数。
+
+```bash
+ui=app/src/main/java/io/legado/app/ui
+ng="$ui/design/components/compose"
+rg -n 'NgFloating(Title|Search)Toolbar|ic_grid_menu|SIDE_SLIDE' "$ui/config"/{ConfigActivity,TtsEngineListScreen,BackupConfigScreen,ReadAloudVoiceActions}.kt
+rg -n 'titleFontWeight|FontWeight\.|NgDialogVariant\.|NgDialog\(|NgDialogPanel\(|NgMessageContent\(|NgPanelButtons\(|NgDialogTextActionButton\(' "$ng"/{NgDialog,NgDialogPanel,NgActionDialog,NgLongDrawerHeader,NgSettingsItem}.kt "$ui/config"/{ConfigChoiceDialog,TtsEngineDialogs,TtsEngineSelectionSheet,TtsEngineVoiceListScreen,TtsVoiceSelectionDrawer}.kt
+rg -n 'Ng(Dialog|Button)|titleFontWeight|cornerRadius' "$ui/book/character"/{BookCharacterTtsScreen,BookStoryboardConfirmationDialog,BookStoryboardDetailHeader,BookStoryboardCacheScreen}.kt "$ui/book/read/aloud/ReadAloudOperationSheets.kt"
+```
+
+已有 `TtsVoiceDrawerTabsTest`、`TtsVoiceDrawerPositionTest` 和 `BookStoryboardDetailScreenTest` 可核对草稿、横滑、定位与窄屏回归的覆盖范围。仅阅读测试不算运行通过。
 
 ### 2.1 封面设置菜单
 
