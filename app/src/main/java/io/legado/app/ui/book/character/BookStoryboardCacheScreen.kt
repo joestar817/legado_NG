@@ -18,23 +18,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -51,15 +46,18 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
-import io.legado.app.ui.design.components.compose.NgFlatActionRail
-import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
-import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgManagementSelectionRow
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.NgSettingsCardSurface
 import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.theme.NgTheme
@@ -129,9 +127,9 @@ internal fun BookStoryboardCacheScreen(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(
-                    start = 14.dp,
+                    start = 16.dp,
                     top = 4.dp,
-                    end = 14.dp,
+                    end = 16.dp,
                     bottom = 24.dp,
                 ),
             ) {
@@ -177,97 +175,38 @@ private fun StoryboardCacheTopBar(
     onBack: () -> Unit,
     onEnterSelection: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+    NgFloatingTitleToolbar(
+        title = stringResource(
+            if (selectionMode) R.string.book_storyboard_selection_title else R.string.book_storyboard,
+        ),
+        onBack = onBack,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        titleFontWeight = FontWeight.Normal,
     ) {
-        NgGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            role = NgMaterialRole.CONTROL,
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(
-                containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
-            ),
-        ) {
-            Row(
+        if (selectionMode) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .width(56.dp)
+                    .height(36.dp)
+                    .clickable(role = Role.Button, onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(34.dp)
-                        .height(36.dp)
-                        .clickable(role = Role.Button, onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_left_search),
-                        contentDescription = stringResource(R.string.back),
-                        tint = Color(NgTheme.colors.onTopBar),
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
                 Text(
-                    text = stringResource(
-                        if (selectionMode) {
-                            R.string.book_storyboard_selection_title
-                        } else {
-                            R.string.book_storyboard
-                        },
-                    ),
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .weight(1f),
-                    color = Color(NgTheme.colors.onTopBar),
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
+                    text = stringResource(R.string.book_storyboard_selection_done),
+                    color = Color(NgTheme.colors.primary),
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
                 )
-                if (selectionMode) {
-                    Box(
-                        modifier = Modifier
-                            .width(56.dp)
-                            .height(36.dp)
-                            .clickable(role = Role.Button, onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.book_storyboard_selection_done),
-                            color = Color(NgTheme.colors.primary),
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(
-                                enabled = batchManageEnabled,
-                                role = Role.Button,
-                                onClick = onEnterSelection,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = stringResource(R.string.character_batch_manage),
-                            tint = Color(NgTheme.colors.onSurface).copy(
-                                alpha = if (batchManageEnabled) 1f else 0.38f,
-                            ),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
             }
+        } else {
+            NgFloatingToolbarActionButton(
+                iconRes = R.drawable.ic_settings,
+                contentDescription = stringResource(R.string.character_batch_manage),
+                enabled = batchManageEnabled,
+                onClick = onEnterSelection,
+            )
         }
     }
 }
@@ -292,7 +231,7 @@ private fun StoryboardCacheRow(
             .fillMaxWidth()
             .testTag("storyboard_cache_${row.chapterIndex}"),
     ) {
-        Surface(
+        NgSettingsCardSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(
@@ -301,81 +240,72 @@ private fun StoryboardCacheRow(
                     } else {
                         Modifier
                     },
-                )
-                .clip(shape)
-                .semantics { this.selected = selected }
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-            color = colorResource(R.color.ng_surface_card),
+                ),
+            cornerRadius = corner,
             shape = shape,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
         ) {
-            Column {
-                Row(
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { this.selected = selected }
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .heightIn(min = 60.dp)
+                    .padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ChapterIndex(
+                    number = row.chapterNumber,
+                    modifier = Modifier.width(42.dp),
+                )
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                        .padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .weight(1f)
+                        .padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    ChapterIndex(
-                        number = row.chapterNumber,
-                        modifier = Modifier.width(42.dp),
+                    Text(
+                        text = row.title,
+                        color = Color(NgTheme.colors.onSurface),
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 6.dp),
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = row.title,
-                            color = colorResource(R.color.primaryText),
-                            fontSize = 17.sp,
-                            lineHeight = 22.sp,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = row.meta,
-                            modifier = Modifier.padding(top = 4.dp),
-                            color = colorResource(R.color.tv_text_summary),
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (row.isCurrent) {
-                        NgStatusTag(
-                            text = "当前",
-                            variant = NgStatusTagVariant.INFO,
-                            style = NgStatusTagStyle.TTS_ROLE,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                    if (selectionMode) {
-                        Checkbox(
-                            checked = selected,
-                            onCheckedChange = null,
-                            enabled = row.deletable,
-                            modifier = Modifier.size(48.dp),
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = Color(NgTheme.colors.primary),
-                                checkmarkColor = Color.White,
-                            ),
-                        )
-                    } else {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_right_20),
-                            contentDescription = null,
-                            tint = Color(NgTheme.colors.onSurfaceVariant),
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
+                    Text(
+                        text = row.meta,
+                        modifier = Modifier.padding(top = 4.dp),
+                        color = Color(NgTheme.colors.onSurfaceVariant),
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (row.isCurrent) {
+                    NgStatusTag(
+                        text = "当前",
+                        variant = NgStatusTagVariant.INFO,
+                        style = NgStatusTagStyle.TTS_ROLE,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+                if (selectionMode) {
+                    NgCheckbox(
+                        checked = selected,
+                        onCheckedChange = null,
+                        enabled = row.deletable,
+                        modifier = Modifier.size(48.dp),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right_20),
+                        contentDescription = null,
+                        tint = Color(NgTheme.colors.onSurfaceVariant),
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
             }
         }
@@ -413,83 +343,45 @@ private fun StoryboardSelectionDock(
     NgGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 8.dp),
+            .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
         role = NgMaterialRole.CONTROL,
         shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
         style = NgGlassDefaults.bookDetailStyle(
             containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
         ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.character_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Box(modifier = Modifier.width(220.dp)) {
-                NgFlatActionRail(
-                    items = listOf(
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_select_all,
-                            label = stringResource(R.string.select_all),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_refresh_black_24dp,
-                            label = stringResource(R.string.revert_selection),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_more_horiz,
-                            label = stringResource(R.string.more),
-                            enabled = selectedCount > 0,
-                            emphasized = menuState.expanded,
-                        ),
+        NgManagementSelectionRow(
+            status = stringResource(R.string.character_selected_count, selectedCount),
+            selectionEnabled = totalCount > 0,
+            moreEnabled = selectedCount > 0,
+            menuState = menuState,
+            onSelectAll = onSelectAll,
+            onInvertSelection = onInvertSelection,
+        ) { anchor ->
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                items = listOf(
+                    NgExpandableActionMenuItem(
+                        itemId = R.id.menu_del_selection,
+                        titleRes = R.string.delete,
+                        iconRes = R.drawable.ic_book_info_delete,
+                        danger = true,
                     ),
-                    onItemClick = { index ->
-                        when (index) {
-                            0 -> onSelectAll()
-                            1 -> onInvertSelection()
-                            else -> menuState.onAnchorClick()
-                        }
-                    },
-                    variant = NgFlatActionRailVariant.INLINE_DIVIDED,
-                    trailingOverlay = {
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = listOf(
-                                NgExpandableActionMenuItem(
-                                    itemId = R.id.menu_del_selection,
-                                    titleRes = R.string.delete,
-                                    iconRes = R.drawable.ic_book_info_delete,
-                                    danger = true,
-                                ),
-                            ),
-                            onItemClick = {
-                                menuState.close()
-                                onDelete()
-                            },
-                            width = 174.dp,
-                            rowMinHeight = 36.dp,
-                            bottomPointerHeight = 8.dp,
-                            bottomPointerWidth = 18.dp,
-                            bottomPointerEndOffset = 65.dp,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(x = (-89).dp, y = (-12).dp),
-                        )
-                    },
-                )
-            }
+                ),
+                onItemClick = {
+                    menuState.close()
+                    onDelete()
+                },
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                rowMinHeight = 36.dp,
+                bottomPointerHeight = 8.dp,
+                bottomPointerWidth = 18.dp,
+                bottomPointerEndOffset = 65.dp,
+                menuContainerColor = colorResource(R.color.ng_surface_card),
+                bottomPointerAnchorX = anchor.icon,
+                offset = DpOffset(x = 0.dp, y = (-12).dp),
+            )
         }
     }
 }

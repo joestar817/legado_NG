@@ -303,13 +303,13 @@
     <string name="book_storyboard_regenerate">重新分镜</string>
     <string name="book_storyboard_regenerate_message">重新生成当前章节分镜？现有分镜缓存会被替换，并重新识别配音角色。</string>
     <string name="book_storyboard_delete_title">删除分镜</string>
-    <string name="book_storyboard_delete_message">删除“%1$s”的分镜缓存？不会删除章节正文和 TTS 音频缓存。</string>
+    <string name="book_storyboard_delete_message">「%1$s」\n仅删除分镜，保留正文和音频缓存。</string>
     <string name="book_storyboard_delete_done">已删除分镜缓存。</string>
     <string name="book_storyboard_delete_failed">删除分镜缓存失败：%1$s</string>
     <string name="book_storyboard_selection_title">选择分镜</string>
     <string name="book_storyboard_selection_done">完成</string>
     <string name="book_storyboard_batch_delete_title">删除 %1$d 章分镜</string>
-    <string name="book_storyboard_batch_delete_message">删除选中的 %1$d 章分镜缓存？不会删除章节正文和 TTS 音频缓存。</string>
+    <string name="book_storyboard_batch_delete_message">只删分镜缓存，保留正文和音频缓存。</string>
     <string name="book_storyboard_batch_delete_done">已删除 %1$d 章分镜缓存。</string>
     <string name="book_storyboard_batch_delete_failed">%1$d 章分镜缓存删除失败。</string>
     <string name="character_aliases_hint">多个别称用逗号分隔</string>

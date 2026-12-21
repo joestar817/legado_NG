@@ -166,6 +166,8 @@ fun NgFloatingTitleToolbar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     variant: NgFloatingToolbarVariant = NgFloatingToolbarVariant.STANDARD,
+    titleFontWeight: FontWeight = FontWeight.Medium,
+    cornerRadius: Dp? = null,
     titleLeadingContent: (@Composable RowScope.() -> Unit)? = null,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -179,7 +181,8 @@ fun NgFloatingTitleToolbar(
                 .fillMaxWidth()
                 .padding(top = 8.dp, bottom = 4.dp),
             role = NgMaterialRole.CONTROL,
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
+            shape = RoundedCornerShape(cornerRadius ?: NgTheme.shapes.mediumDp.dp),
+            liquidCornerRadius = cornerRadius,
             style = NgGlassDefaults.bookDetailStyle(
                 containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
             ),
@@ -207,7 +210,7 @@ fun NgFloatingTitleToolbar(
                     color = colorResource(R.color.ng_search_content),
                     fontSize = 17.sp,
                     lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = titleFontWeight,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -308,13 +308,13 @@
     <string name="book_storyboard_regenerate">Regenerate storyboard</string>
     <string name="book_storyboard_regenerate_message">Regenerate the current chapter storyboard? This will replace the cache and detect characters for narration again.</string>
     <string name="book_storyboard_delete_title">Delete storyboard</string>
-    <string name="book_storyboard_delete_message">Delete the storyboard cache for “%1$s”? Chapter text and TTS audio cache will not be deleted.</string>
+    <string name="book_storyboard_delete_message">“%1$s”\nOnly the storyboard is deleted. Text and cached audio are kept.</string>
     <string name="book_storyboard_delete_done">Storyboard cache deleted.</string>
     <string name="book_storyboard_delete_failed">Failed to delete storyboard cache: %1$s</string>
     <string name="book_storyboard_selection_title">Select storyboards</string>
     <string name="book_storyboard_selection_done">Done</string>
     <string name="book_storyboard_batch_delete_title">Delete %1$d storyboards</string>
-    <string name="book_storyboard_batch_delete_message">Delete storyboard caches for the selected %1$d chapters? Chapter text and TTS audio cache will not be deleted.</string>
+    <string name="book_storyboard_batch_delete_message">Only storyboard caches will be deleted. Text and cached audio will stay.</string>
     <string name="book_storyboard_batch_delete_done">Deleted %1$d storyboard caches.</string>
     <string name="book_storyboard_batch_delete_failed">Failed to delete %1$d storyboard caches.</string>
     <string name="character_aliases_hint">Separate aliases with commas</string>

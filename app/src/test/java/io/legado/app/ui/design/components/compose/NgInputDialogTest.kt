@@ -2,10 +2,14 @@ package io.legado.app.ui.design.components.compose
 
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -52,6 +56,49 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "zh-rCN-w320dp-h640dp-xxhdpi", application = InterfaceFontTestApplication::class)
 class NgInputDialogTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun narrowDraftKeepsStartAlignmentAndCancelWhenInvalid() {
+        var cancelled = 0
+        display {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                Box(Modifier.width(280.dp).heightIn(max = 210.dp)) {
+                    var name by remember { mutableStateOf("") }
+                    NgInputDialogContent(
+                        title = "新建分组",
+                        value = name,
+                        onValueChange = { name = it },
+                        onCancel = { cancelled++ },
+                        onConfirm = { error("invalid name") },
+                        confirmText = "下一步",
+                        confirmEnabled = name.isNotBlank() && name != "111",
+                        isError = name == "111",
+                        supportingText = if (name == "111") "已存在同名分组" else null,
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("下一步").assertIsNotEnabled()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement("古风群像")
+        compose.onNodeWithText("下一步").assertIsEnabled()
+        val results = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(TextAlign.Start, results.single().layoutInput.style.textAlign)
+        val title = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("新建分组", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(title) }
+        val style = title.single().layoutInput.style
+        assertEquals(18.sp, style.fontSize)
+        assertEquals(24.sp, style.lineHeight)
+        assertEquals(FontWeight.Normal, style.fontWeight)
+        assertEquals(TextAlign.Center, style.textAlign)
+        field.performTextReplacement("111")
+        compose.onNodeWithText("已存在同名分组").assertIsDisplayed()
+        compose.onNodeWithText("下一步").assertIsNotEnabled()
+        compose.onNodeWithText("取消").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(1, cancelled) }
+    }
 
     @Test
     fun backupEditorDoesNotNormalizeOrSaveChangesOnCancel() {

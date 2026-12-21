@@ -31,6 +31,7 @@ import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +81,25 @@ class NgConfirmationDialogTest {
             assertEquals(FontWeight.Normal, style.fontWeight)
             assertFalse(layout.hasVisualOverflow)
         }
+        compose.onNodeWithText("取消").assertIsDisplayed()
+        compose.onNodeWithText("删除").assertIsDisplayed()
+    }
+
+    @Test
+    fun longConfirmationTitleWrapsWithoutEllipsis() {
+        val title = "删除这本书的全部分镜和角色配音记录"
+        display {
+            Box(Modifier.width(280.dp)) {
+                NgConfirmationContent(title, "删除后无法恢复。", "删除", {}, {})
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(title, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertTrue(layout.lineCount > 1)
+        assertFalse(layout.hasVisualOverflow)
+        assertFalse(layout.isLineEllipsized(layout.lineCount - 1))
         compose.onNodeWithText("取消").assertIsDisplayed()
         compose.onNodeWithText("删除").assertIsDisplayed()
     }

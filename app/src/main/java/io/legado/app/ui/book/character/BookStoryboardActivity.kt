@@ -13,7 +13,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
-import io.legado.app.base.ComposeActivityBinding
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacter
@@ -37,6 +36,7 @@ import io.legado.app.help.tts.packages.MicrosoftOfflineClient
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
+import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
@@ -51,9 +51,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import splitties.init.appCtx
 
-class BookStoryboardActivity : BaseActivity<ComposeActivityBinding>() {
+class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
 
-    override val binding by viewBinding(ComposeActivityBinding::inflate)
+    override val binding by viewBinding(NgActionMenuHostBinding::inflate)
     private lateinit var workKey: String
     private var bookName: String = ""
     private var bookAuthor: String = ""
@@ -121,7 +121,7 @@ class BookStoryboardActivity : BaseActivity<ComposeActivityBinding>() {
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
         )
-        binding.composeView.setContent {
+        binding.setContent {
             NgAppTheme {
                 if (showingCacheList) {
                     BookStoryboardCacheScreen(
@@ -295,7 +295,7 @@ class BookStoryboardActivity : BaseActivity<ComposeActivityBinding>() {
         if (rows.isEmpty()) return
         confirmationRequest = StoryboardConfirmationRequest(
             title = getString(R.string.book_storyboard_batch_delete_title, rows.size),
-            message = getString(R.string.book_storyboard_batch_delete_message, rows.size),
+            message = getString(R.string.book_storyboard_batch_delete_message),
             destructive = true,
             onConfirm = {
                 exitCacheSelection()
