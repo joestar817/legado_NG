@@ -55,6 +55,7 @@ import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgVisualSurface
+import io.legado.app.ui.design.components.compose.rememberNgSolidButtonColors
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 
@@ -219,12 +220,13 @@ private fun BookSourceCheckSummary(
                 }
             }
             if (running || canHandleResults) {
+                val actionColors = rememberNgSolidButtonColors(Color(NgTheme.colors.primary))
                 Surface(
                     modifier = Modifier
                         .height(30.dp)
                         .clickable(onClick = if (running) onCancel else onHandleResults),
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(NgTheme.colors.primary),
+                    color = Color(actionColors.container),
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 11.dp),
@@ -235,7 +237,7 @@ private fun BookSourceCheckSummary(
                                 if (running) R.string.cancel
                                 else R.string.book_source_check_handle_results
                             ),
-                            color = Color.White,
+                            color = Color(actionColors.content),
                             fontSize = 13.sp,
                         )
                     }

@@ -75,6 +75,7 @@ import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
+import io.legado.app.ui.design.components.compose.ngDrawerSearchColorMode
 import io.legado.app.ui.design.components.compose.ngDrawerSecondaryTextColor
 import io.legado.app.ui.design.components.compose.ngDrawerThemedContainerColor
 import io.legado.app.ui.design.theme.NgTheme
@@ -445,6 +446,7 @@ internal fun AiModelSelectionSheet(
                     hint = stringResource(R.string.ai_search_model),
                     variant = NgSearchBarVariant.COMPACT_FILTER,
                     containerColor = ngDrawerContentCardColor(),
+                    colorMode = ngDrawerSearchColorMode(),
                     allowLiquidGlass = false,
                 )
             }

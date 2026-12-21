@@ -154,7 +154,7 @@ fun NgManagementListCard(
                 Text(
                     text = title,
                     modifier = titleModifier,
-                    color = titleColor ?: colorResource(R.color.ng_on_surface),
+                    color = titleColor ?: ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
                     fontFamily = titleFontFamily,
                     fontSize = if (compactLine) 16.sp else if (isCompactGrid) {
                         NgTheme.typography.denseItemTitleSp.sp
@@ -185,7 +185,7 @@ fun NgManagementListCard(
                 Spacer(Modifier.height(if (isCompactGrid) 1.dp else 4.dp))
                 Text(
                     text = summary,
-                    color = colorResource(R.color.ng_on_surface_variant),
+                    color = ngDrawerSecondaryTextColor(colorResource(R.color.ng_on_surface_variant)),
                     fontSize = if (isCompactGrid) {
                         NgTheme.typography.denseItemSummarySp.sp
                     } else {

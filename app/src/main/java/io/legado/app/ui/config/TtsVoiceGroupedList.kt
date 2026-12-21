@@ -60,6 +60,7 @@ import io.legado.app.ui.design.components.compose.NgScrollFastScroller
 import io.legado.app.ui.design.components.compose.NgStatusDot
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.components.compose.ngContentCardColor
+import io.legado.app.ui.design.components.compose.ngDrawerSelectedTextColor
 import io.legado.app.ui.design.components.compose.ngListCardBackground
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
@@ -275,7 +276,7 @@ private fun TtsVoiceGroupHeader(
                 Text(
                     text = section.currentNames,
                     modifier = Modifier.widthIn(max = 112.dp).padding(end = 12.dp),
-                    color = Color(NgTheme.colors.primary),
+                    color = ngDrawerSelectedTextColor(surface),
                     fontSize = 12.sp, fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -337,7 +338,7 @@ internal fun TtsCompactVoiceRow(
                 .padding(start = 18.dp, end = if (drawer) 18.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TtsCompactVoiceLabel(item, drawer, Modifier.weight(1f))
+            TtsCompactVoiceLabel(item, drawer, surface, Modifier.weight(1f))
             trailing()
         }
         if (!last) {
@@ -350,7 +351,7 @@ internal fun TtsCompactVoiceRow(
 }
 
 @Composable
-private fun TtsCompactVoiceLabel(item: TtsVoiceListEntry, drawer: Boolean, modifier: Modifier) {
+private fun TtsCompactVoiceLabel(item: TtsVoiceListEntry, drawer: Boolean, surface: Color, modifier: Modifier) {
     val languages = item.languageLabels
     val info = item.style?.substringBefore("、")?.takeIf { it.isNotBlank() && it != item.name }?.take(6)
     BoxWithConstraints(modifier) {
@@ -361,7 +362,7 @@ private fun TtsCompactVoiceLabel(item: TtsVoiceListEntry, drawer: Boolean, modif
             Text(
                 item.name, modifier = Modifier.weight(1f, fill = false),
                 fontSize = 16.sp, fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
-                color = Color(if (item.selected) NgTheme.colors.primary else NgTheme.colors.onSurface),
+                color = if (item.selected) ngDrawerSelectedTextColor(surface) else Color(NgTheme.colors.onSurface),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             when (item.genderLabel) {
@@ -377,12 +378,15 @@ private fun TtsCompactVoiceLabel(item: TtsVoiceListEntry, drawer: Boolean, modif
                 }
             }
             if (current || showStyle) {
+                val tagSurface = colorResource(
+                    if (current) R.color.ng_tts_language_container else R.color.ng_tts_tag_blue_container
+                )
                 Text(
                     text = if (current) stringResource(R.string.tts_group_current) else info.orEmpty(),
                     modifier = Modifier.padding(start = 7.dp)
-                        .background(colorResource(if (current) R.color.ng_tts_language_container else R.color.ng_tts_tag_blue_container), RoundedCornerShape(7.dp))
+                        .background(tagSurface, RoundedCornerShape(7.dp))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = if (current) Color(NgTheme.colors.primary) else colorResource(R.color.ng_tts_tag_blue),
+                    color = if (current) ngDrawerSelectedTextColor(tagSurface) else colorResource(R.color.ng_tts_tag_blue),
                     fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

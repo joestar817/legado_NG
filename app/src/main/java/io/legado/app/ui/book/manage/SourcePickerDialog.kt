@@ -58,6 +58,7 @@ import io.legado.app.ui.design.components.compose.NgManagementLeadingText
 import io.legado.app.ui.design.components.compose.NgManagementListCard
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarColorMode
+import io.legado.app.ui.design.components.compose.ngDrawerSecondaryTextColor
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.splitNotBlank
@@ -254,7 +255,7 @@ private fun SourcePickerSheetContent(
                 ) {
                     Text(
                         text = stringResource(R.string.empty),
-                        color = Color(colors.onSurfaceVariant),
+                        color = ngDrawerSecondaryTextColor(Color(colors.onSurfaceVariant), onGlass = true),
                         fontSize = 15.sp,
                     )
                 }

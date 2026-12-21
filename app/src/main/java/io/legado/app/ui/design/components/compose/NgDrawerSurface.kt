@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +47,7 @@ import io.legado.app.help.config.NgThemeDrawerProfile
 import io.legado.app.help.config.NgDrawerProfileStore
 import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.ui.design.theme.NgAppTheme
+import io.legado.app.ui.design.theme.NgColorMath
 import io.legado.app.ui.design.theme.NgDrawerPalette
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgThemeResolver
@@ -147,12 +150,52 @@ internal fun ngDrawerPrimaryTextColor(fallback: Color): Color =
     if (LocalNgDrawerHasThemeProfile.current) Color(NgTheme.colors.onSurface) else fallback
 
 @Composable
-internal fun ngDrawerSecondaryTextColor(fallback: Color): Color =
-    if (LocalNgDrawerHasThemeProfile.current) Color(NgTheme.colors.onSurfaceVariant) else fallback
+internal fun ngDrawerSecondaryTextColor(fallback: Color, onGlass: Boolean = false): Color {
+    if (!LocalNgDrawerHasThemeProfile.current) return fallback
+    val secondary = Color(NgTheme.colors.onSurfaceVariant)
+    // 空列表提示直接落在玻璃上，和透明搜索栏一样为实际合成留出余量。
+    return if (onGlass) readableDrawerText(secondary, Color.Transparent, 7.0) else secondary
+}
+
+@Composable
+internal fun ngDrawerSearchColorMode(): NgSearchBarColorMode =
+    if (LocalNgDrawerHasThemeProfile.current) NgSearchBarColorMode.PANEL else NgSearchBarColorMode.DEFAULT
 
 @Composable
 internal fun ngDrawerAccentColor(fallback: Color): Color =
     if (LocalNgDrawerHasThemeProfile.current) Color(NgTheme.colors.primary) else fallback
+
+/** 仅供选中文字使用，图标和选中指示条继续使用原主题色。 */
+@Composable
+internal fun ngDrawerSelectedTextColor(surface: Color): Color {
+    val theme = NgTheme.snapshot
+    val accent = Color(theme.colors.primary)
+    if (theme.isEInk || (!theme.isDark && !LocalNgDrawerHasThemeProfile.current)) return accent
+    return readableDrawerText(accent, surface, 4.5)
+}
+
+@Composable
+private fun readableDrawerText(preferred: Color, surface: Color, minContrast: Double): Color {
+    val panel = Color(NgTheme.colors.drawerContainer).copy(alpha = 1f)
+    return remember(preferred, surface, panel, minContrast) {
+        val background = surface.compositeOver(panel)
+        val ink = preferred.compositeOver(background).toArgb()
+        val base = background.toArgb()
+        // 半透明组头还会叠加玻璃高光，文字在原卡色和叠加后的底色上都要清楚。
+        val solid = if (surface.alpha > 0f && surface.alpha < 1f) surface.copy(alpha = 1f).toArgb() else base
+        fun contrast(color: Int): Double {
+            val ratio = NgColorMath.contrastRatio(color, base)
+            return if (base == solid) ratio else minOf(ratio, NgColorMath.contrastRatio(color, solid))
+        }
+        if (contrast(ink) >= minContrast) return@remember preferred
+        val target = NgColorMath.contentColorFor(base)
+        for (step in 1..10) {
+            val color = NgColorMath.blend(ink, target, step / 10f)
+            if (contrast(color) >= minContrast) return@remember Color(color)
+        }
+        if (contrast(Color.White.toArgb()) > contrast(Color.Black.toArgb())) Color.White else Color.Black
+    }
+}
 
 @Composable
 internal fun ngDrawerThemedContainerColor(fallback: Color): Color =
