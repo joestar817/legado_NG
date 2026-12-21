@@ -34,6 +34,7 @@ object ReadAloudCacheManager {
                 storyboardChapterCount += 1
             }
         }
+        appDb.bookCharacterDao.invalidateVoiceChapters(book.bookUrl, 0)
         val ttsFileCount = clearTtsAudioCache(
             directory = ttsCacheDirectory(appCtx, book),
             preserveInProgress = BaseReadAloudService.isRun,

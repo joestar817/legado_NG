@@ -9,6 +9,10 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsVoice
 import io.legado.app.model.ReadAloud
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.VoiceSelection
+import io.legado.app.help.tts.VoiceUse
+import io.legado.app.help.tts.voiceWorkKey
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.service.HttpReadAloudService
@@ -189,7 +193,6 @@ class TtsResourcePlaybackInstrumentedTest {
             val extra = JsonObject().apply { addProperty("marker", "keep") }
             TtsEngineStore.upsertVoiceList(engineId, listOf(TtsVoice("voice-a", "测试声音", extra = extra)), false)
             TtsEngineStore.saveRuntimeParams(engineId, 63, 72, 41)
-            TtsEngineStore.selectEngine(engineId)
 
             val paragraphs = listOf("第一段用于测试朗读更新。", "第二段用于继续测试朗读。")
             val book = Book(bookUrl = "device-test-$suffix", name = "更新测试", author = "测试", totalChapterNum = 1)
@@ -204,7 +207,9 @@ class TtsResourcePlaybackInstrumentedTest {
             }
             (chapter.pages as MutableList<TextPage>).add(page)
             chapter.isCompleted = true
+            ReadAloudVoices.choose(book.voiceWorkKey, VoiceUse.SINGLE, VoiceSelection(engineId, "voice-a"))
             ReadBook.book = book
+            ReadAloud.refreshReadAloudClass()
             ReadBook.curTextChapter = chapter
             ReadBook.chapterSize = 1
             ReadBook.durChapterIndex = 0

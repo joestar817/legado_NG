@@ -182,7 +182,8 @@ internal fun List<TtsVoiceDrawerGroup>.voicePosition(
 
 internal data class TtsVoiceDrawerTitleAction(
     val text: String,
-    @param:DrawableRes val iconRes: Int? = null,
+    @param:DrawableRes val iconRes: Int,
+    val popup: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -302,7 +303,7 @@ internal fun TtsVoiceSelectionDrawerContent(
     val pagerState = rememberPagerState(pageCount = { filteredGroups.size })
     val currentGroups by rememberUpdatedState(filteredGroups)
     val currentOnEngineOpen by rememberUpdatedState(onEngineOpen)
-    val hasIconTitleAction = titleAction?.iconRes != null
+    val toggleFilters = { filtersExpanded = !filtersExpanded }
     val voiceCardShape = remember { RoundedCornerShape(18.dp) }
     LaunchedEffect(locateRequest, filteredGroups, viewMode.grouped) {
         if (locateRequest == 0) return@LaunchedEffect
@@ -341,29 +342,14 @@ internal fun TtsVoiceSelectionDrawerContent(
                 title = title,
                 titleFontWeight = FontWeight.Normal,
                 actionIconRes = titleAction?.iconRes ?: R.drawable.ic_tts_params_grid,
-                actionContentDescription = if (hasIconTitleAction) {
-                    titleAction.text
-                } else {
-                    "筛选发音人"
-                },
-                actionActive = !hasIconTitleAction && (filtersExpanded || filtersActive),
-                onActionClick = if (hasIconTitleAction) {
-                    titleAction.onClick
-                } else {
-                    { filtersExpanded = !filtersExpanded }
-                },
-                trailingActionText = titleAction?.text.takeUnless { hasIconTitleAction },
-                onTrailingActionClick = titleAction?.onClick.takeUnless { hasIconTitleAction },
-                secondaryActionIconRes = R.drawable.ic_tts_params_grid.takeIf {
-                    hasIconTitleAction
-                },
+                actionContentDescription = titleAction?.text ?: "筛选发音人",
+                actionActive = titleAction == null && (filtersExpanded || filtersActive),
+                onActionClick = titleAction?.onClick ?: toggleFilters,
+                actionPopup = titleAction?.popup,
+                secondaryActionIconRes = R.drawable.ic_tts_params_grid.takeIf { titleAction != null },
                 secondaryActionContentDescription = "筛选发音人",
-                secondaryActionActive = hasIconTitleAction && (filtersExpanded || filtersActive),
-                onSecondaryActionClick = if (hasIconTitleAction) {
-                    { filtersExpanded = !filtersExpanded }
-                } else {
-                    null
-                },
+                secondaryActionActive = titleAction != null && (filtersExpanded || filtersActive),
+                onSecondaryActionClick = toggleFilters.takeIf { titleAction != null },
                 tertiaryActionIconRes = R.drawable.ic_refresh_black_24dp.takeIf { onRefresh != null },
                 tertiaryActionContentDescription = "刷新发音人",
                 tertiaryActionLoading = refreshing,

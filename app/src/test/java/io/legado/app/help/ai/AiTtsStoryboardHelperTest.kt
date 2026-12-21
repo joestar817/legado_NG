@@ -1,5 +1,6 @@
 package io.legado.app.help.ai
 
+import com.google.gson.Gson
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookTtsCastRole
@@ -13,6 +14,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiTtsStoryboardHelperTest {
+
+    @Test
+    fun temporaryVoiceHintRoundTripsWithoutChangingTheSpeakerGender() {
+        val gson = Gson()
+        val unit = AiTtsStoryboardHelper.ModelUnitResult(unitId = "u", roleType = "character", voiceGenderHint = "female")
+        val encoded = gson.toJson(unit)
+        assertEquals("female", gson.toJsonTree(unit).asJsonObject.get("voiceGenderHint").asString)
+        val restored = gson.fromJson(encoded, AiTtsStoryboardHelper.ModelUnitResult::class.java)
+        assertEquals("female", restored.voiceGenderHint)
+        assertEquals(StoryboardSegment.SpeakerGender.UNKNOWN, restored.speakerGender)
+        val old = gson.fromJson("""{"speakerGender":"male"}""", AiTtsStoryboardHelper.ModelUnitResult::class.java)
+        assertEquals("male", old.speakerGender)
+        assertEquals(null, old.voiceGenderHint)
+    }
 
     @Test
     fun truncatedHalfIsSplitAgainWithoutRepeatingSuccessfulBatches() = runBlocking {
@@ -52,6 +67,21 @@ class AiTtsStoryboardHelperTest {
     }
 
     @Test
+    fun modelIgnoringReasoningOffIsNotRetriedAsSmallerBatches() {
+        var attempts = 0
+        val units = List(4) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
+        assertThrows(AiReasoningNotDisabledException::class.java) {
+            runBlocking {
+                AiTtsStoryboardHelper.requestStoryboardUnitBatches(units, onSplit = { _, _ -> }) {
+                    attempts++
+                    throw AiReasoningNotDisabledException()
+                }
+            }
+        }
+        assertEquals(1, attempts)
+    }
+
+    @Test
     fun invalidJsonKeepsTheSingleSplitRetry() {
         val units = List(8) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
         val batchSizes = mutableListOf<Int>()
@@ -71,28 +101,10 @@ class AiTtsStoryboardHelperTest {
     }
 
     @Test
-    fun fallbackRequestCombinesOnlyWhenAutomationAndActorGuidanceAreOff() {
-        assertTrue(
-            AiTtsStoryboardHelper.shouldCombineFallbackRequest(
-                autoCreateTemporaryRoles = false,
-                autoAssignVoices = false,
-                capabilities = listOf("style_tags", "emotion")
-            )
-        )
-        assertFalse(
-            AiTtsStoryboardHelper.shouldCombineFallbackRequest(
-                autoCreateTemporaryRoles = true,
-                autoAssignVoices = false,
-                capabilities = emptyList()
-            )
-        )
-        assertFalse(
-            AiTtsStoryboardHelper.shouldCombineFallbackRequest(
-                autoCreateTemporaryRoles = false,
-                autoAssignVoices = false,
-                capabilities = listOf("performance_instruction")
-            )
-        )
+    fun fallbackRequestCombinesOnlyWhenActorGuidanceIsOff() {
+        assertTrue(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("style_tags", "emotion")))
+        assertFalse(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("scene_context")))
+        assertFalse(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("performance_instruction")))
     }
 
     @Test
@@ -427,48 +439,6 @@ class AiTtsStoryboardHelperTest {
     }
 
     @Test
-    fun explicitAdjacentAddressCorrectsUnknownSpeakerGender() {
-        val address = AiTtsStoryboardHelper.ModelUnitResult(
-            unitId = "u1",
-            roleType = "character",
-            characterName = "沈棠",
-            castRoleId = 7,
-            speakerGender = StoryboardSegment.SpeakerGender.FEMALE,
-            genderEvidence = StoryboardSegment.Evidence.EXPLICIT
-        )
-        val reply = AiTtsStoryboardHelper.ModelUnitResult(
-            unitId = "u2",
-            roleType = "character",
-            characterName = "小道童",
-            castRoleId = 3,
-            speakerGender = StoryboardSegment.SpeakerGender.UNKNOWN,
-            genderEvidence = StoryboardSegment.Evidence.UNKNOWN,
-            evidence = "提示语: 小道童高兴起来"
-        )
-        val units = listOf(
-            AiTtsStoryboardHelper.CandidateUnit(
-                unitId = "u1",
-                ranges = listOf(AiTtsStoryboardHelper.TextRange(paragraphIndex = 10)),
-                textPreview = "“小妹妹你以后会比任何人都漂亮。”"
-            ),
-            AiTtsStoryboardHelper.CandidateUnit(
-                unitId = "u2",
-                ranges = listOf(AiTtsStoryboardHelper.TextRange(paragraphIndex = 11)),
-                textPreview = "“真的吗？师父嫌我胖。”"
-            )
-        )
-
-        val result = AiTtsStoryboardHelper.applyAdjacentGenderEvidence(
-            assignments = listOf(address, reply),
-            targetUnits = units
-        ).last()
-
-        assertEquals(StoryboardSegment.SpeakerGender.FEMALE, result.speakerGender)
-        assertEquals(StoryboardSegment.Evidence.EXPLICIT, result.genderEvidence)
-        assertTrue(result.evidence.contains("小妹妹"))
-    }
-
-    @Test
     fun properNameCanNotRemainGuestIdentity() {
         assertEquals(
             StoryboardSegment.IdentityType.STABLE_CANDIDATE,
@@ -484,20 +454,6 @@ class AiTtsStoryboardHelperTest {
                 nameType = StoryboardSegment.NameType.GENERIC_LABEL
             )
         )
-    }
-
-    @Test
-    fun explicitNicknameOwnerIsRecoveredFromNarrationWithoutSpokenUnit() {
-        val mappings = AiTtsStoryboardHelper.findExplicitAliasMappings(
-            paragraphs = listOf(
-                AiTtsStoryboardHelper.ContextParagraph(0, "QQ上有一个添加信息，打开一看，青青子衿是谁？"),
-                AiTtsStoryboardHelper.ContextParagraph(1, "来源是群添加。"),
-                AiTtsStoryboardHelper.ContextParagraph(2, "到同学群看了下，哦，是沈言卿。")
-            ),
-            canonicalNames = listOf("陈升", "沈言卿", "赵文博")
-        )
-
-        assertEquals("沈言卿", mappings["青青子衿"])
     }
 
     @Test
@@ -567,19 +523,6 @@ class AiTtsStoryboardHelperTest {
         )
 
         assertTrue(links.isEmpty())
-    }
-
-    @Test
-    fun nicknameQuestionWithoutExplicitOwnerDoesNotGuessIdentity() {
-        val mappings = AiTtsStoryboardHelper.findExplicitAliasMappings(
-            paragraphs = listOf(
-                AiTtsStoryboardHelper.ContextParagraph(0, "青青子衿是谁？群里没人回答。"),
-                AiTtsStoryboardHelper.ContextParagraph(1, "沈言卿稍后也上线了。")
-            ),
-            canonicalNames = listOf("沈言卿")
-        )
-
-        assertTrue(mappings.isEmpty())
     }
 
     private fun explicitAliasResponse(characterId: Long): String = """

@@ -9,12 +9,11 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.TtsEngineRuntimeEntity
-import io.legado.app.help.config.AppConfig
+import io.legado.app.data.entities.TtsReadingProfile
 import io.legado.app.help.tts.packages.MicrosoftTtsBundleManager
 import io.legado.app.help.tts.packages.MicrosoftTtsCatalog
 import io.legado.app.help.tts.packages.MicrosoftTtsPackageStore
 import io.legado.app.help.tts.packages.encodeMicrosoftOfflineGraph
-import io.legado.app.model.ReadAloud
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.utils.putPrefString
@@ -50,7 +49,7 @@ class MicrosoftOfflineUpdateIntegrationTest {
         appDb.openHelper.writableDatabase
         appCtx.putPrefString(PreferKey.ttsEngineV2SettingsJson, "[]")
         resetSnapshots()
-        ReadAloud.httpTtsEngineV2 = null
+        clearTestPlayback()
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", false)
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "pause", true)
     }
@@ -62,7 +61,7 @@ class MicrosoftOfflineUpdateIntegrationTest {
 
     @After fun releaseState() {
         appDb.close()
-        ReadAloud.httpTtsEngineV2 = null
+        clearTestPlayback()
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", false)
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "pause", true)
         resetSnapshots()
@@ -78,9 +77,11 @@ class MicrosoftOfflineUpdateIntegrationTest {
             name = "个人离线语音", defaultSpeed = 39, defaultVolume = 68, defaultPitch = 42), false)
         appDb.ttsEngineRuntimeDao.upsert(TtsEngineRuntimeEntity(engineId = id, speed = 63, volume = 72, pitch = 41))
         TtsEngineStore.saveVoiceParams(id, kept.id, personal)
-        appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, id)
-        AppConfig.defaultNarratorTtsEngineId = id
-        AppConfig.defaultNarratorTtsVoiceId = kept.id
+        // 目录替身不包含真实运行时文件，模拟资源暂缺前用户已保留的选择。
+        appDb.ttsReadingProfileDao.apply {
+            save(TtsReadingProfile("", singleEngine = id, singleVoice = kept.id,
+                narratorEngine = id, narratorVoice = kept.id))
+        }
         val binding = BookCharacterTtsBinding(workKey = "offline_update", targetId = 1, engineId = id, voiceId = kept.id)
         appDb.bookCharacterDao.insertProfile(BookCharacterProfile(binding.workKey))
         appDb.bookCharacterDao.upsertTtsBinding(binding)
@@ -99,29 +100,21 @@ class MicrosoftOfflineUpdateIntegrationTest {
         assertEquals(72, updated.effectiveVolume())
         assertEquals(41, updated.effectivePitch())
         assertEquals(personal, updated.voiceParams[kept.id])
-        assertEquals(id, TtsEngineStore.activeEngineId())
-        assertEquals(id, AppConfig.defaultNarratorTtsEngineId)
-        assertEquals(kept.id, AppConfig.defaultNarratorTtsVoiceId)
+        assertEquals(VoiceSelection(id, kept.id), ReadAloudVoices.choice("", VoiceUse.SINGLE))
+        assertEquals(VoiceSelection(id, kept.id), ReadAloudVoices.choice("", VoiceUse.NARRATOR))
         assertEquals(binding, appDb.bookCharacterDao.getTtsBindings(binding.workKey).single())
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(binding))
+        assertFalse(catalogMissing(binding))
     }
 
-    @Test fun replacementKeepsBindingsParametersAndPreparedPlaybackWhileRemovingOldVoices() {
+    @Test fun replacingTheDirectoryKeepsTheSelectionEvenWhenTheRuntimeIsUnavailable() {
         TtsEngineStore.registerMicrosoftOffline(catalog(listOf(kept, other, removed)))
         val binding = personalize()
-        for (paused in listOf(false, true)) {
-            ReadAloud.httpTtsEngineV2 = TtsEngineStore.engine(id)
-            ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", true)
-            ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "pause", paused)
-            val updated = TtsEngineStore.registerMicrosoftOffline(catalog(listOf(other, kept), '2'))
-            assertEquals(setOf(kept.id, other.id), updated.effectiveVoices().map { it.id }.toSet())
-            assertNull(TtsEngineStore.voice(id, removed.id))
-            assertPersonalState(binding)
-            assertTrue(BaseReadAloudService.isRun)
-            assertEquals(paused, BaseReadAloudService.pause)
-            assertEquals(updated.offlineRevision, ReadAloud.httpTtsEngineV2?.offlineRevision)
-            assertEquals(setOf(kept.id, other.id), ReadAloud.httpTtsEngineV2?.effectiveVoices()?.map { it.id }?.toSet())
-        }
+        val updated = TtsEngineStore.registerMicrosoftOffline(catalog(listOf(other, kept), '2'))
+        assertEquals(setOf(kept.id, other.id), updated.effectiveVoices().map { it.id }.toSet())
+        assertNull(TtsEngineStore.voice(id, removed.id))
+        assertPersonalState(binding)
+        assertEquals(kept.id, appDb.ttsReadingProfileDao.profile("")!!.singleVoice)
+        assertNull(ReadAloudVoices.playback("", multi = false).engine)
     }
 
     @Test fun disabledEngineRemainsDisabledAndRemovedBindingBecomesUnavailable() {
@@ -132,8 +125,8 @@ class MicrosoftOfflineUpdateIntegrationTest {
         assertFalse(updated.enabled)
         assertEquals(kept.id, updated.activeVoiceId)
         TtsEngineStore.saveEngine(updated.copy(enabled = true), false)
-        assertTrue(ReadAloudTtsRouter.isBindingUnavailable(BookCharacterTtsBinding(engineId = id, voiceId = removed.id)))
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(BookCharacterTtsBinding(engineId = id, voiceId = kept.id)))
+        assertTrue(catalogMissing(BookCharacterTtsBinding(engineId = id, voiceId = removed.id)))
+        assertFalse(catalogMissing(BookCharacterTtsBinding(engineId = id, voiceId = kept.id)))
     }
 
     @Test fun committedThirteenToFourUpdateRecoversBeforeOrAfterCacheProjection() {

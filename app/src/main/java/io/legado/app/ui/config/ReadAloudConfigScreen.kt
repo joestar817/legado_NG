@@ -23,7 +23,7 @@ import io.legado.app.ui.design.components.compose.NgSettingsItem
 import io.legado.app.ui.design.components.compose.NgSettingsSectionLabel
 
 internal data class ReadAloudConfigScreenState(
-    val multiRoleEngineSummary: String = "",
+    val voices: VoiceSettingsState? = null,
     val showListeningCapsuleOnMain: Boolean = false,
     val mediaButtonOnExit: Boolean = true,
     val readAloudByMediaButton: Boolean = false,
@@ -34,8 +34,8 @@ internal data class ReadAloudConfigScreenState(
 internal fun ReadAloudConfigScreen(
     state: ReadAloudConfigScreenState,
     onOpenTtsEngine: () -> Unit,
-    onOpenMultiRoleEngine: () -> Unit,
-    onOpenDefaultVoice: () -> Unit,
+    onChooseSingle: () -> Unit,
+    onOpenMulti: () -> Unit,
     onOpenBgm: () -> Unit,
     onShowListeningCapsuleOnMainChanged: (Boolean) -> Unit,
     onMediaButtonOnExitChanged: (Boolean) -> Unit,
@@ -58,22 +58,26 @@ internal fun ReadAloudConfigScreen(
                 onClick = onOpenTtsEngine
             )
             ReadAloudConfigEntry(
-                title = stringResource(R.string.multi_role_tts_engine),
-                summary = state.multiRoleEngineSummary,
-                icon = painterResource(R.drawable.ic_groups),
-                onClick = onOpenMultiRoleEngine
-            )
-            ReadAloudConfigEntry(
-                title = stringResource(R.string.default_tts_voice),
-                summary = stringResource(R.string.default_tts_voice_summary),
-                icon = painterResource(R.drawable.ic_tts_tab_voice),
-                onClick = onOpenDefaultVoice
-            )
-            ReadAloudConfigEntry(
                 title = stringResource(R.string.bgm_title),
                 summary = stringResource(R.string.bgm_library_summary),
                 icon = rememberVectorPainter(Icons.Rounded.MusicNote),
                 onClick = onOpenBgm
+            )
+        }
+
+        NgSettingsSectionLabel(stringResource(R.string.ng_default_dubbing))
+        NgSettingsGroup {
+            ReadAloudConfigEntry(
+                title = stringResource(R.string.ng_single_reading),
+                summary = state.voices?.single.orEmpty(),
+                icon = painterResource(R.drawable.ic_tts_tab_voice),
+                onClick = onChooseSingle,
+            )
+            ReadAloudConfigEntry(
+                title = stringResource(R.string.ng_multi_reading),
+                summary = state.voices?.multiSummary.orEmpty(),
+                icon = painterResource(R.drawable.ic_groups),
+                onClick = onOpenMulti,
             )
         }
 
@@ -112,6 +116,36 @@ internal fun ReadAloudConfigScreen(
 }
 
 @Composable
+internal fun MultiReadAloudConfigScreen(
+    voices: VoiceSettingsState?,
+    onChooseRoleEngine: () -> Unit,
+    onChooseNarrator: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 16.dp, bottom = 24.dp)
+    ) {
+        NgSettingsGroup {
+            ReadAloudConfigEntry(
+                title = stringResource(R.string.speak_engine),
+                summary = voices?.roleEngine.orEmpty(),
+                icon = painterResource(R.drawable.ic_ai_capability_tts),
+                onClick = onChooseRoleEngine,
+            )
+            ReadAloudConfigEntry(
+                title = stringResource(R.string.ng_default_narrator),
+                summary = voices?.narrator.orEmpty(),
+                icon = painterResource(R.drawable.ic_character_voice_outline),
+                onClick = onChooseNarrator,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ReadAloudConfigSwitchEntry(
     title: String,
     summary: String,
@@ -136,7 +170,7 @@ private fun ReadAloudConfigSwitchEntry(
 }
 
 @Composable
-private fun ReadAloudConfigEntry(
+internal fun ReadAloudConfigEntry(
     title: String,
     summary: String,
     icon: Painter,

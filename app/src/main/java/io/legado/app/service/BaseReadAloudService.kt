@@ -705,13 +705,7 @@ abstract class BaseReadAloudService : BaseService(),
         )
     }
 
-    data class TtsRouteWarning(
-        val bookUrl: String?,
-        val engineId: String,
-        val engineName: String,
-        val reason: String,
-        val fallbackName: String
-    )
+    data class TtsRouteWarning(val bookUrl: String?)
 
     private fun prevP() {
         if (nowSpeak > 0) {

@@ -5,15 +5,27 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.BookCharacter
+import io.legado.app.data.entities.BookCharacterTtsBinding.BindingMode
+import io.legado.app.data.entities.BookCharacterTtsBinding.Slot
+import io.legado.app.data.entities.VoiceRef
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsBindingPolicy
-import io.legado.app.help.tts.TtsEngineSetting
+import io.legado.app.help.tts.BookTtsCastingCoordinator
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.VoiceSelection
+import io.legado.app.help.tts.VoiceUse
+import io.legado.app.help.tts.appliesToRoleEngine
+import io.legado.app.help.tts.voiceRef
+import io.legado.app.help.tts.voiceWorkKey
 import io.legado.app.help.tts.TtsEngineStore
+import io.legado.app.model.ReadBook
 import io.legado.app.model.ReadAloud
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.config.TtsVoiceSelectionSheet
+import io.legado.app.ui.config.VoiceSettingsState
+import io.legado.app.ui.config.TtsVoiceMenuAction
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
@@ -22,102 +34,119 @@ import kotlinx.coroutines.withContext
 internal fun FragmentActivity.showBookCharacterVoiceSheet(
     title: String,
     target: BookCharacterTtsBinding,
-    binding: BookCharacterTtsBinding?,
     onCatalogRefreshed: () -> Unit,
     resolveTarget: (() -> BookCharacterTtsBinding?)? = null,
 ) {
-    val narrator = target.targetType == BookCharacterTtsBinding.TargetType.NARRATOR
-    val selected = binding?.takeIf { narrator || it.engineId == AppConfig.multiRoleTtsEngineId }
-    val database = appDb
-    val dao = database.bookCharacterDao
-
-    fun changeBinding(message: Int, write: () -> Boolean) {
-        lifecycleScope.launch {
-            if (!withContext(IO) { write() }) return@launch
-            toastOnUi(getString(message))
-            refreshRunningReadAloud()
+    val key = target.workKey
+    val dao = appDb.bookCharacterDao
+    lifecycleScope.launch {
+        val (roleEngineId, records) = withContext(IO) {
+            ReadAloudVoices.settings(key).roleEngineId to dao.getTtsBindings(key).filter {
+                it.targetId == target.targetId && it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE
+            }
         }
-    }
+        val fixed = records.firstOrNull { it.slot == Slot.ALL }
+        val active = if (fixed != null) listOf(fixed) else records.filter { it.appliesToRoleEngine(roleEngineId) }
+        val selected = records.roleVoiceSummaries(
+            BookTtsAutomationConfig.stagedVoicesEnabled(key), roleEngineId,
+        )[target.targetId]?.choices.orEmpty().filterNot { it.pending }.mapNotNullTo(hashSetOf()) { it.voiceRef }
+        val restorable = active.filter { it.pending && it.voiceRef != null }
 
-    fun selectVoice(engineId: String, voiceId: String?, bindingMode: String) {
-        changeBinding(R.string.character_tts_binding_saved) {
-            database.runInTransaction<Boolean> {
-                val voiceTarget = if (resolveTarget == null) target else resolveTarget()
-                if (voiceTarget == null) return@runInTransaction false
-                if (voiceTarget.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE) {
-                    val role = dao.getTtsCastRole(voiceTarget.targetId)
-                    if (role == null || role.ignored || role.workKey != voiceTarget.workKey) {
-                        return@runInTransaction false
+        fun change(refs: Set<VoiceRef>, write: (BookCharacterTtsBinding) -> Unit) {
+            lifecycleScope.launch {
+                val saved = withContext(IO) {
+                    val engines = TtsEngineStore.engines()
+                    if (refs.any { VoiceSelection(it.engineId, it.voiceId).resolve(engines, VoiceUse.NARRATOR) == null }) {
+                        return@withContext false
+                    }
+                    appDb.runInTransaction<Boolean> {
+                        val current = if (resolveTarget == null) target else resolveTarget()
+                        val role = current?.let { dao.getTtsCastRole(it.targetId) }
+                        if (current == null || role == null || role.ignored || role.workKey != key ||
+                            target.targetId != 0L && current.targetId != target.targetId
+                        ) return@runInTransaction false
+                        val rows = dao.getTtsBindings(key).filter { it.targetId == current.targetId &&
+                            it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE }
+                        if (rows.firstOrNull { it.slot == Slot.ALL } != fixed ||
+                            refs.isNotEmpty() && !rows.containsAll(restorable)
+                        ) return@runInTransaction false
+                        write(current)
+                        true
                     }
                 }
-                val previousEngine = selected?.engineId?.takeIf { narrator && it.isNotBlank() } ?: engineId
-                val current = dao.getTtsBindings(voiceTarget.workKey).firstOrNull {
-                    it.targetType == voiceTarget.targetType && it.targetId == voiceTarget.targetId &&
-                        it.engineId == previousEngine
-                }
-                if (previousEngine != engineId) {
-                    dao.deleteTtsBinding(voiceTarget.workKey, voiceTarget.targetType, voiceTarget.targetId, previousEngine)
-                }
-                dao.upsertTtsBinding((current ?: voiceTarget).withSelectedVoice(engineId, voiceId, bindingMode))
-                true
+                if (saved) {
+                    toastOnUi(R.string.character_tts_binding_saved)
+                    refreshRunningReadAloud(key)
+                } else toastOnUi("配音已变更或声音不可用，请重新选择")
+                onCatalogRefreshed()
             }
         }
-    }
 
-    TtsVoiceSelectionSheet(
-        context = this,
-        lifecycleScope = lifecycleScope,
-        title = title,
-        searchHint = getString(R.string.default_tts_voice_search),
-        emptyText = getString(R.string.character_tts_no_voice_options),
-        engines = {
-            if (narrator) {
-                TtsEngineStore.engines().filter { it.enabled }
-            } else {
-                listOfNotNull(
-                    TtsEngineStore.engine(AppConfig.multiRoleTtsEngineId)
-                        ?.takeIf { it.isSelectable && it.usesGeneratedAudio }
-                )
+        val options = buildList<TtsVoiceMenuAction> {
+            if (fixed != null) {
+                val label = if (fixed.bindingMode == BindingMode.INHERIT) {
+                    R.string.character_tts_cancel_narrator
+                } else {
+                    R.string.character_tts_restore_auto
+                }
+                add(TtsVoiceMenuAction(
+                    R.id.menu_character_restore_auto, label, R.drawable.ic_menu_tabler_restore
+                ) {
+                    change(emptySet()) { dao.deleteTtsBinding(key, it.targetType, it.targetId, fixed.engineId) }
+                })
             }
-        },
-        isSelected = { option ->
-            val voiceId = selected?.voiceId
-            selected?.engineId == option.engine.id &&
-                if (option.systemDefault) voiceId.isNullOrBlank() else voiceId == option.voice.id
-        },
-        onSelect = { option ->
-            selectVoice(
-                engineId = option.engine.id,
-                voiceId = option.voice.id.takeUnless { option.systemDefault },
-                bindingMode = BookCharacterTtsBinding.BindingMode.MANUAL,
-            )
-        },
-        beforePreview = {
-            if (BaseReadAloudService.isPlay()) ReadAloud.pause(this)
-        },
-        onCatalogRefreshed = onCatalogRefreshed,
-        titleAction = selected?.let { current ->
-            when (target.targetType) {
-                BookCharacterTtsBinding.TargetType.NARRATOR,
-                BookCharacterTtsBinding.TargetType.DIALOGUE_MALE,
-                BookCharacterTtsBinding.TargetType.DIALOGUE_FEMALE -> {
-                    getString(R.string.clear) to {
-                        changeBinding(R.string.character_tts_binding_cleared) {
-                            dao.deleteTtsBinding(target.workKey, target.targetType, target.targetId, current.engineId)
-                            true
+            if (restorable.isNotEmpty()) {
+                add(TtsVoiceMenuAction(
+                    R.id.menu_character_restore_voice, R.string.character_tts_restore_voice, R.drawable.ic_menu_tabler_history
+                ) {
+                    change(restorable.mapNotNullTo(hashSetOf()) { it.voiceRef }) {
+                        restorable.forEach { row ->
+                            dao.upsertTtsBinding(row.copy(pending = false, updatedAt = System.currentTimeMillis()))
                         }
                     }
-                }
-                else -> {
-                    getString(R.string.character_tts_use_dialogue_fallback) to useDialogueFallback@{
-                        val engineId = AppConfig.multiRoleTtsEngineId?.takeIf { it.isNotBlank() }
-                            ?: return@useDialogueFallback
-                        selectVoice(engineId, null, BookCharacterTtsBinding.BindingMode.INHERIT)
+                })
+            }
+            if (fixed == null && active.any { it.pending }) {
+                add(TtsVoiceMenuAction(
+                    R.id.menu_character_rematch, R.string.character_tts_rematch, R.drawable.ic_menu_tabler_arrows_exchange
+                ) {
+                    lifecycleScope.launch {
+                        val result = runCatching {
+                            withContext(IO) { BookTtsCastingCoordinator.reassignTemporaryRoles(key, target.targetId) }
+                        }
+                        result.onSuccess {
+                            toastOnUi(getString(R.string.character_reassign_done, it))
+                            if (it > 0) refreshRunningReadAloud(key)
+                        }.onFailure { toastOnUi(it.localizedMessage) }
                     }
-                }
+                })
+            }
+            if (fixed?.bindingMode != BindingMode.INHERIT) {
+                add(TtsVoiceMenuAction(
+                    R.id.menu_character_narrator_reads, R.string.character_tts_narrator_reads, R.drawable.ic_menu_tabler_microphone
+                ) {
+                    change(emptySet()) { dao.upsertTtsBinding(it.withSelectedVoice("", null, BindingMode.INHERIT)) }
+                })
             }
         }
-    ).show()
+        TtsVoiceSelectionSheet(
+            context = this@showBookCharacterVoiceSheet, lifecycleScope = lifecycleScope,
+            title = title,
+            emptyText = "请先启用支持角色配音的引擎和发音人",
+            engines = { TtsEngineStore.engines().filter { it.isSelectable && it.usesGeneratedAudio } },
+            isSelected = { it.ref in selected },
+            preferredEngineId = roleEngineId,
+            onSelect = { option ->
+                change(setOf(option.ref)) {
+                    dao.upsertTtsBinding((fixed ?: it).withSelectedVoice(
+                        option.engine.id, option.voice.id, BindingMode.MANUAL
+                    ))
+                }
+            },
+            beforePreview = { if (BaseReadAloudService.isPlay()) ReadAloud.pause(this@showBookCharacterVoiceSheet) },
+            onCatalogRefreshed = onCatalogRefreshed, menuActions = options
+        ).show()
+    }
 }
 
 internal fun BookCharacterTtsBinding.withSelectedVoice(
@@ -129,95 +158,120 @@ internal fun BookCharacterTtsBinding.withSelectedVoice(
     engineId = engineId,
     voiceId = voiceId,
     bindingMode = bindingMode,
+    slot = Slot.ALL,
+    pending = false,
+    archived = "",
     createdAt = createdAt.takeIf { it > 0L } ?: now,
     updatedAt = now,
 )
 
-internal fun Context.refreshRunningReadAloud() {
-    if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
+internal fun Context.refreshRunningReadAloud(workKey: String) {
+    if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole && ReadBook.book?.voiceWorkKey == workKey) {
         ReadAloud.refreshTtsRoute(this)
     }
 }
 
+internal data class RoleVoiceSummary(
+    val binding: BookCharacterTtsBinding?,
+    val voiceCount: Int,
+    val choices: List<BookCharacterTtsBinding>
+)
+
+/** 列表没有播放坐标。全书手选优先，仅汇总当前角色引擎对应的自动配音。 */
+internal fun List<BookCharacterTtsBinding>.roleVoiceSummaries(
+    staged: Boolean,
+    roleEngineId: String?,
+): Map<Long, RoleVoiceSummary> =
+    asSequence().filter { it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE && it.archived.isEmpty() }
+        .filter { it.appliesToRoleEngine(roleEngineId) }
+        .filter { staged || it.slot == Slot.ALL || it.slot == Slot.BASE }
+        .groupBy { it.targetId }
+        .mapValues { (_, rows) ->
+            val fixed = rows.firstOrNull { it.slot == Slot.ALL }
+            if (fixed != null) return@mapValues RoleVoiceSummary(fixed, 1, listOf(fixed))
+            val choices = rows.filter { it.voiceRef != null }.distinctBy { it.voiceRef }
+            RoleVoiceSummary(choices.singleOrNull(), choices.size, rows)
+        }
+
 internal data class BookCharacterVoiceCatalog(
     val loaded: Boolean = false,
-    val engines: Map<String, TtsEngineSetting> = emptyMap(),
-    val enabledVoiceIds: Map<String, Set<String>> = emptyMap(),
-    val voiceNames: Map<Pair<String, String>, String> = emptyMap(),
-    val activeEngineId: String? = null,
+    val narrator: String = "",
+    val roleEngineId: String? = null,
+    val names: Map<VoiceRef, String> = emptyMap(),
+    val engineNames: Map<String, String> = emptyMap(),
+    val enabled: Map<String, Set<String>> = emptyMap()
 ) {
-    fun roleVoiceName(context: Context, binding: BookCharacterTtsBinding?, gender: String): String {
-        if (binding?.bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) {
-            return context.fallbackVoiceName(gender)
+    fun rosterVoiceLines(context: Context, summary: RoleVoiceSummary?): List<String> {
+        if (!loaded || summary == null || summary.choices.size <= 1) {
+            return listOf(context.getString(R.string.character_tts_speaker_summary, roleVoiceName(context, summary)))
         }
-        if (!loaded) {
-            return bindingVoiceName(context, binding) ?: context.fallbackVoiceName(gender)
-        }
-        val engine = binding?.let { engines[it.engineId] }?.takeIf { it.isSelectable }
-        val usableVoiceIds = engine?.let { enabledVoiceIds[it.id] }.orEmpty()
-        return when (BookTtsBindingPolicy.autoState(binding, usableVoiceIds)) {
-            BookTtsBindingPolicy.AutoState.PENDING -> context.pendingVoiceName(gender)
-            BookTtsBindingPolicy.AutoState.PROVISIONAL -> context.getString(
-                R.string.character_tts_provisional_voice,
-                bindingVoiceName(context, binding) ?: context.pendingVoiceName(gender)
-            )
-            BookTtsBindingPolicy.AutoState.STABLE,
-            BookTtsBindingPolicy.AutoState.PROTECTED ->
-                bindingVoiceName(context, binding) ?: context.fallbackVoiceName(gender)
+        // 按年龄展示实际分配，保留共用同一发音人的阶段，单独标明未指定年龄的对白。
+        return summary.choices.sortedBy { stageLabels.keys.indexOf(it.slot) }.map { row ->
+            val stage = context.getString(stageLabels[row.slot] ?: R.string.character_tts_stage_base)
+            val voice = voiceLabel(context, row, includeEngine = false)
+            "$stage · $voice"
         }
     }
 
-    fun bindingVoiceName(context: Context, binding: BookCharacterTtsBinding?): String? {
-        binding ?: return null
-        if (binding.bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) return null
-        val voiceId = binding.voiceId
-        return if (voiceId.isNullOrBlank()) {
-            context.getString(R.string.character_tts_system_default_voice)
-        } else {
-            voiceNames[binding.engineId to voiceId] ?: voiceId
+    fun roleVoiceName(context: Context, summary: RoleVoiceSummary?): String {
+        if (!loaded) return "正在读取…"
+        if (summary == null) return context.getString(R.string.character_tts_pending_generic)
+        if (summary.choices.any { it.pending }) return context.getString(R.string.character_tts_confirm_voice)
+        if (summary.choices.any { it.voiceRef != null && it.voiceRef !in names }) {
+            return context.getString(R.string.character_tts_unavailable)
+        }
+        if (summary.voiceCount > 1) {
+            return context.getString(R.string.character_tts_staged_summary, summary.voiceCount)
+        }
+        val row = summary.binding ?: return context.getString(R.string.character_tts_pending_generic)
+        return voiceLabel(context, row, includeEngine = true)
+    }
+
+    private fun voiceLabel(context: Context, row: BookCharacterTtsBinding, includeEngine: Boolean): String {
+        if (row.pending) return context.getString(R.string.character_tts_pending_generic)
+        if (row.bindingMode == BindingMode.INHERIT) return context.getString(R.string.character_tts_narrator_reads)
+        val ref = row.voiceRef ?: return context.getString(R.string.character_tts_pending_generic)
+        val voice = names[ref] ?: return context.getString(R.string.character_tts_unavailable)
+        val name = if (includeEngine) engineNames[row.engineId]?.let { "$voice · $it" } ?: voice else voice
+        return when (BookTtsBindingPolicy.autoState(row, enabled[row.engineId].orEmpty())) {
+            BookTtsBindingPolicy.AutoState.PENDING -> context.getString(R.string.character_tts_pending_generic)
+            BookTtsBindingPolicy.AutoState.PROVISIONAL -> context.getString(R.string.character_tts_provisional_voice, name)
+            BookTtsBindingPolicy.AutoState.STABLE -> name
+            BookTtsBindingPolicy.AutoState.PROTECTED -> "全书固定 · $name"
         }
     }
 
     companion object {
-        fun load(): BookCharacterVoiceCatalog = fromEngines(
-            TtsEngineStore.engines(),
-            TtsEngineStore.activeEngineId().takeIf { it.isNotBlank() }
+        private val stageLabels = mapOf(
+            "child" to R.string.character_tts_stage_child,
+            "teen" to R.string.character_tts_stage_teen,
+            "young_adult" to R.string.character_tts_stage_young_adult,
+            "middle_aged" to R.string.character_tts_stage_middle_aged,
+            "older_adult" to R.string.character_tts_stage_older_adult,
+            Slot.BASE to R.string.character_tts_stage_base,
         )
 
-        fun loadMultiRole(): BookCharacterVoiceCatalog =
-            fromEngines(listOfNotNull(TtsEngineStore.engine(AppConfig.multiRoleTtsEngineId)), null)
-
-        private fun fromEngines(
-            engines: List<TtsEngineSetting>,
-            activeEngineId: String?,
-        ) = BookCharacterVoiceCatalog(
-            loaded = true,
-            engines = engines.associateBy { it.id },
-            enabledVoiceIds = engines.associate { engine ->
-                engine.id to engine.enabledVoices().mapTo(mutableSetOf()) { it.id }
-            },
-            voiceNames = engines.flatMap { engine ->
-                engine.effectiveVoices().map { voice ->
-                    (engine.id to voice.id) to voice.name
+        suspend fun load(key: String): BookCharacterVoiceCatalog {
+            val settings = ReadAloudVoices.prepare(key, multi = true)
+            val engines = TtsEngineStore.engines()
+            val labels = VoiceSettingsState.from(settings, engines)
+            val names = mutableMapOf<VoiceRef, String>()
+            val enabled = mutableMapOf<String, Set<String>>()
+            engines.filter { it.isSelectable && it.usesGeneratedAudio }.forEach { engine ->
+                val voices = engine.enabledVoices()
+                enabled[engine.id] = voices.mapTo(hashSetOf()) { it.id }
+                voices.forEach { voice ->
+                    names[VoiceRef(engine.id, voice.id)] = voice.name
                 }
-            }.toMap(),
-            activeEngineId = activeEngineId,
-        )
+            }
+            return BookCharacterVoiceCatalog(
+                loaded = true,
+                narrator = labels.narrator,
+                roleEngineId = settings.roleEngineId,
+                names = names,
+                engineNames = engines.associate { it.id to it.name },
+                enabled = enabled
+            )
+        }
     }
 }
-
-private fun Context.fallbackVoiceName(gender: String): String = getString(
-    when (gender) {
-        BookCharacter.Gender.MALE -> R.string.character_tts_fallback_male
-        BookCharacter.Gender.FEMALE -> R.string.character_tts_fallback_female
-        else -> R.string.character_tts_fallback_generic
-    }
-)
-
-private fun Context.pendingVoiceName(gender: String): String = getString(
-    when (gender) {
-        BookCharacter.Gender.MALE -> R.string.character_tts_pending_male
-        BookCharacter.Gender.FEMALE -> R.string.character_tts_pending_female
-        else -> R.string.character_tts_pending_generic
-    }
-)

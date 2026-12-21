@@ -8,7 +8,15 @@ import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
-import io.legado.app.help.tts.ReadAloudTtsRouter
+import io.legado.app.help.tts.catalogMissing
+import io.legado.app.help.tts.clearTestPlayback
+import io.legado.app.help.tts.testSingleVoice
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.VoiceSelection
+import io.legado.app.help.tts.VoiceUse
+import io.legado.app.help.tts.voiceWorkKey
+import io.legado.app.data.entities.Book
+import io.legado.app.model.ReadBook
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsScriptEngineClient
 import io.legado.app.help.tts.TtsVoice
@@ -71,7 +79,7 @@ class TtsResourceUpdateIntegrationTest {
 
     @After fun releaseDatabase() {
         appDb.close()
-        ReadAloud.httpTtsEngineV2 = null
+        clearTestPlayback()
     }
 
     private fun script(version: Int, tail: String = "") = """
@@ -161,12 +169,12 @@ class TtsResourceUpdateIntegrationTest {
         val playback = TtsVoicePlaybackParams(1.2f, 0.8f, 1.1f)
         TtsEngineStore.saveRuntimeParams(engineId, 63, 72, 41)
         TtsEngineStore.saveVoiceParams(engineId, "voice-a", playback)
-        TtsEngineStore.selectEngine(engineId)
+        testSingleVoice(engineId, "voice-a")
         val binding = BookCharacterTtsBinding(workKey = "work_$suffix", targetId = 1,
             engineId = engineId, voiceId = "voice-a")
         appDb.bookCharacterDao.insertProfile(BookCharacterProfile(binding.workKey))
         appDb.bookCharacterDao.upsertTtsBinding(binding)
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(binding))
+        assertFalse(catalogMissing(binding))
         val oldCacheKey = TtsScriptEngineClient.audioCacheKey(requireNotNull(TtsEngineStore.engine(engineId)), "测试")
 
         val v2 = entry(2)
@@ -178,7 +186,7 @@ class TtsResourceUpdateIntegrationTest {
         val updated = requireNotNull(TtsEngineStore.engine(engineId))
         assertEquals(v2.item.payload.sha256, ResourceProtocol.hash(updated.script.toByteArray()))
         assertTrue(updated.enabled)
-        assertEquals(engineId, TtsEngineStore.activeEngineId())
+        assertEquals(engineId, ReadAloudVoices.choice("", VoiceUse.SINGLE).engineId)
         assertEquals("voice-a", updated.activeVoiceId)
         assertEquals(listOf("voice-b"), updated.disabledVoiceIds)
         assertEquals(mapOf("token" to "personal"), updated.optionValues)
@@ -187,7 +195,7 @@ class TtsResourceUpdateIntegrationTest {
         assertEquals(41, updated.effectivePitch())
         assertEquals(playback, updated.voiceParams["voice-a"])
         assertEquals(binding, appDb.bookCharacterDao.getTtsBindings(binding.workKey).single())
-        assertFalse("the persisted character binding must still resolve", ReadAloudTtsRouter.isBindingUnavailable(binding))
+        assertFalse("the persisted character binding must still resolve", catalogMissing(binding))
         assertEquals("keep", updated.effectiveVoices().first { it.id == "voice-a" }.extra?.get("marker")?.asString)
         assertEquals("https://example.org/v2/voice-a/63/personal", TtsScriptEngineClient.buildSynthesisRequest(updated, "测试").url)
         assertNotEquals(oldCacheKey, TtsScriptEngineClient.audioCacheKey(updated, "测试"))
@@ -221,7 +229,7 @@ class TtsResourceUpdateIntegrationTest {
         assertEquals("voice-a", afterCancel.activeVoiceId)
         assertEquals(mapOf("token" to "personal"), afterCancel.optionValues)
         assertEquals(binding, appDb.bookCharacterDao.getTtsBindings(binding.workKey).single())
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(binding))
+        assertFalse(catalogMissing(binding))
         assertEquals(beforeCancel.target, record().target)
         assertEquals(beforeCancel.baseline, record().baseline)
         assertEquals(1L, record().entry.item.versionCode)
@@ -243,7 +251,7 @@ class TtsResourceUpdateIntegrationTest {
         assertEquals("voice-a", afterReplacement.activeVoiceId)
         assertEquals(mapOf("token" to "personal"), afterReplacement.optionValues)
         assertEquals(binding, appDb.bookCharacterDao.getTtsBindings(binding.workKey).single())
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(binding))
+        assertFalse(catalogMissing(binding))
         assertEquals(engineId, record().target)
         assertEquals(ResourceProtocol.hash(script(2).toByteArray()), record().baseline)
     }
@@ -274,23 +282,27 @@ class TtsResourceUpdateIntegrationTest {
         TtsEngineStore.upsertVoiceList(engineId, listOf(TtsVoice("voice-a", "A")), false)
         val otherId = "other_$suffix"
         TtsEngineStore.saveEngine(narrator.copy(id = otherId), false)
-        TtsEngineStore.selectEngine(otherId)
+        TtsEngineStore.upsertVoiceList(otherId, listOf(TtsVoice("01", "B")), false)
+        val book = Book(bookUrl = "test", name = "配音测试", author = "测试")
+        val previous = ReadBook.book
+        ReadBook.book = book
+        testSingleVoice(otherId, "01")
+        ReadAloudVoices.chooseRoleEngine(book.voiceWorkKey, engineId)
         AppConfig.readAloudScenarioMode = 1
-        AppConfig.defaultNarratorTtsEngineId = engineId
-        AppConfig.defaultNarratorTtsVoiceId = "voice-a"
+        ReadAloudVoices.choose("", VoiceUse.NARRATOR, VoiceSelection(engineId, "voice-a"))
         try {
             ReadAloud.refreshReadAloudClass()
-            assertEquals(otherId, ReadAloud.preparedTtsEngineV2.id)
+            assertEquals(otherId, ReadAloudVoices.choice("", VoiceUse.SINGLE).engineId)
             assertEquals(engineId, ReadAloud.httpTtsEngineV2?.id)
             val v2 = entry(2)
             publish(v2)
             assertEquals("已加入资源库", install(v2).message)
             assertEquals(script(2), ReadAloud.httpTtsEngineV2?.script)
-            assertEquals(otherId, ReadAloud.preparedTtsEngineV2.id)
+            assertEquals(otherId, ReadAloudVoices.choice("", VoiceUse.SINGLE).engineId)
         } finally {
             AppConfig.readAloudScenarioMode = 0
-            AppConfig.defaultNarratorTtsEngineId = null
-            AppConfig.defaultNarratorTtsVoiceId = null
+            ReadBook.book = previous
+            ReadAloudVoices.choose("", VoiceUse.NARRATOR, null)
             ReadAloud.refreshReadAloudClass()
         }
     }

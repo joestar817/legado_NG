@@ -91,13 +91,14 @@ internal fun TtsEngineSelectionDrawerContent(
     contentCardStyle: NgDrawerContentCardStyle = NgDrawerContentCardStyle.LEGACY,
     onSelect: (TtsEngineSetting) -> Unit,
     onClear: (() -> Unit)? = null,
+    clearLabel: String = "清除选择",
 ) {
     val drawerHeight = (LocalConfiguration.current.screenHeightDp * 0.70f).dp
     var query by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     val filteredEngines = engines.filter { engine ->
-        engine.isSelectable && (query.isBlank() || engine.name.contains(query.trim(), ignoreCase = true))
+        engine.isSelectable && engine.usesGeneratedAudio && (query.isBlank() || engine.name.contains(query.trim(), ignoreCase = true))
     }
     BackHandler(enabled = searchExpanded) {
         searchExpanded = false
@@ -126,7 +127,7 @@ internal fun TtsEngineSelectionDrawerContent(
                 } else {
                     null
                 },
-                actionContentDescription = "清除选择",
+                actionContentDescription = clearLabel,
                 onActionClick = onClear.takeIf { !selectedEngineId.isNullOrBlank() },
                 secondaryActionIconRes = R.drawable.ic_search,
                 secondaryActionContentDescription = if (searchExpanded) "收起搜索" else "搜索",
@@ -190,6 +191,7 @@ class TtsEngineSelectionSheet(
     private val selectedEngineId: String?,
     private val onSelect: (TtsEngineSetting) -> Unit,
     private val onClear: (() -> Unit)? = null,
+    private val clearLabel: String = "清除选择",
     loading: Boolean = false,
 ) {
     private var dialog: BottomSheetDialog? = null
@@ -226,6 +228,7 @@ class TtsEngineSelectionSheet(
                             onSelect(engine)
                             dismiss()
                         },
+                        clearLabel = clearLabel,
                         onClear = onClear?.let { clear ->
                             {
                                 clear()

@@ -89,9 +89,9 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
                     else -> replaceFragment<AiConfigFragment>(configTag)
                 }
             }
-            ConfigTag.READ_ALOUD_CONFIG -> replaceFragment<ReadAloudConfigFragment>(configTag)
+            ConfigTag.READ_ALOUD_CONFIG,
+            ConfigTag.MULTI_READ_ALOUD_CONFIG -> replaceFragment<ReadAloudConfigFragment>(configTag)
             ConfigTag.TTS_ENGINE_CONFIG -> replaceFragment<TtsEngineConfigFragment>(configTag)
-            ConfigTag.DEFAULT_TTS_VOICE_CONFIG -> replaceFragment<DefaultTtsVoiceConfigFragment>(configTag)
             ConfigTag.THEME_MANAGER -> replaceFragment<ThemeManagerFragment>(configTag)
             ConfigTag.BACKUP_CONFIG -> replaceFragment<BackupConfigFragment>(configTag)
             ConfigTag.COVER_CONFIG -> replaceFragment<CoverConfigFragment>(configTag)
@@ -159,7 +159,6 @@ class ConfigActivity : VMBaseActivity<ActivityConfigBinding, ConfigViewModel>() 
             is ServiceConfigFragment,
             is AiConfigMenuFragment,
             is ReadAloudConfigFragment,
-            is DefaultTtsVoiceConfigFragment,
             is ThemeColorConfigFragment -> true
             is TtsEngineConfigFragment -> fragment.usesFloatingSettingsTitleBar()
             else -> false

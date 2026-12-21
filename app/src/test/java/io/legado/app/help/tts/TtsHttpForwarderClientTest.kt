@@ -598,14 +598,16 @@ class TtsHttpForwarderClientTest {
     }
 
     @Test
-    fun microsoftTranslatorIsDefaultRegardlessOfSavedListOrder() {
-        val edge = scriptEngineFromAssetFile("next_edge_proxy.js").copy(enabled = true)
-        val translator = scriptEngineFromAssetFile("microsoft_translator.js")
-        val engines = listOf(edge, translator)
-
-        assertEquals(translator.id, TtsEngineStore.resolveActiveEngine(engines, null)?.id)
-        assertEquals(translator.id, TtsEngineStore.resolveActiveEngine(engines, "deleted")?.id)
-        assertEquals(edge.id, TtsEngineStore.resolveActiveEngine(engines, edge.id)?.id)
+    fun explicitVoicesDoNotDependOnCatalogOrder() {
+        val translator = scriptEngineFromAssetFile("microsoft_translator.js").copy(
+            enabled = true, voices = listOf(TtsVoice("01", "云希"))
+        )
+        val other = translator.copy(id = "other")
+        val selection = VoiceSelection(translator.id, "01")
+        val resolved = selection.resolve(listOf(other, translator), VoiceUse.NARRATOR)
+        assertEquals(translator.id, resolved?.id)
+        assertEquals("01", resolved?.activeVoiceId)
+        assertNull(selection.resolve(listOf(other), VoiceUse.NARRATOR))
     }
 
     @Test
@@ -670,16 +672,16 @@ class TtsHttpForwarderClientTest {
     }
 
     @Test
-    fun unavailableMicrosoftTranslatorDoesNotOverrideEnabledEngines() {
-        val edge = scriptEngineFromAssetFile("next_edge_proxy.js").copy(enabled = true)
-        val translator = scriptEngineFromAssetFile("microsoft_translator.js").copy(enabled = false)
-
-        assertEquals(
-            edge.id,
-            TtsEngineStore.resolveActiveEngine(listOf(edge, translator), translator.id)?.id
+    fun disabledAndRemovedChoicesStayUnavailable() {
+        val engine = scriptEngineFromAssetFile("microsoft_translator.js").copy(
+            enabled = true, voices = listOf(TtsVoice("01", "云希"))
         )
-        assertEquals(edge.id, TtsEngineStore.resolveActiveEngine(listOf(edge), null)?.id)
-        assertNull(TtsEngineStore.resolveActiveEngine(listOf(translator), null))
+        val selection = VoiceSelection(engine.id, "01")
+        assertNull(selection.resolve(listOf(engine.copy(enabled = false)), VoiceUse.SINGLE))
+        assertNull(selection.resolve(emptyList(), VoiceUse.SINGLE))
+        assertNull(selection.resolve(listOf(engine.copy(disabledVoiceIds = listOf("01"))), VoiceUse.SINGLE))
+        val replaced = engine.copy(voices = listOf(TtsVoice("02", "云希")))
+        assertNull(selection.resolve(listOf(replaced), VoiceUse.SINGLE))
     }
 
     @Test
@@ -703,45 +705,11 @@ class TtsHttpForwarderClientTest {
     }
 
     @Test
-    fun firstUseRoleDefaultsSelectMicrosoftTranslatorAndYunxi() {
-        val defaults = resolveFirstUseTtsRoleDefaults(
-            currentMultiRoleEngineId = null,
-            currentNarratorEngineId = null,
-            currentNarratorVoiceId = null,
-            translatorAvailable = true
-        )
-
-        assertEquals(TtsEngineStore.MICROSOFT_TRANSLATOR_ID, defaults.multiRoleEngineId)
-        assertEquals(TtsEngineStore.MICROSOFT_TRANSLATOR_ID, defaults.narratorEngineId)
-        assertEquals(TtsEngineStore.MICROSOFT_TRANSLATOR_DEFAULT_VOICE_ID, defaults.narratorVoiceId)
-    }
-
-    @Test
-    fun firstUseRoleDefaultsPreserveExistingSelections() {
-        val defaults = resolveFirstUseTtsRoleDefaults(
-            currentMultiRoleEngineId = "dialogue_engine",
-            currentNarratorEngineId = "narrator_engine",
-            currentNarratorVoiceId = "narrator_voice",
-            translatorAvailable = true
-        )
-
-        assertEquals("dialogue_engine", defaults.multiRoleEngineId)
-        assertEquals("narrator_engine", defaults.narratorEngineId)
-        assertEquals("narrator_voice", defaults.narratorVoiceId)
-    }
-
-    @Test
-    fun firstUseRoleDefaultsDoNotRecreateUnavailableMicrosoftTranslator() {
-        val defaults = resolveFirstUseTtsRoleDefaults(
-            currentMultiRoleEngineId = null,
-            currentNarratorEngineId = null,
-            currentNarratorVoiceId = null,
-            translatorAvailable = false
-        )
-
-        assertNull(defaults.multiRoleEngineId)
-        assertNull(defaults.narratorEngineId)
-        assertNull(defaults.narratorVoiceId)
+    fun systemTtsCanOnlyBeChosenForSingleVoice() {
+        val engine = TtsEngineSetting(id = "sys", name = "系统", enabled = true, type = TtsEngineType.SYSTEM)
+        val selection = VoiceSelection(engine.id, null)
+        assertEquals(engine, selection.resolve(listOf(engine), VoiceUse.SINGLE))
+        assertNull(selection.resolve(listOf(engine), VoiceUse.NARRATOR))
     }
 
     @Test

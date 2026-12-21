@@ -7,9 +7,10 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.IntentAction
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.tts.ReadAloudTtsRouter
+import io.legado.app.help.tts.PlaybackVoice
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.voiceWorkKey
 import io.legado.app.help.tts.TtsEngineSetting
-import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsEngineType
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.service.HttpReadAloudService
@@ -21,63 +22,83 @@ import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 
 object ReadAloud {
-    // 服务初始化复用最近一次路由解析结果，避免在主线程重复查询系统 TTS 与音色目录。
-    // 对外的 ttsEngineV2 仍以 TtsEngineStore 为实时数据源，配置语义不依赖该快照。
-    @Volatile
-    private var preparedActiveEngine: TtsEngineSetting? = null
+    private data class Prepared(val key: String, val multi: Boolean, val voice: PlaybackVoice) {
+        val service get() = if (voice.engine?.usesGeneratedAudio == true) {
+            HttpReadAloudService::class.java
+        } else TTSReadAloudService::class.java
+    }
 
-    @Volatile
-    var httpTtsEngineV2: TtsEngineSetting? = null
+    @Volatile private var prepared: Prepared? = null
 
-    @Volatile
-    private var aloudClass: Class<*> = getReadAloudClass()
-
-    val ttsEngine get() = ReadBook.book?.getTtsEngine() ?: AppConfig.ttsEngine
-    val ttsEngineV2: TtsEngineSetting get() = TtsEngineStore.activeEngine()
+    val httpTtsEngineV2: TtsEngineSetting?
+        get() = prepared?.voice?.engine?.takeIf { it.usesGeneratedAudio }
     val preparedTtsEngineV2: TtsEngineSetting
-        get() = checkNotNull(preparedActiveEngine) { "朗读引擎尚未初始化" }
+        get() = checkNotNull(prepared?.voice?.engine) { "朗读引擎尚未初始化" }
+    private val aloudClass: Class<*> get() = prepared?.service ?: TTSReadAloudService::class.java
 
-    private fun getReadAloudClass(): Class<*> {
-        val activeEngine = TtsEngineStore.activeEngine()
-        preparedActiveEngine = activeEngine
-        val engineV2 = if (AppConfig.readAloudMultiRole) {
-            ReadAloudTtsRouter.globalScriptNarratorEngine() ?: activeEngine
-        } else {
-            activeEngine
-        }
-        if (engineV2.enabled) {
-            when (engineV2.type) {
-                TtsEngineType.SYSTEM -> {
-                    httpTtsEngineV2 = null
-                    return TTSReadAloudService::class.java
-                }
-                TtsEngineType.SCRIPT, TtsEngineType.OFFLINE -> {
-                    httpTtsEngineV2 = engineV2
-                    return HttpReadAloudService::class.java
-                }
-            }
-        }
-        httpTtsEngineV2 = null
-        return TTSReadAloudService::class.java
+    private fun resolve(): Prepared {
+        val key = ReadBook.book?.voiceWorkKey.orEmpty()
+        val multi = AppConfig.readAloudMultiRole
+        return Prepared(key, multi, ReadAloudVoices.playback(key, multi))
     }
 
-    fun updatePreparedTtsEngine(engine: TtsEngineSetting) {
-        if (preparedActiveEngine?.id == engine.id) preparedActiveEngine = engine
-        if (httpTtsEngineV2?.id == engine.id) {
-            httpTtsEngineV2 = engine
-        }
-    }
-
-    @Synchronized
-    fun upReadAloudClass() {
-        // Initial engine setup must leave foreground music for the service to take over.
+    fun upReadAloudClass(): String? {
         if (BaseReadAloudService.isRun) stop(appCtx)
-        aloudClass = getReadAloudClass()
+        return refreshReadAloudClass()
     }
 
-    @Synchronized
-    fun refreshReadAloudClass() {
-        aloudClass = getReadAloudClass()
+    internal suspend fun prepareReadAloudClass(): String? {
+        ReadBook.book?.voiceWorkKey?.let { ReadAloudVoices.prepare(it, AppConfig.readAloudMultiRole) }
+        return refreshReadAloudClass()
+    }
+
+    fun refreshReadAloudClass(): String? {
+        val current = resolve()
+        prepared = current
+        return current.voice.error
+    }
+
+    /** 资源升级不重启已在播的音频，也不让引擎内部的试听选择覆盖本书的选择。 */
+    internal fun updatePreparedTtsEngine(engine: TtsEngineSetting) {
+        val old = prepared ?: return
+        val active = old.voice.engine?.takeIf { it.id == engine.id } ?: return
+        if (!engine.isSelectable || engine.enabledVoices().none { it.id == active.activeVoiceId }) {
+            voiceSettingsChanged(engineId = engine.id)
+            return
+        }
+        if (old === prepared) prepared = old.copy(voice = PlaybackVoice(engine.copy(activeVoiceId = active.activeVoiceId)))
+    }
+
+    /** 引擎更新、切换角色引擎与换声共用此入口，编辑其他作品不打断当前播放。 */
+    internal fun voiceSettingsChanged(key: String? = null, engineId: String? = null) {
+        val old = prepared ?: return
+        if (key != null && key.isNotEmpty() && key != old.key) return
+        if (!BaseReadAloudService.isRun || ReadBook.book?.voiceWorkKey != old.key) return
+        if (engineId != null && old.voice.engine?.id != engineId &&
+            (!old.multi || !ReadAloudVoices.usesEngine(old.key, engineId))
+        ) return
+        val current = resolve()
+        val wasPlaying = BaseReadAloudService.isPlay()
+        if (current.voice.error != null) {
+            stop(appCtx)
+            appCtx.toastOnUi(current.voice.error)
+            return
+        }
+        val systemChanged = current.voice.engine?.type == TtsEngineType.SYSTEM &&
+            old.voice.engine?.id != current.voice.engine.id
+        if (current.service != old.service || systemChanged) {
+            stop(appCtx)
+            prepared = current
+            val position = ReadBook.durChapterPos
+            val page = ReadBook.durPageIndex
+            val start = ReadBook.curTextChapter?.getReadLength(page) ?: 0
+            play(appCtx, wasPlaying, page, (position - start).coerceAtLeast(0),
+                engineVerified = true, contentPosition = position)
+        } else {
+            prepared = current
+            if (current.voice.engine?.usesGeneratedAudio == true) refreshTtsRoute(appCtx)
+            else upTtsSpeechRate(appCtx)
+        }
     }
 
     /**
@@ -92,14 +113,12 @@ object ReadAloud {
         engineVerified: Boolean = false,
         contentPosition: Int? = null,
     ) {
-        if (play) {
-            httpTtsEngineV2?.runtimeUnavailableReason?.let { reason ->
-                context.toastOnUi(reason)
-                return
-            }
-        }
-        if (!engineVerified && !TtsEngineStore.hasEnabledEngine()) {
-            context.toastOnUi("未启用朗读引擎")
+        val ready = prepared
+        if (ready == null || ready.key != ReadBook.book?.voiceWorkKey.orEmpty() ||
+            ready.multi != AppConfig.readAloudMultiRole || (!engineVerified && !BaseReadAloudService.isRun)
+        ) refreshReadAloudClass()
+        prepared?.voice?.error?.let {
+            context.toastOnUi(it)
             return
         }
         val intent = Intent(context, aloudClass)

@@ -19,12 +19,15 @@ import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.help.ai.AiTtsStoryboardHelper
+import io.legado.app.help.ai.VoiceStageStore
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.ReadAloudTtsRouter
+import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsCastingCoordinator
-import io.legado.app.help.tts.TtsEngineStore
+import io.legado.app.help.tts.ReadAloudVoices
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineType
+import io.legado.app.help.tts.TtsPlaybackProfile
 import io.legado.app.help.tts.TtsPlayerFactory
 import io.legado.app.help.tts.TtsScriptEngineClient
 import io.legado.app.help.tts.TtsSpeedPolicy
@@ -307,7 +310,13 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     private fun openCacheRow(chapterIndex: Int) {
         val row = cacheRows.firstOrNull { it.chapterIndex == chapterIndex } ?: return
         row.entry?.let { entry ->
-            showStoryboard(entry.storyboard, row.chapterIndex)
+            val book = ReadBook.book ?: return
+            storyboardJob?.cancel()
+            storyboardJob = lifecycleScope.launch {
+                val cached = withContext(IO) { VoiceStageStore.forPreview(book, entry.storyboard) }
+                if (ReadBook.book?.bookUrl == book.bookUrl) showStoryboard(cached, row.chapterIndex)
+                storyboardJob = null
+            }
         } ?: run {
             if (row.isCurrent) loadStoryboard()
         }
@@ -441,7 +450,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                     IllegalStateException("当前书籍为空")
                 )
                 runCatching {
-                    if (forceRegenerate) {
+                    val prepared = if (forceRegenerate) {
                         AiTtsStoryboardHelper.regenerate(
                             book = book,
                             chapterIndex = ReadBook.durChapterIndex,
@@ -457,7 +466,9 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                             content = content,
                             characters = characters
                         )
-                    } to characters
+                    }
+                    BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, prepared)
+                    prepared to characters
                 }
             }
             result
@@ -633,7 +644,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
             }
             .map(BookTtsCastingCoordinator::normalizeIdentityName)
             .toSet()
-        val router = ReadBook.book?.let { ReadAloudTtsRouter.create(it) }
+        val router = ReadAloudTtsRouter.create(workKey)
         val baseEngine = currentBaseEngine()
         return StoryboardRoutingState(
             scenes = buildStoryboardSceneUi(
@@ -835,7 +846,6 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                             it != identity && it != segment.type.displayName()
                         },
                         voice = actualVoiceLabel(
-                            scene = scene,
                             segment = segment,
                             router = router,
                             baseEngine = baseEngine,
@@ -894,46 +904,33 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     }
 
     private fun actualVoiceLabel(
-        scene: StoryboardScene,
         segment: StoryboardSegment,
         router: ReadAloudTtsRouter?,
         baseEngine: TtsEngineSetting?,
     ): String {
-        baseEngine ?: return "声音加载中…"
-        val route = resolvedRoute(scene, segment, router, baseEngine)
-        val engine = route?.engine ?: baseEngine
-        val voiceId = route?.voiceId ?: engine.activeVoiceId
+        baseEngine ?: return "请检查朗读引擎和旁白"
+        val route = router?.route(segment, baseEngine) ?: return "未选择本书配音"
+        if (route.needsAssignment) return "待分配发音人"
+        route.problem?.let { return it.substringBefore('，') }
+        val engine = route.engine
+        val voiceId = route.voiceId
         val voiceName = engine.enabledVoices().firstOrNull { it.id == voiceId }?.name
             ?: voiceId?.takeIf { it.isNotBlank() }
             ?: "默认声音"
-        return if (route?.bindingUnavailable == true) {
-            "发音人不可用 · 已改用 $voiceName · ${engine.name}"
-        } else {
-            buildString {
-                append(voiceName).append(" · ").append(engine.name)
-                if (route?.sceneOverrideUsed == true) append(" · 场景音色")
+        return buildString {
+            if (route.byNarrator) append("旁白代读 · ")
+            when (route.voiceStage) {
+                "child" -> append("儿童 · ")
+                "teen" -> append("少年 · ")
+                "young_adult" -> append("青年 · ")
+                "middle_aged" -> append("中年 · ")
+                "older_adult" -> append("老年 · ")
             }
+            append(voiceName).append(" · ").append(engine.name)
         }
     }
 
-    private fun currentBaseEngine() =
-        (ReadAloud.httpTtsEngineV2 ?: runCatching { TtsEngineStore.activeEngine() }.getOrNull())
-            ?.takeIf { it.isSelectable && it.usesGeneratedAudio }
-
-    private fun resolvedRoute(
-        scene: StoryboardScene,
-        segment: StoryboardSegment,
-        router: ReadAloudTtsRouter?,
-        baseEngine: TtsEngineSetting,
-    ): ReadAloudTtsRouter.Route? {
-        return router?.route(segment, baseEngine, scene) ?: ReadAloudTtsRouter.Route(
-            engine = baseEngine,
-            voiceId = baseEngine.activeVoiceId,
-            styleId = null,
-            fallbackUsed = segment.type == StoryboardSegmentType.DIALOGUE ||
-                segment.type == StoryboardSegmentType.THOUGHT
-        )
-    }
+    private fun currentBaseEngine() = ReadAloudVoices.playback(workKey, multi = true).engine
 
     private fun StoryboardSegment.details(scene: StoryboardScene): String {
         return buildList {
@@ -996,21 +993,18 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
             toastOnUi("片段内容为空")
             return
         }
-        val baseEngine = (ReadAloud.httpTtsEngineV2 ?: runCatching { TtsEngineStore.activeEngine() }.getOrNull())
-            ?.takeIf { it.isSelectable && it.usesGeneratedAudio }
-        if (baseEngine == null) {
-            toastOnUi("当前朗读引擎不支持片段试听")
-            return
-        }
         toastOnUi("正在合成片段试听...")
         previewJob = lifecycleScope.launch {
             val result = runCatching {
-                val prepared = withContext(IO) {
-                    val router = ReadBook.book?.let { ReadAloudTtsRouter.create(it) }
-                    val route = router?.route(segment, baseEngine, scene)
-                    val engine = (route?.engine ?: baseEngine)
-                        .takeIf { it.isSelectable && it.usesGeneratedAudio }
-                        ?: error("角色绑定的朗读引擎不可用")
+                val (file, profile, params) = withContext(IO) {
+                    val selection = ReadAloudVoices.playback(workKey, multi = true)
+                    val baseEngine = selection.engine ?: error(selection.error ?: "未选择本书配音")
+                    val router = ReadAloudTtsRouter.create(workKey)
+                    val route = router.route(segment, baseEngine)
+                    check(!route.needsAssignment) { "当前角色还没有发音人" }
+                    route.problem?.let { error(it) }
+                    val engine = route.engine
+                    val voiceId = route.voiceId
                     val synthesisContext = segment
                         .toTtsSynthesisContext(scene)
                         ?.forEngineCapabilities(engine)
@@ -1020,28 +1014,40 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                             check(Build.VERSION.SDK_INT >= 26) { "微软离线语音需要 Android 8.0 或更高版本" }
                             MicrosoftOfflineClient.synthesize(
                                 this@BookStoryboardActivity, engine.offlineRevision.orEmpty(),
-                                route?.voiceId ?: engine.activeVoiceId.orEmpty(), text,
+                                voiceId.orEmpty(), text,
                             )
                         } else {
                             TtsScriptEngineClient.getSynthesisStream(
                                 engine = engine,
                                 text = text,
-                                voiceId = route?.voiceId ?: engine.activeVoiceId,
-                                styleId = route?.styleId,
+                                voiceId = voiceId,
+                                styleId = null,
                                 synthesisContext = synthesisContext
                             )
                         }
                     }
-                    file to engine.voicePlaybackParams(route?.voiceId ?: engine.activeVoiceId)
+                    val profile = TtsPlaybackProfile(
+                        engine.id, voiceId, isThought = segment.type == StoryboardSegmentType.THOUGHT
+                    )
+                    Triple(file, profile, engine.voicePlaybackParams(voiceId))
                 }
                 previewPlayer?.release()
-                previewPlayer = TtsPlayerFactory.create(this@BookStoryboardActivity).apply {
-                    setMediaItem(MediaItem.fromUri(Uri.fromFile(prepared.first)))
-                    TtsPlayerFactory.applyPlaybackAdjustments(
-                        player = this,
-                        baseRate = TtsSpeedPolicy.playbackRate(AppConfig.speechRatePlay),
-                        voiceParams = prepared.second,
-                    )
+                val rate = TtsSpeedPolicy.playbackRate(AppConfig.speechRatePlay)
+                previewPlayer = TtsPlayerFactory.create(
+                    this@BookStoryboardActivity, allowFormatChanges = profile.isThought
+                ).apply {
+                    val uri = Uri.fromFile(file)
+                    if (profile.isThought) {
+                        TtsPlayerFactory.registerPlaybackProfile(this, profile, params)
+                        TtsPlayerFactory.setThoughtEffectEnabled(
+                            this, BookTtsAutomationConfig.thoughtEffectEnabled(workKey)
+                        )
+                        setMediaItem(MediaItem.Builder().setUri(uri).setTag(profile).build())
+                        TtsPlayerFactory.applyPlaybackBaseRate(this, rate)
+                    } else {
+                        setMediaItem(MediaItem.fromUri(uri))
+                        TtsPlayerFactory.applyPlaybackAdjustments(this, rate, params)
+                    }
                     prepare()
                     play()
                 }

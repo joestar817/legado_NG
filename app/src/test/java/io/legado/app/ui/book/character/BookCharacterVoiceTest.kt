@@ -8,11 +8,30 @@ import org.junit.Test
 
 class BookCharacterVoiceTest {
     @Test
+    fun rosterDoesNotPickOneAgeAsTheWholeBookVoice() {
+        val role = BookCharacterTtsBinding.castRole("book", 7).copy(
+            engineId = "engine", voiceId = "adult", bindingMode = "auto", slot = "young_adult"
+        )
+        val child = role.copy(slot = "child", voiceId = "child")
+        val fixed = role.copy(slot = "all", bindingMode = "manual", voiceId = "fixed")
+        val rows = listOf(child, role, role.copy(slot = "middle_aged"), role.copy(engineId = "other", slot = "older_adult"))
+        val all = rows.roleVoiceSummaries(true, "engine").getValue(7L)
+        assertNull(all.binding)
+        assertEquals(2, all.voiceCount)
+        assertEquals("other", rows.roleVoiceSummaries(true, "other").getValue(7L).binding?.engineId)
+        assertNull(rows.roleVoiceSummaries(true, null)[7L])
+        assertEquals(fixed, (rows + fixed).roleVoiceSummaries(true, "other").getValue(7L).binding)
+        assertNull(rows.roleVoiceSummaries(false, "engine")[7L])
+        assertEquals(role, listOf(role).roleVoiceSummaries(true, "engine").getValue(7L).binding)
+    }
+
+    @Test
     fun replacingVoiceKeepsRoleIdentityAndExistingSettings() {
         val current = BookCharacterTtsBinding.castRole("book", 12L).copy(
             engineId = "engine",
             voiceId = "old",
             bindingMode = BookCharacterTtsBinding.BindingMode.AUTO,
+            slot = "child",
             emotionStyleMapJson = """{"calm":"gentle"}""",
             createdAt = 10L,
             updatedAt = 20L,
@@ -23,7 +42,8 @@ class BookCharacterVoiceTest {
         )
 
         assertEquals(
-            current.copy(voiceId = "new", bindingMode = BookCharacterTtsBinding.BindingMode.MANUAL, updatedAt = 30L),
+            current.copy(voiceId = "new", bindingMode = BookCharacterTtsBinding.BindingMode.MANUAL,
+                updatedAt = 30L, slot = BookCharacterTtsBinding.Slot.ALL),
             updated,
         )
         assertNotSame(current, updated)
@@ -31,7 +51,7 @@ class BookCharacterVoiceTest {
     }
 
     @Test
-    fun choosingDialogueFallbackClearsTheVoiceAndKeepsTheRole() {
+    fun choosingNarratorKeepsTheRoleWithoutCopyingAConcreteVoice() {
         val current = BookCharacterTtsBinding.castRole("book", 12L).copy(
             engineId = "engine",
             voiceId = "old",

@@ -71,11 +71,8 @@ data class BookCharacterTtsBinding(
     }
 
     object TargetType {
-        const val NARRATOR = "narrator"
         const val CHARACTER = "character"
         const val CAST_ROLE = "cast_role"
-        const val DIALOGUE_MALE = "dialogue_male"
-        const val DIALOGUE_FEMALE = "dialogue_female"
     }
 
     object BindingMode {
@@ -85,43 +82,11 @@ data class BookCharacterTtsBinding(
     }
 
     companion object {
-        fun narrator(workKey: String): BookCharacterTtsBinding {
-            return BookCharacterTtsBinding(
-                workKey = workKey,
-                targetType = TargetType.NARRATOR,
-                targetId = 0L
-            )
-        }
-
-        fun character(workKey: String, characterId: Long): BookCharacterTtsBinding {
-            return BookCharacterTtsBinding(
-                workKey = workKey,
-                targetType = TargetType.CHARACTER,
-                targetId = characterId
-            )
-        }
-
         fun castRole(workKey: String, castRoleId: Long): BookCharacterTtsBinding {
             return BookCharacterTtsBinding(
                 workKey = workKey,
                 targetType = TargetType.CAST_ROLE,
                 targetId = castRoleId
-            )
-        }
-
-        fun dialogueMale(workKey: String): BookCharacterTtsBinding {
-            return BookCharacterTtsBinding(
-                workKey = workKey,
-                targetType = TargetType.DIALOGUE_MALE,
-                targetId = 0L
-            )
-        }
-
-        fun dialogueFemale(workKey: String): BookCharacterTtsBinding {
-            return BookCharacterTtsBinding(
-                workKey = workKey,
-                targetType = TargetType.DIALOGUE_FEMALE,
-                targetId = 0L
             )
         }
     }

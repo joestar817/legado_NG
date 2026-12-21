@@ -141,7 +141,7 @@ internal data class ReadAloudPlayerUiState(
     val isPreparing: Boolean = false,
     val timerLabel: String = "定时",
     val speedLabel: String = "1.0x",
-    val engineLabel: String = "选择朗读音色",
+    val engineLabel: String = "选择发音人",
     val motionSettings: ListeningMotionSettings = ListeningMotionSettings(),
     val displaySettings: ReadAloudPlayerDisplaySettings = ReadAloudPlayerDisplaySettings(),
 )

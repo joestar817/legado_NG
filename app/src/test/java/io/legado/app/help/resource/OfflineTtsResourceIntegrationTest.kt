@@ -11,7 +11,9 @@ import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.TtsEngineRuntimeEntity
 import io.legado.app.help.tts.OfflineUpdateOsShadow
-import io.legado.app.help.tts.ReadAloudTtsRouter
+import io.legado.app.help.tts.catalogMissing
+import io.legado.app.help.tts.clearTestPlayback
+import io.legado.app.help.tts.testSingleVoice
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsVoicePlaybackParams
 import io.legado.app.help.tts.packages.MicrosoftTtsBundleManager
@@ -70,7 +72,7 @@ class OfflineTtsResourceIntegrationTest {
         appCtx.putPrefString(PreferKey.ttsEngineV2SettingsJson, "[]")
         TtsEngineStore::class.java.getDeclaredField("engineSnapshotCache").apply { isAccessible = true }.set(null, null)
         TtsEngineStore::class.java.getDeclaredField("offlineCatalogRecovered").apply { isAccessible = true }.setBoolean(null, false)
-        ReadAloud.httpTtsEngineV2 = null
+        clearTestPlayback()
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", false)
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "pause", true)
     }
@@ -80,7 +82,7 @@ class OfflineTtsResourceIntegrationTest {
         System.setProperty("os.arch", arch)
         ResourceRepository.cancel(resourceId)
         appDb.close()
-        ReadAloud.httpTtsEngineV2 = null
+        clearTestPlayback()
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", false)
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "pause", true)
         TtsEngineStore::class.java.getDeclaredField("engineSnapshotCache").apply { isAccessible = true }.set(null, null)
@@ -148,8 +150,8 @@ class OfflineTtsResourceIntegrationTest {
         assertEquals(63, engine.effectiveSpeed()); assertEquals(72, engine.effectiveVolume()); assertEquals(41, engine.effectivePitch())
         assertEquals(TtsVoicePlaybackParams(1.2f, 0.8f, 1.1f), engine.voiceParams[kept])
         assertEquals(binding, appDb.bookCharacterDao.getTtsBindings(binding.workKey).single())
-        assertFalse(ReadAloudTtsRouter.isBindingUnavailable(binding))
-        assertTrue(ReadAloudTtsRouter.isBindingUnavailable(binding.copy(voiceId = removed)))
+        assertFalse(catalogMissing(binding))
+        assertTrue(catalogMissing(binding.copy(voiceId = removed)))
     }
 
     private fun swapClient(replacement: OkHttpClient): OkHttpClient {
@@ -183,11 +185,16 @@ class OfflineTtsResourceIntegrationTest {
         assertTrue(requireNotNull(url).contains("/releases/download/test-1/voices.zip"))
         assertEquals(4, TtsEngineStore.voices(engineId).size)
         val binding = personalized()
-        ReadAloud.httpTtsEngineV2 = TtsEngineStore.engine(engineId)
+        testSingleVoice(engineId, kept)
         ReflectionHelpers.setStaticField(BaseReadAloudService::class.java, "isRun", true)
         val newer = entry(newZip, 2); cache(newer, newZip)
         assertEquals("离线语音已安装", install(newer).message)
-        assertPersonal(binding); assertTrue(BaseReadAloudService.isRun); assertTrue(BaseReadAloudService.pause)
+        assertPersonal(binding)
+        assertTrue(BaseReadAloudService.isRun)
+        assertTrue(BaseReadAloudService.pause)
+        assertEquals(kept, ReadAloud.httpTtsEngineV2?.activeVoiceId)
+        assertEquals(TtsEngineStore.engine(engineId)?.offlineRevision, ReadAloud.httpTtsEngineV2?.offlineRevision)
+        assertEquals(setOf(kept, other), ReadAloud.httpTtsEngineV2?.effectiveVoices()?.map { it.id }?.toSet())
         assertEquals(2L, record().entry.item.versionCode)
         assertEquals(ResourceLocalState.PRESENT, ResourceInstaller.localState(record()))
         assertEquals("离线语音已安装", install(newer).message)

@@ -32,6 +32,7 @@
     <string name="ng_delete_records">Delete reading records</string>
     <string name="ng_delete_cover_album">Delete album</string>
     <string name="ng_clear_history">Clear search history</string>
+    <string name="ng_delete_character">Delete %1$d characters</string>
     <string name="ng_delete_style">Delete style</string>
     <string name="ng_delete_theme">Delete theme</string>
     <string name="ng_delete_webdav">Delete this WebDAV server configuration?</string>
@@ -46,6 +47,9 @@
     <string name="ng_delete_chat_message">Delete message</string>
     <string name="ng_delete_this_message">Delete this message?</string>
     <string name="ng_delete_in_progress">Deleting</string>
+    <string name="ng_clear_listening_title">Clear listening cache for this book</string>
+    <string name="ng_clear_listening_message">Storyboards and audio will be cleared. Auto-detected characters will be rebuilt.\nCharacter cards, manual voices, the blocklist and settings are kept.\nReading pauses briefly to prepare again at your current position.</string>
+    <string name="ng_clear_listening_action">Clear</string>
     <string name="ng_remove_selected_books">Remove the selected books (%1$d) from the bookshelf?</string>
     <string name="ng_restore_preset">Restore preset</string>
     <string name="ng_restore_preset_confirm">Restore the default settings for “%1$s”?</string>

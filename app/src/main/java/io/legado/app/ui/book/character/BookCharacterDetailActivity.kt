@@ -71,7 +71,7 @@ import io.legado.app.base.AppContextWrapper
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterTtsBinding
-import io.legado.app.help.config.AppConfig
+import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.ui.config.TtsSheetLaunchDebouncer
 import io.legado.app.ui.design.components.compose.NgDrawerBackdropSource
 import io.legado.app.ui.design.components.view.NgBackdropSourceLayout
@@ -120,11 +120,16 @@ class BookCharacterDetailActivity : AppCompatActivity() {
                 val rolePager = rememberPagerState(initialPage = ordered.indexOfFirst { it.id == characterId }.coerceAtLeast(0)) {
                     ordered.size
                 }
-                val bindings by remember(workKey) {
+                val roleEngineId = voiceCatalog.roleEngineId
+                val bindings by remember(workKey, roleEngineId) {
                     appDb.bookCharacterDao.flowTtsBindings(workKey)
-                        .map { rows -> rows.filter { it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE } }
+                        .map { rows ->
+                            rows.roleVoiceSummaries(
+                                BookTtsAutomationConfig.stagedVoicesEnabled(workKey), roleEngineId
+                            )
+                        }
                         .flowOn(IO)
-                }.collectAsStateWithLifecycle(initialValue = emptyList())
+                }.collectAsStateWithLifecycle(initialValue = emptyMap())
                 val rolesByCard by remember(workKey) {
                     appDb.bookCharacterDao.flowTtsCastRoles(workKey)
                         .map { roles -> roles.mapNotNull { role -> role.linkedCharacterId?.let { it to role } }.toMap() }
@@ -140,9 +145,7 @@ class BookCharacterDetailActivity : AppCompatActivity() {
                     var requestedId by remember { mutableStateOf<String?>(null) }
                     var portraitGenerationTarget by remember { mutableStateOf<BookCharacter?>(null) }
                     val voiceRole = rolesByCard[value.id]
-                    val voiceBinding = bindings.firstOrNull {
-                        it.targetId == voiceRole?.id && it.engineId == AppConfig.multiRoleTtsEngineId
-                    }
+                    val voiceSummary = voiceRole?.id?.let(bindings::get)
                     BookCharacterDetail(
                         character = value,
                         currentRole = page == rolePager.currentPage,
@@ -153,7 +156,7 @@ class BookCharacterDetailActivity : AppCompatActivity() {
                             if (voiceRole?.ignored == true) {
                                 getString(R.string.character_tts_blacklisted)
                             } else {
-                                voiceCatalog.roleVoiceName(this@BookCharacterDetailActivity, voiceBinding, value.gender)
+                                voiceCatalog.roleVoiceName(this@BookCharacterDetailActivity, voiceSummary)
                             },
                         ),
                         onBack = ::finish,
@@ -172,7 +175,6 @@ class BookCharacterDetailActivity : AppCompatActivity() {
                                 showBookCharacterVoiceSheet(
                                     title = value.name,
                                     target = BookCharacterTtsBinding.castRole(value.workKey, voiceRole?.id ?: 0L),
-                                    binding = voiceBinding,
                                     onCatalogRefreshed = ::reloadVoiceCatalog,
                                     resolveTarget = {
                                         appDb.bookCharacterDao.addCharacterToCasting(value)?.let {
@@ -221,7 +223,8 @@ class BookCharacterDetailActivity : AppCompatActivity() {
     private fun reloadVoiceCatalog() {
         voiceCatalogJob?.cancel()
         voiceCatalogJob = lifecycleScope.launch {
-            voiceCatalog = withContext(IO) { BookCharacterVoiceCatalog.loadMultiRole() }
+            val key = intent.getStringExtra(BookCharacterActivity.EXTRA_WORK_KEY) ?: return@launch
+            voiceCatalog = withContext(IO) { BookCharacterVoiceCatalog.load(key) }
         }
     }
 

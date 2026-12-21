@@ -30,7 +30,10 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.ReadAloudBufferProgress
-import io.legado.app.help.tts.TtsEngineStore
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.VoiceUse
+import io.legado.app.help.tts.voiceWorkKey
+import io.legado.app.ui.config.ReadAloudVoiceActions
 import io.legado.app.help.tts.TtsSpeedPolicy
 import io.legado.app.help.tts.shouldHandleReadAloudProgress
 import io.legado.app.help.tts.shouldProjectReadAloudSubtitle
@@ -96,7 +99,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private var voiceLabelDirty = true
     private var voiceLabelRevision = 0L
     private var voiceLabelJob: Job? = null
-    private var hasEnabledEngineSnapshot: Boolean? = null
     private val drawerLaunchDebouncer = TtsSheetLaunchDebouncer()
     private val previousVolumePageDebounce by lazy {
         Debounce(wait = 600L, leading = true, trailing = false) { turnPageByVolume(next = false) }
@@ -140,7 +142,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         refreshListeningWindowEnvironment()
         ReadAloudMiniPlayer.detach(this)
         refreshStaticState()
-        refreshVoiceLabelIfDirty()
+        invalidateVoiceLabel()
         refreshPreparationState()
     }
 
@@ -338,8 +340,8 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             ReadAloudPlayerAction.Catalog -> openChapterList()
             ReadAloudPlayerAction.Voice -> openVoiceOrRoleBindings()
             ReadAloudPlayerAction.TogglePlay -> togglePlay()
-            ReadAloudPlayerAction.PreviousChapter -> ReadAloud.prevChapter(this)
-            ReadAloudPlayerAction.NextChapter -> ReadAloud.nextChapter(this)
+            ReadAloudPlayerAction.PreviousChapter -> openAdjacentChapter(next = false)
+            ReadAloudPlayerAction.NextChapter -> openAdjacentChapter(next = true)
             is ReadAloudPlayerAction.SelectPage -> showPage(action.page)
             is ReadAloudPlayerAction.SeekPreview -> previewSeekParagraph(action.paragraphIndex)
             ReadAloudPlayerAction.SeekFinished -> finishParagraphSeek()
@@ -382,7 +384,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             chapterTitle = chapter?.title ?: "正在准备朗读",
             coverPath = book?.getDisplayCover(),
             sourceOrigin = ReadBook.bookSource?.bookSourceUrl,
-            engineLabel = if (multiRole) getString(R.string.character_tts_bindings) else uiState.engineLabel,
+            engineLabel = if (multiRole) MULTI_ROLE_ENGINE_LABEL else uiState.engineLabel,
             speedLabel = speedLabel(),
             timerLabel = BaseReadAloudService.timeMinute.takeIf { it > 0 }
                 ?.let { "${it}分" }
@@ -398,29 +400,29 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun refreshVoiceLabelIfDirty() {
         if (AppConfig.readAloudMultiRole) {
             voiceLabelJob?.cancel()
-            val voiceRosterLabel = getString(R.string.character_tts_bindings)
-            if (uiState.engineLabel != voiceRosterLabel) {
-                uiState = uiState.copy(engineLabel = voiceRosterLabel)
+            if (uiState.engineLabel != MULTI_ROLE_ENGINE_LABEL) {
+                uiState = uiState.copy(engineLabel = MULTI_ROLE_ENGINE_LABEL)
             }
             return
         }
         if (!voiceLabelDirty || voiceLabelJob?.isActive == true) return
         val revision = voiceLabelRevision
         voiceLabelJob = lifecycleScope.launch {
-            val (label, hasEnabledEngine) = withContext(IO) {
-                val engine = runCatching { TtsEngineStore.activeEngine() }.getOrNull()
+            val label = withContext(IO) {
+                val key = ReadBook.book?.voiceWorkKey.orEmpty()
+                ReadAloudVoices.prepare(key, multi = false)
+                val engine = ReadAloudVoices.playback(key, false).engine
                 val voice = runCatching { engine?.activeVoice()?.name }.getOrNull()
                 val resolvedLabel = when {
-                    engine == null || !engine.enabled -> "选择朗读音色"
-                    voice.isNullOrBlank() -> "朗读音色 · ${engine.name}"
-                    else -> "朗读音色 · $voice"
+                    engine == null || !engine.enabled -> "选择发音人"
+                    voice.isNullOrBlank() -> "发音人 · ${engine.name}"
+                    else -> "发音人 · $voice"
                 }
-                resolvedLabel to (engine?.enabled == true)
+                resolvedLabel
             }
             if (revision != voiceLabelRevision || AppConfig.readAloudMultiRole) return@launch
             voiceLabelDirty = false
             voiceLabelJob = null
-            hasEnabledEngineSnapshot = hasEnabledEngine
             if (uiState.engineLabel != label) uiState = uiState.copy(engineLabel = label)
         }
     }
@@ -428,11 +430,10 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     fun invalidateVoiceLabel(refreshNow: Boolean = true) {
         voiceLabelDirty = true
         voiceLabelRevision += 1
-        hasEnabledEngineSnapshot = null
         voiceLabelJob?.cancel()
         voiceLabelJob = null
-        if (!AppConfig.readAloudMultiRole && uiState.engineLabel == getString(R.string.character_tts_bindings)) {
-            uiState = uiState.copy(engineLabel = "选择朗读音色")
+        if (!AppConfig.readAloudMultiRole && uiState.engineLabel == MULTI_ROLE_ENGINE_LABEL) {
+            uiState = uiState.copy(engineLabel = "选择发音人")
         }
         if (refreshNow) refreshVoiceLabelIfDirty()
     }
@@ -737,12 +738,13 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         setPlayButtonLoading(true)
         lifecycleScope.launch {
             try {
-                voiceLabelJob?.join()
-                val hasEnabledEngine = hasEnabledEngineSnapshot
-                    ?: withContext(IO) { TtsEngineStore.hasEnabledEngine() }
-                if (!hasEnabledEngine) {
+                val issue = withContext(IO) { ReadAloud.prepareReadAloudClass() }
+                if (issue != null) {
                     settlePlayState(false)
-                    toastOnUi("未启用朗读引擎")
+                    if (!isFinishing && !isDestroyed) {
+                        toastOnUi(issue)
+                        showDrawer("readAloudMode", ::ReadAloudModeDialog)
+                    }
                     return@launch
                 }
                 val prepared = ReadAloudLauncher.loadCurrentChapter(this@ReadAloudPlayerActivity)
@@ -760,7 +762,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                     return@launch
                 }
                 switchingChapter = true
-                withContext(IO) { ReadAloud.upReadAloudClass() }
                 ReadBook.readAloud(
                     play = true,
                     startPos = currentPageStartPos(),
@@ -807,7 +808,13 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             ReadAloud.stop(this)
             binding.root.postDelayed({
                 lifecycleScope.launch {
-                    withContext(IO) { ReadAloud.refreshReadAloudClass() }
+                    val issue = withContext(IO) { ReadAloud.prepareReadAloudClass() }
+                    if (issue != null) {
+                        switchingVoice = false
+                        settlePlayState(false)
+                        toastOnUi(issue)
+                        return@launch
+                    }
                     ReadBook.readAloud(
                         play = wantsPlayback(),
                         startPos = startPos,
@@ -823,29 +830,12 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         }
     }
 
-    fun selectMultiRoleEngine(engineId: String?) {
-        val changed = AppConfig.multiRoleTtsEngineId != engineId
-        AppConfig.multiRoleTtsEngineId = engineId
-        if (changed) {
-            val hadDialogueVoice = !AppConfig.defaultDialogueMaleTtsVoiceId.isNullOrBlank() ||
-                !AppConfig.defaultDialogueFemaleTtsVoiceId.isNullOrBlank()
-            AppConfig.defaultDialogueMaleTtsVoiceId = null
-            AppConfig.defaultDialogueFemaleTtsVoiceId = null
-            if (hadDialogueVoice && engineId != null) {
-                toastOnUi(R.string.default_tts_voice_changed_engine)
-            }
-            if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
-                ReadAloud.refreshTtsRoute(this)
-            }
-        }
-        refreshStaticState()
-    }
-
     private fun openVoiceOrRoleBindings() {
         if (AppConfig.readAloudMultiRole) {
             openCharacterTtsBindings()
         } else {
-            showDrawer("readAloudVoice", ::ReadAloudVoiceDialog)
+            val key = ReadBook.book?.voiceWorkKey ?: return
+            ReadAloudVoiceActions(this) { invalidateVoiceLabel() }.choose(key, VoiceUse.SINGLE)
         }
     }
 
@@ -857,12 +847,25 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     /** 播放器已不内嵌分镜调试列表，保留入口以兼容共享试听控制调用。 */
     fun stopStoryboardPreview() = Unit
 
+    private fun openAdjacentChapter(next: Boolean) {
+        if (BaseReadAloudService.isRun) {
+            if (next) ReadAloud.nextChapter(this) else ReadAloud.prevChapter(this)
+            return
+        }
+        val offset = if (next) 1 else -1
+        openChapterInPlayer(ReadBook.durChapterIndex + offset, autoPlay = true)
+    }
+
     fun openChapterFromCatalog(chapterIndex: Int) {
+        openChapterInPlayer(chapterIndex, autoPlay = false)
+    }
+
+    private fun openChapterInPlayer(chapterIndex: Int, autoPlay: Boolean) {
         if (chapterIndex == ReadBook.durChapterIndex) return
         val bookUrl = ReadBook.book?.bookUrl ?: return
         if (chapterIndex !in 0 until ReadBook.chapterSize) return
         val wasRun = BaseReadAloudService.isRun
-        val playAfterSwitch = wantsPlayback()
+        val playAfterSwitch = autoPlay || wantsPlayback()
         cancelChapterSwitch()
         val revision = ++chapterSwitchRevision
         // STOP describes the old service, not the user's intent for the new chapter.
@@ -876,9 +879,12 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         }
         resetChapterUi("正在加载章节")
         chapterSwitchJob = lifecycleScope.launch(start = CoroutineStart.LAZY) {
-            var started = false
+            var completed = false
             try {
                 ReadBook.openChapterForReadAloud(chapterIndex)
+                if (autoPlay && !wasRun && wantsPlayback()) {
+                    withContext(IO) { ReadAloud.prepareReadAloudClass() }
+                }
                 ensureActive()
                 if (revision != chapterSwitchRevision || isFinishing || isDestroyed ||
                     ReadBook.book?.bookUrl != bookUrl || ReadBook.durChapterIndex != chapterIndex
@@ -887,10 +893,15 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 refreshStaticState()
                 refreshProgress(0)
                 val play = wantsPlayback()
+                if (!play && !wasRun && autoPlay) {
+                    finishChapterSwitch()
+                    completed = true
+                    return@launch
+                }
                 ReadBook.readAloud(play = play, startPos = 0, engineVerified = wasRun)
                 pendingPlayCommandDispatched = play
                 if (!play) dispatchPendingPlayCommandIfPossible()
-                started = true
+                completed = true
                 binding.root.postDelayed({
                     if (revision == chapterSwitchRevision) finishChapterSwitch()
                 }, 800L)
@@ -904,7 +915,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 if (revision == chapterSwitchRevision) {
                     chapterSwitchJob = null
                     loadingChapterContent = false
-                    if (!started) {
+                    if (!completed) {
                         switchingChapter = false
                         settlePlayState(false)
                         refreshStaticState()
@@ -1212,5 +1223,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     private companion object {
+        const val MULTI_ROLE_ENGINE_LABEL = "多人朗读 · 角色音色"
     }
 }

@@ -1,7 +1,11 @@
 package io.legado.app.help.tts
 
+import com.google.gson.Gson
+import com.google.gson.JsonParser
 import io.legado.app.data.entities.BookCharacter
+import io.legado.app.data.entities.VoiceRef
 import io.legado.app.data.entities.BookTtsCastRole
+import io.legado.app.ui.book.character.StoryboardIdentityLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,103 +14,77 @@ import org.junit.Test
 class BookTtsCastingCoordinatorTest {
 
     @Test
+    fun storyboardIdentityLinkReadsIdBasedLinksAndIgnoresOldNameOnlyTargets() {
+        val gson = Gson()
+        val old = """{"aliasName":"Mrs. Reed","castRoleId":4,"evidence":"spoken introduction"}"""
+        val link = gson.fromJson(old, StoryboardIdentityLink::class.java)
+        assertEquals(StoryboardIdentityLink("Mrs. Reed", castRoleId = 4, evidence = "spoken introduction"), link)
+
+        val nameOnly = """{"aliasName":"Mrs. Reed","canonicalName":"Clara Reed","evidence":"chapter"}"""
+        val retiredLink = gson.fromJson(nameOnly, StoryboardIdentityLink::class.java)
+        assertEquals(StoryboardIdentityLink("Mrs. Reed", evidence = "chapter"), retiredLink)
+        assertFalse(gson.toJson(retiredLink).contains("canonicalName"))
+    }
+
+    @Test
     fun stableCastName_onlyAppliesStructuralSafetyNotSemanticBlacklist() {
         assertTrue(BookTtsCastingCoordinator.isStableCastName("服务员"))
         assertTrue(BookTtsCastingCoordinator.isStableCastName("一个男人"))
         assertFalse(BookTtsCastingCoordinator.isStableCastName("他"))
         assertFalse(BookTtsCastingCoordinator.isStableCastName("待确认说话人"))
         assertTrue(BookTtsCastingCoordinator.isStableCastName("赵文博"))
+        assertTrue(BookTtsCastingCoordinator.isStableCastName("Francis Middlebrook"))
+        assertTrue(BookTtsCastingCoordinator.isStableCastName("the Honorable Francis"))
+        assertTrue(BookTtsCastingCoordinator.isStableCastName("我"))
+        assertFalse(BookTtsCastingCoordinator.isStableCastName("默认对白"))
+        assertFalse(BookTtsCastingCoordinator.isStableCastName("a".repeat(49)))
         assertTrue(BookTtsCastingCoordinator.isStableCastName("刘老师"))
     }
 
     @Test
-    fun voiceGender_prefiltersKnownGenderButKeepsUnknownMetadata() {
-        assertTrue(BookTtsCastingCoordinator.voiceMatchesGender("female", BookCharacter.Gender.FEMALE))
-        assertFalse(BookTtsCastingCoordinator.voiceMatchesGender("female", BookCharacter.Gender.MALE))
-        assertTrue(BookTtsCastingCoordinator.voiceMatchesGender("男声", BookCharacter.Gender.MALE))
-        assertTrue(BookTtsCastingCoordinator.voiceMatchesGender(null, BookCharacter.Gender.FEMALE))
-        assertTrue(BookTtsCastingCoordinator.voiceMatchesGender("neutral", BookCharacter.Gender.MALE))
+    fun batchNumbersAreScopedToOneRoleAndOneAge() {
+        val child = RoleVoiceKey(7, "child")
+        val adult = RoleVoiceKey(7, "young_adult")
+        val result = BookTtsCastingCoordinator.parseAssignments(
+            """{"a":[[2,1,0.42],[1,2,0.97]]}""", listOf(child, adult), listOf(VoiceRef("a", "01"), VoiceRef("b", "01"))
+        )
+        assertEquals(VoiceRef("a", "01"), result[adult]?.ref)
+        assertEquals(VoiceRef("b", "01"), result[child]?.ref)
+        assertEquals(0.42f, result.getValue(adult).confidence)
     }
 
     @Test
-    fun automaticAssignmentRequiresExplicitDecisionAndConfidence() {
-        val allowed = setOf("voice_a")
-        assertEquals(
-            "voice_a",
-            BookTtsCastingCoordinator.acceptedAutoAssignmentVoiceId(
-                voiceId = "voice_a",
-                decision = "assigned",
-                confidence = 0.82f,
-                allowedVoiceIds = allowed
-            )
+    fun ambiguousInvalidAndUnassignedRowsDoNotCreateBindings() {
+        val keys = (1L..6L).map { RoleVoiceKey(it, "base") }
+        val result = BookTtsCastingCoordinator.parseAssignments(
+            """{"a":[[1,1,0.6],[1,2,0.9],[2,null,0.4],[3,77,0.7],[4,2,1.2],[5,1],[6,2,0.75],[7,1,1]]}""",
+            keys, listOf(VoiceRef("a", "one"), VoiceRef("b", "two"))
         )
-        assertEquals(
-            null,
-            BookTtsCastingCoordinator.acceptedAutoAssignmentVoiceId(
-                voiceId = "voice_a",
-                decision = "assigned",
-                confidence = 0.42f,
-                allowedVoiceIds = allowed
-            )
-        )
-        assertEquals(
-            null,
-            BookTtsCastingCoordinator.acceptedAutoAssignmentVoiceId(
-                voiceId = null,
-                decision = "unassigned",
-                confidence = 0.1f,
-                allowedVoiceIds = allowed
-            )
-        )
+        assertEquals(setOf(keys.last()), result.keys)
+        assertEquals("two", result[keys.last()]?.ref?.voiceId)
     }
 
     @Test
-    fun sceneOverrideRequiresDifferentVoiceStrongConfidenceAndReason() {
-        val allowed = setOf("voice_scene")
-        assertEquals(
-            "voice_scene",
-            BookTtsCastingCoordinator.acceptedSceneOverrideVoiceId(
-                voiceId = "voice_scene",
-                decision = "assigned",
-                confidence = 0.9f,
-                reason = "样本显示年龄感与基础音色不符，候选更贴合",
-                baseVoiceId = "voice_base",
-                allowedVoiceIds = allowed
-            )
-        )
-        assertEquals(
-            null,
-            BookTtsCastingCoordinator.acceptedSceneOverrideVoiceId(
-                voiceId = "voice_scene",
-                decision = "assigned",
-                confidence = 0.82f,
-                reason = "只体现当前情绪",
-                baseVoiceId = "voice_base",
-                allowedVoiceIds = allowed
-            )
-        )
-        assertEquals(
-            null,
-            BookTtsCastingCoordinator.acceptedSceneOverrideVoiceId(
-                voiceId = "voice_base",
-                decision = "assigned",
-                confidence = 0.95f,
-                reason = "仍使用基础音色",
-                baseVoiceId = "voice_base",
-                allowedVoiceIds = allowed + "voice_base"
-            )
-        )
-        assertEquals(
-            null,
-            BookTtsCastingCoordinator.acceptedSceneOverrideVoiceId(
-                voiceId = "voice_scene",
-                decision = "assigned",
-                confidence = 0.95f,
-                reason = " ",
-                baseVoiceId = "voice_base",
-                allowedVoiceIds = allowed
-            )
-        )
+    fun voiceRowsKeepEveryColumnAndLeaveTheCatalogUnchanged() {
+        val extra = JsonParser.parseString("""{"age_min":7,"age_max":11,"age_stage":"儿童","persona":"private"}""").asJsonObject
+        val voice = TtsVoice(id = "opaque", name = "声音", extra = extra)
+        val row = BookTtsCastingCoordinator.voiceRow(2, voice)
+        assertEquals("""[2,"声音",null,null,null,[],7,11,"儿童",null]""", Gson().toJson(row))
+        assertEquals(7, extra["age_min"].asInt)
+    }
+
+    @Test
+    fun castingReadsOnlyRoleDescriptionsAndVoiceCharacteristics() {
+        val card = BookCharacter(identity = "学生", intro = "十七岁，寡言。", imagePrompt = "不发给模型")
+        assertEquals("学生 · 十七岁，寡言。", BookTtsCastingCoordinator.castingSummary(card))
+        assertEquals("短介绍", BookTtsCastingCoordinator.castingSummary(BookCharacter(shortIntro = "短介绍")))
+        assertEquals(null, BookTtsCastingCoordinator.castingSummary(BookCharacter()))
+        val voice = JsonParser.parseString(
+            """{"age_min":6,"age_max":10,"role_hints":["清亮"],"styles":[1,2],"provider_speaker":"s"}"""
+        ).asJsonObject
+        val profile = BookTtsCastingCoordinator.castingMetadata(voice)!!
+        assertEquals(setOf("age_min", "age_max", "role_hints"), profile.keySet())
+        assertTrue(voice.has("styles"))
     }
 
     @Test
@@ -136,20 +114,6 @@ class BookTtsCastingCoordinatorTest {
         )
 
         assertEquals(setOf("禁用角色", "禁用别名"), blocked)
-    }
-
-    @Test
-    fun explicitAliasMapping_canResolveCanonicalNameDiscoveredInSameStoryboard() {
-        val text = "QQ上有一个添加信息，打开一看，青青子衿是谁？\n" +
-            "来源是群添加。\n到同学群看了下，哦，是沈言卿。"
-
-        assertEquals(
-            mapOf("青青子衿" to "沈言卿"),
-            BookTtsCastingCoordinator.findExplicitAliasMappings(
-                text = text,
-                canonicalNames = listOf("沈言卿", "青青子衿")
-            )
-        )
     }
 
     @Test
@@ -233,24 +197,6 @@ class BookTtsCastingCoordinatorTest {
                 ),
                 hasExplicitGuestEvidence = true
             )
-        )
-    }
-
-    @Test
-    fun languageCandidates_excludeKnownNonChineseVoicesForChineseDialogue() {
-        val voices = listOf(
-            TtsVoice(id = "zh", name = "中文", language = "zh-CN"),
-            TtsVoice(id = "en", name = "English", language = "en-US"),
-            TtsVoice(id = "unknown", name = "未标注")
-        )
-
-        assertEquals(
-            listOf("zh", "unknown"),
-            BookTtsCastingCoordinator.preferLanguageCandidates(voices, listOf("这是一句中文对白")).map { it.id }
-        )
-        assertEquals(
-            voices.map { it.id },
-            BookTtsCastingCoordinator.preferLanguageCandidates(voices, listOf("Hello there")).map { it.id }
         )
     }
 }

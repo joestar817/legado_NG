@@ -9,10 +9,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,10 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Female
 import androidx.compose.material.icons.outlined.Male
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,46 +59,45 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
-import io.legado.app.ui.design.components.compose.NgButton
+import io.legado.app.ui.design.components.compose.NgActionDialogWindow
+import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
-import io.legado.app.ui.design.components.compose.NgClassicConfirmationDialog
-import io.legado.app.ui.design.components.compose.NgDialog
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
+import io.legado.app.ui.design.components.compose.NgContentTypography
+import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
-import io.legado.app.ui.design.components.compose.NgFlatActionRail
-import io.legado.app.ui.design.components.compose.NgFlatActionRailItem
-import io.legado.app.ui.design.components.compose.NgFlatActionRailVariant
+import io.legado.app.ui.design.components.compose.NgExpandableActionMenuWidthVariant
+import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormNavigationRow
-import io.legado.app.ui.design.components.compose.NgFormPanel
-import io.legado.app.ui.design.components.compose.NgFormPanelSectionTitle
-import io.legado.app.ui.design.components.compose.NgFormPanelVariant
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgIconButton
+import io.legado.app.ui.design.components.compose.NgManagementSelectionRow
 import io.legado.app.ui.design.components.compose.NgMaterialRole
+import io.legado.app.ui.design.components.compose.NgMessageContent
+import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderHandle
-import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.theme.NgTheme
+
+private val CharacterCardHeight = 70.dp
 
 internal enum class BookCharacterTtsRowKind {
     CARD,
     VOICE,
-    DEFAULT,
+    NARRATOR,
 }
 
 internal enum class BookCharacterTtsGender {
@@ -122,7 +117,7 @@ internal data class BookCharacterTtsUiRow(
     val avatar: String,
     val gender: BookCharacterTtsGender,
     val roleLabel: String?,
-    val summary: String?,
+    val summaryLines: List<String>,
     val kind: BookCharacterTtsRowKind,
     val hasCharacterCard: Boolean = false,
     val avatarUri: String? = null,
@@ -165,7 +160,8 @@ internal fun BookCharacterTtsScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf(setOf<String>()) }
     var pendingChange by remember { mutableStateOf<Pair<Set<String>, BookCharacterDeleteMode>?>(null) }
-    val (defaultRows, roleRows) = remember(rows) { rows.partition { it.kind == BookCharacterTtsRowKind.DEFAULT } }
+    val narrator = rows.firstOrNull()?.takeIf { it.kind == BookCharacterTtsRowKind.NARRATOR }
+    val roleRows = remember(rows) { if (narrator == null) rows else rows.drop(1) }
     val selectableKeys = remember(roleRows) { roleRows.mapTo(linkedSetOf()) { it.key } }
 
     BackHandler(enabled = selectionMode) {
@@ -211,7 +207,7 @@ internal fun BookCharacterTtsScreen(
         CharacterList(
             isCharacterPool = isCharacterPool,
             rows = roleRows,
-            defaults = defaultRows,
+            narrator = narrator,
             scrollTargetKey = scrollTargetKey,
             selectionMode = selectionMode,
             selectedKeys = selectedKeys,
@@ -303,7 +299,7 @@ private fun CharacterTopBar(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_add,
                 titleRes = if (isCharacterPool) R.string.add_character else R.string.character_tts_pick_from_pool,
-                iconRes = R.drawable.ic_add,
+                iconRes = if (isCharacterPool) R.drawable.ic_menu_tabler_user_plus else R.drawable.ic_menu_tabler_users_group,
             ),
         )
         if (isCharacterPool) {
@@ -311,8 +307,7 @@ private fun CharacterTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_character_silhouette_style,
                     titleRes = R.string.character_silhouette_style,
-                    iconRes = R.drawable.ic_image,
-                    leadingIconSize = 16.dp,
+                    iconRes = R.drawable.ic_menu_tabler_photo,
                 ),
             )
         }
@@ -321,7 +316,7 @@ private fun CharacterTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_batch_manage,
                     titleRes = R.string.character_batch_manage,
-                    iconRes = R.drawable.ic_select_all,
+                    iconRes = R.drawable.ic_menu_tabler_select_all,
                 ),
             )
         }
@@ -330,7 +325,7 @@ private fun CharacterTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_refresh,
                     titleRes = R.string.character_reassign,
-                    iconRes = R.drawable.ic_swap_horiz,
+                    iconRes = R.drawable.ic_menu_tabler_arrows_exchange,
                 ),
             )
         }
@@ -339,7 +334,7 @@ private fun CharacterTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_restore_temporary,
                     titleRes = R.string.character_disabled_manage,
-                    iconRes = R.drawable.ic_block_outline,
+                    iconRes = R.drawable.ic_menu_tabler_ban,
                     title = disabledRolesTitle,
                 ),
             )
@@ -349,117 +344,77 @@ private fun CharacterTopBar(
         menuState.close()
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-    ) {
-        NgGlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            role = NgMaterialRole.CONTROL,
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(
-                containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
-            ),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+    NgFloatingTitleToolbar(
+        title = stringResource(
+            when {
+                selectionMode -> R.string.character_selection_title
+                isCharacterPool -> R.string.book_characters
+                else -> R.string.character_tts_bindings
+            },
+        ),
+        onBack = onBack,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        trailingContent = {
+            if (selectionMode) {
                 Box(
                     modifier = Modifier
-                        .width(34.dp)
+                        .width(56.dp)
                         .height(36.dp)
                         .clickable(role = Role.Button, onClick = onBack),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_left_search),
-                        contentDescription = stringResource(R.string.back),
-                        tint = Color(NgTheme.colors.onTopBar),
-                        modifier = Modifier.size(24.dp),
+                    Text(
+                        text = stringResource(R.string.character_selection_done),
+                        color = Color(NgTheme.colors.primary),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                     )
                 }
-                Text(
-                    text = stringResource(
-                        when {
-                            selectionMode -> R.string.character_selection_title
-                            isCharacterPool -> R.string.book_characters
-                            else -> R.string.character_tts_bindings
-                        },
-                    ),
-                    modifier = Modifier
-                        .padding(start = 8.dp)
-                        .weight(1f),
-                    color = Color(NgTheme.colors.onTopBar),
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (selectionMode) {
+            } else if (menuItems.isNotEmpty()) {
+                Box {
                     Box(
                         modifier = Modifier
-                            .width(56.dp)
-                            .height(36.dp)
-                            .clickable(role = Role.Button, onClick = onBack),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { menuState.onAnchorClick() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = stringResource(R.string.character_selection_done),
-                            color = Color(NgTheme.colors.primary),
-                            fontSize = 14.sp,
-                            lineHeight = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
+                        Icon(
+                            painter = painterResource(R.drawable.ic_grid_menu),
+                            contentDescription = stringResource(R.string.menu),
+                            tint = Color(NgTheme.colors.onTopBar),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                } else if (menuItems.isNotEmpty()) {
-                    Box {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) { menuState.onAnchorClick() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_grid_menu),
-                                contentDescription = stringResource(R.string.menu),
-                                tint = Color(NgTheme.colors.onTopBar),
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = menuItems,
-                            rowMinHeight = 44.dp,
-                            variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            properties = PopupProperties(
-                                focusable = true,
-                                clippingEnabled = false,
-                            ),
-                            onItemClick = { item ->
-                                menuState.close()
-                                when (item.itemId) {
-                                    R.id.menu_add -> onAdd()
-                                    R.id.menu_character_silhouette_style -> onChooseSilhouetteStyle()
-                                    R.id.menu_batch_manage -> onEnterSelection()
-                                    R.id.menu_refresh -> if (!reassigning) onReassign()
-                                    R.id.menu_restore_temporary -> onShowDisabledRoles()
-                                }
-                            },
-                        )
-                    }
+                    NgExpandableActionMenu(
+                        expanded = menuState.expanded,
+                        onDismissRequest = menuState::onDismissRequest,
+                        items = menuItems,
+                        rowMinHeight = 44.dp,
+                        variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
+                        menuContainerColor = colorResource(R.color.ng_surface_card),
+                        properties = PopupProperties(
+                            focusable = true,
+                            clippingEnabled = false,
+                        ),
+                        widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                        onItemClick = { item ->
+                            menuState.close()
+                            when (item.itemId) {
+                                R.id.menu_add -> onAdd()
+                                R.id.menu_character_silhouette_style -> onChooseSilhouetteStyle()
+                                R.id.menu_batch_manage -> onEnterSelection()
+                                R.id.menu_refresh -> if (!reassigning) onReassign()
+                                R.id.menu_restore_temporary -> onShowDisabledRoles()
+                            }
+                        },
+                    )
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -472,7 +427,7 @@ private fun RouteWarning() {
         shape = RoundedCornerShape(NgTheme.shapes.smallDp.dp),
     ) {
         Text(
-            text = stringResource(R.string.character_tts_route_fallback),
+            text = stringResource(R.string.character_tts_route_unavailable),
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             color = colorResource(R.color.ng_warning),
             fontSize = 15.sp,
@@ -486,7 +441,7 @@ private fun RouteWarning() {
 private fun CharacterList(
     isCharacterPool: Boolean,
     rows: List<BookCharacterTtsUiRow>,
-    defaults: List<BookCharacterTtsUiRow>,
+    narrator: BookCharacterTtsUiRow?,
     scrollTargetKey: String?,
     selectionMode: Boolean,
     selectedKeys: Set<String>,
@@ -507,11 +462,11 @@ private fun CharacterList(
         onFinished = onMoveFinished,
     )
 
-    LaunchedEffect(scrollTargetKey, rows, defaults.isNotEmpty()) {
+    LaunchedEffect(scrollTargetKey, rows, narrator != null) {
         val target = scrollTargetKey ?: return@LaunchedEffect
         val index = rows.indexOfFirst { it.key == target }
         if (index >= 0) {
-            listState.animateScrollToItem(index + if (defaults.isNotEmpty()) 1 else 0)
+            listState.animateScrollToItem(index + if (narrator != null) 1 else 0)
             onScrollTargetConsumed(target)
         }
     }
@@ -540,12 +495,12 @@ private fun CharacterList(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (defaults.isNotEmpty()) {
-                    item(key = "default_voices") {
-                        DefaultVoiceGroup(defaults, !selectionMode, onRowClick)
+                if (narrator != null) {
+                    item(key = narrator.key) {
+                        NarratorCard(narrator, enabled = !selectionMode) { onRowClick(narrator.key) }
                     }
                 }
-                if (rows.isEmpty() && defaults.isNotEmpty()) {
+                if (rows.isEmpty() && narrator != null) {
                     item(key = "empty_roster") {
                         Text(
                             text = stringResource(R.string.character_tts_roster_empty),
@@ -589,24 +544,17 @@ private fun CharacterList(
 }
 
 @Composable
-private fun DefaultVoiceGroup(
-    rows: List<BookCharacterTtsUiRow>,
-    enabled: Boolean,
-    onVoiceClick: (String) -> Unit,
-) {
-    NgFormPanel(variant = NgFormPanelVariant.LIQUID_GLASS) {
-        NgFormPanelSectionTitle(title = stringResource(R.string.character_tts_defaults))
-        val arrow = painterResource(R.drawable.ic_chevron_right_20)
-        rows.forEachIndexed { index, row ->
-            if (index > 0) NgFormGroupDivider()
-            NgFormNavigationRow(
-                title = row.title,
-                value = row.summary.orEmpty(),
-                onClick = { onVoiceClick(row.key) },
-                arrowIcon = arrow,
-                enabled = enabled,
-            )
-        }
+private fun NarratorCard(row: BookCharacterTtsUiRow, enabled: Boolean, onClick: () -> Unit) {
+    CharacterCardSurface {
+        CharacterCardRow(
+            title = row.title,
+            summaryLines = row.summaryLines,
+            modifier = Modifier
+                .alpha(if (enabled) 1f else 0.5f)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            leading = { CharacterAvatar(row) },
+            trailing = { CharacterCardChevron() },
+        )
     }
 }
 
@@ -620,105 +568,142 @@ private fun CharacterCard(
     onLongClick: () -> Unit,
     onCharacterCard: () -> Unit,
 ) {
+    CharacterCardSurface(
+        modifier = Modifier
+            .testTag("character_role_card_${row.key}")
+            .semantics { this.selected = selected }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        selected = selected,
+    ) {
+        CharacterCardRow(
+            title = row.title,
+            summaryLines = row.summaryLines,
+            gender = row.gender,
+            roleLabel = row.roleLabel,
+            leading = { CharacterAvatar(row) },
+            trailing = {
+                if (selectionMode) {
+                    NgCircularSelectionIndicator(
+                        state = if (selected) ToggleableState.On else ToggleableState.Off,
+                        modifier = Modifier.size(48.dp),
+                    )
+                } else if (row.kind == BookCharacterTtsRowKind.VOICE) {
+                    val cardIcon = if (row.hasCharacterCard) R.drawable.ic_bookshelf_action_user
+                        else R.drawable.ic_character_promote
+                    val cardAction = if (row.hasCharacterCard) R.string.character_open_linked_card
+                        else R.string.character_promote_accessibility
+                    NgIconButton(
+                        onClick = onCharacterCard,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(cardIcon),
+                            contentDescription = stringResource(cardAction),
+                            tint = Color(NgTheme.colors.primary),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                } else {
+                    CharacterCardChevron()
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CharacterCardSurface(
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val radius = NgTheme.shapes.mediumDp.dp
     val shape = RoundedCornerShape(radius)
     NgGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(70.dp)
-            .testTag("character_role_card_${row.key}")
-            .then(
-                if (selected) {
-                    Modifier.border(1.5.dp, Color(NgTheme.colors.primary), shape)
-                } else {
-                    Modifier
-                },
-            )
+            .then(if (selected) Modifier.border(1.5.dp, Color(NgTheme.colors.primary), shape) else Modifier)
             .clip(shape)
-            .semantics { this.selected = selected }
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .then(modifier),
         shape = shape,
         style = NgGlassDefaults.bookDetailStyle(),
         role = NgMaterialRole.CONTENT,
         liquidCornerRadius = radius,
+        content = content,
+    )
+}
+
+@Composable
+private fun CharacterCardRow(
+    title: String,
+    summaryLines: List<String>,
+    modifier: Modifier = Modifier,
+    gender: BookCharacterTtsGender = BookCharacterTtsGender.UNKNOWN,
+    roleLabel: String? = null,
+    leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = CharacterCardHeight)
+            .then(modifier)
+            .padding(start = 14.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxHeight().padding(start = 14.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        leading()
+        Column(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .padding(vertical = if (summaryLines.size > 1) 10.dp else 0.dp)
+                .weight(1f),
+            verticalArrangement = Arrangement.Center,
         ) {
-            CharacterAvatar(row)
-            Column(
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = row.title,
-                        color = Color(NgTheme.colors.onSurface).copy(alpha = 0.88f),
-                        fontSize = 16.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    GenderIcon(row.gender)
-                    row.roleLabel?.takeIf { it.isNotBlank() }?.let { label ->
-                        NgStatusTag(
-                            text = label,
-                            variant = NgStatusTagVariant.INFO,
-                            style = NgStatusTagStyle.TTS_ROLE,
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-                row.summary?.takeIf { it.isNotBlank() }?.let { summary ->
-                    Text(
-                        text = summary,
-                        modifier = Modifier.padding(top = 2.dp),
-                        color = colorResource(R.color.tv_text_summary),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    color = Color(NgTheme.colors.onSurface).copy(alpha = 0.88f),
+                    style = NgContentTypography.cardName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                GenderIcon(gender)
+                roleLabel?.takeIf(String::isNotBlank)?.let { label ->
+                    NgStatusTag(
+                        text = label,
+                        variant = NgStatusTagVariant.INFO,
+                        style = NgStatusTagStyle.TTS_ROLE,
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
-            if (selectionMode) {
-                NgCircularSelectionIndicator(
-                    state = if (selected) ToggleableState.On else ToggleableState.Off,
-                    modifier = Modifier.size(48.dp),
+            summaryLines.forEach { line ->
+                if (line.isBlank()) return@forEach
+                Text(
+                    text = line,
+                    fontWeight = if (summaryLines.size > 1) FontWeight(NgTheme.typography.contentNameWeight) else null,
+                    modifier = Modifier.padding(top = 2.dp),
+                    color = colorResource(R.color.tv_text_summary),
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            } else if (row.kind == BookCharacterTtsRowKind.VOICE) {
-                val cardIcon = if (row.hasCharacterCard) R.drawable.ic_bookshelf_action_user
-                    else R.drawable.ic_character_promote
-                val cardAction = if (row.hasCharacterCard) R.string.character_open_linked_card
-                    else R.string.character_promote_accessibility
-                NgIconButton(
-                    onClick = onCharacterCard,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(cardIcon),
-                        contentDescription = stringResource(cardAction),
-                        tint = Color(NgTheme.colors.primary),
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right_20),
-                    contentDescription = null,
-                    tint = Color(NgTheme.colors.onSurfaceVariant),
-                    modifier = Modifier
-                        .padding(start = 6.dp)
-                        .size(20.dp),
-                )
-                Spacer(Modifier.width(4.dp))
             }
         }
+        trailing()
     }
+}
+
+@Composable
+private fun CharacterCardChevron(modifier: Modifier = Modifier) {
+    Icon(
+        painter = painterResource(R.drawable.ic_chevron_right_20),
+        contentDescription = null,
+        modifier = Modifier.padding(start = 6.dp, end = 4.dp).size(20.dp).then(modifier),
+        tint = Color(NgTheme.colors.onSurfaceVariant),
+    )
 }
 
 @Composable
@@ -727,26 +712,39 @@ private fun CharacterAvatar(row: BookCharacterTtsUiRow) {
         when (row.gender) {
             BookCharacterTtsGender.MALE -> R.color.character_avatar_male
             BookCharacterTtsGender.FEMALE -> R.color.character_avatar_female
-            BookCharacterTtsGender.UNKNOWN -> R.color.character_avatar_unknown
+            BookCharacterTtsGender.UNKNOWN -> {
+                if (row.kind == BookCharacterTtsRowKind.NARRATOR) R.color.character_avatar_narrator
+                else R.color.character_avatar_unknown
+            }
         },
     )
+    CharacterAvatarBadge(containerColor) {
+        BookCharacterAvatarImage(row.avatarUri, Modifier.fillMaxSize()) {
+            CharacterAvatarInitial(row.avatar)
+        }
+    }
+}
+
+@Composable
+private fun CharacterAvatarInitial(text: String) {
+    Text(
+        text = text,
+        color = Color.White,
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+    )
+}
+
+@Composable
+private fun CharacterAvatarBadge(color: Color, content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.size(40.dp),
-        color = containerColor,
+        color = color,
         shape = CircleShape,
     ) {
-        BookCharacterAvatarImage(row.avatarUri, Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = row.avatar,
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    lineHeight = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-        }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
     }
 }
 
@@ -793,7 +791,7 @@ private fun CharacterSelectionDock(
             NgExpandableActionMenuItem(
                 itemId = R.id.menu_del_selection,
                 titleRes = if (isCharacterPool) R.string.delete else R.string.character_tts_remove,
-                iconRes = R.drawable.ic_book_info_delete,
+                iconRes = if (isCharacterPool) R.drawable.ic_book_info_delete else R.drawable.ic_menu_tabler_user_minus,
                 danger = true,
             ),
         )
@@ -802,15 +800,11 @@ private fun CharacterSelectionDock(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_restore_temporary,
                     titleRes = R.string.character_tts_blacklist_add,
-                    iconRes = R.drawable.ic_block_outline,
+                    iconRes = R.drawable.ic_menu_tabler_ban,
                 ),
             )
         }
     }
-    val menuWidth = rememberNgExpandableActionMenuContentWidth(menuItems)
-    val railWidth = 220.dp
-    val moreSegmentWidth = railWidth / 3f
-    val contentPadding = 12.dp
     NgGlassSurface(
         modifier = Modifier
             .fillMaxWidth()
@@ -821,72 +815,31 @@ private fun CharacterSelectionDock(
             containerColor = colorResource(R.color.ng_bookshelf_manage_control_surface),
         ),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(horizontal = contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.character_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = Color(NgTheme.colors.onSurface),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        NgManagementSelectionRow(
+            status = stringResource(R.string.character_selected_count, selectedCount),
+            selectionEnabled = totalCount > 0,
+            moreEnabled = selectedCount > 0,
+            menuState = menuState,
+            onSelectAll = onSelectAll,
+            onInvertSelection = onInvertSelection,
+        ) { anchor ->
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                items = menuItems,
+                onItemClick = { item ->
+                    menuState.close()
+                    if (item.itemId == R.id.menu_restore_temporary) onBlacklist() else onDelete()
+                },
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                rowMinHeight = 36.dp,
+                bottomPointerHeight = 8.dp,
+                bottomPointerWidth = 18.dp,
+                bottomPointerEndOffset = 12.dp + anchor.center,
+                menuContainerColor = colorResource(R.color.ng_surface_card),
+                bottomPointerAnchorX = anchor.center,
+                offset = DpOffset(x = 0.dp, y = (-12).dp),
             )
-            Box(modifier = Modifier.width(railWidth)) {
-                NgFlatActionRail(
-                    items = listOf(
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_select_all,
-                            label = stringResource(R.string.select_all),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_refresh_black_24dp,
-                            label = stringResource(R.string.revert_selection),
-                            enabled = totalCount > 0,
-                        ),
-                        NgFlatActionRailItem(
-                            iconRes = R.drawable.ic_more_horiz,
-                            label = stringResource(R.string.more),
-                            enabled = selectedCount > 0,
-                            emphasized = menuState.expanded,
-                        ),
-                    ),
-                    onItemClick = { index ->
-                        when (index) {
-                            0 -> onSelectAll()
-                            1 -> onInvertSelection()
-                            else -> menuState.onAnchorClick()
-                        }
-                    },
-                    variant = NgFlatActionRailVariant.INLINE_DIVIDED,
-                    trailingOverlay = {
-                        NgExpandableActionMenu(
-                            expanded = menuState.expanded,
-                            onDismissRequest = menuState::onDismissRequest,
-                            items = menuItems,
-                            onItemClick = { item ->
-                                menuState.close()
-                                if (item.itemId == R.id.menu_restore_temporary) onBlacklist() else onDelete()
-                            },
-                            width = menuWidth,
-                            rowMinHeight = 36.dp,
-                            bottomPointerHeight = 8.dp,
-                            bottomPointerWidth = 18.dp,
-                            bottomPointerEndOffset = contentPadding + moreSegmentWidth / 2f,
-                            menuContainerColor = colorResource(R.color.ng_surface_card),
-                            offset = DpOffset(
-                                x = contentPadding + moreSegmentWidth - menuWidth,
-                                y = (-12).dp,
-                            ),
-                        )
-                    },
-                )
-            }
         }
     }
 }
@@ -899,47 +852,27 @@ private fun CharacterChangeDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    if (isCharacterPool) {
-        NgClassicConfirmationDialog(
-            message = stringResource(R.string.character_pool_delete_message),
+    if (isCharacterPool || mode != BookCharacterDeleteMode.BLACKLIST) {
+        val title = if (isCharacterPool) R.string.ng_delete_character else R.string.character_tts_remove_title
+        val message = if (isCharacterPool) R.string.character_pool_delete_message else R.string.character_tts_remove_message
+        NgConfirmationDialog(
+            title = stringResource(title, count),
+            message = stringResource(message),
+            confirmText = stringResource(if (isCharacterPool) R.string.delete else R.string.character_tts_remove),
             onDismiss = onDismiss,
             onConfirm = onConfirm,
-            minMessageLines = 2,
         )
         return
     }
-    val blacklisting = mode == BookCharacterDeleteMode.BLACKLIST
-    val titleRes = if (blacklisting) R.string.character_tts_blacklist_title else R.string.character_tts_remove_title
-    val messageRes = if (blacklisting) R.string.character_tts_blacklist_message else R.string.character_tts_remove_message
-    val actionRes = if (blacklisting) R.string.character_tts_blacklist_add else R.string.character_tts_remove
-    Dialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = stringResource(titleRes, count),
-            variant = NgDialogVariant.CONFIRMATION,
-            actions = {
-                NgButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.height(40.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
-                NgButton(
-                    onClick = onConfirm,
-                    modifier = Modifier.height(40.dp),
-                    variant = if (blacklisting) NgButtonVariant.PRIMARY else NgButtonVariant.DANGER,
-                ) {
-                    Text(stringResource(actionRes), fontSize = 14.sp)
-                }
-            },
-        ) {
-            Text(
-                text = stringResource(messageRes),
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-        }
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgMessageContent(
+            title = stringResource(R.string.character_tts_blacklist_title, count),
+            message = stringResource(R.string.character_tts_blacklist_message),
+            confirmText = stringResource(R.string.character_tts_blacklist_add),
+            onConfirm = onConfirm,
+            cancelText = stringResource(R.string.cancel),
+            onCancel = onDismiss,
+        )
     }
 }
 
@@ -950,25 +883,14 @@ private fun CharacterPoolPickerDialog(
     onPick: (String) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.character_tts_pick_from_pool),
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .heightIn(max = (configuration.screenHeightDp * 0.86f).dp),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
-                NgButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.height(40.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
-            },
+            modifier = Modifier.heightIn(max = (configuration.screenHeightDp * 0.86f).dp),
+            actions = listOf(
+                NgPanelAction(stringResource(R.string.cancel), onDismiss),
+            ),
+            scrollBody = false,
         ) {
             if (choices.isEmpty()) {
                 Text(
@@ -1012,68 +934,30 @@ private fun DisabledRoleDialog(
     val allSelected = roles.isNotEmpty() && selectedKeys.size == roles.size
     val configuration = LocalConfiguration.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        NgDialog(
+    NgActionDialogWindow(onDismiss = onDismiss) {
+        NgDialogPanel(
             title = stringResource(R.string.character_disabled_manage),
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .heightIn(max = (configuration.screenHeightDp * 0.86f).dp),
-            variant = NgDialogVariant.LONG_CONTENT,
-            actions = {
+            modifier = Modifier.heightIn(max = (configuration.screenHeightDp * 0.86f).dp),
+            actions = buildList {
                 if (roles.isNotEmpty()) {
-                    TextButton(
-                        onClick = { onDeleteRecords(selectedKeys) },
+                    add(NgPanelAction(
+                        stringResource(R.string.character_disabled_delete_action),
+                        { onDeleteRecords(selectedKeys) },
                         enabled = selectedKeys.isNotEmpty(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.character_disabled_delete_action),
-                            color = if (selectedKeys.isNotEmpty()) {
-                                colorResource(R.color.ng_error)
-                            } else {
-                                Color(NgTheme.colors.onSurfaceVariant).copy(alpha = 0.45f)
-                            },
-                            fontSize = 14.sp,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
+                        variant = NgButtonVariant.DANGER,
+                    ))
                 }
-                NgButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .width(76.dp)
-                        .height(40.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 8.dp,
-                    ),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text(stringResource(R.string.cancel), fontSize = 14.sp)
-                }
+                add(NgPanelAction(stringResource(R.string.cancel), onDismiss))
                 if (roles.isNotEmpty()) {
-                    NgButton(
-                        onClick = { onReenable(selectedKeys) },
-                        modifier = Modifier
-                            .width(92.dp)
-                            .height(40.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 8.dp,
-                        ),
+                    add(NgPanelAction(
+                        stringResource(R.string.character_reenable_action),
+                        { onReenable(selectedKeys) },
                         enabled = selectedKeys.isNotEmpty(),
                         variant = NgButtonVariant.PRIMARY,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.character_reenable_action),
-                            color = if (NgTheme.snapshot.isDark && !NgTheme.snapshot.isEInk) {
-                                LocalContentColor.current
-                            } else Color.White,
-                            fontSize = 14.sp,
-                        )
-                    }
+                    ))
                 }
             },
+            scrollBody = false,
         ) {
             if (roles.isEmpty()) {
                 Text(
@@ -1144,14 +1028,10 @@ private fun DisabledRoleDialog(
                                 modifier = Modifier.padding(end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(
+                                NgCheckbox(
                                     checked = role.key in selectedKeys,
                                     onCheckedChange = null,
                                     modifier = Modifier.size(48.dp),
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = Color(NgTheme.colors.primary),
-                                        checkmarkColor = Color.White,
-                                    ),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -1159,7 +1039,7 @@ private fun DisabledRoleDialog(
                                         color = Color(NgTheme.colors.onSurface),
                                         fontSize = 16.sp,
                                         lineHeight = 20.sp,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight(NgTheme.typography.contentNameWeight),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

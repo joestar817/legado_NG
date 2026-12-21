@@ -14,14 +14,11 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineType
-import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadingRecordSource
 import io.legado.app.model.ReadingRecordTracker
 import io.legado.app.model.ReadBook
-import io.legado.app.utils.GSON
 import io.legado.app.utils.LogUtils
-import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.Main
@@ -61,11 +58,8 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     private fun initTts() {
         ttsInitFinish = false
         val preparedEngine = ReadAloud.preparedTtsEngineV2
-        val engine = if (preparedEngine.type == TtsEngineType.SYSTEM) {
-            preparedEngine.enginePackage
-        } else {
-            GSON.fromJsonObject<SelectItem<String>>(ReadAloud.ttsEngine).getOrNull()?.value
-        }
+        check(preparedEngine.type == TtsEngineType.SYSTEM) { "请重新选择发音人" }
+        val engine = preparedEngine.enginePackage
         LogUtils.d(TAG, "initTts engine:$engine")
         textToSpeech = if (engine.isNullOrBlank()) {
             TextToSpeech(this, this)

@@ -2,7 +2,6 @@ package io.legado.app.ui.book.read.aloud
 
 import android.os.Bundle
 import android.view.View
-import androidx.activity.ComponentDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -12,8 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -25,9 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -41,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +49,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.legado.app.ui.design.components.compose.NgPaneDialog
+import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.constant.EventBus
@@ -82,34 +74,15 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.BookTtsAutomationConfig
-import io.legado.app.help.tts.BookTtsCastingCoordinator
 import io.legado.app.help.tts.ReadAloudCacheManager
-import io.legado.app.help.tts.TtsEngineCapability
-import io.legado.app.help.tts.TtsEngineSetting
-import io.legado.app.help.tts.TtsEngineStore
-import io.legado.app.help.tts.TtsEngineType
+import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.ui.config.ReadAloudVoiceActions
+import io.legado.app.ui.config.VoiceSettingsState
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
-import io.legado.app.ui.config.TtsVoiceDrawerGroup
-import io.legado.app.ui.config.TtsVoiceDrawerCatalogLoader
-import io.legado.app.ui.config.TtsEngineSelectionDrawerContent
-import io.legado.app.ui.config.TtsVoiceDrawerState
-import io.legado.app.ui.config.TtsVoiceOption
-import io.legado.app.ui.config.TtsVoicePreviewController
-import io.legado.app.ui.config.TtsVoiceSelectionDrawerContent
-import io.legado.app.ui.config.refreshTtsVoiceCatalogs
-import io.legado.app.ui.config.showTtsVoiceParamsDialog
-import io.legado.app.ui.config.toVoiceDrawerGroup
-import io.legado.app.ui.config.withVoiceGroups
-import io.legado.app.ui.config.withUpdatedEngine
-import io.legado.app.ui.design.components.NgButtonVariant
-import io.legado.app.ui.design.components.NgDialogVariant
 import io.legado.app.ui.design.components.compose.NgSwitchControl
-import io.legado.app.ui.design.components.compose.NgButton
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
-import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
-import io.legado.app.ui.design.components.compose.NgDialog
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgSlider
@@ -128,169 +101,84 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class ModeDrawerScreen {
-    MAIN,
-    ENGINES,
-}
-
-private data class ModeDrawerState(
+internal data class ModeDrawerState(
     val multiRole: Boolean = AppConfig.readAloudMultiRole,
-    val selectedEngine: TtsEngineSetting? = null,
-    val engines: List<TtsEngineSetting> = emptyList(),
-    val automation: BookTtsAutomationConfig.Settings = BookTtsAutomationConfig.Settings(),
-    val loadingEngines: Boolean = true,
-    val refreshingEngines: Boolean = false,
+    val roleEngine: String? = null,
+    val automation: BookTtsAutomationConfig.Settings = BookTtsAutomationConfig.Settings()
 )
 
 internal class ReadAloudModeDialog : ReadAloudComposeBottomSheet() {
-
-    private var screen by mutableStateOf(ModeDrawerScreen.MAIN)
     private var state by mutableStateOf(ModeDrawerState())
-    private var engineSnapshotRevision = 0
+    private var refreshJob: kotlinx.coroutines.Job? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        refreshState()
+        val actions = ReadAloudVoiceActions(requireActivity(), viewLifecycleOwner.lifecycleScope) {
+            (activity as? ReadAloudPlayerActivity)?.invalidateVoiceLabel()
+            refreshState()
+        }
         (view as ComposeView).setContent {
             ListeningSheetTheme {
-                ReadAloudModeSheetContent(
-                    screen = screen,
-                    state = state,
-                    onBack = { screen = ModeDrawerScreen.MAIN },
-                    onDismiss = { dismissAllowingStateLoss() },
-                    onModeChange = ::setMultiRole,
-                    onOpenEngines = { screen = ModeDrawerScreen.ENGINES },
-                    onEngineSelect = ::selectEngine,
-                    onClearEngine = { selectEngine(null) },
-                    onRefreshEngines = ::refreshEngines,
-                    onAutoCreateChange = ::setAutoCreate,
-                    onAutoAssignChange = ::setAutoAssign,
-                    onSceneVoiceChange = ::setSceneVoice,
-                    onStoryboard = {
-                        (activity as? ReadAloudPlayerActivity)?.openStoryboardResult()
-                        dismissAllowingStateLoss()
-                    },
-                )
+                NgBottomDrawerSurface(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.80f).dp),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        ModeMainContent(
+                            state = state,
+                            onDismiss = { dismissAllowingStateLoss() },
+                            onModeChange = { enabled ->
+                                (activity as? ReadAloudPlayerActivity)?.setMultiRoleEnabled(enabled)
+                                refreshState()
+                            },
+                            onChooseRoleEngine = { workKey()?.let(actions::chooseRoleEngine) },
+                            onStagedVoiceChange = ::setStagedVoice,
+                            onThoughtEffectChange = ::setThoughtEffect,
+                            onStoryboard = {
+                                (activity as? ReadAloudPlayerActivity)?.openStoryboardResult()
+                                dismissAllowingStateLoss()
+                            },
+                        )
+                    }
+                }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshState()
     }
 
     private fun refreshState() {
-        val revision = ++engineSnapshotRevision
-        val workKey = workKey()
-        val automation = workKey?.let(BookTtsAutomationConfig::get)
-            ?: BookTtsAutomationConfig.Settings()
-        state = state.copy(
-            multiRole = AppConfig.readAloudMultiRole,
-            automation = automation,
-        )
-        viewLifecycleOwner.lifecycleScope.launch {
-            val engines = withContext(IO) {
-                TtsEngineStore.engines().filter {
-                    it.isSelectable && it.usesGeneratedAudio
-                }
-            }
-            if (revision != engineSnapshotRevision) return@launch
-            state = state.copy(
-                engines = engines,
-                selectedEngine = engines.firstOrNull { it.id == AppConfig.multiRoleTtsEngineId },
-                loadingEngines = false,
-            )
+        val key = workKey() ?: return
+        state = state.copy(multiRole = AppConfig.readAloudMultiRole, automation = BookTtsAutomationConfig.get(key))
+        refreshJob?.cancel()
+        if (!state.multiRole) return
+        refreshJob = viewLifecycleOwner.lifecycleScope.launch {
+            val engine = withContext(IO) { VoiceSettingsState.load(key, multi = true).roleEngine }
+            if (workKey() == key) state = state.copy(roleEngine = engine)
         }
     }
 
-    private fun refreshEngines() {
-        if (state.refreshingEngines) return
-        val revision = ++engineSnapshotRevision
-        state = state.copy(refreshingEngines = true)
-        viewLifecycleOwner.lifecycleScope.launch {
-            try {
-                val engines = withContext(IO) {
-                    TtsEngineStore.reloadEngines().filter {
-                        it.isSelectable && it.usesGeneratedAudio
-                    }
-                }
-                if (revision != engineSnapshotRevision) return@launch
-                state = state.copy(
-                    engines = engines,
-                    selectedEngine = engines.firstOrNull { it.id == AppConfig.multiRoleTtsEngineId },
-                    loadingEngines = false,
-                )
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                activity?.toastOnUi("刷新朗读引擎失败：${error.localizedMessage ?: error.javaClass.simpleName}")
-            } finally {
-                state = state.copy(refreshingEngines = false)
-            }
-        }
-    }
-
-    private fun setMultiRole(enabled: Boolean) {
-        (activity as? ReadAloudPlayerActivity)?.setMultiRoleEnabled(enabled)
-        state = state.copy(multiRole = enabled)
-    }
-
-    private fun selectEngine(engine: TtsEngineSetting?) {
-        (activity as? ReadAloudPlayerActivity)?.selectMultiRoleEngine(engine?.id)
-        state = state.copy(selectedEngine = engine)
-        screen = ModeDrawerScreen.MAIN
-    }
-
-    private fun setAutoCreate(enabled: Boolean) {
+    private fun setStagedVoice(enabled: Boolean) {
         val key = workKey() ?: return
-        BookTtsAutomationConfig.setAutoCreateTemporaryRoles(key, enabled)
-        state = state.copy(automation = state.automation.copy(autoCreateTemporaryRoles = enabled))
-    }
-
-    private fun setAutoAssign(enabled: Boolean) {
-        val key = workKey() ?: return
-        val wasEnabled = BookTtsAutomationConfig.get(key).autoAssignVoices
-        BookTtsAutomationConfig.setAutoAssignVoices(key, enabled)
-        state = state.copy(automation = state.automation.copy(autoAssignVoices = enabled))
-        if (!wasEnabled && enabled) assignUnboundVoices(key)
-    }
-
-    private fun setSceneVoice(enabled: Boolean) {
-        val key = workKey() ?: return
-        BookTtsAutomationConfig.setAutoSwitchSceneVoices(key, enabled)
-        state = state.copy(automation = state.automation.copy(autoSwitchSceneVoices = enabled))
+        BookTtsAutomationConfig.setStagedVoices(key, enabled)
+        state = state.copy(automation = state.automation.copy(stagedVoices = enabled))
         val player = activity as? ReadAloudPlayerActivity ?: return
         if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
             ReadAloud.refreshTtsRoute(player)
         }
     }
 
-    private fun assignUnboundVoices(workKey: String) {
-        val player = activity as? ReadAloudPlayerActivity ?: return
-        if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
-            ReadAloud.prepareTtsCasting(player)
-        }
-        viewLifecycleOwner.lifecycleScope.launch(IO) {
-            runCatching { BookTtsCastingCoordinator.assignUnboundRoles(workKey) }
-                .onSuccess { count ->
-                    withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        player.toastOnUi(
-                            if (count > 0) {
-                                player.getString(R.string.character_auto_assign_done, count)
-                            } else {
-                                player.getString(R.string.character_auto_assign_no_change)
-                            }
-                        )
-                        if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
-                            ReadAloud.refreshTtsRoute(player)
-                        }
-                    }
-                }
-                .onFailure {
-                    withContext(kotlinx.coroutines.Dispatchers.Main) {
-                        player.toastOnUi(R.string.character_auto_assign_failed)
-                        if (BaseReadAloudService.isRun && AppConfig.readAloudMultiRole) {
-                            ReadAloud.refreshTtsRoute(player)
-                        }
-                    }
-                }
-        }
+    private fun setThoughtEffect(enabled: Boolean) {
+        val key = workKey() ?: return
+        BookTtsAutomationConfig.setThoughtEffect(key, enabled)
+        state = state.copy(automation = state.automation.copy(thoughtEffect = enabled))
+        if (AppConfig.readAloudMultiRole) activity?.let { ReadAloud.refreshTtsPlaybackParams(it) }
     }
 
     private fun workKey(): String? {
@@ -300,76 +188,13 @@ internal class ReadAloudModeDialog : ReadAloudComposeBottomSheet() {
 }
 
 @Composable
-private fun ReadAloudModeSheetContent(
-    screen: ModeDrawerScreen,
-    state: ModeDrawerState,
-    onBack: () -> Unit,
-    onDismiss: () -> Unit,
-    onModeChange: (Boolean) -> Unit,
-    onOpenEngines: () -> Unit,
-    onEngineSelect: (TtsEngineSetting) -> Unit,
-    onClearEngine: () -> Unit,
-    onRefreshEngines: () -> Unit,
-    onAutoCreateChange: (Boolean) -> Unit,
-    onAutoAssignChange: (Boolean) -> Unit,
-    onSceneVoiceChange: (Boolean) -> Unit,
-    onStoryboard: () -> Unit,
-) {
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    BackHandler(enabled = screen == ModeDrawerScreen.ENGINES, onBack = onBack)
-    when (screen) {
-        ModeDrawerScreen.MAIN -> {
-            NgBottomDrawerSurface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = (screenHeightDp * 0.80f).dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    ModeMainContent(
-                        state = state,
-                        onDismiss = onDismiss,
-                        onModeChange = onModeChange,
-                        onOpenEngines = onOpenEngines,
-                        onAutoCreateChange = onAutoCreateChange,
-                        onAutoAssignChange = onAutoAssignChange,
-                        onSceneVoiceChange = onSceneVoiceChange,
-                        onStoryboard = onStoryboard,
-                    )
-                }
-            }
-        }
-
-        ModeDrawerScreen.ENGINES -> {
-            TtsEngineSelectionDrawerContent(
-                title = "多角色 TTS 引擎",
-                searchHint = "搜索多角色 TTS 引擎",
-                emptyText = "没有可用的多人朗读引擎",
-                engines = state.engines,
-                selectedEngineId = state.selectedEngine?.id,
-                loading = state.loadingEngines,
-                refreshing = state.refreshingEngines,
-                onRefresh = onRefreshEngines,
-                onSelect = onEngineSelect,
-                onClear = onClearEngine,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ColumnScope.ModeMainContent(
+internal fun ColumnScope.ModeMainContent(
     state: ModeDrawerState,
     onDismiss: () -> Unit,
     onModeChange: (Boolean) -> Unit,
-    onOpenEngines: () -> Unit,
-    onAutoCreateChange: (Boolean) -> Unit,
-    onAutoAssignChange: (Boolean) -> Unit,
-    onSceneVoiceChange: (Boolean) -> Unit,
+    onChooseRoleEngine: () -> Unit,
+    onStagedVoiceChange: (Boolean) -> Unit,
+    onThoughtEffectChange: (Boolean) -> Unit,
     onStoryboard: () -> Unit,
 ) {
     NgLongDrawerHeader(
@@ -405,47 +230,29 @@ private fun ColumnScope.ModeMainContent(
         }
         if (state.multiRole) {
             item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "多人朗读",
-                        color = Color(NgTheme.colors.primary),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 14.dp, bottom = 6.dp),
-                    )
-                    MultiRoleEngineCard(
-                        engine = state.selectedEngine,
-                        onClick = onOpenEngines,
+                ListeningSettingsGroup(title = stringResource(R.string.ng_multi_reading)) {
+                    ListeningActionRow(
+                        title = stringResource(R.string.speak_engine),
+                        summary = state.roleEngine ?: "正在读取…",
+                        onClick = onChooseRoleEngine
                     )
                 }
             }
             item {
                 ListeningSettingsGroup(title = null) {
                     NgFormSwitchSettingRow(
-                        title = "自动识别配音角色",
-                        summary = "将跨章节重复出现的人物加入配音名单",
-                        checked = state.automation.autoCreateTemporaryRoles,
-                        onCheckedChange = onAutoCreateChange,
+                        title = "分阶段配音",
+                        summary = "自动配音随人物年龄变化，手选声音全书固定",
+                        checked = state.automation.stagedVoices,
+                        onCheckedChange = onStagedVoiceChange,
                     )
                     ListeningDivider()
                     NgFormSwitchSettingRow(
-                        title = "自动分配发音人",
-                        summary = "只补齐可自动替换的未绑定角色",
-                        checked = state.automation.autoAssignVoices,
-                        onCheckedChange = onAutoAssignChange,
+                        title = "心声音效",
+                        summary = "为角色的内心独白加上轻混响",
+                        checked = state.automation.thoughtEffect,
+                        onCheckedChange = onThoughtEffectChange,
                     )
-                    if (state.selectedEngine?.supportsCapability(
-                            TtsEngineCapability.CASTING_METADATA
-                        ) == true
-                    ) {
-                        ListeningDivider()
-                        NgFormSwitchSettingRow(
-                            title = "按场景切换音色",
-                            summary = "保留手动与继承绑定",
-                            checked = state.automation.autoSwitchSceneVoices,
-                            onCheckedChange = onSceneVoiceChange,
-                        )
-                    }
                 }
             }
             item {
@@ -519,102 +326,6 @@ private fun ModeChoiceCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MultiRoleEngineCard(
-    engine: TtsEngineSetting?,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 70.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(NgTheme.colors.cardContainer).copy(alpha = 1f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = engine?.name ?: "未选择多人 TTS 引擎",
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        FlowRow(
-            modifier = Modifier.padding(top = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            capabilityTags(engine).forEach { tag ->
-                VoiceTagChip(
-                    text = tag.text,
-                    contentColorRes = tag.contentColorRes,
-                    containerColorRes = tag.containerColorRes,
-                )
-            }
-        }
-    }
-}
-
-private fun capabilityTags(engine: TtsEngineSetting?): List<CapabilityTag> {
-    if (engine == null) {
-        return listOf(
-            CapabilityTag(
-                text = "需先选择引擎",
-                contentColorRes = R.color.ng_warning,
-                containerColorRes = R.color.ng_warning_container,
-            )
-        )
-    }
-    return buildList {
-        add(
-            CapabilityTag(
-                text = "角色识别",
-                contentColorRes = R.color.ng_tts_tag_blue,
-                containerColorRes = R.color.ng_tts_tag_blue_container,
-            )
-        )
-        add(
-            CapabilityTag(
-                text = "片段拆分",
-                contentColorRes = R.color.ng_tts_tag_purple,
-                containerColorRes = R.color.ng_tts_tag_purple_container,
-            )
-        )
-        if (engine.supportsCapability(TtsEngineCapability.SCENE_CONTEXT) ||
-            engine.supportsCapability(TtsEngineCapability.PERFORMANCE_INSTRUCTION)
-        ) {
-            add(
-                CapabilityTag(
-                    text = "场景理解",
-                    contentColorRes = R.color.ng_tts_tag_orange,
-                    containerColorRes = R.color.ng_tts_tag_orange_container,
-                )
-            )
-        }
-        if (engine.supportsCapability(TtsEngineCapability.PERFORMANCE_INSTRUCTION)) {
-            add(
-                CapabilityTag(
-                    text = "演员指导",
-                    contentColorRes = R.color.ng_tts_tag_green,
-                    containerColorRes = R.color.ng_tts_tag_green_container,
-                )
-            )
-        }
-    }
-}
-
-private data class CapabilityTag(
-    val text: String,
-    val contentColorRes: Int,
-    val containerColorRes: Int,
-)
-
 private data class MoreDrawerState(
     val ignoreAudioFocus: Boolean,
     val pauseOnCall: Boolean,
@@ -647,13 +358,9 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
         viewLifecycleOwner.lifecycleScope.launch {
             val engineName = withContext(IO) {
                 runCatching {
-                    TtsEngineStore.activeEngine().let { engine ->
-                        when {
-                            !engine.enabled -> "未选择"
-                            !engine.isSelectable -> "${engine.name}（未就绪）"
-                            else -> engine.name
-                        }
-                    }
+                    val key = ReadBook.book?.let { BookCharacterProfile.workKey(it.name, it.author) }.orEmpty()
+                    if (AppConfig.readAloudMultiRole) "管理引擎和发音人"
+                    else ReadAloudVoices.playback(key, false).engine?.name ?: "未选择"
                 }.getOrDefault("未选择")
             }
             state = state?.copy(engineName = engineName)
@@ -709,7 +416,10 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                     )
                 }
                 if (showClearCacheConfirmation) {
-                    ReadAloudClearCacheConfirmationDialog(
+                    NgConfirmationDialog(
+                        title = stringResource(R.string.ng_clear_listening_title),
+                        message = stringResource(R.string.ng_clear_listening_message),
+                        confirmText = stringResource(R.string.ng_clear_listening_action),
                         onDismiss = { showClearCacheConfirmation = false },
                         onConfirm = {
                             showClearCacheConfirmation = false
@@ -845,9 +555,9 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
 
     private fun setWorkerCount(count: Int) {
         val normalized = count.coerceIn(1, 5)
+        // 调度器直接观察并发设置，重启朗读会取消在途合成。
         context?.putPrefString(PreferKey.readAloudWorkerCount, normalized.toString())
         state = state?.copy(workerCount = normalized)
-        notifyRuntimeChanged()
     }
 
     private fun setMotionEnabled(enabled: Boolean) {
@@ -1183,50 +893,6 @@ private fun ReadAloudMoreSheetContent(
 }
 
 @Composable
-private fun ReadAloudClearCacheConfirmationDialog(
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    NgPaneDialog(onDismissRequest = onDismiss) {
-        NgDialog(
-            title = "清理朗读缓存",
-            variant = NgDialogVariant.CONFIRMATION,
-            actions = {
-                NgButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .width(84.dp)
-                        .height(42.dp),
-                    variant = NgButtonVariant.OUTLINE,
-                ) {
-                    Text("取消", fontSize = 15.sp)
-                }
-                NgButton(
-                    onClick = onConfirm,
-                    modifier = Modifier
-                        .width(84.dp)
-                        .height(42.dp),
-                    variant = NgButtonVariant.DANGER,
-                ) {
-                    Text("清理", fontSize = 15.sp)
-                }
-            },
-        ) {
-            Text(
-                text = "将清理当前书籍的全部分镜缓存和 TTS 音频缓存。" +
-                    "角色卡、手动选好的声音、黑名单及朗读设置会保留。" +
-                    "仅靠分镜自动识别的角色会随分镜重新生成。" +
-                    "清理时朗读会短暂停顿，并从当前位置重新准备。",
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(NgTheme.colors.onSurfaceVariant),
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-        }
-    }
-}
-
-@Composable
 private fun WorkerCountRow(
     value: Int,
     onValueChangeFinished: (Int) -> Unit,
@@ -1261,214 +927,6 @@ private fun WorkerCountRow(
             modifier = Modifier.weight(1f),
         )
     }
-}
-
-internal class ReadAloudVoiceDialog : ReadAloudComposeBottomSheet() {
-
-    private var state by mutableStateOf(TtsVoiceDrawerState())
-    private var refreshingVoices by mutableStateOf(false)
-    private var voiceLoadJob: kotlinx.coroutines.Job? = null
-    private var voiceCatalogLoader: TtsVoiceDrawerCatalogLoader? = null
-    private var previewController: TtsVoicePreviewController? = null
-    private var voiceParamsDialog: ComponentDialog? = null
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        val player = activity as? ReadAloudPlayerActivity ?: run {
-            dismissAllowingStateLoss()
-            return
-        }
-        voiceCatalogLoader = TtsVoiceDrawerCatalogLoader(
-            scope = viewLifecycleOwner.lifecycleScope,
-            readState = { state },
-            writeState = { state = it },
-            fetch = { engineId ->
-                withContext(IO) {
-                    TtsEngineStore.ensureVoiceCatalog(engineId, restartReadAloud = false)
-                }
-            },
-            loadGroup = { engineId -> withContext(IO) { buildVoiceGroup(engineId) } },
-            onLoaded = { (activity as? ReadAloudPlayerActivity)?.invalidateVoiceLabel() },
-        )
-        previewController = TtsVoicePreviewController(
-            context = player,
-            lifecycleScope = viewLifecycleOwner.lifecycleScope,
-            beforePreview = {
-                player.stopStoryboardPreview()
-                if (BaseReadAloudService.isPlay()) ReadAloud.pause(player)
-            },
-            onStatusChanged = { status -> state = state.copy(preview = status) },
-        )
-        (view as ComposeView).setContent {
-            ListeningSheetTheme {
-                TtsVoiceSelectionDrawerContent(
-                    title = "发音人",
-                    searchHint = stringResource(R.string.default_tts_voice_search),
-                    emptyText = "没有可选发音人",
-                    state = state,
-                    contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE,
-                    enableLongPressPreview = true,
-                    onSelect = ::selectVoice,
-                    onPreview = { previewController?.preview(it.engine, it.voice, it.systemDefault) },
-                    onEditParams = ::editVoiceParams,
-                    onRetryFetch = { loadVoices() },
-                    onEngineOpen = { if (!refreshingVoices) voiceCatalogLoader?.open(it) },
-                    onRetryEngine = { if (!refreshingVoices) voiceCatalogLoader?.retry(it) },
-                    refreshing = refreshingVoices,
-                    onRefresh = { loadVoices(forceRefresh = true) },
-                )
-            }
-        }
-        loadVoices()
-    }
-
-    private fun loadVoices(forceRefresh: Boolean = false) {
-        if (voiceLoadJob?.isActive == true) return
-        if (forceRefresh) {
-            refreshingVoices = true
-        } else {
-            state = state.copy(loading = true, fetchError = null)
-        }
-        voiceLoadJob = viewLifecycleOwner.lifecycleScope.launch(
-            start = kotlinx.coroutines.CoroutineStart.LAZY,
-        ) {
-            try {
-            if (forceRefresh) {
-                voiceCatalogLoader?.awaitPending()
-                val result = withContext(IO) {
-                    refreshTtsVoiceCatalogs(TtsEngineStore.engines().filter { it.enabled })
-                }
-                activity?.toastOnUi(result.feedback())
-            }
-            val snapshot = withContext(IO) {
-                val engines = TtsEngineStore.engines().filter { it.enabled }
-                val activeEngineId = runCatching { TtsEngineStore.activeEngineId() }.getOrDefault("")
-                val activeVoiceId = engines.firstOrNull { it.id == activeEngineId }?.activeVoiceId
-                val groups = engines.map { engine ->
-                    voiceGroup(engine, activeEngineId, activeVoiceId)
-                }
-                TtsVoiceDrawerState(loading = false).withVoiceGroups(groups)
-            }
-            state = snapshot.copy(preview = state.preview)
-            (activity as? ReadAloudPlayerActivity)?.invalidateVoiceLabel()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                activity?.toastOnUi("刷新发音人失败：${error.localizedMessage ?: error.javaClass.simpleName}")
-                state = state.copy(loading = false)
-            } finally {
-                refreshingVoices = false
-                voiceLoadJob = null
-            }
-        }
-        voiceLoadJob?.start()
-    }
-
-    private fun buildVoiceGroup(engineId: String): TtsVoiceDrawerGroup? {
-        val engine = TtsEngineStore.engine(engineId)?.takeIf { it.enabled } ?: return null
-        val activeEngineId = runCatching { TtsEngineStore.activeEngineId() }.getOrDefault("")
-        val activeVoiceId = TtsEngineStore.engine(activeEngineId)?.activeVoiceId
-        return voiceGroup(engine, activeEngineId, activeVoiceId)
-    }
-
-    private fun voiceGroup(
-        engine: TtsEngineSetting,
-        activeEngineId: String,
-        activeVoiceId: String?,
-    ): TtsVoiceDrawerGroup = engine.toVoiceDrawerGroup(
-        getString(R.string.character_tts_system_default_voice),
-    ) { option ->
-        activeEngineId == engine.id && if (option.systemDefault) {
-            activeVoiceId.isNullOrBlank()
-        } else {
-            activeVoiceId == option.voice.id
-        }
-    }
-
-    private fun editVoiceParams(option: TtsVoiceOption) {
-        if (option.systemDefault || !option.engine.usesGeneratedAudio) return
-        val player = activity as? ReadAloudPlayerActivity ?: return
-        voiceParamsDialog?.dismiss()
-        voiceParamsDialog = showTtsVoiceParamsDialog(
-            context = player,
-            engine = option.engine,
-            voice = option.voice,
-            onEngineUpdated = { updated ->
-                previewController?.refreshPlaybackParams(updated, option.voice)
-                state = state.withUpdatedEngine(updated)
-                player.invalidateVoiceLabel()
-            },
-            onDismissed = { voiceParamsDialog = null },
-            paneBounds = derivedStateOf { player.listeningPaneBounds(music = false) },
-        )
-    }
-
-    private fun selectVoice(option: TtsVoiceOption) {
-        val player = activity as? ReadAloudPlayerActivity ?: return
-        val wasRun = BaseReadAloudService.isRun
-        val oldEngineType = when {
-            !wasRun -> null
-            ReadAloud.httpTtsEngineV2 != null -> ReadAloud.httpTtsEngineV2?.type
-            else -> TtsEngineType.SYSTEM
-        }
-        val shouldPlay = player.wantsPlayback()
-        val pageIndex = ReadBook.durPageIndex
-        val startPos = player.currentPageStartPos()
-        player.runVoiceSwitch {
-            if (wasRun && oldEngineType != null && oldEngineType != option.engine.type) {
-                ReadAloud.stop(player)
-            }
-            val selected = TtsEngineStore.selectVoice(
-                engineId = option.engine.id,
-                voiceId = option.voice.id.takeUnless { option.systemDefault },
-            )
-            if (selected != null) {
-                player.invalidateVoiceLabel()
-                if (wasRun) {
-                    ReadAloud.play(
-                        player,
-                        play = shouldPlay,
-                        pageIndex = pageIndex,
-                        startPos = startPos,
-                        forceRebuild = true,
-                    )
-                }
-                dismissAllowingStateLoss()
-            }
-        }
-    }
-
-    override fun onDestroyView() {
-        voiceCatalogLoader?.cancel()
-        voiceCatalogLoader = null
-        voiceParamsDialog?.dismiss()
-        voiceParamsDialog = null
-        previewController?.release()
-        previewController = null
-        super.onDestroyView()
-    }
-}
-
-@Composable
-private fun VoiceTagChip(
-    text: String,
-    contentColorRes: Int,
-    containerColorRes: Int,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = text,
-        color = colorResource(contentColorRes),
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier
-            .widthIn(max = 116.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colorResource(containerColorRes))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
 }
 
 @Composable
@@ -1610,6 +1068,3 @@ internal fun ListeningActionRow(
         }
     }
 }
-
-private fun Set<String>.toggled(value: String): Set<String> =
-    if (value in this) this - value else this + value

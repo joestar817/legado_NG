@@ -6,15 +6,22 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -23,10 +30,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.view.allViews
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -53,6 +60,7 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.GSON
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
@@ -67,6 +75,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(AndroidJUnit4::class)
@@ -86,6 +96,7 @@ class BookCharacterPortraitUiTest {
     @After fun closeDatabase() { appDb.close() }
 
     @Test
+    @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)
     fun croppedAvatarPersistsOnEditorSaveAndKeepsThePortrait() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = File.createTempFile("avatar-source-", ".png", context.cacheDir)
@@ -102,22 +113,40 @@ class BookCharacterPortraitUiTest {
         var avatarFile: File? = null
         try {
             open(context, character).use {
+                // 编辑抽屉有独立窗口。让它自己完成布局，不等待背景页的持续重绘。
+                compose.mainClock.autoAdvance = false
                 compose.onNodeWithText(context.getString(R.string.edit)).performClick()
-                compose.onNodeWithContentDescription(context.getString(R.string.character_avatar))
-                    .performScrollTo().performClick()
-                compose.onNodeWithText(context.getString(R.string.character_avatar_choose_portrait)).assertIsDisplayed()
-                compose.onNodeWithContentDescription("白衣立绘").performClick()
-                val confirm = context.getString(R.string.confirm)
-                compose.waitUntil(10_000) {
-                    compose.onAllNodes(hasText(confirm) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                fun awaitEditor(matcher: SemanticsMatcher, click: Boolean = false) {
+                    compose.waitUntil(10_000) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(25))
+                        compose.mainClock.advanceTimeBy(100)
+                        val sheet = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing } ?: return@waitUntil false
+                        val root = sheet.window!!.decorView.allViews.filterIsInstance<ViewRootForTest>()
+                            .singleOrNull() ?: return@waitUntil false
+                        root.measureAndLayoutForTest()
+                        val node = root.semanticsOwner.getAllSemanticsNodes(true)
+                            .singleOrNull(matcher::matches) ?: return@waitUntil false
+                        if (node.boundsInRoot.isEmpty) {
+                            val scroll = generateSequence(node.parent) { it.parent }
+                                .firstOrNull { SemanticsActions.ScrollBy in it.config } ?: return@waitUntil false
+                            scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, node.positionInRoot.y - scroll.positionInRoot.y)
+                            return@waitUntil false
+                        }
+                        if (click) check(node.config[SemanticsActions.OnClick].action!!.invoke())
+                        true
+                    }
                 }
-                compose.onNodeWithText(confirm).performClick()
-                compose.waitUntil(10_000) {
-                    compose.onAllNodesWithText(context.getString(R.string.edit_character)).fetchSemanticsNodes().isNotEmpty()
-                }
+                awaitEditor(hasContentDescription(context.getString(R.string.character_avatar)), click = true)
+                awaitEditor(hasText(context.getString(R.string.character_avatar_choose_portrait)))
+                awaitEditor(hasContentDescription("白衣立绘"), click = true)
+                awaitEditor(hasText(context.getString(R.string.confirm)) and isEnabled(), click = true)
+                awaitEditor(hasText(context.getString(R.string.edit_character)))
                 assertEquals(null, dao.getCharacters(character.name).single().avatarUri)
-                compose.onNodeWithText(context.getString(R.string.save)).performClick()
-                compose.waitUntil(10_000) { dao.getCharacters(character.name).single().avatarUri != null }
+                awaitEditor(hasText(context.getString(R.string.save)) and isEnabled(), click = true)
+                compose.waitUntil(10_000) {
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(25))
+                    dao.getCharacters(character.name).single().avatarUri != null
+                }
 
                 val saved = dao.getCharacters(character.name).single()
                 assertEquals(portraitUri, saved.portraitUri)
@@ -130,6 +159,7 @@ class BookCharacterPortraitUiTest {
                 assertEquals(imageBounds.outWidth, imageBounds.outHeight)
             }
         } finally {
+            compose.mainClock.autoAdvance = true
             avatarFile?.delete()
             source.delete()
         }
@@ -141,6 +171,7 @@ class BookCharacterPortraitUiTest {
         val names = listOf("杨姐姐", "暴龙仙子", "大姑娘", "一个需要换行才能看全的称呼")
         val character = BookCharacter(name = "杨君雪", gender = BookCharacter.Gender.FEMALE, aliasesJson = GSON.toJson(names))
         open(context, character).use {
+            val pendingVoice = pendingVoiceLabel(context)
             val label = context.getString(R.string.character_detail_aliases, names.joinToString(" · "))
             val layout = mutableListOf<TextLayoutResult>()
             val aliasText = compose.onNodeWithText(label, useUnmergedTree = true)
@@ -155,8 +186,6 @@ class BookCharacterPortraitUiTest {
             assertTrue(voiceBounds.top >= aliasBounds.bottom)
             assertEquals(aliasBounds.left, voiceBounds.left, 1f)
             assertTrue(voiceBounds.right < aliasBounds.right)
-            val pendingVoice = context.getString(R.string.character_tts_speaker_summary, context.getString(R.string.character_tts_pending_female))
-            compose.waitUntil(10_000) { compose.onAllNodesWithText(pendingVoice).fetchSemanticsNodes().isNotEmpty() }
             layout.clear()
             val voiceText = compose.onNodeWithText(pendingVoice, useUnmergedTree = true)
             voiceText.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action -> action(layout) }
@@ -461,6 +490,10 @@ class BookCharacterPortraitUiTest {
         }
     }
 
+    private fun pendingVoiceLabel(context: Context) = context.getString(
+        R.string.character_tts_speaker_summary, context.getString(R.string.character_tts_pending_generic)
+    )
+
     private fun open(context: Context, character: BookCharacter): ActivityScenario<BookCharacterDetailActivity> {
         val profile = BookCharacterProfile(workKey = character.name)
         val dao = appDb.bookCharacterDao
@@ -471,8 +504,11 @@ class BookCharacterPortraitUiTest {
             putExtra(BookCharacterActivity.EXTRA_CHARACTER_ID, id)
         }
         val scenario = ActivityScenario.launch<BookCharacterDetailActivity>(intent)
+        // 目录异步载入后，发音人一行才从加载提示变成实际宽度。
+        val pendingVoice = pendingVoiceLabel(context)
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithText(character.name).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(character.name).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText(pendingVoice).fetchSemanticsNodes().isNotEmpty()
         }
         return scenario
     }

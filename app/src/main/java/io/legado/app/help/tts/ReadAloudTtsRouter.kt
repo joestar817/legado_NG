@@ -2,478 +2,115 @@ package io.legado.app.help.tts
 
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
-import io.legado.app.data.entities.BookCharacter
-import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
+import io.legado.app.data.entities.BookCharacterTtsBinding.BindingMode
+import io.legado.app.data.entities.BookCharacterTtsBinding.Slot
+import io.legado.app.data.entities.VoiceRef
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.character.StoryboardSegment
 import io.legado.app.ui.book.character.StoryboardSegmentType
-import io.legado.app.ui.book.character.StoryboardScene
 
-class ReadAloudTtsRouter private constructor(
-    private val narratorBinding: RouteBinding?,
-    private val characterBindings: Map<Long, RouteBinding>,
-    private val castRoleBindings: Map<Long, RouteBinding>,
-    private val dialogueMaleBinding: RouteBinding?,
-    private val dialogueFemaleBinding: RouteBinding?,
-    private val dialogueDefaultBinding: RouteBinding?,
-    private val characterNameIndex: Map<String, Long>,
-    private val characterGenderIndex: Map<Long, String>,
-    private val castRoleNameIndex: Map<String, Long>,
-    private val castRoleGenderIndex: Map<Long, String>,
-    private val knownCharacterIds: Set<Long>,
-    private val knownCastRoleIds: Set<Long>,
-    private val unavailableCharacterBindings: Set<Long>,
-    private val unavailableCastRoleBindings: Set<Long>,
-    private val sceneVoiceEnabled: Boolean,
-    private val protectedSceneCharacterIds: Set<Long>,
-    private val protectedSceneCastRoleIds: Set<Long>,
-    private val linkedCastRoleIds: Map<Long, Long>,
-    private val ignoredCastRoleIds: Set<Long>,
-    private val ignoredNames: Set<String>
+/** 以整章快照查表，逐句不访问数据库，不按性别、年龄或引擎的当前声音另做选择。 */
+class ReadAloudTtsRouter internal constructor(
+    bindings: Map<RoleVoiceKey, BookCharacterTtsBinding>,
+    private val roleEngineId: String?,
+    private val engines: Map<String, TtsEngineSetting>,
+    private val knownRoles: Set<Long>,
+    private val names: Map<String, Long> = emptyMap(),
+    private val linkedRoles: Map<Long, Long> = emptyMap(),
+    private val ignoredRoles: Set<Long> = emptySet(),
+    private val ignoredNames: Set<String> = emptySet(),
+    private val guests: Map<String, VoiceRef> = emptyMap()
 ) {
-
-    fun route(
-        segment: StoryboardSegment?,
-        fallbackEngine: TtsEngineSetting,
-        scene: StoryboardScene? = null
-    ): Route {
-        val characterId = segment?.characterTargetId()
-        val castRoleId = segment?.castRoleTargetId(characterId)
-        val characterBinding = characterId?.let { characterBindings[it] }
-        val castRoleBinding = castRoleId?.let { castRoleBindings[it] }
-        val fallbackGender = segment?.dialogueFallbackGender(characterId, castRoleId)
-        val dialogueFallbackBinding = fallbackGender?.let(::genderBinding)
-        val isSpokenRole = segment?.type == StoryboardSegmentType.DIALOGUE ||
-            segment?.type == StoryboardSegmentType.THOUGHT
-        val defaultDialogueBinding = dialogueDefaultBinding.takeIf { isSpokenRole }
-        val binding = characterBinding ?: castRoleBinding ?: dialogueFallbackBinding ?:
-            defaultDialogueBinding ?:
-            narratorBinding.takeUnless { isSpokenRole }
-        val engine = binding?.engine?.takeIf { it.usesGeneratedAudio && it.enabled }
-            ?: fallbackEngine
-        val sceneVoiceId = scene?.voiceAssignments
-            ?.firstOrNull { assignment ->
-                sceneVoiceEnabled &&
-                    assignment.engineId == engine.id &&
-                    assignment.decision == "assigned" &&
-                    when (assignment.targetType) {
-                        BookCharacterTtsBinding.TargetType.CHARACTER ->
-                            (characterId == assignment.targetId && characterId !in protectedSceneCharacterIds) ||
-                                (castRoleId != null && castRoleId == linkedCastRoleIds[assignment.targetId] &&
-                                    castRoleId !in protectedSceneCastRoleIds)
-                        BookCharacterTtsBinding.TargetType.CAST_ROLE ->
-                            castRoleId == assignment.targetId && castRoleId !in protectedSceneCastRoleIds
-                        else -> false
-                    }
+    private val bindings = bindings.filterValues { it.appliesToRoleEngine(roleEngineId) }
+    private val usable = buildSet {
+        val engineIds = this@ReadAloudTtsRouter.bindings.values.mapTo(hashSetOf()) { it.engineId }
+        roleEngineId?.let(engineIds::add)
+        engineIds.forEach { id ->
+            val engine = engines[id] ?: return@forEach
+            if (engine.isSelectable && engine.usesGeneratedAudio) {
+                engine.enabledVoices().forEach { add(VoiceRef(id, it.id)) }
             }
-            ?.voiceId
-            ?.takeIf { voiceId -> engine.enabledVoices().any { it.id == voiceId } }
-        val voiceId = sceneVoiceId ?: binding?.voiceId
-            ?.takeIf { binding.engine.id == engine.id }
-            ?.takeIf { voiceId -> engine.enabledVoices().any { it.id == voiceId } }
-            ?: engine.activeVoice()?.id
-        return Route(
-            engine = engine,
-            voiceId = voiceId,
-            styleId = null,
-            kind = when {
-                characterBinding != null -> RouteKind.CHARACTER
-                castRoleBinding != null -> RouteKind.CAST_ROLE
-                dialogueFallbackBinding != null -> RouteKind.DIALOGUE_FALLBACK
-                isSpokenRole -> RouteKind.DIALOGUE_FALLBACK
-                narratorBinding != null -> RouteKind.NARRATOR
-                else -> RouteKind.ENGINE_DEFAULT
-            },
-            fallbackUsed = isSpokenRole && characterBinding == null && castRoleBinding == null,
-            bindingUnavailable = characterId in unavailableCharacterBindings || castRoleId in unavailableCastRoleBindings,
-            bindingMode = characterBinding?.bindingMode ?: castRoleBinding?.bindingMode,
-            sceneOverrideUsed = sceneVoiceId != null,
-            warnOnFailure = isSpokenRole && binding != null &&
-                binding.engine.id == dialogueDefaultBinding?.engine?.id
-        )
-    }
-
-    fun fallbackRoutes(
-        segment: StoryboardSegment?,
-        fallbackEngine: TtsEngineSetting,
-        failedRoute: Route?
-    ): List<Route> {
-        val characterId = segment?.characterTargetId()
-        val castRoleId = segment?.castRoleTargetId(characterId)
-        val fallbackGender = segment?.dialogueFallbackGender(characterId, castRoleId)
-        val isSpokenRole = segment?.type == StoryboardSegmentType.DIALOGUE ||
-            segment?.type == StoryboardSegmentType.THOUGHT
-        val candidates = buildList {
-            if (failedRoute?.sceneOverrideUsed == true) {
-                val baseBinding = characterId?.let { characterBindings[it] }
-                    ?: castRoleId?.let { castRoleBindings[it] }
-                baseBinding?.let { binding ->
-                    add(
-                        binding.toRoute(
-                            kind = if (characterId != null) RouteKind.CHARACTER else RouteKind.CAST_ROLE,
-                            fallbackUsed = true
-                        )
-                    )
-                }
-            }
-            fallbackGender?.let(::genderBinding)?.let { binding ->
-                add(binding.toRoute(RouteKind.DIALOGUE_FALLBACK, fallbackUsed = true))
-            }
-            narratorBinding?.let { binding ->
-                add(binding.toRoute(RouteKind.NARRATOR, fallbackUsed = true))
-            }
-            add(
-                Route(
-                    engine = fallbackEngine,
-                    voiceId = fallbackEngine.activeVoice()?.id,
-                    styleId = null,
-                    kind = if (isSpokenRole) RouteKind.DIALOGUE_FALLBACK else RouteKind.ENGINE_DEFAULT,
-                    fallbackUsed = true
-                )
-            )
         }
-        return candidates
-            .distinctBy { Triple(it.engine.id, it.voiceId, it.styleId) }
-            .filterNot { route ->
-                failedRoute != null && route.engine.id == failedRoute.engine.id &&
-                    route.voiceId == failedRoute.voiceId && route.styleId == failedRoute.styleId
-            }
-    }
-
-    private fun RouteBinding.toRoute(kind: RouteKind, fallbackUsed: Boolean): Route {
-        return Route(
-            engine = engine,
-            voiceId = voiceId ?: engine.activeVoice()?.id,
-            styleId = null,
-            kind = kind,
-            fallbackUsed = fallbackUsed,
-            bindingMode = bindingMode
-        )
     }
 
     data class Route(
         val engine: TtsEngineSetting,
         val voiceId: String?,
-        val styleId: String?,
-        val kind: RouteKind = RouteKind.ENGINE_DEFAULT,
-        val fallbackUsed: Boolean = false,
-        val bindingUnavailable: Boolean = false,
-        val bindingMode: String? = null,
-        val sceneOverrideUsed: Boolean = false,
-        val warnOnFailure: Boolean = false
+        val voiceStage: String? = null,
+        val roleId: Long? = null,
+        val needsAssignment: Boolean = false,
+        val problem: String? = null,
+        val byNarrator: Boolean = false
     ) {
-        val isAssignedRole: Boolean
-            get() = !fallbackUsed && (kind == RouteKind.CHARACTER || kind == RouteKind.CAST_ROLE)
+        val bindingUnavailable: Boolean get() = problem != null
     }
 
-    enum class RouteKind {
-        CHARACTER,
-        CAST_ROLE,
-        DIALOGUE_FALLBACK,
-        NARRATOR,
-        ENGINE_DEFAULT
-    }
-
-    private fun StoryboardSegment.characterTargetId(): Long? {
-        if (type != StoryboardSegmentType.DIALOGUE && type != StoryboardSegmentType.THOUGHT) {
-            return null
+    fun route(segment: StoryboardSegment?, narrator: TtsEngineSetting): Route {
+        if (segment == null || segment.type == StoryboardSegmentType.NARRATION) {
+            return Route(narrator, narrator.activeVoiceId)
         }
-        speakerId?.takeIf { it > 0L && it in knownCharacterIds }?.let { return it }
-        return speakerName
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?.let(BookTtsCastingCoordinator::normalizeIdentityName)
-            ?.let { characterNameIndex[it] }
-    }
-
-    private fun StoryboardSegment.castRoleTargetId(characterId: Long?): Long? {
-        if (characterId != null || (type != StoryboardSegmentType.DIALOGUE && type != StoryboardSegmentType.THOUGHT)) {
-            return null
+        segment.guestToken?.let { guest ->
+            val ref = guests[guest]?.takeIf { it.engineId == roleEngineId }
+                ?: return Route(narrator, null, needsAssignment = true)
+            if (ref !in usable) return Route(narrator, null, problem = "客串发音人暂不可用，请检查引擎")
+            return Route(engines.getValue(ref.engineId), ref.voiceId)
         }
-        val normalizedName = speakerName?.let(BookTtsCastingCoordinator::normalizeIdentityName)
-        val linkedRole = speakerId?.let(linkedCastRoleIds::get)
-        if (linkedRole in ignoredCastRoleIds) return null
-        linkedRole?.takeIf(knownCastRoleIds::contains)?.let { return it }
-        if (castRoleId in ignoredCastRoleIds) return null
-        castRoleId?.takeIf { it > 0L && it in knownCastRoleIds }?.let { return it }
-        return normalizedName?.takeUnless(ignoredNames::contains)?.let(castRoleNameIndex::get)
-    }
-
-    private fun StoryboardSegment.dialogueFallbackGender(characterId: Long?, castRoleId: Long?): String? {
-        if (type != StoryboardSegmentType.DIALOGUE && type != StoryboardSegmentType.THOUGHT) {
-            return null
+        val roleId = roleId(segment) ?: return Route(narrator, narrator.activeVoiceId, byNarrator = true)
+        val fixed = bindings[RoleVoiceKey(roleId, Slot.ALL)]
+        val stage = segment.voiceStage.takeIf { fixed == null }
+        val binding = fixed ?: bindings[RoleVoiceKey(roleId, stage ?: Slot.BASE)]
+        if (binding == null) return Route(narrator, null, stage, roleId, needsAssignment = true)
+        if (!binding.pending && binding.bindingMode == BindingMode.INHERIT) {
+            return Route(narrator, narrator.activeVoiceId, roleId = roleId, byNarrator = true)
         }
-        return speakerGender.takeIf { it == StoryboardSegment.SpeakerGender.MALE || it == StoryboardSegment.SpeakerGender.FEMALE }
-            ?: characterId?.let { characterGenderIndex[it] }
-            ?: castRoleId?.let { castRoleGenderIndex[it] }
-            ?: this.castRoleId?.takeIf(ignoredCastRoleIds::contains)?.let(castRoleGenderIndex::get)
-            ?: speakerId?.let(linkedCastRoleIds::get)?.let(castRoleGenderIndex::get)
-            ?: speakerId?.let(characterGenderIndex::get)
-    }
-
-    private fun genderBinding(gender: String): RouteBinding? {
-        return when (gender) {
-            StoryboardSegment.SpeakerGender.MALE -> dialogueMaleBinding
-            StoryboardSegment.SpeakerGender.FEMALE -> dialogueFemaleBinding
+        val ref = binding.voiceRef
+        val engine = engines[binding.engineId]
+        val problem = when {
+            binding.pending -> "待分配，请在角色朗读中确认或重新选声"
+            engine == null || ref !in usable -> "发音人暂不可用，请检查引擎和发音人"
             else -> null
         }
+        return Route(engine ?: narrator, binding.voiceId, stage, roleId, problem = problem)
     }
 
-    internal data class RouteBinding(
-        val engine: TtsEngineSetting,
-        val voiceId: String?,
-        val bindingMode: String? = null
-    )
-
-    internal data class GlobalBindings(
-        val narrator: RouteBinding?,
-        val dialogueMale: RouteBinding?,
-        val dialogueFemale: RouteBinding?,
-        val dialogueDefault: RouteBinding? = null
-    )
+    private fun roleId(segment: StoryboardSegment): Long? {
+        if (segment.identityType == StoryboardSegment.IdentityType.GUEST) return null
+        val linked = segment.speakerId?.let(linkedRoles::get)
+        if (linked in ignoredRoles) return null
+        linked?.takeIf(knownRoles::contains)?.let { return it }
+        if (segment.castRoleId in ignoredRoles) return null
+        segment.castRoleId?.takeIf(knownRoles::contains)?.let { return it }
+        return segment.speakerName?.let(BookTtsCastingCoordinator::normalizeIdentityName)
+            ?.takeUnless(ignoredNames::contains)?.let(names::get)
+    }
 
     companion object {
-        fun createForCurrentBook(): ReadAloudTtsRouter? {
-            if (!AppConfig.readAloudMultiRole) {
-                return null
+        fun createForCurrentBook(): ReadAloudTtsRouter? =
+            if (AppConfig.readAloudMultiRole) ReadBook.book?.let(::create) else null
+
+        fun create(book: Book): ReadAloudTtsRouter = create(book.voiceWorkKey)
+
+        internal fun create(key: String): ReadAloudTtsRouter {
+            val dao = appDb.bookCharacterDao
+            val engines = TtsEngineStore.engines().associateBy { it.id }
+            return appDb.runInTransaction<ReadAloudTtsRouter> {
+                val roster = dao.getTtsCastRoles(key)
+                val roles = roster.filter { it.isRoutableRole() }
+                val cards = BookTtsCastingCoordinator.canonicalCardRoleNames(dao.getCharacters(key), roles)
+                ReadAloudTtsRouter(
+                    bindings = dao.getTtsBindings(key).roleBindings(),
+                    roleEngineId = ReadAloudVoices.settings(key).roleEngineId,
+                    engines = engines,
+                    knownRoles = roles.mapTo(hashSetOf()) { it.id },
+                    names = (BookTtsCastingCoordinator.roleNameIndex(roles) + cards).mapValues { it.value.id },
+                    linkedRoles = roster.mapNotNull { role -> role.linkedCharacterId?.let { it to role.id } }.toMap(),
+                    ignoredRoles = roster.filter { it.ignored }.mapTo(hashSetOf()) { it.id },
+                    ignoredNames = BookTtsCastingCoordinator.blockedIdentityNames(roster) - cards.keys,
+                    guests = BookTtsCastingCoordinator.guests(key)
+                )
             }
-            val book = ReadBook.book ?: return null
-            return create(book)
         }
-
-        internal fun globalScriptNarratorEngine(): TtsEngineSetting? {
-            return resolveGlobalBindings(
-                multiRoleEngineId = AppConfig.multiRoleTtsEngineId,
-                narratorEngineId = AppConfig.defaultNarratorTtsEngineId,
-                narratorVoiceId = AppConfig.defaultNarratorTtsVoiceId,
-                dialogueMaleVoiceId = AppConfig.defaultDialogueMaleTtsVoiceId,
-                dialogueFemaleVoiceId = AppConfig.defaultDialogueFemaleTtsVoiceId,
-                engineResolver = TtsEngineStore::engine
-            ).narrator?.engine
-        }
-
-        fun create(book: Book): ReadAloudTtsRouter? {
-            val workKey = BookCharacterProfile.workKey(book.name, book.author)
-            val roster = appDb.bookCharacterDao.getTtsCastRoles(workKey)
-            val castRoles = roster.filter { it.isRoutableRole() }
-            val castRoleIds = castRoles.mapTo(mutableSetOf()) { it.id }
-            val cards = appDb.bookCharacterDao.getCharacters(workKey)
-            val cardRoleNames = BookTtsCastingCoordinator.canonicalCardRoleNames(cards, castRoles)
-            val cardGenders = cards.mapNotNull { card ->
-                card.gender.takeIf { it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE }
-                    ?.let { card.id to it }
-            }.toMap()
-            val bindings = appDb.bookCharacterDao.getTtsBindings(workKey)
-            val multiRoleEngineId = AppConfig.multiRoleTtsEngineId
-            val engineIndex = TtsEngineStore.engines().associateBy { it.id }
-            val engineResolver: (String?) -> TtsEngineSetting? = { engineId ->
-                engineId?.let(engineIndex::get)
-            }
-            val currentEngineBindings = bindings
-                .filter { it.targetType != BookCharacterTtsBinding.TargetType.NARRATOR }
-                .filter { isBookBindingCompatible(it, multiRoleEngineId) }
-            val bindingMap = currentEngineBindings
-                .mapNotNull { binding ->
-                binding.toRouteBinding(engineResolver)
-                    ?.let { (binding.targetType to binding.targetId) to it }
-                }.toMap()
-            val unavailableBindingKeys = currentEngineBindings
-                .filter { isBindingUnavailable(it, engineResolver) }
-                .map { it.targetType to it.targetId }
-                .toSet()
-            val protectedSceneBindingKeys = currentEngineBindings
-                .filter { it.bindingMode != BookCharacterTtsBinding.BindingMode.AUTO }
-                .map { it.targetType to it.targetId }
-                .toSet()
-            val narratorBinding = bindings.asSequence()
-                .filter { it.targetType == BookCharacterTtsBinding.TargetType.NARRATOR }
-                .sortedByDescending { it.updatedAt }
-                .mapNotNull { it.toRouteBinding(engineResolver) }
-                .firstOrNull()
-            val globalBindings = resolveGlobalBindings(
-                multiRoleEngineId = AppConfig.multiRoleTtsEngineId,
-                narratorEngineId = AppConfig.defaultNarratorTtsEngineId,
-                narratorVoiceId = AppConfig.defaultNarratorTtsVoiceId,
-                dialogueMaleVoiceId = AppConfig.defaultDialogueMaleTtsVoiceId,
-                dialogueFemaleVoiceId = AppConfig.defaultDialogueFemaleTtsVoiceId,
-                engineResolver = engineResolver
-            )
-            return createResolved(
-                narratorBinding = narratorBinding,
-                characterBindings = emptyMap(),
-                castRoleBindings = bindingMap
-                    .filterKeys { key ->
-                        key.first == BookCharacterTtsBinding.TargetType.CAST_ROLE &&
-                            key.second in castRoleIds
-                    }
-                    .mapKeys { it.key.second },
-                dialogueMaleBinding = bindingMap[BookCharacterTtsBinding.TargetType.DIALOGUE_MALE to 0L],
-                dialogueFemaleBinding = bindingMap[BookCharacterTtsBinding.TargetType.DIALOGUE_FEMALE to 0L],
-                characterNameIndex = emptyMap(),
-                characterGenderIndex = cardGenders,
-                castRoleNameIndex = (BookTtsCastingCoordinator.roleNameIndex(castRoles) + cardRoleNames)
-                    .mapValues { it.value.id },
-                castRoleGenderIndex = roster.mapNotNull { role ->
-                    role.gender
-                        .takeIf { it == BookCharacter.Gender.MALE || it == BookCharacter.Gender.FEMALE }
-                        ?.let { role.id to it }
-                }.toMap(),
-                knownCharacterIds = emptySet(),
-                knownCastRoleIds = castRoleIds,
-                unavailableCastRoleBindings = unavailableBindingKeys
-                    .filter { it.first == BookCharacterTtsBinding.TargetType.CAST_ROLE }
-                    .mapTo(mutableSetOf()) { it.second },
-                sceneVoiceEnabled = BookTtsAutomationConfig.get(workKey).autoSwitchSceneVoices,
-                protectedSceneCastRoleIds = protectedSceneBindingKeys
-                    .filter { it.first == BookCharacterTtsBinding.TargetType.CAST_ROLE }
-                    .mapTo(mutableSetOf()) { it.second },
-                globalBindings = globalBindings,
-                linkedCastRoleIds = roster.mapNotNull { role ->
-                    role.linkedCharacterId?.let { it to role.id }
-                }.toMap(),
-                ignoredCastRoleIds = roster.filter { it.ignored }.mapTo(mutableSetOf()) { it.id },
-                ignoredNames = BookTtsCastingCoordinator.blockedIdentityNames(roster) - cardRoleNames.keys
-            )
-        }
-
-        internal fun resolveGlobalBindings(
-            multiRoleEngineId: String?,
-            narratorEngineId: String?,
-            narratorVoiceId: String?,
-            dialogueMaleVoiceId: String?,
-            dialogueFemaleVoiceId: String?,
-            engineResolver: (String?) -> TtsEngineSetting?
-        ): GlobalBindings {
-            val narrator = engineResolver(narratorEngineId)
-                ?.takeIf { it.enabled && it.usesGeneratedAudio }
-                ?.toGlobalRouteBinding(narratorVoiceId)
-            val dialogueEngine = engineResolver(multiRoleEngineId)
-                ?.takeIf { it.enabled && it.usesGeneratedAudio }
-            return GlobalBindings(
-                narrator = narrator,
-                dialogueMale = dialogueEngine?.toGlobalRouteBinding(dialogueMaleVoiceId),
-                dialogueFemale = dialogueEngine?.toGlobalRouteBinding(dialogueFemaleVoiceId),
-                dialogueDefault = dialogueEngine?.toDialogueDefaultRouteBinding()
-            )
-        }
-
-        internal fun isBookBindingCompatible(
-            binding: BookCharacterTtsBinding,
-            multiRoleEngineId: String?
-        ): Boolean {
-            return binding.targetType == BookCharacterTtsBinding.TargetType.NARRATOR ||
-                (!multiRoleEngineId.isNullOrBlank() && binding.engineId == multiRoleEngineId)
-        }
-
-        internal fun createResolved(
-            narratorBinding: RouteBinding?,
-            characterBindings: Map<Long, RouteBinding>,
-            castRoleBindings: Map<Long, RouteBinding> = emptyMap(),
-            dialogueMaleBinding: RouteBinding?,
-            dialogueFemaleBinding: RouteBinding?,
-            dialogueDefaultBinding: RouteBinding? = null,
-            characterNameIndex: Map<String, Long>,
-            characterGenderIndex: Map<Long, String>,
-            castRoleNameIndex: Map<String, Long> = emptyMap(),
-            castRoleGenderIndex: Map<Long, String> = emptyMap(),
-            knownCharacterIds: Set<Long> = characterNameIndex.values.toSet() +
-                characterGenderIndex.keys + characterBindings.keys,
-            knownCastRoleIds: Set<Long> = castRoleNameIndex.values.toSet() +
-                castRoleGenderIndex.keys + castRoleBindings.keys,
-            unavailableCharacterBindings: Set<Long> = emptySet(),
-            unavailableCastRoleBindings: Set<Long> = emptySet(),
-            sceneVoiceEnabled: Boolean = false,
-            protectedSceneCharacterIds: Set<Long> = emptySet(),
-            protectedSceneCastRoleIds: Set<Long> = emptySet(),
-            globalBindings: GlobalBindings = GlobalBindings(null, null, null),
-            linkedCastRoleIds: Map<Long, Long> = emptyMap(),
-            ignoredCastRoleIds: Set<Long> = emptySet(),
-            ignoredNames: Set<String> = emptySet()
-        ): ReadAloudTtsRouter? {
-            val effectiveNarratorBinding = narratorBinding ?: globalBindings.narrator
-            val effectiveDialogueMaleBinding = dialogueMaleBinding ?: globalBindings.dialogueMale
-            val effectiveDialogueFemaleBinding = dialogueFemaleBinding ?: globalBindings.dialogueFemale
-            val effectiveDialogueDefaultBinding = dialogueDefaultBinding ?: globalBindings.dialogueDefault
-            if (
-                effectiveNarratorBinding == null &&
-                characterBindings.isEmpty() &&
-                castRoleBindings.isEmpty() &&
-                effectiveDialogueMaleBinding == null &&
-                effectiveDialogueFemaleBinding == null &&
-                effectiveDialogueDefaultBinding == null &&
-                characterNameIndex.isEmpty() &&
-                castRoleNameIndex.isEmpty()
-            ) {
-                return null
-            }
-            return ReadAloudTtsRouter(
-                narratorBinding = effectiveNarratorBinding,
-                characterBindings = characterBindings,
-                castRoleBindings = castRoleBindings,
-                dialogueMaleBinding = effectiveDialogueMaleBinding,
-                dialogueFemaleBinding = effectiveDialogueFemaleBinding,
-                dialogueDefaultBinding = effectiveDialogueDefaultBinding,
-                characterNameIndex = characterNameIndex,
-                characterGenderIndex = characterGenderIndex,
-                castRoleNameIndex = castRoleNameIndex,
-                castRoleGenderIndex = castRoleGenderIndex,
-                knownCharacterIds = knownCharacterIds,
-                knownCastRoleIds = knownCastRoleIds,
-                unavailableCharacterBindings = unavailableCharacterBindings,
-                unavailableCastRoleBindings = unavailableCastRoleBindings,
-                sceneVoiceEnabled = sceneVoiceEnabled,
-                protectedSceneCharacterIds = protectedSceneCharacterIds,
-                protectedSceneCastRoleIds = protectedSceneCastRoleIds,
-                linkedCastRoleIds = linkedCastRoleIds,
-                ignoredCastRoleIds = ignoredCastRoleIds,
-                ignoredNames = ignoredNames
-            )
-        }
-
-        internal fun isBindingUnavailable(binding: BookCharacterTtsBinding): Boolean {
-            return isBindingUnavailable(binding, TtsEngineStore::engine)
-        }
-
-        private fun isBindingUnavailable(
-            binding: BookCharacterTtsBinding,
-            engineResolver: (String?) -> TtsEngineSetting?
-        ): Boolean {
-            if (binding.bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) return false
-            val engine = engineResolver(binding.engineId)
-                ?.takeIf { it.enabled && it.usesGeneratedAudio }
-                ?: return true
-            val voiceId = binding.voiceId?.takeIf { it.isNotBlank() }
-                ?: return binding.bindingMode == BookCharacterTtsBinding.BindingMode.AUTO
-            return engine.enabledVoices().none { it.id == voiceId }
-        }
-
-        private fun BookCharacterTtsBinding.toRouteBinding(
-            engineResolver: (String?) -> TtsEngineSetting?
-        ): RouteBinding? {
-            if (bindingMode == BookCharacterTtsBinding.BindingMode.INHERIT) return null
-            val engine = engineResolver(engineId)?.takeIf { it.enabled } ?: return null
-            val safeVoiceId = voiceId
-                ?.takeIf { it.isNotBlank() }
-                ?.takeIf { id -> engine.enabledVoices().any { it.id == id } }
-            if (bindingMode == BookCharacterTtsBinding.BindingMode.AUTO && safeVoiceId == null) {
-                return null
-            }
-            return RouteBinding(engine, safeVoiceId, bindingMode)
-        }
-
-        private fun TtsEngineSetting.toGlobalRouteBinding(voiceId: String?): RouteBinding? {
-            val safeVoiceId = voiceId
-                ?.takeIf { it.isNotBlank() }
-                ?.takeIf { id -> enabledVoices().any { it.id == id } }
-                ?: return null
-            return RouteBinding(this, safeVoiceId)
-        }
-
-        private fun TtsEngineSetting.toDialogueDefaultRouteBinding(): RouteBinding {
-            return RouteBinding(this, activeVoice()?.id)
-        }
-
     }
 }

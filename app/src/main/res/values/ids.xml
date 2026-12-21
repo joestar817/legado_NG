@@ -44,6 +44,10 @@
     <item name="menu_batch_manage" type="id" />
     <item name="menu_restore_temporary" type="id" />
     <item name="menu_character_silhouette_style" type="id" />
+    <item name="menu_character_restore_auto" type="id" />
+    <item name="menu_character_restore_voice" type="id" />
+    <item name="menu_character_rematch" type="id" />
+    <item name="menu_character_narrator_reads" type="id" />
 
     <item name="menu_ai_assistant" type="id" />
     <item name="menu_add_books" type="id" />

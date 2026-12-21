@@ -2499,7 +2499,11 @@ class ReadBookActivity : BaseReadBookActivity(),
         autoPageStop()
         when {
             !BaseReadAloudService.isRun -> {
-                ReadAloud.upReadAloudClass()
+                if (ReadAloud.upReadAloudClass() != null) {
+                    ReadAloudMiniPlayer.detach(this)
+                    ReadAloudLauncher.openPlayer(this, autoStart = true)
+                    return
+                }
                 if (binding.readView.aloudStartVisible()) return
                 val scrollPageAnim = ReadBook.pageAnim() == 3
                 if (scrollPageAnim) {

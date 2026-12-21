@@ -32,6 +32,7 @@
     <string name="ng_delete_records">删除阅读记录</string>
     <string name="ng_delete_cover_album">删除图集</string>
     <string name="ng_clear_history">清空搜索历史</string>
+    <string name="ng_delete_character">删除 %1$d 个角色</string>
     <string name="ng_delete_style">删除画风</string>
     <string name="ng_delete_theme">删除主题</string>
     <string name="ng_delete_webdav">删除这个 WebDAV 服务器配置？</string>
@@ -46,6 +47,9 @@
     <string name="ng_delete_chat_message">删除消息</string>
     <string name="ng_delete_this_message">删除这条消息？</string>
     <string name="ng_delete_in_progress">删除中</string>
+    <string name="ng_clear_listening_title">清理本书朗读缓存</string>
+    <string name="ng_clear_listening_message">清空分镜和音频缓存，自动角色将重建。\n保留角色卡、手动配音、黑名单和设置。\n朗读将短暂停顿，从当前位置重新准备。</string>
+    <string name="ng_clear_listening_action">清理</string>
     <string name="ng_remove_selected_books">从书架移除选中的 %1$d 本书？</string>
     <string name="ng_restore_preset">恢复阅读预设</string>
     <string name="ng_restore_preset_confirm">将「%1$s」恢复为默认配置？</string>

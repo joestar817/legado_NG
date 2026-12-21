@@ -75,6 +75,7 @@ fun NgLongDrawerHeader(
     variant: NgLongDrawerHeaderVariant = NgLongDrawerHeaderVariant.COMPACT,
     navigationContent: (@Composable () -> Unit)? = null,
     actionContent: (@Composable () -> Unit)? = null,
+    actionPopup: (@Composable () -> Unit)? = null,
     centeredTrailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = NgTheme.colors
@@ -195,25 +196,16 @@ fun NgLongDrawerHeader(
                     size = actionSize,
                 )
             }
-            if (centerTitle) {
-                if (actionContent != null) {
-                    Box(Modifier.size(actionSize), contentAlignment = Alignment.Center) { actionContent() }
-                } else {
-                    DrawerHeaderIconSlot(
-                        iconRes = actionIconRes,
-                        contentDescription = actionContentDescription,
-                        active = actionActive,
-                        onClick = onActionClick,
-                        size = actionSize,
-                    )
-                }
-            } else if (actionIconRes != null && onActionClick != null) {
+            if (centerTitle && actionContent != null) {
+                Box(Modifier.size(actionSize), contentAlignment = Alignment.Center) { actionContent() }
+            } else if (centerTitle || (actionIconRes != null && onActionClick != null)) {
                 DrawerHeaderIconSlot(
                     iconRes = actionIconRes,
                     contentDescription = actionContentDescription,
                     active = actionActive,
                     onClick = onActionClick,
                     size = actionSize,
+                    popup = actionPopup,
                 )
             }
             DrawerHeaderTextAction(
@@ -313,6 +305,7 @@ private fun DrawerHeaderIconSlot(
     enabled: Boolean = true,
     onClick: (() -> Unit)?,
     size: Dp,
+    popup: (@Composable () -> Unit)? = null,
 ) {
     Box(
         modifier = Modifier.size(size),
@@ -335,6 +328,7 @@ private fun DrawerHeaderIconSlot(
                     }).copy(alpha = if (enabled) 1f else 0.35f),
                 )
             }
+            popup?.invoke()
         }
     }
 }

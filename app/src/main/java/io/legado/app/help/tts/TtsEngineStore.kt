@@ -11,7 +11,6 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.TtsEngineRuntimeEntity
 import io.legado.app.data.entities.TtsVoiceEntity
-import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.packages.MicrosoftTtsCatalog
 import io.legado.app.help.tts.packages.MicrosoftTtsBundleManager
 import io.legado.app.help.tts.packages.MicrosoftOfflineSupport
@@ -159,44 +158,6 @@ internal object TtsEngineOrderResolver {
     }
 }
 
-internal data class TtsRoleDefaultPreferences(
-    val multiRoleEngineId: String?,
-    val narratorEngineId: String?,
-    val narratorVoiceId: String?
-)
-
-internal fun resolveFirstUseTtsRoleDefaults(
-    currentMultiRoleEngineId: String?,
-    currentNarratorEngineId: String?,
-    currentNarratorVoiceId: String?,
-    translatorAvailable: Boolean
-): TtsRoleDefaultPreferences {
-    if (!translatorAvailable) {
-        return TtsRoleDefaultPreferences(
-            multiRoleEngineId = currentMultiRoleEngineId,
-            narratorEngineId = currentNarratorEngineId,
-            narratorVoiceId = currentNarratorVoiceId
-        )
-    }
-    val hasNarratorSelection = !currentNarratorEngineId.isNullOrBlank() ||
-        !currentNarratorVoiceId.isNullOrBlank()
-    return TtsRoleDefaultPreferences(
-        multiRoleEngineId = currentMultiRoleEngineId
-            ?.takeIf { it.isNotBlank() }
-            ?: TtsEngineStore.MICROSOFT_TRANSLATOR_ID,
-        narratorEngineId = if (hasNarratorSelection) {
-            currentNarratorEngineId
-        } else {
-            TtsEngineStore.MICROSOFT_TRANSLATOR_ID
-        },
-        narratorVoiceId = if (hasNarratorSelection) {
-            currentNarratorVoiceId
-        } else {
-            TtsEngineStore.MICROSOFT_TRANSLATOR_DEFAULT_VOICE_ID
-        }
-    )
-}
-
 object TtsEngineStore {
 
     const val SYSTEM_DEFAULT_ID = "system_default"
@@ -322,7 +283,6 @@ object TtsEngineStore {
         val savedOrder = savedEngines.map { it.id }.filter { it in allById }
         val remainingOrder = allById.keys.filterNot { it in savedOrder }
         val ordered = (savedOrder + remainingOrder).mapNotNull { allById[it] }
-        applyFirstUseRoleDefaults(ordered)
         return ordered.map { it.withRuntimeState() }.also { snapshot ->
             engineSnapshotCache = snapshot
         }
@@ -333,32 +293,6 @@ object TtsEngineStore {
     fun reloadEngines(): List<TtsEngineSetting> {
         engineSnapshotCache = null
         return engines()
-    }
-
-    fun activeEngineId(): String {
-        return resolveActiveEngine(engines())?.id.orEmpty()
-    }
-
-    fun activeEngine(): TtsEngineSetting {
-        return resolveActiveEngine(engines())
-            ?: builtInEngines().first()
-    }
-
-    private fun resolveActiveEngine(engines: List<TtsEngineSetting>): TtsEngineSetting? {
-        return resolveActiveEngine(engines, appCtx.getPrefString(PreferKey.ttsEngineV2ActiveId))
-    }
-
-    internal fun resolveActiveEngine(
-        engines: List<TtsEngineSetting>,
-        savedEngineId: String?
-    ): TtsEngineSetting? {
-        return savedEngineId?.let { id -> engines.firstOrNull { it.id == id && it.enabled } }
-            ?: engines.firstOrNull { it.id == MICROSOFT_TRANSLATOR_ID && it.enabled }
-            ?: engines.firstOrNull { it.enabled }
-    }
-
-    fun hasEnabledEngine(): Boolean {
-        return engines().any { it.enabled }
     }
 
     fun isDeletableEngine(engine: TtsEngineSetting): Boolean {
@@ -423,7 +357,6 @@ object TtsEngineStore {
         restartReadAloud: Boolean,
         preserveVoiceCatalog: Boolean,
     ) {
-        val wasActive = activeEngineId() == engine.id
         val previous = engine(engine.id)
         val currentEngines = engines()
         val exists = currentEngines.any { it.id == engine.id }
@@ -436,20 +369,8 @@ object TtsEngineStore {
         if (!preserveVoiceCatalog && previous?.shouldClearVoiceCacheFor(engine) == true) {
             appDb.ttsVoiceDao.deleteByEngine(engine.id)
         }
-        val effectiveEngine = TtsEngineStore.engine(engine.id) ?: engine
-        if (wasActive || preserveVoiceCatalog && ReadAloud.httpTtsEngineV2?.id == engine.id) {
-            ReadAloud.updatePreparedTtsEngine(effectiveEngine)
-        }
-        if (wasActive && restartReadAloud) {
-            if (effectiveEngine.enabled) {
-                ReadAloud.httpTtsEngineV2 = effectiveEngine.takeIf {
-                    it.usesGeneratedAudio
-                }
-                ReadAloud.upReadAloudClass()
-            } else {
-                selectFirstEnabledEngine()
-            }
-        }
+        if (restartReadAloud) ReadAloud.voiceSettingsChanged(engineId = engine.id)
+        else if (preserveVoiceCatalog) this.engine(engine.id)?.let(ReadAloud::updatePreparedTtsEngine)
     }
 
     @Synchronized
@@ -546,10 +467,6 @@ object TtsEngineStore {
         if (!isDeletableEngine(engine)) {
             return false
         }
-        val wasActive = activeEngineId() == id
-        if (wasActive) {
-            appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, "")
-        }
         if (engine.builtIn || id in defaultScriptIds()) {
             saveDeletedEngineIds(deletedEngineIds() + id)
         }
@@ -557,35 +474,8 @@ object TtsEngineStore {
         appDb.ttsVoiceDao.deleteByEngine(id)
         appDb.ttsEngineRuntimeDao.deleteByEngine(id)
         voiceCatalogMutexes.remove(id)
-        if (wasActive) {
-            selectFirstEnabledEngine()
-        }
+        ReadAloud.voiceSettingsChanged(engineId = id)
         return true
-    }
-
-    fun selectEngine(id: String) {
-        val engine = engine(id)
-        if (engine?.enabled != true) {
-            return
-        }
-        appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, id)
-        ReadAloud.upReadAloudClass()
-    }
-
-    @Synchronized
-    fun selectVoice(engineId: String, voiceId: String?): TtsEngineSetting? {
-        val engine = engine(engineId)?.takeIf { it.enabled } ?: return null
-        val selectedVoiceId = voiceId?.takeIf { id ->
-            engine.enabledVoices().any { it.id == id }
-        }
-        if (voiceId != null && selectedVoiceId == null) {
-            return null
-        }
-        appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, engineId)
-        val updated = engine.copy(activeVoiceId = selectedVoiceId)
-        saveEngines(engines().map { if (it.id == engineId) updated else it })
-        ReadAloud.refreshReadAloudClass()
-        return engine(engineId)
     }
 
     @Synchronized
@@ -616,8 +506,8 @@ object TtsEngineStore {
             saveEngine(updated, restartReadAloud)
         }
         val effective = updated.copy(runtimeVoices = voices, lastVoiceUpdateTime = now)
-        if (updated.activeVoiceId == engine.activeVoiceId) {
-            ReadAloud.updatePreparedTtsEngine(effective)
+        if (restartReadAloud && updated.activeVoiceId == engine.activeVoiceId) {
+            ReadAloud.voiceSettingsChanged(engineId = engine.id)
         }
         return effective
     }
@@ -831,26 +721,7 @@ object TtsEngineStore {
     private fun notifyRuntimeChanged(engineId: String): TtsEngineSetting? {
         engineSnapshotCache = null
         val updated = engine(engineId)
-        val isActiveEngine = activeEngineId() == engineId
-        if (isActiveEngine) {
-            updated?.let { engine ->
-                ReadAloud.updatePreparedTtsEngine(engine)
-                ReadAloud.httpTtsEngineV2 = engine.takeIf {
-                    it.usesGeneratedAudio
-                }
-            }
-        }
-        when {
-            updated?.type == TtsEngineType.SYSTEM && isActiveEngine -> {
-                ReadAloud.upTtsSpeechRate(appCtx)
-            }
-            updated?.usesGeneratedAudio == true && (
-                isActiveEngine ||
-                    AppConfig.readAloudMultiRole && AppConfig.multiRoleTtsEngineId == engineId
-                ) -> {
-                ReadAloud.refreshTtsRoute(appCtx)
-            }
-        }
+        ReadAloud.voiceSettingsChanged(engineId = engineId)
         return updated
     }
 
@@ -897,33 +768,6 @@ object TtsEngineStore {
             FISH_AUDIO_ID -> FISH_NARRATOR_ID
             else -> null
         }
-    }
-
-    private fun applyFirstUseRoleDefaults(engines: List<TtsEngineSetting>) {
-        if (appCtx.getPrefBoolean(PreferKey.ttsEngineV2RoleDefaultsApplied, false)) {
-            return
-        }
-        val currentMultiRoleEngineId = AppConfig.multiRoleTtsEngineId
-        val currentNarratorEngineId = AppConfig.defaultNarratorTtsEngineId
-        val currentNarratorVoiceId = AppConfig.defaultNarratorTtsVoiceId
-        val defaults = resolveFirstUseTtsRoleDefaults(
-            currentMultiRoleEngineId = currentMultiRoleEngineId,
-            currentNarratorEngineId = currentNarratorEngineId,
-            currentNarratorVoiceId = currentNarratorVoiceId,
-            translatorAvailable = engines.any {
-                it.id == MICROSOFT_TRANSLATOR_ID && it.enabled && it.type == TtsEngineType.SCRIPT
-            }
-        )
-        if (defaults.multiRoleEngineId != currentMultiRoleEngineId) {
-            AppConfig.multiRoleTtsEngineId = defaults.multiRoleEngineId
-        }
-        if (defaults.narratorEngineId != currentNarratorEngineId) {
-            AppConfig.defaultNarratorTtsEngineId = defaults.narratorEngineId
-        }
-        if (defaults.narratorVoiceId != currentNarratorVoiceId) {
-            AppConfig.defaultNarratorTtsVoiceId = defaults.narratorVoiceId
-        }
-        appCtx.putPrefBoolean(PreferKey.ttsEngineV2RoleDefaultsApplied, true)
     }
 
     private fun savedEngines(): List<TtsEngineSetting> {
@@ -1433,9 +1277,6 @@ object TtsEngineStore {
         val retiredIds = setOf(OPTIONS_EXAMPLE_ID, STATIC_VOICES_EXAMPLE_ID)
         val retained = withoutRetiredTtsExamples(saved)
         if (retained.size != saved.size) saveEngines(retained)
-        if (appCtx.getPrefString(PreferKey.ttsEngineV2ActiveId)?.let { it in retiredIds } == true) {
-            appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, "")
-        }
         retiredIds.forEach { id ->
             appDb.ttsVoiceDao.deleteByEngine(id)
             appDb.ttsEngineRuntimeDao.deleteByEngine(id)
@@ -1598,12 +1439,6 @@ object TtsEngineStore {
                 defaultPitch = 50
             )
         }.distinctBy { it.id }
-    }
-
-    private fun selectFirstEnabledEngine() {
-        val nextId = engines().firstOrNull { it.enabled }?.id.orEmpty()
-        appCtx.putPrefString(PreferKey.ttsEngineV2ActiveId, nextId)
-        ReadAloud.upReadAloudClass()
     }
 
     private fun deletedEngineIds(): Set<String> {

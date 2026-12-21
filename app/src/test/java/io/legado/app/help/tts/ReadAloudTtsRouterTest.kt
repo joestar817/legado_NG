@@ -1,530 +1,125 @@
 package io.legado.app.help.tts
 
 import io.legado.app.data.entities.BookCharacterTtsBinding
+import io.legado.app.data.entities.VoiceRef
 import io.legado.app.ui.book.character.StoryboardSegment
 import io.legado.app.ui.book.character.StoryboardSegmentType
-import io.legado.app.ui.book.character.StoryboardScene
-import io.legado.app.ui.book.character.StoryboardSceneVoiceAssignment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadAloudTtsRouterTest {
-
-    private val narratorEngine = engine(
-        id = "narrator",
-        voices = listOf(voice("narrator_voice"))
+    private fun engine(id: String) = TtsEngineSetting(
+        id = id, name = id, type = TtsEngineType.SCRIPT, enabled = true,
+        voices = listOf(TtsVoice("01", "同名声音"), TtsVoice("other", "试听")),
+        activeVoiceId = "other"
     )
-    private val dialogueEngine = engine(
-        id = "dialogue",
-        voices = listOf(voice("male_voice"), voice("female_voice"))
+    private val child = engine("A")
+    private val adult = engine("B")
+    private val narrator = engine("N")
+    private val line = StoryboardSegment(
+        StoryboardSegmentType.DIALOGUE, 0, "我记得。", "林舟", "", castRoleId = 7
     )
-
-    @Test
-    fun offlineEngineCanRouteItsOwnNarratorAndDialogueVoices() {
-        val offline = dialogueEngine.copy(type = TtsEngineType.OFFLINE)
-        val defaults = ReadAloudTtsRouter.resolveGlobalBindings(
-            multiRoleEngineId = offline.id,
-            narratorEngineId = offline.id,
-            narratorVoiceId = "female_voice",
-            dialogueMaleVoiceId = "male_voice",
-            dialogueFemaleVoiceId = "female_voice",
-            engineResolver = { id -> offline.takeIf { it.id == id } }
-        )
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = defaults
-        )!!
-        assertRoute(router, narration(), offline, "female_voice")
-        assertRoute(router, dialogue(StoryboardSegment.SpeakerGender.MALE), offline, "male_voice")
-        assertRoute(router, dialogue(StoryboardSegment.SpeakerGender.FEMALE), offline, "female_voice")
-    }
-
-    @Test
-    fun globalDefaults_routeEmptyBookByNarrationAndGender() {
-        val defaults = ReadAloudTtsRouter.resolveGlobalBindings(
-            multiRoleEngineId = dialogueEngine.id,
-            narratorEngineId = narratorEngine.id,
-            narratorVoiceId = "narrator_voice",
-            dialogueMaleVoiceId = "male_voice",
-            dialogueFemaleVoiceId = "female_voice",
-            engineResolver = ::resolveEngine
-        )
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = defaults
-        )
-
-        assertNotNull(router)
-        assertRoute(router!!, narration(), narratorEngine, "narrator_voice")
-        assertRoute(router, dialogue(StoryboardSegment.SpeakerGender.MALE), dialogueEngine, "male_voice")
-        assertRoute(router, dialogue(StoryboardSegment.SpeakerGender.FEMALE), dialogueEngine, "female_voice")
-    }
-
-    @Test
-    fun globalDefaults_withoutGenderVoices_usesEngineDefaultInsteadOfFirstVoice() {
-        val defaults = ReadAloudTtsRouter.resolveGlobalBindings(
-            multiRoleEngineId = dialogueEngine.id,
-            narratorEngineId = narratorEngine.id,
-            narratorVoiceId = "narrator_voice",
-            dialogueMaleVoiceId = null,
-            dialogueFemaleVoiceId = null,
-            engineResolver = ::resolveEngine
-        )
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = defaults
-        )!!
-
-        assertRoute(router, narration(), narratorEngine, "narrator_voice")
-        val route = router.route(
-            dialogue(StoryboardSegment.SpeakerGender.UNKNOWN),
-            narratorEngine
-        )
-        assertEquals(dialogueEngine.id, route.engine.id)
-        assertNull(route.voiceId)
-        assertEquals(ReadAloudTtsRouter.RouteKind.DIALOGUE_FALLBACK, route.kind)
-        assertTrue(route.warnOnFailure)
-
-        val fallback = router.fallbackRoutes(
-            dialogue(StoryboardSegment.SpeakerGender.UNKNOWN),
-            narratorEngine,
-            route
-        ).first()
-        assertEquals(narratorEngine.id, fallback.engine.id)
-        assertEquals(ReadAloudTtsRouter.RouteKind.NARRATOR, fallback.kind)
-        assertFalse(fallback.warnOnFailure)
-    }
-
-    @Test
-    fun globalDefaults_withoutGenderVoices_respectsExplicitActiveVoice() {
-        val selectedEngine = engine(
-            id = "selected-dialogue",
-            voices = listOf(voice("voice-a"), voice("voice-b")),
-            activeVoiceId = "voice-b"
-        )
-        val defaults = ReadAloudTtsRouter.resolveGlobalBindings(
-            multiRoleEngineId = selectedEngine.id,
-            narratorEngineId = narratorEngine.id,
-            narratorVoiceId = "narrator_voice",
-            dialogueMaleVoiceId = null,
-            dialogueFemaleVoiceId = null,
-            engineResolver = { id ->
-                when (id) {
-                    selectedEngine.id -> selectedEngine
-                    narratorEngine.id -> narratorEngine
-                    else -> null
-                }
-            }
-        )
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = defaults
-        )!!
-
-        val route = router.route(
-            dialogue(StoryboardSegment.SpeakerGender.UNKNOWN),
-            narratorEngine
-        )
-
-        assertEquals(selectedEngine.id, route.engine.id)
-        assertEquals("voice-b", route.voiceId)
-    }
-
-    @Test
-    fun unknownGenderDialogue_usesDialogueEngineInsteadOfNarrator() {
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = ReadAloudTtsRouter.RouteBinding(narratorEngine, "narrator_voice"),
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap()
-        )!!
-
-        val route = router.route(dialogue(StoryboardSegment.SpeakerGender.UNKNOWN), dialogueEngine)
-
-        assertEquals(dialogueEngine.id, route.engine.id)
-        assertEquals(ReadAloudTtsRouter.RouteKind.DIALOGUE_FALLBACK, route.kind)
-        assertTrue(route.fallbackUsed)
-    }
-
-    @Test
-    fun staleCharacterId_relinksByCurrentAlias() {
-        val characterVoice = voice("character_voice")
-        val characterEngine = engine(id = "character", voices = listOf(characterVoice))
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = mapOf(3L to ReadAloudTtsRouter.RouteBinding(characterEngine, characterVoice.id)),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = mapOf("老赵" to 3L),
-            characterGenderIndex = mapOf(3L to StoryboardSegment.SpeakerGender.MALE),
-            knownCharacterIds = setOf(3L)
-        )!!
-
-        assertRoute(
-            router,
-            dialogue(StoryboardSegment.SpeakerGender.MALE).copy(
-                speakerId = 999L,
-                speakerName = "老赵"
-            ),
-            characterEngine,
-            characterVoice.id
-        )
-    }
-
-    @Test
-    fun bookBinding_overridesGlobalDialogueDefault() {
-        val bookEngine = engine(
-            id = "book",
-            voices = listOf(voice("book_voice"))
-        )
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = ReadAloudTtsRouter.RouteBinding(bookEngine, "book_voice"),
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = ReadAloudTtsRouter.GlobalBindings(
-                narrator = null,
-                dialogueMale = ReadAloudTtsRouter.RouteBinding(dialogueEngine, "male_voice"),
-                dialogueFemale = ReadAloudTtsRouter.RouteBinding(dialogueEngine, "female_voice")
-            )
-        )
-
-        assertRoute(router!!, dialogue(StoryboardSegment.SpeakerGender.MALE), bookEngine, "book_voice")
-        assertRoute(router, dialogue(StoryboardSegment.SpeakerGender.FEMALE), dialogueEngine, "female_voice")
-    }
-
-    @Test
-    fun sceneVoiceOverride_onlyAppliesWhenEnabledAndBindingIsNotProtected() {
-        val engine = engine(
-            id = "scene",
-            voices = listOf(voice("base_voice"), voice("scene_voice"))
-        )
-        val segment = dialogue(StoryboardSegment.SpeakerGender.FEMALE).copy(
-            speakerId = 3L,
-            speakerName = "沈言卿"
-        )
-        val scene = StoryboardScene(
-            index = 1,
-            title = "质询",
-            summary = "",
-            characters = listOf("沈言卿"),
-            segments = listOf(segment),
-            voiceAssignments = listOf(
-                StoryboardSceneVoiceAssignment(
-                    engineId = engine.id,
-                    targetType = BookCharacterTtsBinding.TargetType.CHARACTER,
-                    targetId = 3L,
-                    voiceId = "scene_voice",
-                    decision = "assigned",
-                    confidence = 0.85f
-                )
-            )
-        )
-        fun router(enabled: Boolean, protected: Boolean) = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = mapOf(
-                3L to ReadAloudTtsRouter.RouteBinding(
-                    engine,
-                    "base_voice",
-                    BookCharacterTtsBinding.BindingMode.AUTO
-                )
-            ),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = mapOf("沈言卿" to 3L),
-            characterGenderIndex = mapOf(3L to StoryboardSegment.SpeakerGender.FEMALE),
-            sceneVoiceEnabled = enabled,
-            protectedSceneCharacterIds = if (protected) setOf(3L) else emptySet()
-        )!!
-
-        val adaptive = router(enabled = true, protected = false).route(segment, engine, scene)
-        val disabled = router(enabled = false, protected = false).route(segment, engine, scene)
-        val protected = router(enabled = true, protected = true).route(segment, engine, scene)
-
-        assertEquals("scene_voice", adaptive.voiceId)
-        assertTrue(adaptive.sceneOverrideUsed)
-        val fallbacks = router(enabled = true, protected = false)
-            .fallbackRoutes(segment, engine, adaptive)
-        assertEquals("base_voice", fallbacks.first().voiceId)
-        assertEquals("base_voice", disabled.voiceId)
-        assertFalse(disabled.sceneOverrideUsed)
-        assertEquals("base_voice", protected.voiceId)
-        assertFalse(protected.sceneOverrideUsed)
-    }
-
-    @Test
-    fun castRoleBinding_routesUnknownNamedSpeakerBeforeGenderFallback() {
-        val castVoice = voice("cast_voice")
-        val castEngine = engine(id = "cast", voices = listOf(castVoice))
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            castRoleBindings = mapOf(9L to ReadAloudTtsRouter.RouteBinding(castEngine, castVoice.id)),
-            dialogueMaleBinding = ReadAloudTtsRouter.RouteBinding(dialogueEngine, "male_voice"),
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            castRoleNameIndex = mapOf("赵文博" to 9L),
-            castRoleGenderIndex = mapOf(9L to StoryboardSegment.SpeakerGender.MALE)
-        )
-
-        assertRoute(
-            router!!,
-            dialogue(StoryboardSegment.SpeakerGender.MALE).copy(speakerName = "赵文博"),
-            castEngine,
-            castVoice.id
-        )
-    }
-
-    @Test
-    fun explicitCastRoleId_survivesSpeakerRenameAndRoutesBeforeNarrator() {
-        val castVoice = voice("cast_voice")
-        val castEngine = engine(id = "cast", voices = listOf(castVoice))
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = ReadAloudTtsRouter.RouteBinding(narratorEngine, "narrator_voice"),
-            characterBindings = emptyMap(),
-            castRoleBindings = mapOf(9L to ReadAloudTtsRouter.RouteBinding(castEngine, castVoice.id)),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            knownCastRoleIds = setOf(9L)
-        )
-
-        assertRoute(
-            router!!,
-            dialogue(StoryboardSegment.SpeakerGender.UNKNOWN).copy(
-                speakerName = "小道童",
-                castRoleId = 9L
-            ),
-            castEngine,
-            castVoice.id
-        )
-    }
-
-    @Test
-    fun canonicalCharacterBinding_winsWhenCastAliasLinksToCharacter() {
-        val characterVoice = voice("character_voice")
-        val characterEngine = engine(id = "character", voices = listOf(characterVoice))
-        val castEngine = engine(id = "cast", voices = listOf(voice("cast_voice")))
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = mapOf(3L to ReadAloudTtsRouter.RouteBinding(characterEngine, characterVoice.id)),
-            castRoleBindings = mapOf(9L to ReadAloudTtsRouter.RouteBinding(castEngine, "cast_voice")),
-            dialogueMaleBinding = null,
-            dialogueFemaleBinding = null,
-            characterNameIndex = mapOf("老赵" to 3L),
-            characterGenderIndex = mapOf(3L to StoryboardSegment.SpeakerGender.MALE),
-            castRoleNameIndex = mapOf("老赵" to 9L),
-            castRoleGenderIndex = mapOf(9L to StoryboardSegment.SpeakerGender.MALE)
-        )
-
-        assertRoute(
-            router!!,
-            dialogue(StoryboardSegment.SpeakerGender.MALE).copy(speakerName = "老赵"),
-            characterEngine,
-            characterVoice.id
-        )
-    }
-
-    @Test
-    fun unavailableCharacterBinding_isVisibleWhileRouteUsesDialogueFallback() {
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = null,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = ReadAloudTtsRouter.RouteBinding(dialogueEngine, "male_voice"),
-            dialogueFemaleBinding = null,
-            characterNameIndex = mapOf("赵文博" to 3L),
-            characterGenderIndex = mapOf(3L to StoryboardSegment.SpeakerGender.MALE),
-            unavailableCharacterBindings = setOf(3L)
-        )
-
-        val route = router!!.route(
-            dialogue(StoryboardSegment.SpeakerGender.MALE).copy(speakerName = "赵文博"),
-            narratorEngine
-        )
-
-        assertEquals(dialogueEngine.id, route.engine.id)
-        assertEquals("male_voice", route.voiceId)
-        assertEquals(ReadAloudTtsRouter.RouteKind.DIALOGUE_FALLBACK, route.kind)
-        assertTrue(route.fallbackUsed)
-        assertTrue(route.bindingUnavailable)
-    }
-
-    @Test
-    fun failedCharacterRoute_usesGenderFallbackBeforeNarrator() {
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = ReadAloudTtsRouter.RouteBinding(narratorEngine, "narrator_voice"),
-            characterBindings = mapOf(
-                3L to ReadAloudTtsRouter.RouteBinding(dialogueEngine, "female_voice")
-            ),
-            dialogueMaleBinding = ReadAloudTtsRouter.RouteBinding(dialogueEngine, "male_voice"),
-            dialogueFemaleBinding = null,
-            characterNameIndex = mapOf("赵文博" to 3L),
-            characterGenderIndex = mapOf(3L to StoryboardSegment.SpeakerGender.MALE)
-        )!!
-        val segment = dialogue(StoryboardSegment.SpeakerGender.MALE).copy(speakerName = "赵文博")
-        val primary = router.route(segment, dialogueEngine)
-
-        val fallbacks = router.fallbackRoutes(segment, dialogueEngine, primary)
-
-        assertEquals(dialogueEngine.id, fallbacks.first().engine.id)
-        assertEquals("male_voice", fallbacks.first().voiceId)
-        assertEquals(ReadAloudTtsRouter.RouteKind.DIALOGUE_FALLBACK, fallbacks.first().kind)
-        assertEquals(narratorEngine.id, fallbacks[1].engine.id)
-        assertEquals("narrator_voice", fallbacks[1].voiceId)
-        assertTrue(fallbacks.all { it.fallbackUsed })
-        assertTrue(primary.isAssignedRole)
-        assertFalse(fallbacks.first().isAssignedRole)
-    }
-
-    @Test
-    fun invalidNarratorDefault_isIgnoredButValidMultiRoleDefaultRemains() {
-        val systemEngine = engine(
-            id = "system",
-            type = TtsEngineType.SYSTEM,
-            voices = listOf(voice("system_voice"))
-        )
-        val defaults = ReadAloudTtsRouter.resolveGlobalBindings(
-            multiRoleEngineId = dialogueEngine.id,
-            narratorEngineId = systemEngine.id,
-            narratorVoiceId = "system_voice",
-            dialogueMaleVoiceId = "missing_voice",
-            dialogueFemaleVoiceId = null,
-            engineResolver = { id ->
-                when (id) {
-                    dialogueEngine.id -> dialogueEngine
-                    systemEngine.id -> systemEngine
-                    else -> null
-                }
-            }
-        )
-
-        assertNull(defaults.narrator)
-        assertNull(defaults.dialogueMale)
-        assertNull(defaults.dialogueFemale)
-        assertNotNull(defaults.dialogueDefault)
-        val router = ReadAloudTtsRouter.createResolved(
-            narratorBinding = defaults.narrator,
-            characterBindings = emptyMap(),
-            dialogueMaleBinding = defaults.dialogueMale,
-            dialogueFemaleBinding = defaults.dialogueFemale,
-            characterNameIndex = emptyMap(),
-            characterGenderIndex = emptyMap(),
-            globalBindings = defaults
-        )
-        assertNotNull(router)
-        assertEquals(
-            dialogueEngine.id,
-            router!!.route(dialogue(StoryboardSegment.SpeakerGender.UNKNOWN), narratorEngine).engine.id
-        )
-    }
-
-    @Test
-    fun bookDialogueBinding_mustMatchCurrentMultiRoleEngine() {
-        val narrator = BookCharacterTtsBinding.narrator("book").apply {
-            engineId = narratorEngine.id
-            voiceId = "narrator_voice"
-        }
-        val current = BookCharacterTtsBinding.character("book", 1L).apply {
-            engineId = dialogueEngine.id
-            voiceId = "male_voice"
-        }
-        val stale = BookCharacterTtsBinding.character("book", 2L).apply {
-            engineId = "old_dialogue_engine"
-            voiceId = "old_voice"
-        }
-
-        assertTrue(
-            ReadAloudTtsRouter.isBookBindingCompatible(narrator, dialogueEngine.id)
-        )
-        assertTrue(
-            ReadAloudTtsRouter.isBookBindingCompatible(current, dialogueEngine.id)
-        )
-        assertFalse(
-            ReadAloudTtsRouter.isBookBindingCompatible(stale, dialogueEngine.id)
-        )
-        assertFalse(
-            ReadAloudTtsRouter.isBookBindingCompatible(current, null)
-        )
-    }
-
-    private fun resolveEngine(id: String?): TtsEngineSetting? {
-        return when (id) {
-            narratorEngine.id -> narratorEngine
-            dialogueEngine.id -> dialogueEngine
-            else -> null
-        }
-    }
-
-    private fun assertRoute(
-        router: ReadAloudTtsRouter,
-        segment: StoryboardSegment,
-        expectedEngine: TtsEngineSetting,
-        expectedVoiceId: String
-    ) {
-        val route = router.route(segment, narratorEngine)
-        assertEquals(expectedEngine.id, route.engine.id)
-        assertEquals(expectedVoiceId, route.voiceId)
-    }
-
-    private fun narration() = StoryboardSegment(
-        type = StoryboardSegmentType.NARRATION,
-        paragraphIndex = 0,
-        text = "旁白",
-        speakerName = null,
-        evidence = ""
+    private val young = BookCharacterTtsBinding.castRole("book", 7).copy(
+        engineId = "A", voiceId = "01", bindingMode = "auto", slot = "child"
     )
+    private val older = young.copy(engineId = "B", slot = "young_adult")
+    private val fixed = older.copy(slot = "all", bindingMode = "manual")
 
-    private fun dialogue(gender: String) = StoryboardSegment(
-        type = StoryboardSegmentType.DIALOGUE,
-        paragraphIndex = 0,
-        text = "对白",
-        speakerName = null,
-        evidence = "",
-        speakerGender = gender
-    )
+    private fun route(
+        rows: List<BookCharacterTtsBinding>,
+        segment: StoryboardSegment = line,
+        roleEngineId: String = "A",
+        engines: List<TtsEngineSetting> = listOf(child, adult),
+        ignored: Set<Long> = emptySet()
+    ) = ReadAloudTtsRouter(
+        rows.roleBindings(), roleEngineId, engines.associateBy { it.id }, setOf(7),
+        names = mapOf("小舟" to 7L), linkedRoles = mapOf(21L to 7L), ignoredRoles = ignored
+    ).route(segment, narrator)
 
-    private fun engine(
-        id: String,
-        type: TtsEngineType = TtsEngineType.SCRIPT,
-        voices: List<TtsVoice>,
-        activeVoiceId: String? = null
-    ) = TtsEngineSetting(
-        id = id,
-        name = id,
-        type = type,
-        voices = voices,
-        activeVoiceId = activeVoiceId
-    )
+    @Test fun historyAndThoughtUseTheSameStageWithoutConsultingPlaybackOrder() {
+        val rows = listOf(older.copy(engineId = "A", voiceId = "other"), young)
+        val past = line.copy(voiceStage = "child")
+        val present = line.copy(voiceStage = "young_adult")
+        assertEquals("other", route(rows, present).voiceId)
+        assertEquals("A", route(rows, past).engine.id)
+        assertEquals("A", route(rows, past.copy(type = StoryboardSegmentType.THOUGHT)).engine.id)
+        assertEquals("01", route(rows, past).voiceId)
+        assertEquals("other", route(rows, present).voiceId)
+        assertEquals("B", route(rows + fixed, past).engine.id)
+        assertNull(route(rows + fixed, past).voiceStage)
+        assertEquals("A", route(rows, past).engine.id)
+    }
 
-    private fun voice(id: String) = TtsVoice(id = id, name = id)
+    @Test fun fixedMissingOrDisabledNeverFallsThroughToAnAutomaticVoice() {
+        val past = line.copy(voiceStage = "child")
+        val rows = listOf(young, fixed)
+        val out = route(rows, past)
+        assertEquals("B", out.engine.id)
+        assertFalse(out.bindingUnavailable)
+        assertFalse(out.needsAssignment)
+        assertTrue(route(rows, past, engines = listOf(child)).bindingUnavailable)
+        assertTrue(route(rows, past, engines = listOf(child, adult.copy(enabled = false))).bindingUnavailable)
+        assertTrue(route(rows, past, engines = listOf(child, adult.copy(disabledVoiceIds = listOf("01")))).bindingUnavailable)
+        assertTrue(route(listOf(young, fixed.copy(pending = true)), past).bindingUnavailable)
+        assertTrue(route(listOf(young.copy(pending = true)), past).bindingUnavailable)
+    }
+
+    @Test fun missingStageIsNotTheBaseOrAnEnginePreview() {
+        val rows = listOf(young.copy(slot = "base"), older)
+        val result = route(rows, line.copy(voiceStage = "child"))
+        assertTrue(result.needsAssignment)
+        assertNull(result.voiceId)
+        assertEquals("A", route(rows).engine.id)
+        assertTrue(route(listOf(fixed.copy(archived = "126:B"))).needsAssignment)
+    }
+
+    @Test fun narratorIsIndependentOfTheRoleEngine() {
+        val rows = listOf(fixed)
+        val narration = route(rows, line.copy(type = StoryboardSegmentType.NARRATION))
+        assertEquals("N", narration.engine.id)
+        assertEquals("other", narration.voiceId)
+        val delegated = route(listOf(fixed.copy(bindingMode = "inherit", engineId = "", voiceId = null)))
+        assertTrue(delegated.byNarrator)
+        assertEquals("N", delegated.engine.id)
+        assertTrue(route(rows, line.copy(identityType = StoryboardSegment.IdentityType.GUEST)).byNarrator)
+        assertTrue(route(rows, ignored = setOf(7)).byNarrator)
+        assertTrue(route(rows, line.copy(castRoleId = null, speakerName = null)).byNarrator)
+        assertEquals("B", route(rows, line.copy(speakerName = "新名字")).engine.id)
+        assertEquals("B", route(rows, line.copy(speakerId = 21, castRoleId = 90)).engine.id)
+        assertEquals("B", route(rows, line.copy(castRoleId = null, speakerName = "小舟")).engine.id)
+    }
+
+    @Test fun guestVoicesStayOutOfPermanentBindingsAndOtherChapters() {
+        val guest = line.copy(castRoleId = null, speakerName = "守卫", identityType = "guest", guestToken = "first:守卫")
+        val router = ReadAloudTtsRouter(emptyMap(), "A", mapOf(child.id to child), emptySet(),
+            guests = mapOf("first:守卫" to VoiceRef("A", "01")))
+        assertEquals("A", router.route(guest, narrator).engine.id)
+        assertTrue(router.route(guest.copy(guestToken = "other:守卫"), narrator).needsAssignment)
+        assertTrue(router.route(guest.copy(guestToken = null), narrator).byNarrator)
+    }
+
+    @Test fun changingEngineDiscardsOnlyAutomaticAndGuestChoicesFromOtherEngines() {
+        val auto = young.copy(slot = "base")
+        assertTrue(route(listOf(auto), roleEngineId = "B").needsAssignment)
+        assertEquals("A", route(listOf(auto)).engine.id)
+        val guest = line.copy(guestToken = "once", castRoleId = null)
+        val router = ReadAloudTtsRouter(emptyMap(), "B", mapOf("A" to child, "B" to adult),
+            emptySet(), guests = mapOf("once" to VoiceRef("A", "01")))
+        assertTrue(router.route(guest, narrator).needsAssignment)
+        assertEquals("B", route(listOf(fixed), roleEngineId = "A").engine.id)
+    }
+
+    @Test fun occupiedAndMissingAreScopedToEngineAndVoiceTogether() {
+        val actual = child.copy(disabledVoiceIds = listOf("other")).castingVoices()
+        assertEquals(setOf(VoiceRef("A", "01")), actual.keys)
+        assertTrue(child.copy(enabled = false).castingVoices().isEmpty())
+        val key = RoleVoiceKey(7, "child")
+        val pending = listOf(young.copy(pending = true)).roleBindings()
+        assertFalse(pending.needsAssignment(key))
+        assertTrue(pending.needsAssignment(key, replaceAuto = true))
+        assertFalse(listOf(fixed.copy(pending = true)).roleBindings().needsAssignment(key, replaceAuto = true))
+    }
 }
