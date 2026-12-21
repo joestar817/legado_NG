@@ -68,6 +68,11 @@ object TtsPlayerFactory {
         player.setPlaybackParameters(params.playbackParameters)
     }
 
+    internal fun setThoughtEffectEnabled(player: ExoPlayer, enabled: Boolean) {
+        val chain = playerStates[player]?.processorChain as? TtsMedia3AudioProcessorChain
+        chain?.setThoughtEffectEnabled(enabled)
+    }
+
     fun currentPlaybackSpeed(player: ExoPlayer): Float {
         return playerStates[player]
             ?.profileController

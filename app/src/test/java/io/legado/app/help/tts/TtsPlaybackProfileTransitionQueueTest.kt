@@ -73,6 +73,24 @@ class TtsPlaybackProfileTransitionQueueTest {
         assertEquals(1.8f, controller.activate(voice).speed, 0.0001f)
     }
 
+    @Test
+    fun sameActorSwitchesToThoughtOnlyAtTheOutputBoundary() {
+        val queue = TtsPlaybackProfileTransitionQueue()
+        val controller = TtsProfilePlaybackController(TtsMedia3AudioProcessorChain())
+        val speech = profile("same")
+        val thought = speech.copy(isThought = true)
+        val settings = TtsVoicePlaybackParams(speedRatio = 1.5f, volumeGain = 0.9f)
+        controller.register(speech, settings)
+        controller.register(thought, settings)
+        val dry = controller.activate(queue.onStreamChanged(stream("a", speech))!!.profile)
+        assertNull(queue.onStreamChanged(stream("b", thought)))
+        assertNull(queue.onStreamChanged(stream("c", speech)))
+        assertEquals(false, controller.currentParams().isThought)
+        val wet = controller.activate(queue.onProcessedStreamChange()!!.profile)
+        assertEquals(dry.copy(isThought = true), wet)
+        assertEquals(dry, controller.activate(queue.onProcessedStreamChange()!!.profile))
+    }
+
     private fun profile(voiceId: String) = TtsPlaybackProfile(
         engineId = "engine",
         voiceId = voiceId,

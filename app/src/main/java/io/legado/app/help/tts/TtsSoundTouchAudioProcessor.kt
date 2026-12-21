@@ -177,6 +177,7 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
     private var volumeGain = 1f
     @Volatile
     private var pendingVolumeGain = 1f
+    private var pendingThought = false
 
     override fun getAudioProcessors(): Array<AudioProcessor> = processors
 
@@ -184,6 +185,7 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
         this.playbackParameters = playbackParameters
         volumeGain = pendingVolumeGain
         gainProcessor.setVolumeGain(volumeGain)
+        gainProcessor.thoughtSpeed = playbackParameters.speed.takeIf { pendingThought }
         sonicProcessor.setSpeed(playbackParameters.speed)
         sonicProcessor.setPitch(playbackParameters.pitch)
         return playbackParameters
@@ -192,7 +194,7 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
     override fun applyPlaybackAdjustments(params: TtsEffectivePlaybackParams): Boolean {
         val wasSonicActive = isSonicLogicallyActive()
         val wasGainActive = isGainLogicallyActive()
-        setVoiceVolumeGain(params.volumeGain)
+        queueOutputParams(params)
         applyPlaybackParameters(params.playbackParameters)
         return wasSonicActive != isSonicLogicallyActive() ||
             wasGainActive != isGainLogicallyActive()
@@ -204,8 +206,13 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
         gainProcessor.setVolumeGain(volumeGain)
     }
 
-    fun queueVoiceVolumeGain(gain: Float) {
-        pendingVolumeGain = gain.coerceIn(0.1f, 2f)
+    fun queueOutputParams(params: TtsEffectivePlaybackParams) {
+        pendingVolumeGain = params.volumeGain.coerceIn(0.1f, 2f)
+        pendingThought = params.isThought
+    }
+
+    fun setThoughtEffectEnabled(enabled: Boolean) {
+        gainProcessor.thoughtEffectEnabled = enabled
     }
 
     override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean): Boolean = false
@@ -226,6 +233,11 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
 }
 
 internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
+
+    @Volatile
+    var thoughtEffectEnabled = true
+    var thoughtSpeed: Float? = null
+    private var thoughtEffect: TtsThoughtEffect? = null
 
     @Volatile
     private var volumeGain = 1f
@@ -250,31 +262,53 @@ internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
         val sampleCount = inputBuffer.remaining() / BYTES_PER_SAMPLE
         if (sampleCount == 0) return
 
-        if (abs(volumeGain - 1f) < CLOSE_THRESHOLD) {
-            val outputSize = inputBuffer.remaining()
-            replaceOutputBuffer(outputSize).apply {
-                put(inputBuffer)
-                flip()
-            }
+        val gain = volumeGain
+        val speed = thoughtSpeed
+        if (speed != null && thoughtEffectEnabled) {
+            val effect = thoughtEffect ?: TtsThoughtEffect(
+                inputAudioFormat.sampleRate, inputAudioFormat.channelCount, speed
+            ).also { thoughtEffect = it }
+            val output = replaceOutputBuffer(inputBuffer.remaining())
+            effect.process(inputBuffer, output, gain)
+            output.flip()
             return
         }
 
-        val inputSamples = ShortArray(sampleCount)
-        inputBuffer.asShortBuffer().get(inputSamples)
-        inputBuffer.position(inputBuffer.position() + sampleCount * BYTES_PER_SAMPLE)
-        for (index in inputSamples.indices) {
-            inputSamples[index] = applyTtsPcm16Gain(inputSamples[index], volumeGain)
+        // The book switch can turn off mid-item. Keep the pending original frames.
+        val tail = thoughtEffect
+        val output = replaceOutputBuffer(inputBuffer.remaining() + (tail?.pendingBytes ?: 0))
+        tail?.finish(output, gain)
+        thoughtEffect = null
+        if (abs(gain - 1f) < CLOSE_THRESHOLD) {
+            output.put(inputBuffer)
+        } else {
+            repeat(sampleCount) { output.putShort(applyTtsPcm16Gain(inputBuffer.short, gain)) }
         }
+        output.flip()
+    }
 
-        val outputSize = sampleCount * BYTES_PER_SAMPLE
-        replaceOutputBuffer(outputSize).apply {
-            asShortBuffer().put(inputSamples)
-            position(outputSize)
-            flip()
+    override fun isEnded(): Boolean = super.isEnded() && thoughtEffect == null
+
+    override fun getOutput(): ByteBuffer {
+        // Sonic can signal EOS while Media3 still holds the previous output buffer.
+        // Only reuse that buffer when the pipeline asks for the next block.
+        val tail = thoughtEffect
+        if (tail != null && super.isEnded()) {
+            val output = replaceOutputBuffer(tail.pendingBytes)
+            tail.finish(output, volumeGain)
+            output.flip()
+            thoughtEffect = null
         }
+        return super.getOutput()
+    }
+
+    override fun onFlush() {
+        thoughtEffect = null
     }
 
     override fun onReset() {
+        thoughtEffect = null
+        thoughtSpeed = null
         volumeGain = 1f
     }
 }
