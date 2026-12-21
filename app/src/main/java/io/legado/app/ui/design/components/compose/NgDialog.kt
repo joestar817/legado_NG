@@ -54,14 +54,14 @@ internal val LocalNgDialogContainerColor = staticCompositionLocalOf<Color?> { nu
 internal fun ngDialogSurfaceColor(): Color = if (LocalNgDialogColorMode.current == NgDialogColorMode.INHERIT_HOST) {
     (LocalNgDialogContainerColor.current ?: Color(NgTheme.colors.dialogContainer)).copy(alpha = 1f)
 } else {
-    colorResource(R.color.ng_surface_card)
+    colorResource(R.color.ng_content_card_surface)
 }
 
 @Composable
 internal fun ngDialogContentCardColor(): Color = if (LocalNgDialogColorMode.current == NgDialogColorMode.INHERIT_HOST) {
     (LocalNgDialogContainerColor.current ?: Color(NgTheme.colors.cardContainer)).copy(alpha = 1f)
 } else {
-    colorResource(R.color.ng_surface_card)
+    colorResource(R.color.ng_content_card_surface)
 }
 
 @Composable
@@ -72,7 +72,7 @@ private fun NgDialogTheme(content: @Composable () -> Unit) {
     }
     val source = NgTheme.snapshot
     val isDark = LocalConfiguration.current.isNightMode
-    val surface = colorResource(R.color.ng_surface_card).toArgb()
+    val surface = colorResource(R.color.ng_content_card_surface).toArgb()
     val snapshot = remember(source, isDark, surface) {
         resolveNgDialogTheme(source, isDark, surface)
     }

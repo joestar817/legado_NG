@@ -64,6 +64,7 @@ import io.legado.app.ui.design.components.compose.NgPullRefreshBox
 import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.components.compose.NgSwitchControl
+import io.legado.app.ui.design.components.compose.ngListCardBackground
 import io.legado.app.ui.design.theme.NgTheme
 
 private const val PROVIDER_DETAIL_HELP = 1
@@ -512,7 +513,7 @@ private fun AiProviderModelRow(
             .fillMaxWidth()
             .heightIn(min = 70.dp)
             .clip(shape)
-            .background(cardColor)
+            .ngListCardBackground(cardColor)
             .border(0.6.dp, cardStrokeColor, shape)
             .clickable(onClick = onClick)
             .padding(end = 14.dp),

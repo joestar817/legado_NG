@@ -505,9 +505,7 @@ private fun RssSourceManagePanel(
             modifier = Modifier.fillMaxWidth(),
             role = NgMaterialRole.CONTENT,
             shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(
-                containerColor = colorResource(R.color.ng_surface_card)
-            ),
+            style = NgGlassDefaults.contentCardStyle(),
             liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
         ) {
             Row(

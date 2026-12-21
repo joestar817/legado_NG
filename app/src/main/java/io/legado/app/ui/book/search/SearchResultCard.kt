@@ -99,7 +99,7 @@ internal fun SearchResultCard(
     cardContentTopPadding: Dp = cardContentPadding,
     coverWidth: Dp = 78.dp,
     coverHeight: Dp = 116.5.dp,
-    cardBackgroundColorRes: Int = R.color.ng_surface_card,
+    cardBackgroundColorRes: Int = R.color.ng_content_card_surface,
     cardStrokeColorRes: Int = R.color.ng_settings_item_stroke,
     cardBorderWidth: Dp = 0.8.dp,
     coverBitmapCache: SearchCoverBitmapCache? = null,

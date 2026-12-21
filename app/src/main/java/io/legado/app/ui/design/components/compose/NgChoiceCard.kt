@@ -59,11 +59,11 @@ fun NgChoiceCard(
     )
     val containerColor = when {
         isTextCard && selected -> Color(colors.selectedContainer)
-        isTextCard -> ngDrawerContentCardColor()
-        !isFormatCard -> Color(colors.cardContainer).copy(
-            alpha = NgTheme.effects.containerAlpha
+        isTextCard -> ngContentCardColor()
+        !isFormatCard -> ngThemedCardColor(
+            Color(colors.cardContainer).copy(alpha = NgTheme.effects.containerAlpha)
         )
-        else -> ngDrawerContentCardColor()
+        else -> ngContentCardColor()
     }
     Surface(
         onClick = onClick,

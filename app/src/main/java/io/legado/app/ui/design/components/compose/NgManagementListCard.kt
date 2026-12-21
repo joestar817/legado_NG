@@ -96,7 +96,7 @@ fun NgManagementListCard(
     val shape = RoundedCornerShape(
         if (compactLine) 12.dp else if (isCompactGrid) NgTheme.shapes.smallDp.dp else NgTheme.shapes.largeDp.dp
     )
-    val resolvedContainerColor = containerColor ?: ngDrawerContentCardColor()
+    val resolvedContainerColor = containerColor ?: ngContentCardColor()
     val selectionWidth = when {
         !selected -> 0.dp
         compactLine || isCompactGrid -> 4.dp
@@ -114,7 +114,7 @@ fun NgManagementListCard(
             .fillMaxWidth()
             .heightIn(min = if (compactLine) 48.dp else if (isCompactGrid) 54.dp else 70.dp)
             .clip(shape)
-            .background(resolvedContainerColor)
+            .ngListCardBackground(resolvedContainerColor)
             .then(
                 if (borderColor != null && borderWidth > 0.dp) {
                     Modifier.border(borderWidth, borderColor, shape)

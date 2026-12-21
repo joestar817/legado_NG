@@ -136,7 +136,7 @@ fun NgBookshelfManageCard(
                         Color.Transparent
                     }
                 } else {
-                    colorResource(R.color.ng_surface_card)
+                    colorResource(R.color.ng_content_card_surface)
                 }
             )
             .then(
@@ -323,7 +323,7 @@ private fun NgBookshelfManageCoverCard(
     val supportingMetadata = listOf(supportingText, metadataText)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
-    val cardColor = colorResource(R.color.ng_surface_card).copy(alpha = 1f)
+    val cardColor = colorResource(R.color.ng_content_card_surface)
 
     // 保留原来的 76dp 基线。大字号时由书名、说明和缓存行共同决定卡片高度。
     val minCardHeight = 76.dp

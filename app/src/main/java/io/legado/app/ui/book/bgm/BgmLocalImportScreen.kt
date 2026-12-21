@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MusicNote
@@ -17,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,8 +92,8 @@ internal fun BgmLocalImportScreen(
                 NgFloatingToolbarActionButton(R.drawable.ic_search, "搜索", { model.search(true) }, enabled = !state.adding)
                 NgFloatingToolbarActionButton(R.drawable.ic_folder_open, "选择目录", onChooseDirectory, enabled = !state.adding)
             })
-        Surface(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
-            shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp), color = colorResource(R.color.ng_surface_card)) {
+        NgListPanel(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
+            shadowElevation = 0.dp) {
             Column {
                 ImportBrowserPathRow(state.path.joinToString("  ›  ") { it.name }.ifBlank { "选择音乐目录" },
                     !state.adding && (state.path.size > 1 || state.recursive), { model.goUp() })

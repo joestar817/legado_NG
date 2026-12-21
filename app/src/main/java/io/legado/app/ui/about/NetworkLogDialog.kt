@@ -359,7 +359,7 @@ private fun NetworkLogItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-            .background(colorResource(R.color.ng_surface_card), shape)
+            .background(colorResource(R.color.ng_content_card_surface), shape)
             .border(
                 0.8.dp,
                 colorResource(R.color.ng_card_stroke),

@@ -43,6 +43,7 @@ import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.ngThemedCardColor
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
@@ -134,7 +135,7 @@ private fun ReadRecordPanel(
                             .fillMaxWidth()
                             .clickable { onOpen(record) },
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(NgTheme.colors.surfaceContainerLow)
+                        color = ngThemedCardColor(Color(NgTheme.colors.surfaceContainerLow))
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Text(

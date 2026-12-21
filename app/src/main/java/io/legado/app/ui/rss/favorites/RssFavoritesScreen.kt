@@ -39,6 +39,7 @@ import io.legado.app.data.entities.RssStar
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.ngDeleteMessage
+import io.legado.app.ui.design.components.compose.ngThemedCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.rss.RssPageScaffold
@@ -174,7 +175,7 @@ private fun RssFavoriteRow(
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         shape = RoundedCornerShape(16.dp),
-        color = Color(NgTheme.colors.surface).copy(alpha = 0.82f)
+        color = ngThemedCardColor(Color(NgTheme.colors.surface).copy(alpha = 0.82f))
     ) {
         Row(
             modifier = Modifier.padding(10.dp),

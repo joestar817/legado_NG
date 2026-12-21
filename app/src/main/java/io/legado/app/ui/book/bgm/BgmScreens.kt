@@ -325,7 +325,7 @@ internal fun Modifier.bgmListSurface(first: Boolean = false, last: Boolean = fal
         topEnd = if (first) corner else 0.dp,
         bottomStart = if (last) corner else 0.dp,
         bottomEnd = if (last) corner else 0.dp,
-    )).background(ngDrawerContentCardColor())
+    )).background(ngContentCardColor())
 }
 
 @Composable

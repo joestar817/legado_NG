@@ -68,6 +68,7 @@ import io.legado.app.ui.design.components.NgStatusTagSpec
 import io.legado.app.ui.design.components.NgStatusTagVariant
 import io.legado.app.ui.design.components.compose.NgStatusDot
 import io.legado.app.ui.design.components.compose.NgSwitchControl
+import io.legado.app.ui.design.components.compose.ngListCardBackground
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.launch
 
@@ -229,7 +230,7 @@ private fun TtsEngineVoiceListCard(
             .heightIn(min = 70.dp)
             .alpha(if (item.dimmed) 0.48f else 1f)
             .clip(shape)
-            .background(cardColor)
+            .ngListCardBackground(cardColor)
             .then(
                 if (pressed) {
                     Modifier.background(colorResource(R.color.ng_surface_pressed))

@@ -62,7 +62,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.components.compose.ngDrawerThemedContainerColor
 import io.legado.app.ui.design.components.compose.ngDrawerThemedOutlineColor
@@ -299,7 +299,7 @@ private fun CrashLogsDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                color = ngDrawerThemedContainerColor(colorResource(R.color.ng_surface_panel)),
+                color = ngDrawerThemedContainerColor(colorResource(R.color.ng_content_panel)),
                 contentColor = ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(
@@ -369,7 +369,7 @@ private fun CrashLogFileRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        color = ngDrawerContentCardColor(),
+        color = ngContentCardColor(),
         contentColor = ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
         shape = RoundedCornerShape(dimensionResource(R.dimen.ng_radius_m)),
         border = BorderStroke(0.8.dp, ngDrawerThemedOutlineColor(colorResource(R.color.ng_card_stroke))),

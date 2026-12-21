@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgContentTypography
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import java.util.UUID
@@ -224,7 +225,7 @@ private fun HomeWidgetPreviewCard(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val primary = Color(NgTheme.colors.primary)
-    Column(Modifier.fillMaxWidth().clip(shape).background(ngDrawerContentCardColor())
+    Column(Modifier.fillMaxWidth().clip(shape).background(ngContentCardColor())
         .border(if (selected == null) 1.dp else 1.5.dp,
             if (selected == true) primary else Color.Transparent, shape)
         .then(if (selected == null) Modifier.clickable(role = Role.Button, onClick = onSelect)

@@ -92,7 +92,7 @@ internal fun SourceLoginScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(3.dp))
-                .background(colorResource(R.color.background_card)),
+                .background(colorResource(R.color.ng_legacy_card_surface)),
         ) {
             SourceLoginTopBar(
                 title = title,

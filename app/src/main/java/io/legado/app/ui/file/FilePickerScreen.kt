@@ -81,7 +81,7 @@ internal fun FilePickerScreen(
     val disabledText = remember(context, lightText) {
         Color(context.getPrimaryDisabledTextColor(lightText))
     }
-    val listSurface = colorResource(R.color.background_card)
+    val listSurface = colorResource(R.color.ng_legacy_card_surface)
     val dividerColor = colorResource(R.color.bg_divider_line)
     val dividerThickness = with(LocalDensity.current) { 1.toDp() }
 

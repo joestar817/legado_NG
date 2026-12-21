@@ -37,9 +37,13 @@ fun NgBookshelfCardSurface(
     val shape = RoundedCornerShape(cornerRadius)
     val solid = colorResource(R.color.ng_surface_card)
     if (appearance.material == BookshelfCardMaterial.SOLID || NgTheme.snapshot.isEInk) {
+        // 实色模式只换夜间底色，透明度和液态材质仍由书架设置控制。
+        val fill = if (NgTheme.snapshot.isDark && !NgTheme.snapshot.isEInk) {
+            colorResource(R.color.ng_content_card_surface).copy(alpha = 1f)
+        } else solid
         Box(
             modifier.clip(shape).background(
-                if (pressed) colorResource(R.color.ng_surface_pressed) else solid,
+                if (pressed) colorResource(R.color.ng_surface_pressed) else fill,
             ).border(0.6.dp, colorResource(R.color.ng_bookshelf_list_card_stroke), shape),
         ) {
             Box(Modifier.fillMaxWidth().padding(contentPadding), content = content)

@@ -51,6 +51,7 @@ import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.ui.design.theme.findActivity
 import io.legado.app.ui.design.theme.findNgWindowVisualSystemOwner
+import io.legado.app.utils.isNightMode
 
 enum class NgDrawerDragHandleVariant {
     STANDARD,
@@ -279,6 +280,29 @@ fun NgBottomDrawerSurface(
             content = content,
         )
     }
+}
+
+/** 自适应卡片只替换标准灰底。独立阅读配色和抽屉自选的图片、颜色优先。 */
+@Composable
+private fun useNightContentCard(adaptive: Boolean): Boolean {
+    val theme = NgTheme.snapshot
+    return theme.isDark && !theme.isEInk && LocalConfiguration.current.isNightMode &&
+        !LocalNgDrawerHasThemeProfile.current && !LocalNgDrawerHasBackgroundImage.current &&
+        LocalNgDialogColorMode.current != NgDialogColorMode.INHERIT_HOST &&
+        (!adaptive || Color(theme.colors.surface) == colorResource(R.color.md_grey_850))
+}
+
+@Composable
+internal fun ngThemedCardColor(original: Color): Color =
+    if (useNightContentCard(adaptive = true)) colorResource(R.color.ng_content_card_surface) else original
+
+/** 卡片与搜索框、菜单分开取色。 */
+@Composable
+internal fun ngContentCardColor(): Color {
+    val adaptive = LocalNgDrawerContentCardStyle.current == NgDrawerContentCardStyle.ADAPTIVE
+    if (!useNightContentCard(adaptive)) return ngDrawerContentCardColor()
+    val color = colorResource(R.color.ng_content_card_surface)
+    return color.copy(alpha = color.alpha * LocalNgDrawerContentCardAlpha.current.coerceIn(0f, 1f))
 }
 
 /** 固定白卡在自适应抽屉中读取局部卡色，其它页面继续使用原资源色。 */

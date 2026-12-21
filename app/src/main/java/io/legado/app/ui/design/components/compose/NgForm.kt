@@ -181,8 +181,8 @@ fun NgFormPanel(
     }
     val shape = RoundedCornerShape(radius.dp)
     val cardColor = if (variant == NgFormPanelVariant.SOURCE_EDITOR) {
-        Color(NgTheme.colors.cardContainer).copy(alpha = 1f)
-    } else ngDrawerContentCardColor()
+        ngThemedCardColor(Color(NgTheme.colors.cardContainer).copy(alpha = 1f))
+    } else ngContentCardColor()
     if (variant == NgFormPanelVariant.LIQUID_GLASS &&
         NgTheme.usesLiquidGlass &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -209,7 +209,7 @@ fun NgFormPanel(
                 ),
             )
             .clip(shape)
-            .background(cardColor),
+            .ngListCardBackground(cardColor),
         content = content,
     )
 }

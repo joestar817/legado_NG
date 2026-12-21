@@ -58,7 +58,7 @@ import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgPanelAction
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.components.compose.NgButton
 import io.legado.app.ui.design.components.compose.NgLazyListFastScrollerVariant
@@ -245,7 +245,7 @@ private fun MarkdownTextContentLayout(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            color = ngDrawerContentCardColor(),
+            color = ngContentCardColor(),
             contentColor = textColor,
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(

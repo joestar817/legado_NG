@@ -193,9 +193,7 @@ private fun BookSourceCheckSummary(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         role = NgMaterialRole.CONTENT,
         cornerRadius = 18.dp,
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_surface_card),
-        ),
+        style = NgGlassDefaults.contentCardStyle(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
     ) {
         Row(
@@ -291,12 +289,12 @@ private fun BookSourceCheckSummary(
             CheckSourceStatistic(
                 label = stringResource(R.string.book_source_check_passed),
                 value = state.passedCount,
-                color = colorResource(R.color.ng_success),
+                color = colorResource(R.color.ng_card_success),
             )
             CheckSourceStatistic(
                 label = stringResource(R.string.book_source_check_failed),
                 value = state.failedCount,
-                color = colorResource(R.color.ng_error),
+                color = colorResource(R.color.ng_card_error),
             )
             CheckSourceStatistic(
                 label = stringResource(R.string.book_source_check_blocked),
@@ -419,9 +417,7 @@ private fun BookSourceCheckResultList(
             .padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 6.dp),
         role = NgMaterialRole.CONTENT,
         cornerRadius = 18.dp,
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_surface_card),
-        ),
+        style = NgGlassDefaults.contentCardStyle(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             BookSourceCheckFilters(
@@ -602,8 +598,8 @@ private fun stageLabel(stage: CheckSourceStage): String = stringResource(
 
 @Composable
 private fun resultStatusColor(status: CheckSourceItemStatus): Color = when (status) {
-    CheckSourceItemStatus.PASSED, CheckSourceItemStatus.RUNNING -> colorResource(R.color.ng_success)
-    CheckSourceItemStatus.FAILED -> colorResource(R.color.ng_error)
+    CheckSourceItemStatus.PASSED, CheckSourceItemStatus.RUNNING -> colorResource(R.color.ng_card_success)
+    CheckSourceItemStatus.FAILED -> colorResource(R.color.ng_card_error)
     CheckSourceItemStatus.BLOCKED -> colorResource(R.color.ng_warning)
     else -> Color(NgTheme.colors.onSurfaceVariant)
 }

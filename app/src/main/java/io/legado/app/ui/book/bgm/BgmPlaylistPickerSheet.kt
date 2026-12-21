@@ -144,7 +144,7 @@ private fun PlaylistPickerGroupItem(first: Boolean, last: Boolean, content: @Com
         bottomStart = if (last) corner else 0.dp,
         bottomEnd = if (last) corner else 0.dp,
     )
-    Box(Modifier.fillMaxWidth().clip(shape).background(ngDrawerContentCardColor())) { content() }
+    Box(Modifier.fillMaxWidth().clip(shape).background(ngContentCardColor())) { content() }
 }
 
 @Composable

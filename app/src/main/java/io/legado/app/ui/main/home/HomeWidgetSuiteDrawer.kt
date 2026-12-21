@@ -62,6 +62,7 @@ import io.legado.app.ui.design.components.compose.NgIconButton
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDeleteMessage
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
@@ -235,7 +236,7 @@ private fun HomeWidgetSuiteChoice(
     val shape = RoundedCornerShape(16.dp)
     val fontScale = LocalDensity.current.fontScale
     val name = LocalHomeWidgetSkins.current.installedStyle(style.styleId)?.name ?: stringResource(style.styleTitleRes)
-    Column(modifier.height(88.dp + 32.dp * fontScale).clip(shape).background(ngDrawerContentCardColor())
+    Column(modifier.height(88.dp + 32.dp * fontScale).clip(shape).background(ngContentCardColor())
         .border(1.5.dp, if (selected) primary else Color.Transparent, shape)
         .then(if (managing) Modifier else Modifier.selectable(
             selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect))

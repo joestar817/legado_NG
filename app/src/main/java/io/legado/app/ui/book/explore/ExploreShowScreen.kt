@@ -228,9 +228,7 @@ internal fun ExploreShowScreen(
                     role = NgMaterialRole.CONTENT,
                     liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
                     shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-                    style = NgGlassDefaults.bookDetailStyle(
-                        containerColor = colorResource(R.color.ng_surface_card)
-                    )
+                    style = NgGlassDefaults.contentCardStyle()
                 ) {
                     // Keep the header's space while the category overlay is visible.
                     if (categoryPanelVisible) {
@@ -371,9 +369,7 @@ internal fun ExploreShowScreen(
                         liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
                         shape = categoryShape,
                         contentPadding = PaddingValues(top = 4.dp),
-                        style = NgGlassDefaults.bookDetailStyle(
-                            containerColor = colorResource(R.color.ng_surface_card)
-                        )
+                        style = NgGlassDefaults.contentCardStyle()
                     ) {
                         ExploreCategoryPanel(
                             state = state,
@@ -1022,7 +1018,7 @@ private fun ExploreErrorRow(error: String, onShowError: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(colorResource(R.color.ng_surface_card).copy(alpha = 0.76f))
+            .background(colorResource(R.color.ng_content_card_surface).copy(alpha = 0.76f))
             .clickable { onShowError(error) }
             .padding(14.dp)
     ) {
@@ -1046,7 +1042,7 @@ private fun ExploreContentErrorRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(colorResource(R.color.ng_surface_card).copy(alpha = 0.76f))
+            .background(colorResource(R.color.ng_content_card_surface).copy(alpha = 0.76f))
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

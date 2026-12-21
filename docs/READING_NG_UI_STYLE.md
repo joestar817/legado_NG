@@ -51,14 +51,14 @@
 | 连续开关分组（Trial） | `NgFormSwitchGroup` + `NgFormSwitchRow(GROUPED)` | Provider 配置 | 相关开关与其展开字段共用一张12dp中性承载面；分组行40dp、16sp，行间使用单层12dp内缩细分隔线。透明玻璃使用高不透明语义底保证复杂壁纸上的可读性，液态玻璃由公共视觉路由切换为`CONTROL`材质；不拆成多张小卡，分组外上下间距保持一致 |
 | 详情页底部切换 | `NgFloatingTabBar` | Provider 配置／模型、TTS 引擎配置／发音人 | 48dp 悬浮栏、等宽项、纯图标居中；文字保留为无障碍描述 |
 | 标题栏菜单 | 悬浮栏用 `NgExpandableActionMenu(SIDE_SLIDE)`，传统 View 工具栏用 `NgMenuPopup` + `NgActionPopup` | 朗读引擎、提供商、技能、备份与恢复 | 悬浮栏的更多入口统一用田字。菜单保留各页原有动作，不混用两种窗口几何。 |
-| 选择型长列表抽屉 | `NgLongListBottomSheet` + `NgLongDrawerHeader` | AI 模型、发音人、TTS 引擎、书架批量换源 | 透明筛选承载层、无描边搜索／过滤卡片；Provider、Skill、Provider模型和AI模型选择项等管理列表继续使用无边框、无 elevation 的固定 `ng_surface_card` 白卡，不接设置项液态材质；只有图标＋标题／摘要＋箭头／开关这类设置项卡片接 `SETTINGS` 液态材质；Compose 长列表使用 12dp 紧凑提示线、42dp 标题栏和 17sp Medium 标题，标题栏按需展开搜索或“搜索 + 业务过滤项”面板 |
+| 选择型长列表抽屉 | `NgLongListBottomSheet` + `NgLongDrawerHeader` | AI 模型、发音人、TTS 引擎、书架批量换源 | 筛选承载层透明，搜索／过滤卡片无描边。管理列表使用无边框、无 elevation 的内容卡，日间白色，标准夜间蓝灰，独立抽屉服从自身配色。只有图标＋标题／摘要＋箭头／开关这类设置项接 `SETTINGS` 液态材质。Compose 长列表使用 12dp 紧凑提示线、42dp 标题栏和 17sp Medium 标题，标题栏按需展开搜索或“搜索 + 业务过滤项”面板 |
 | 侧边导航抽屉（Trial） | `NgSideDrawerSurface` | AI 聊天导航 | 完整复用全局 NG 抽屉的材质、基础颜色、主色浓度和透明度，并作为唯一背景层；不得再传主题图 `backdrop` 后叠第二层 NG 容器。固定右侧 16dp 圆角、65% 宽度、默认页面遮罩及交互保持侧栏原实现，公共侧栏不消费全局水平边距或圆角参数。AI 导航前景统一白色，打开期间系统栏图标同步为白色，关闭后恢复当前主题 |
 | 强调色规则 | 当前主题 `accentColor` | 小节标题、按钮、选中 Tab | 直接保留主题原始强调色，不额外派生暗色文字替代视觉性格 |
 | 图标选择规则 | 现有资源 + Iconify + 必要时单独设计 | AI 设置入口、Provider、Tab、菜单 | 不绑定单一 Material 图标库；统一的是尺寸、视口、线宽和语义，不是来源 |
 | 页面标题栏 | `NgFloatingTitleToolbar`、`NgFloatingSearchToolbar` 或既有 `TitleBar` | 设置页及管理列表 | 现代悬浮栏使用公共返回槽与间距。传统 Toolbar 的导航 inset 和附加标题前距为 0dp，两者分开核对。 |
 | 一级设置项 | `NgSettingsItemView`／Compose `NgSettingsItem` | AI 设置、朗读设置 | View 与 Compose 共用相同几何、颜色和尾部语义；整页迁移只使用一个页面级 `ComposeView` |
 | 管理列表卡片 | `NgManagementListCardView`、`NgManagementListCard` | Provider、TTS 引擎、Prompt／Skill | 沿用图标、标题、元数据、状态、尾部操作和选中指示。朗读引擎取 `ng_translucent_management_card_surface` 和同组描边，日间为卡片色与透明描边，夜间保留对应资源。排序与点击归页面。 |
-| 多行摘要管理卡（Trial） | `NgManagementListCard(MULTILINE_SUMMARY)` + `NgSwipeToDelete` | Skill 列表 | 保持固定 `ng_surface_card` 白卡和原图标／Tag，只将摘要放宽为最多两行并按内容增高；卡片不显示行尾更多，自定义 Skill 使用 Provider 同款向右侧滑删除，内置与 System Workflow 不可滑删；默认管理卡仍为单行摘要 |
+| 多行摘要管理卡（Trial） | `NgManagementListCard(MULTILINE_SUMMARY)` + `NgSwipeToDelete` | Skill 列表 | 使用公共管理卡底色和原图标／Tag，摘要最多两行并按内容增高。卡片不显示行尾更多，自定义 Skill 使用 Provider 同款向右侧滑删除，内置与 System Workflow 不可滑删。默认管理卡仍为单行摘要 |
 | 连续文件工作区（Trial） | `TitleBar.setTemporarySolidSurface` + `AiSkillDetailScreen` | Skill 详情 | 详情顶栏使用不透壁纸的运行时 `surface/onSurface` 语义色，并通过原主题 elevation 与底部分隔建立第一层；正文整屏保持迁移前固定 `ng_surface_card` 底色，不使用偏灰的 `surfaceContainer*`，48dp 文件树保持平面行，只用缩进、目录字重和内缩细分隔表达层级，不增加圆角或悬浮容器。返回其它 AI 页面及 Fragment 销毁时恢复原透明顶栏 |
 | 紧凑管理矩阵（Trial） | `NgManagementListCard(COMPACT_GRID)` | 书架批量换源书源选择 | 双列最小高度 54dp，8dp 圆角、30dp 首字徽标、11/14sp 常规单行标题和 10/12sp 单行分组；列／行间距由列表容器统一为 4dp。业务页只选择命名 Variant 并传数据与点击事件，默认管理卡不受影响 |
 | 弹窗下划线输入 | `NgInputDialogContent` 内的 `NgFormField(DIALOG_UNDERLINE)` | 技能网络导入、备份与恢复 | 44dp 单行、16sp 左对齐、2dp 水平内边距，聚焦时使用主题色下划线。附加说明、候选和开关位于输入线外 |
@@ -141,7 +141,8 @@
 | --- | --- | --- |
 | `ng_background` | 页面背景 | 当前主题背景或暖色渐变背景 |
 | `ng_surface` | 实色承载面 | 白色或接近白色 |
-| `ng_surface_card` | 设置卡片承载面 | 日间不透明亮白、夜间半透明中性暗色 |
+| `ng_surface_card` | 固定实底、菜单和部分搜索控件 | 日间亮白，夜间中性深灰 |
+| `ng_content_card_surface`、`ng_content_card_bottom` | 普通内容卡 | 日间沿用白卡，夜间使用半透明蓝灰渐变 |
 | `ng_surface_panel` | 强承载面 | 比卡片更不透明，用于输入区、底部操作区和重要面板 |
 | `ng_surface_soft` | 次级承载面 | 暖白、半透明白、轻微灰白 |
 | `ng_primary` | 主强调 | 当前主题原始强调色；暖色、竹影、雾霭分别保留自己的视觉性格 |
@@ -162,7 +163,8 @@
 - 状态色只表达状态，不参与大面积装饰。
 - 背景允许跟随主题和渐变，但承载面必须保证可读性。
 - 透明度统一通过 `ng_surface_card`、`ng_surface_panel`、`ng_icon_container` 等 token 调整，不在单个页面里散写 `#AAFFFFFF` 之类的临时颜色。
-- 普通管理列表卡片和中性 Dock 承载面不从主题主色派生背景色：明亮模式保持白色／半透明白，夜间使用对应中性深灰 token；主题色只进入选中、操作和状态语义。
+- 夜间普通内容卡以书籍详情的封面、信息和简介卡为参照。大面板使用 `NgGlassDefaults.contentCardStyle()` 和 `CONTENT` 材质，整块目录列表可复用 `NgListPanel`。密集列表使用 `NgManagementListCard` 或 `ngListCardBackground`，避免逐行采样模糊。
+- 抽屉内的普通列表卡片使用 `ngContentCardColor()`，保留独立图片、抽屉透明度和阅读器配色。搜索、筛选、菜单、正文遮罩各用原有资源。主题主色用于选中、操作和状态，不直接派生普通管理卡或 Dock 底色。
 
 当前阶段直接以已调好的 NG 真实页面确定透明度和描边，不在独立 Catalog 中重新设计。
 透明风格必须保留标题、摘要和操作的可读性；出现文字消失、列表项高度异常或背景割裂时，

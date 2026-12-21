@@ -59,7 +59,8 @@ import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgScrollFastScroller
 import io.legado.app.ui.design.components.compose.NgStatusDot
 import io.legado.app.ui.design.components.compose.NgVisualSurface
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
+import io.legado.app.ui.design.components.compose.ngListCardBackground
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -235,7 +236,7 @@ private fun TtsVoiceGroupHeader(
     val title = stringResource(category.title)
     val status = stringResource(if (expanded) R.string.tts_group_expanded else R.string.tts_group_collapsed)
     val shape = if (expanded) RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp) else RoundedCornerShape(10.dp)
-    val surface = if (drawer) ngDrawerContentCardColor().copy(alpha = 0.70f) else colorResource(R.color.ng_surface_card)
+    val surface = if (drawer) ngContentCardColor().copy(alpha = 0.70f) else colorResource(R.color.ng_content_card_surface)
     NgVisualSurface(
         modifier = Modifier.fillMaxWidth().padding(
             top = VoiceGroupHalfGap, bottom = if (expanded) 0.dp else VoiceGroupHalfGap,
@@ -312,11 +313,11 @@ internal fun TtsCompactVoiceRow(
     trailing: @Composable RowScope.() -> Unit,
 ) {
     val shape = if (last) RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp) else RectangleShape
-    val surface = if (drawer) ngDrawerContentCardColor() else colorResource(R.color.ng_translucent_management_card_surface)
+    val surface = if (drawer) ngContentCardColor() else colorResource(R.color.ng_translucent_management_card_surface)
     val accent = Color(NgTheme.colors.primary)
     Box(
         Modifier.fillMaxWidth().padding(bottom = if (last) VoiceGroupHalfGap else 0.dp)
-            .clip(shape).background(surface).then(modifier),
+            .clip(shape).ngListCardBackground(surface).then(modifier),
     ) {
         if (item.selected) {
             Box(Modifier.align(Alignment.CenterStart).width(5.dp).height(36.dp)

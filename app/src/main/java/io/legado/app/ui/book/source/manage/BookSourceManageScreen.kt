@@ -272,9 +272,7 @@ private fun BookSourceCheckTaskEntry(
             .padding(start = 14.dp, top = 6.dp, end = 14.dp, bottom = 2.dp),
         role = NgMaterialRole.CONTROL,
         shape = RoundedCornerShape(12.dp),
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_surface_card),
-        ),
+        style = NgGlassDefaults.contentCardStyle(),
     ) {
         Box(
             modifier = Modifier
@@ -729,9 +727,7 @@ private fun BookSourceManagePanel(
     modifier: Modifier = Modifier,
 ) {
     val panelShape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp)
-    val panelStyle = NgGlassDefaults.bookDetailStyle(
-        containerColor = colorResource(R.color.ng_surface_card)
-    )
+    val panelStyle = NgGlassDefaults.contentCardStyle()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -934,7 +930,7 @@ private fun BookSourceGroupedList(
                         manualSort = false,
                         onAction = onAction,
                         modifier = Modifier
-                            .background(colorResource(R.color.ng_surface_card)),
+                            .background(colorResource(R.color.ng_content_card_surface)),
                         bodyDragModifier = null,
                     )
                 }
@@ -952,9 +948,7 @@ private fun BookSourceSectionHeader(
     onAction: (BookSourceManageAction) -> Unit,
 ) {
     val cardShape = RoundedCornerShape(10.dp)
-    val cardStyle = NgGlassDefaults.bookDetailStyle(
-        containerColor = colorResource(R.color.ng_surface_card)
-    )
+    val cardStyle = NgGlassDefaults.contentCardStyle()
     Column {
         NgVisualSurface(
             modifier = Modifier

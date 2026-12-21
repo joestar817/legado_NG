@@ -52,6 +52,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.ngThemedCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.rss.RssPageScaffold
@@ -294,7 +295,7 @@ private fun RssArticleCard(
             .fillMaxWidth()
             .clickable { onOpenArticle(article) },
         shape = RoundedCornerShape(14.dp),
-        color = Color(NgTheme.colors.surface).copy(alpha = 0.84f)
+        color = ngThemedCardColor(Color(NgTheme.colors.surface).copy(alpha = 0.84f))
     ) {
         if (style == 0) {
             Row(

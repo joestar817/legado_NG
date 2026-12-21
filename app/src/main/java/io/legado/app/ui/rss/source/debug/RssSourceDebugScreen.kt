@@ -30,6 +30,7 @@ import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgDialogPanel
 import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.ngThemedCardColor
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.rss.RssPageScaffold
@@ -115,7 +116,7 @@ internal fun RssSourceDebugScreen(
                     items(logs) { log ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(NgTheme.colors.surface).copy(alpha = 0.82f)
+                            color = ngThemedCardColor(Color(NgTheme.colors.surface).copy(alpha = 0.82f))
                         ) {
                             Text(
                                 text = log,

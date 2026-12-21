@@ -78,9 +78,13 @@ fun NgSurface(
         )
     }
 
+    val surfaceColor = Color(color).copy(alpha = alpha)
     Surface(
         modifier = modifier,
-        color = Color(color).copy(alpha = alpha),
+        color = when (variant) {
+            NgSurfaceVariant.CARD, NgSurfaceVariant.BORDERLESS_CARD -> ngThemedCardColor(surfaceColor)
+            else -> surfaceColor
+        },
         shape = RoundedCornerShape(shape.dp),
         shadowElevation = elevation.dp,
         border = border

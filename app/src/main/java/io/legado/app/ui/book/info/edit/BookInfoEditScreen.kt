@@ -274,7 +274,7 @@ private fun BookInfoEditIntroCard(
             maxHeight = 520.dp,
             minLines = 8,
             maxLines = 24,
-            containerColor = colorResource(R.color.ng_surface_card),
+            containerColor = colorResource(R.color.ng_content_card_surface),
         )
     }
 }
@@ -287,9 +287,7 @@ private fun BookInfoEditCard(
         modifier = Modifier.fillMaxWidth(),
         role = NgMaterialRole.CONTENT,
         shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        style = NgGlassDefaults.bookDetailStyle(
-            containerColor = colorResource(R.color.ng_surface_card),
-        ),
+        style = NgGlassDefaults.contentCardStyle(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         content = content,
     )

@@ -68,7 +68,7 @@ import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
@@ -330,7 +330,7 @@ private fun AssistantWebServiceCard(
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ngDrawerContentCardColor()),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(ngContentCardColor()),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)

@@ -175,7 +175,7 @@ fun AllBookmarkScreen(
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 16.dp),
             role = NgMaterialRole.CONTENT,
             cornerRadius = NgTheme.shapes.mediumDp.dp,
-            style = NgGlassDefaults.neutralStyle(),
+            style = NgGlassDefaults.listPanelStyle(),
         ) {
             if (timelineItems.isEmpty()) {
                 AllBookmarkEmptyState(
@@ -458,7 +458,7 @@ private fun BookmarkTimelineCard(
                     },
                 ),
             shape = cardShape,
-            color = colorResource(R.color.ng_surface_card),
+            color = colorResource(R.color.ng_content_card_surface),
             contentColor = contentColor,
             shadowElevation = 0.dp,
         ) {
@@ -526,7 +526,7 @@ private fun BookmarkTimelineRail(
     modifier: Modifier = Modifier,
 ) {
     val accent = Color(NgTheme.colors.primary)
-    val nodeSurface = colorResource(R.color.ng_surface_card)
+    val nodeSurface = colorResource(R.color.ng_content_card_surface)
     Canvas(modifier = modifier) {
         val x = size.width / 2f
         val nodeY = 22.dp.toPx().coerceAtMost(size.height / 2f)

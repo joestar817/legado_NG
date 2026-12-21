@@ -51,7 +51,7 @@ fun NgManagementDrawerPanel(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(cornerRadius))
-            .background(ngDrawerContentCardColor()),
+            .background(ngContentCardColor()),
         content = content,
     )
 }

@@ -105,7 +105,7 @@ internal fun ChangeCoverDialogContent(
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                     .clip(RoundedCornerShape(dimensionResource(R.dimen.ng_radius_l)))
-                    .background(colorResource(R.color.ng_surface_panel)),
+                    .background(colorResource(R.color.ng_content_panel)),
             ) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),

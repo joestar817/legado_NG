@@ -53,7 +53,7 @@ import io.legado.app.model.BookCover
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.components.compose.NgDialogTextActionButton
 import io.legado.app.ui.design.components.compose.NgFormMultilineField
 import io.legado.app.ui.design.components.compose.NgFormMultilineFieldVariant
@@ -219,7 +219,7 @@ private fun CoverRuleDrawerContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                color = ngDrawerContentCardColor(),
+                color = ngContentCardColor(),
                 contentColor = colorResource(R.color.ng_on_surface),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(0.8.dp, colorResource(R.color.ng_card_stroke)),

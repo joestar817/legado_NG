@@ -11,7 +11,7 @@
     </item>
     <item>
         <shape>
-            <solid android:color="@color/ng_surface_card" />
+            <solid android:color="@color/ng_content_card_surface" />
             <stroke
                 android:width="0.8dp"
                 android:color="@color/ng_settings_item_stroke" />

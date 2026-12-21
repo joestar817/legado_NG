@@ -263,7 +263,7 @@ internal fun ThemeInterfaceFontEditorSheet(
                             title = font.name,
                             trailingContent = deleteAction,
                             selected = selected,
-                            containerColor = ngDrawerContentCardColor(),
+                            containerColor = ngContentCardColor(),
                             titleColor = Color(NgTheme.colors.onSurface),
                             titleFontFamily = displayedFontFamily,
                             size = NgManagementListCardSize.COMPACT_SINGLE_LINE,

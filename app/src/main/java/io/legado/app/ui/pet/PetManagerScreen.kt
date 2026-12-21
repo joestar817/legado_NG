@@ -158,7 +158,7 @@ internal fun PetManagerScreen(
             role = NgMaterialRole.CONTENT,
             liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
             shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(containerColor = colorResource(R.color.ng_surface_card)),
+            style = NgGlassDefaults.contentCardStyle(),
         ) {
             NgFormSwitchRow(title = stringResource(R.string.ai_chat_entry_enabled), checked = state.enabled,
                 onCheckedChange = onEntryEnabledChanged, enabled = !state.loading && !state.busy,
@@ -183,9 +183,10 @@ internal fun PetManagerScreen(
                 contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "builtin:button") {
-                    Surface(shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp), color = colorResource(R.color.ng_surface_card)) {
+                    Surface(shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp), color = colorResource(R.color.ng_content_card_surface)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
                             NgManagementListCard(title = "悬浮按钮", summary = "内置", modifier = Modifier.weight(1f),
+                                containerColor = Color.Transparent,
                                 titleFontWeight = FontWeight.Normal, leading = { FloatingButtonPreview() })
                             PetUseAction(active = state.enabled && state.selectedId == AiChatEntryStyle.BUTTON.id,
                                 enabled = state.enabled && !state.loading && !state.busy, onUse = onUseButton,
@@ -241,9 +242,9 @@ internal fun PetManagerScreen(
 private fun PetRow(pet: PetLocalRecord, state: PetManagerState, onDetail: () -> Unit, onUse: () -> Unit, onAction: (Int) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val active = state.enabled && state.selectedId == pet.id && pet.status == PetLocalStatus.READY
-    Surface(shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp), color = colorResource(R.color.ng_surface_card)) {
+    Surface(shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp), color = colorResource(R.color.ng_content_card_surface)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
-            NgManagementListCard(title = pet.displayName(),
+            NgManagementListCard(title = pet.displayName(), containerColor = Color.Transparent,
                 summary = pet.statusLabel() ?: "${pet.versionLabel()} · ${pet.originLabel()}",
                 modifier = Modifier.weight(1f), onClick = onDetail, titleFontWeight = FontWeight.Normal,
                 leading = { PetPreview(pet.id, state.revision, Modifier.size(56.dp)) { PetManagementActions.readPreview(pet.id) } })
@@ -396,7 +397,7 @@ private fun ImportDialog(candidate: PetImportCandidate, state: PetManagerState, 
                             Text("本地导入", color = Color(NgTheme.colors.onSurfaceVariant))
                         }
                     }
-                    Surface(color = colorResource(R.color.ng_surface_card), shape = RoundedCornerShape(12.dp)) {
+                    Surface(color = colorResource(R.color.ng_content_card_surface), shape = RoundedCornerShape(12.dp)) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text("已安装"); Text(previous.versionLabel(), fontWeight = FontWeight.Bold, fontSize = 22.sp) }

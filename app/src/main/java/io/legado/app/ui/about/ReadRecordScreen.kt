@@ -363,7 +363,7 @@ private fun ReadRecordPanel(
             modifier = Modifier.fillMaxWidth(),
             role = NgMaterialRole.CONTENT,
             cornerRadius = NgTheme.shapes.mediumDp.dp,
-            style = NgGlassDefaults.neutralStyle(),
+            style = NgGlassDefaults.listPanelStyle(),
         ) {
             ReadRecordSummary(totalReadTime, recordCount, recordEnabled)
         }
@@ -372,7 +372,7 @@ private fun ReadRecordPanel(
             modifier = Modifier.fillMaxWidth().weight(1f),
             role = NgMaterialRole.CONTENT,
             cornerRadius = NgTheme.shapes.mediumDp.dp,
-            style = NgGlassDefaults.neutralStyle(),
+            style = NgGlassDefaults.listPanelStyle(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(

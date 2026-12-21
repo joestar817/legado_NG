@@ -1020,7 +1020,7 @@ private fun DisabledRoleDialog(
                                     selectedKeys + role.key
                                 }
                             },
-                            color = colorResource(R.color.ng_surface_card),
+                            color = colorResource(R.color.ng_content_card_surface),
                             shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
                             border = BorderStroke(0.6.dp, colorResource(R.color.ng_card_stroke)),
                         ) {

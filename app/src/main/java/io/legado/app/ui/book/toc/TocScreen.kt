@@ -213,7 +213,7 @@ internal fun TocScreen(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
                 role = NgMaterialRole.CONTENT,
                 cornerRadius = NgTheme.shapes.mediumDp.dp,
-                style = NgGlassDefaults.neutralStyle(),
+                style = NgGlassDefaults.listPanelStyle(),
             ) {
                 state.book?.let { book -> TocBookIdentity(book = book, compact = compact) }
                 NgFloatingTabBar(
@@ -800,7 +800,7 @@ private fun TocBookmarkRow(
     Column(
         modifier = Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(NgTheme.shapes.mediumDp.dp))
-            .background(colorResource(R.color.ng_surface_card))
+            .background(colorResource(R.color.ng_content_card_surface))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

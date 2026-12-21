@@ -244,7 +244,7 @@ internal fun NgSettingsCardSurface(
     if (appearance == NgSettingsItemAppearance.SURFACE_CARD) {
         Surface(
             modifier = modifier,
-            color = ngDrawerContentCardColor(),
+            color = ngContentCardColor(),
             contentColor = Color(snapshot.colors.onSurface),
             shape = shape,
             shadowElevation = 0.dp,

@@ -50,6 +50,7 @@ import io.legado.app.ui.design.components.compose.NgFloatingTabSpec
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
+import io.legado.app.ui.design.components.compose.ngListCardBackground
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -261,7 +262,7 @@ private fun TtsSystemVoiceParamsPanel(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(colorResource(R.color.ng_surface))
+            .ngListCardBackground(colorResource(R.color.ng_content_card_surface))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         TtsSystemVoiceParamRow(
@@ -329,7 +330,7 @@ internal fun TtsVoiceParamPopupContent(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(30.dp))
-            .background(colorResource(R.color.ng_surface))
+            .ngListCardBackground(colorResource(R.color.ng_content_card_surface))
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         TtsSynthesisParamsSliderPanel(

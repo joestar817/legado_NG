@@ -59,7 +59,7 @@ import io.legado.app.ui.design.components.compose.NgFloatingTabSpec
 import io.legado.app.ui.design.components.NgButtonVariant
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.ngContentCardColor
 import io.legado.app.ui.design.theme.NgTheme
 
 /** 柔光色调选择；复用配色预设抽屉的四列网格规格。 */
@@ -212,7 +212,7 @@ private fun NgSoftGradientColorPresetOption(
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(18.dp),
-                color = ngDrawerContentCardColor(),
+                color = ngContentCardColor(),
                 border = BorderStroke(
                     width = if (selected) 2.dp else 1.dp,
                     color = Color(

@@ -94,7 +94,7 @@ fun NgCompactDrawerPanel(
             .fillMaxWidth()
             .ngDrawerImageContentCardShadow(shape)
             .clip(shape)
-            .background(ngDrawerContentCardColor())
+            .background(ngContentCardColor())
             .then(
                 if (scrollState != null) {
                     Modifier.verticalScroll(scrollState)

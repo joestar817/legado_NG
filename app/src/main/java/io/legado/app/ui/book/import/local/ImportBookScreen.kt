@@ -21,14 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -73,6 +71,7 @@ import io.legado.app.ui.design.components.compose.NgFileEntryIconKind
 import io.legado.app.ui.design.components.compose.NgFloatingSearchToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingTitleToolbar
 import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
+import io.legado.app.ui.design.components.compose.NgListPanel
 import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.theme.NgTheme
@@ -283,13 +282,7 @@ private fun ImportBookDirectoryPanel(
     modifier: Modifier = Modifier,
     importProgressText: String? = null,
 ) {
-    val cardColor = colorResource(R.color.ng_surface_card)
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = cardColor,
-        shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-        shadowElevation = NgTheme.effects.cardElevationDp.dp,
-    ) {
+    NgListPanel(modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxSize()) {
             ImportBrowserPathRow(
                 pathText = pathSegments.joinToString("  ›  ").ifBlank {

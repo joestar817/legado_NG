@@ -28,6 +28,8 @@ import io.legado.app.ui.design.components.compose.NgActionListRow
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgConfirmationDialog
 import io.legado.app.ui.design.components.compose.NgContentTypography
+import io.legado.app.ui.design.components.compose.ngContentCardColor
+import io.legado.app.ui.design.components.compose.ngThemedCardColor
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.web.mcp.McpPreciseBookSearch
 
@@ -348,7 +350,6 @@ import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSideDrawerSurface
 import io.legado.app.ui.design.components.compose.NgVisualSurface
-import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.components.compose.ngDrawerSecondaryTextColor
 import io.legado.app.ui.design.components.compose.ngRecordLiquidGlassBackdrop
@@ -4857,7 +4858,7 @@ private fun ContextCompactionEventItem(
 
 @Composable
 internal fun aiChatContentCardColor(): Color = if (NgTheme.snapshot.isDark) {
-    Color(NgTheme.colors.surfaceContainerHigh)
+    ngThemedCardColor(Color(NgTheme.colors.surfaceContainerHigh))
 } else {
     colorResource(R.color.ng_surface_card)
 }
@@ -5546,7 +5547,7 @@ private fun ReasoningEntry(
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 6.dp),
             shape = RoundedCornerShape(14.dp),
-            color = colorResource(R.color.ng_surface_card),
+            color = colorResource(R.color.ng_content_card_surface),
             contentColor = colorResource(R.color.ng_on_surface)
         ) {
             Column(
@@ -7164,7 +7165,7 @@ private fun ToolTraceEntry(toolTrace: List<String>) {
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 6.dp),
             shape = RoundedCornerShape(14.dp),
-            color = colorResource(R.color.ng_surface_card),
+            color = colorResource(R.color.ng_content_card_surface),
             contentColor = colorResource(R.color.ng_on_surface)
         ) {
             Column(
@@ -7233,7 +7234,7 @@ private fun MemoryTraceEntry(memoryTrace: List<AiMemoryTraceItem>) {
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 6.dp),
             shape = RoundedCornerShape(14.dp),
-            color = colorResource(R.color.ng_surface_card),
+            color = colorResource(R.color.ng_content_card_surface),
             contentColor = colorResource(R.color.ng_on_surface)
         ) {
             Column(
@@ -8706,7 +8707,7 @@ private fun AiChatAttachmentSheetSection(
                     onClick = { if (!loaded) onAdd(attachment) },
                     enabled = !loaded,
                     shape = RoundedCornerShape(18.dp),
-                    color = ngDrawerContentCardColor(),
+                    color = ngContentCardColor(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(

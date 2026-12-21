@@ -413,7 +413,7 @@ internal fun ResourceCenterScreen(
             role = NgMaterialRole.CONTENT,
             liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
             shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
-            style = NgGlassDefaults.bookDetailStyle(containerColor = colorResource(R.color.ng_surface_card)),
+            style = NgGlassDefaults.contentCardStyle(),
         ) {
             state.storageError?.let { ResourceMessageRow(it, onRetry = ResourceRepository::checkLocalFiles) }
             if (detail != null) {
