@@ -2021,6 +2021,11 @@ class ReadBookActivity : BaseReadBookActivity(),
         loadStates = false
     }
 
+    /** 翻页特效切换：直接刷新当前代理，绕过 upPageAnim 的守卫。 */
+    fun refreshPageEffect() {
+        binding.readView.refreshPageEffect()
+    }
+
     override fun upPageAnim(upRecorder: Boolean) {
         lifecycleScope.launch {
             val readView = binding.readView

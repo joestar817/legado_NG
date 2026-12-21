@@ -1632,6 +1632,14 @@
     <string name="page_anim_simulation">Simulation</string>
     <string name="page_anim_scroll">Scroll</string>
     <string name="page_anim_none">None</string>
+    <string name="page_anim_effect">Effects</string>
+    <string name="page_effect">Page effect</string>
+    <string name="page_effect_color">Effect color</string>
+    <string name="page_effect_custom_duration">Adjust duration</string>
+    <string name="page_effect_duration_now">On, %.1f× now, drag the slider</string>
+    <string name="page_effect_duration_off">Off: each effect keeps its own pace</string>
+    <string name="page_effect_duration_fast">0.3× faster</string>
+    <string name="page_effect_duration_slow">2.5× slower</string>
     <string name="up_change_source_last_chapter_t">Update the latest chapter after changed origin in the background</string>
     <string name="up_change_source_last_chapter_s">if enabled,the update will start 1 minute later when the software is run</string>
     <string name="behavior_main_t">Auto hide ToolBar</string>
