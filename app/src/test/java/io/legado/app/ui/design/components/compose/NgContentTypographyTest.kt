@@ -49,8 +49,10 @@ import io.legado.app.help.bgm.MusicPlatform
 import io.legado.app.help.bgm.MusicTrack
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.model.CheckSourceTaskState
+import io.legado.app.model.CheckSourceTaskStatus
 import io.legado.app.ui.book.bgm.BgmPreviewControls
 import io.legado.app.ui.book.searchContent.SearchChapterBubble
+import io.legado.app.ui.book.source.manage.BookSourceCheckScreen
 import io.legado.app.ui.book.source.manage.BookSourceManageAction
 import io.legado.app.ui.book.source.manage.BookSourceManageScreen
 import io.legado.app.ui.book.source.manage.BookSourceNameAndTags
@@ -172,6 +174,29 @@ class NgContentTypographyTest {
         assertLine("模型选择", 17, 21, FontWeight.Medium)
         assertLine("资源", 15, 20)
         assertLine("说明", 11, 14)
+    }
+
+    @Test
+    fun sourceCheckUsesToolbarTypographyAndRegularStatusTitles() {
+        var status by mutableStateOf(CheckSourceTaskStatus.RUNNING)
+        mount {
+            BookSourceCheckScreen(
+                state = CheckSourceTaskState(status = status),
+                onBack = {},
+                onCancel = {},
+                onHandleResults = {},
+            )
+        }
+        val title = compose.activity.getString(R.string.book_source_check_task_title)
+        assertFalse(assertLine(title, 17, 21, FontWeight.Medium).isLineEllipsized(0))
+        for ((state, text) in listOf(
+            CheckSourceTaskStatus.RUNNING to R.string.book_source_check_running,
+            CheckSourceTaskStatus.COMPLETED to R.string.book_source_check_completed,
+            CheckSourceTaskStatus.CANCELLED to R.string.book_source_check_cancelled,
+        )) {
+            compose.runOnIdle { status = state }
+            assertLine(compose.activity.getString(text), 21, 26)
+        }
     }
 
     @Test

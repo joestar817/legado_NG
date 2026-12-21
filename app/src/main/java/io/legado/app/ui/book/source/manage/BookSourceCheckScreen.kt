@@ -135,9 +135,7 @@ private fun BookSourceCheckTopBar(onBack: () -> Unit) {
             Text(
                 text = stringResource(R.string.book_source_check_task_title),
                 color = Color(NgTheme.colors.onSurface),
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Medium,
+                style = NgContentTypography.longListHeader,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -206,7 +204,7 @@ private fun BookSourceCheckSummary(
                     color = Color(NgTheme.colors.onSurface),
                     fontSize = 21.sp,
                     lineHeight = 26.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.Normal,
                 )
                 if (currentText.isNotBlank()) {
                     Text(
