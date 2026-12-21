@@ -15,6 +15,7 @@ import io.legado.app.data.dao.AiChatDao
 import io.legado.app.data.dao.AiSkillDao
 import io.legado.app.data.dao.BookChapterDao
 import io.legado.app.data.dao.BookCharacterDao
+import io.legado.app.data.dao.TtsReadingProfileDao
 import io.legado.app.data.dao.BookDao
 import io.legado.app.data.dao.BookUpdateDao
 import io.legado.app.data.dao.BookGroupDao
@@ -54,6 +55,9 @@ import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.data.entities.BookTtsCastRoleContribution
+import io.legado.app.data.entities.BookTtsVoiceChapter
+import io.legado.app.data.entities.BookTtsVoiceEvent
+import io.legado.app.data.entities.TtsReadingProfile
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
@@ -92,7 +96,7 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 124,
+    version = 128,
     exportSchema = true,
     entities = [Book::class, BookGroup::class, BookSource::class, BookChapter::class,
         ReplaceRule::class, SearchBook::class, SearchKeyword::class, Cookie::class,
@@ -101,6 +105,8 @@ val appDb by lazy {
         RuleSub::class, DictRule::class, KeyboardAssist::class, Server::class,
         BookCharacterProfile::class, BookCharacter::class, BookCharacterTtsBinding::class,
         BookTtsCastRole::class, BookTtsCastRoleContribution::class,
+        BookTtsVoiceChapter::class, BookTtsVoiceEvent::class,
+        TtsReadingProfile::class,
         AiChatConversation::class, AiChatMessageNode::class, AiSkill::class,
         AgentMemory::class, AgentToolResultArtifact::class,
         AgentToolExecutionIntent::class, AgentToolReceiptAcknowledgement::class,
@@ -166,6 +172,7 @@ val appDb by lazy {
         AutoMigration(from = 120, to = 121),
         AutoMigration(from = 121, to = 122),
         AutoMigration(from = 123, to = 124),
+        AutoMigration(from = 124, to = 125),
     ]
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -173,6 +180,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val bookDao: BookDao
     abstract val bookUpdateDao: BookUpdateDao
     abstract val bookCharacterDao: BookCharacterDao
+    abstract val ttsReadingProfileDao: TtsReadingProfileDao
     abstract val bookGroupDao: BookGroupDao
     abstract val bookSourceDao: BookSourceDao
     abstract val bookChapterDao: BookChapterDao

@@ -77,5 +77,7 @@ data class BookTtsCastRoleContribution(
     var createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "0")
     @SerializedName("updatedAt")
-    var updatedAt: Long = System.currentTimeMillis()
+    var updatedAt: Long = System.currentTimeMillis(),
+    @SerializedName("ageBand")
+    var ageBand: String? = null,
 )

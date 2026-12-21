@@ -28,8 +28,136 @@ object DatabaseMigrations {
             migration_103_104, migration_104_105, migration_105_106, migration_106_107,
             migration_107_108, migration_108_109, migration_109_110, migration_110_111,
             migration_111_112, migration_112_113, migration_113_114, migration_119_120,
-            migration_122_123,
+            migration_122_123, migration_125_126, migration_126_128, migration_127_128,
         )
+    }
+
+    private fun createTtsReadingProfiles(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE ttsReadingProfiles (
+                workKey TEXT NOT NULL PRIMARY KEY, singleEngine TEXT, singleVoice TEXT,
+                narratorEngine TEXT, narratorVoice TEXT, roleEngine TEXT
+            )
+        """.trimIndent())
+    }
+
+    private val migration_127_128 = object : Migration(127, 128) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE ttsReadingProfiles RENAME TO oldTtsReadingProfiles")
+            createTtsReadingProfiles(db)
+            // 仅保留已由本书确认且来源唯一的引擎。多来源选择不按顺序猜测，预选也不转为默认值。
+            db.execSQL("""
+                INSERT INTO ttsReadingProfiles
+                    (workKey, singleEngine, singleVoice, narratorEngine, narratorVoice, roleEngine)
+                SELECT p.workKey,
+                       CASE WHEN p.singleRemoved = 0 THEN p.singleEngine END,
+                       CASE WHEN p.singleRemoved = 0 THEN p.singleVoice END,
+                       CASE WHEN p.narratorRemoved = 0 THEN p.narratorEngine END,
+                       CASE WHEN p.narratorRemoved = 0 THEN p.narratorVoice END,
+                       CASE WHEN p.workKey != '' AND p.confirmed = 1
+                                 AND COUNT(DISTINCT m.engineId) = 1 THEN MIN(m.engineId) END
+                FROM oldTtsReadingProfiles p
+                LEFT JOIN ttsSelectedPools s ON s.workKey = p.workKey
+                LEFT JOIN ttsPoolMembers m ON m.poolId = s.poolId
+                GROUP BY p.workKey
+            """.trimIndent())
+            db.execSQL("DROP TABLE ttsSelectedPools")
+            db.execSQL("DROP TABLE ttsPoolMembers")
+            db.execSQL("DROP TABLE ttsVoicePools")
+            db.execSQL("DROP TABLE oldTtsReadingProfiles")
+        }
+    }
+
+    private val migration_126_128 = object : Migration(126, 128) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            createTtsReadingProfiles(db)
+            // 同一角色同一阶段的多套历史绑定保留在配音记录中，不替用户决定当前人选。
+            db.execSQL("""
+                CREATE TABLE newTtsBindings (
+                    workKey TEXT NOT NULL DEFAULT '', targetType TEXT NOT NULL DEFAULT 'character',
+                    targetId INTEGER NOT NULL DEFAULT 0, engineId TEXT NOT NULL DEFAULT '', voiceId TEXT,
+                    bindingMode TEXT NOT NULL DEFAULT 'manual', emotionStyleMapJson TEXT NOT NULL DEFAULT '{}',
+                    autoConfidence REAL NOT NULL DEFAULT 1.0, autoEvidenceSignature TEXT NOT NULL DEFAULT '',
+                    createdAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0,
+                    slot TEXT NOT NULL DEFAULT 'all', pending INTEGER NOT NULL DEFAULT 0,
+                    archived TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY(workKey, targetType, targetId, slot, archived),
+                    FOREIGN KEY(workKey) REFERENCES bookCharacterProfiles(workKey) ON DELETE CASCADE
+                )
+            """.trimIndent())
+            db.execSQL("""
+                INSERT INTO newTtsBindings
+                SELECT workKey, targetType, targetId, engineId, voiceId, bindingMode, emotionStyleMapJson,
+                       autoConfidence, autoEvidenceSignature, createdAt, updatedAt, slot, 0,
+                       CASE WHEN (a.targetType = 'cast_role' AND a.bindingMode = 'inherit') OR EXISTS (
+                           SELECT 1 FROM bookCharacterTtsBindings b
+                           WHERE b.workKey = a.workKey AND b.targetType = a.targetType
+                             AND b.targetId = a.targetId AND b.slot = a.slot AND b.engineId != a.engineId
+                       ) THEN '126:' || engineId ELSE '' END
+                FROM bookCharacterTtsBindings a
+            """.trimIndent())
+            // 旧版的“继承”指默认对白，并非由旁白代读。旧记录可查看，手选冲突也留待读者决定。
+            db.execSQL("""
+                INSERT INTO newTtsBindings(workKey, targetType, targetId, slot, pending)
+                SELECT DISTINCT workKey, targetType, targetId, slot, 1 FROM newTtsBindings
+                WHERE targetType = 'cast_role' AND slot = 'all' AND archived != ''
+            """.trimIndent())
+            db.execSQL("DROP TABLE bookCharacterTtsBindings")
+            db.execSQL("ALTER TABLE newTtsBindings RENAME TO bookCharacterTtsBindings")
+            db.execSQL("CREATE INDEX index_bookCharacterTtsBindings_workKey ON bookCharacterTtsBindings(workKey)")
+        }
+    }
+
+    private val migration_125_126 = object : Migration(125, 126) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // 原绑定没有声龄坐标。手选和继承覆盖全书，已有自动声音只作为常规声音。
+            db.execSQL("""
+                CREATE TABLE newTtsBindings (
+                    workKey TEXT NOT NULL DEFAULT '', targetType TEXT NOT NULL DEFAULT 'character',
+                    targetId INTEGER NOT NULL DEFAULT 0, engineId TEXT NOT NULL DEFAULT '', voiceId TEXT,
+                    bindingMode TEXT NOT NULL DEFAULT 'manual', emotionStyleMapJson TEXT NOT NULL DEFAULT '{}',
+                    autoConfidence REAL NOT NULL DEFAULT 1.0, autoEvidenceSignature TEXT NOT NULL DEFAULT '',
+                    createdAt INTEGER NOT NULL DEFAULT 0, updatedAt INTEGER NOT NULL DEFAULT 0,
+                    slot TEXT NOT NULL DEFAULT 'all',
+                    PRIMARY KEY(workKey, targetType, targetId, engineId, slot),
+                    FOREIGN KEY(workKey) REFERENCES bookCharacterProfiles(workKey) ON DELETE CASCADE
+                )
+            """.trimIndent())
+            db.execSQL("""
+                INSERT INTO newTtsBindings
+                SELECT workKey, targetType, targetId, engineId, voiceId, bindingMode, emotionStyleMapJson,
+                       autoConfidence, autoEvidenceSignature, createdAt, updatedAt,
+                       CASE WHEN targetType = 'cast_role' AND bindingMode = 'auto' THEN 'base' ELSE 'all' END
+                FROM bookCharacterTtsBindings
+            """.trimIndent())
+            db.execSQL("DROP TABLE bookCharacterTtsBindings")
+            db.execSQL("ALTER TABLE newTtsBindings RENAME TO bookCharacterTtsBindings")
+            db.execSQL("CREATE INDEX index_bookCharacterTtsBindings_workKey ON bookCharacterTtsBindings(workKey)")
+            db.execSQL("""
+                CREATE TABLE bookTtsVoiceChapters (
+                    workKey TEXT NOT NULL, bookUrl TEXT NOT NULL, chapterIndex INTEGER NOT NULL,
+                    chapterUrl TEXT NOT NULL, sourceHash TEXT NOT NULL, revision INTEGER NOT NULL, memo TEXT NOT NULL,
+                    PRIMARY KEY(bookUrl, chapterIndex),
+                    FOREIGN KEY(workKey) REFERENCES bookCharacterProfiles(workKey) ON DELETE CASCADE
+                )
+            """.trimIndent())
+            db.execSQL("CREATE INDEX index_bookTtsVoiceChapters_workKey ON bookTtsVoiceChapters(workKey)")
+            db.execSQL("""
+                CREATE TABLE bookTtsVoiceEvents (
+                    bookUrl TEXT NOT NULL, chapterIndex INTEGER NOT NULL, roleId INTEGER NOT NULL,
+                    paragraph INTEGER NOT NULL, startOffset INTEGER NOT NULL, endParagraph INTEGER,
+                    endOffset INTEGER, band TEXT NOT NULL,
+                    PRIMARY KEY(bookUrl, chapterIndex, roleId, paragraph, startOffset),
+                    FOREIGN KEY(bookUrl, chapterIndex) REFERENCES bookTtsVoiceChapters(bookUrl, chapterIndex) ON DELETE CASCADE,
+                    FOREIGN KEY(roleId) REFERENCES bookTtsCastRoles(id) ON DELETE CASCADE
+                )
+            """.trimIndent())
+            db.execSQL("CREATE INDEX index_bookTtsVoiceEvents_roleId ON bookTtsVoiceEvents(roleId)")
+            db.execSQL("""
+                CREATE INDEX index_bookTtsVoiceEvents_bookUrl_roleId_endParagraph_chapterIndex
+                ON bookTtsVoiceEvents(bookUrl, roleId, endParagraph, chapterIndex)
+            """.trimIndent())
+        }
     }
 
     private val migration_119_120 = object : Migration(119, 120) {

@@ -8,10 +8,9 @@ import com.google.gson.annotations.SerializedName
 
 @Entity(
     tableName = "bookCharacterTtsBindings",
-    primaryKeys = ["workKey", "targetType", "targetId", "engineId"],
+    primaryKeys = ["workKey", "targetType", "targetId", "slot", "archived"],
     indices = [
-        Index(value = ["workKey"]),
-        Index(value = ["workKey", "targetType", "targetId", "engineId"], unique = true)
+        Index(value = ["workKey"])
     ],
     foreignKeys = [
         ForeignKey(
@@ -54,8 +53,23 @@ data class BookCharacterTtsBinding(
     var createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(defaultValue = "0")
     @SerializedName("updatedAt")
-    var updatedAt: Long = System.currentTimeMillis()
+    var updatedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "all")
+    @SerializedName("slot")
+    val slot: String = Slot.ALL,
+    @ColumnInfo(defaultValue = "0")
+    @SerializedName("pending")
+    val pending: Boolean = false,
+    // 仅升级前按引擎分开的记录使用非空存档键。当前每个角色的每个范围只有一行。
+    @ColumnInfo(defaultValue = "")
+    @SerializedName("archived")
+    val archived: String = ""
 ) {
+    object Slot {
+        const val ALL = "all"
+        const val BASE = "base"
+    }
+
     object TargetType {
         const val NARRATOR = "narrator"
         const val CHARACTER = "character"
