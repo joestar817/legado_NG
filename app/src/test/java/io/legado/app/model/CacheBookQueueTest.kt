@@ -1,0 +1,384 @@
+package io.legado.app.model
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import androidx.room.Room
+import com.sun.net.httpserver.HttpServer
+import io.legado.app.constant.IntentAction
+import io.legado.app.data.AppDatabase
+import io.legado.app.data.appDb
+import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.rule.ContentRule
+import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.book.BookHelp
+import io.legado.app.help.config.AppConfig
+import io.legado.app.service.CacheBookService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import splitties.init.appCtx
+import splitties.init.injectAsAppCtx
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@OptIn(ExperimentalCoroutinesApi::class)
+@Config(sdk = [35], application = CacheBookQueueApplication::class, manifest = Config.NONE)
+class CacheBookQueueTest {
+    private val source = BookSource(bookSourceUrl = "https://queue.invalid")
+    private val book = Book(bookUrl = "queue-test", name = "缓存测试", origin = source.bookSourceUrl)
+    private val chapter = BookChapter(bookUrl = book.bookUrl, index = 0, title = "第一章", url = "chapter-0")
+    private lateinit var model: CacheBook.CacheBookModel
+    private var originalCountWords = false
+    private var originalThreadCount = 0
+    private val delegate = Class.forName("io.legado.app.data.AppDatabaseKt")
+        .getDeclaredField("appDb\$delegate").apply { isAccessible = true }.get(null)
+    private val databaseValue = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
+    private val previousDatabase = databaseValue.get(delegate)
+    private lateinit var database: AppDatabase
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(appCtx, AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        databaseValue.set(delegate, database)
+        originalCountWords = AppConfig.tocCountWords
+        originalThreadCount = AppConfig.threadCount
+        AppConfig.tocCountWords = false
+        appDb.bookDao.insert(book)
+        appDb.bookChapterDao.insert(chapter)
+        model = CacheBook.getOrCreate(source, book)
+    }
+
+    @After
+    fun tearDown() {
+        CacheBook.close()
+        databaseValue.set(delegate, previousDatabase)
+        database.close()
+        File(BookHelp.cachePath, book.getFolderName()).deleteRecursively()
+        AppConfig.tocCountWords = originalCountWords
+        AppConfig.threadCount = originalThreadCount
+    }
+
+    @Test
+    fun lastCachedChapterRetiresWithoutAnExtraDispatch() = runBlocking {
+        BookHelp.saveText(book, chapter, "已缓存的正文")
+        model.addDownload(0, 0)
+        model.download(this, Dispatchers.Unconfined)
+        assertFalse(CacheBook.cacheBookMap.containsKey(book.bookUrl))
+        assertEquals("已缓存的正文", BookHelp.getContent(book, chapter))
+    }
+
+    @Test
+    fun missingChapterAndVolumeCanFinishTheBatch() = runBlocking {
+        appDb.bookChapterDao.update(chapter.copy(isVolume = true))
+        model.addDownload(0, 1)
+        model.download(this, Dispatchers.Unconfined)
+        assertSame(model, CacheBook.cacheBookMap[book.bookUrl])
+        model.download(this, Dispatchers.Unconfined)
+        assertFalse(CacheBook.cacheBookMap.containsKey(book.bookUrl))
+    }
+
+    @Test
+    fun emptyOrCancelledQueueDoesNotKeepServiceAlive() = runTest {
+        model.addDownload(0, 0)
+        model.stop()
+        withTimeout(3500) { CacheBook.startProcessJob(StandardTestDispatcher(testScheduler)) }
+        assertFalse(CacheBook.cacheBookMap.containsKey(book.bookUrl))
+    }
+
+    @Test
+    fun retryKeepsItsBookWhenAnotherWorkerFindsTheQueueEmpty() = runTest {
+        // An empty source rule yields the URL without saving a body. The cache check
+        // then fails locally and suspends for the normal retry delay.
+        model.addDownload(0, 0)
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        model.download(this, dispatcher)
+        runCurrent()
+        assertEquals(1, CacheBook.errorDownloadMap[chapter.primaryStr()])
+        assertEquals(0, model.onDownloadCount)
+        assertThrows(NoStackTraceException::class.java) { CacheBook.withIdleBook(book.bookUrl) {} }
+        model.download(this, dispatcher)
+        assertSame(model, CacheBook.cacheBookMap[book.bookUrl])
+        assertTrue(CacheBook.isRun)
+        BookHelp.saveText(book, chapter, "下一次命中")
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertFalse(CacheBook.cacheBookMap.containsKey(book.bookUrl))
+        assertEquals(0, model.waitCount)
+        assertTrue(CacheBook.errorDownloadMap.isEmpty())
+    }
+
+    @Test
+    fun cancellingDuringRetryDoesNotResurrectTheOldRangeOnRestart() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val second = chapter.copy(index = 1, url = "chapter-1")
+        appDb.bookChapterDao.insert(second)
+        model.addDownload(0, 0)
+        model.download(this, dispatcher)
+        runCurrent()
+        assertEquals(1, CacheBook.errorDownloadMap[chapter.primaryStr()])
+        model.stop()
+        val next = CacheBook.getOrCreate(source, book)
+        BookHelp.saveText(book, second, "重新下载另一章")
+        next.addDownload(1, 1)
+        advanceTimeBy(1100)
+        assertSame(next, CacheBook.cacheBookMap[book.bookUrl])
+        assertEquals(1, next.waitCount)
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+        assertEquals(1, CacheBook.errorDownloadMap[chapter.primaryStr()])
+    }
+
+    @Test
+    fun restartingTheSameChapterBeforeTheCancelledCallbackRunsKeepsTheNewRequest() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        model.addDownload(0, 0)
+        model.download(this, dispatcher)
+        assertEquals(1, model.onDownloadCount)
+        model.stop()
+        val next = CacheBook.getOrCreate(source, book)
+        next.addDownload(0, 0)
+        runCurrent()
+        assertSame(next, CacheBook.cacheBookMap[book.bookUrl])
+        assertEquals(1, next.waitCount)
+        BookHelp.saveText(book, chapter, "第二次下载")
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+    }
+
+    @Test
+    fun emptyRangeDoesNotLeaveAnIdleBookInTheQueue() = runTest {
+        model.addDownload(2, 1)
+        withTimeout(3500) { CacheBook.startProcessJob(StandardTestDispatcher(testScheduler)) }
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+    }
+
+    @Test
+    fun lateTocSuccessOrFailureCannotOverwriteANewerRequest() {
+        val first = model.setLoading()
+        model.stop()
+        val next = CacheBook.getOrCreate(source, book)
+        val current = next.setLoading()
+        model.finishToc(first, 0..3)
+        model.finishToc(first, null)
+        assertSame(next, CacheBook.cacheBookMap[book.bookUrl])
+        assertTrue(next.ownsToc(current))
+        assertFalse(model.isRun())
+        next.finishToc(current, 1..1)
+        assertEquals(1, next.waitCount)
+        assertFalse(next.isLoading())
+        assertFalse(next.ownsToc(current))
+    }
+
+    @Test
+    fun separateRangesWaitingOnTheSameTocAreBothKept() {
+        val first = model.setLoading()
+        val second = model.setLoading()
+        model.finishToc(first, 0..2)
+        assertTrue(model.isLoading())
+        assertEquals(3, model.waitCount)
+        model.finishToc(second, 2..4)
+        assertFalse(model.isLoading())
+        assertEquals(5, model.waitCount)
+    }
+
+    @Test
+    fun failedCurrentTocReleasesBookAndKeepsOtherBooksQueued() {
+        val other = CacheBook.getOrCreate(source, book.copy(bookUrl = "other"))
+        other.addDownload(0, 2)
+        val request = model.setLoading()
+        model.finishToc(request, null)
+        assertFalse(CacheBook.cacheBookMap.containsKey(book.bookUrl))
+        assertEquals(3, other.waitCount)
+        assertTrue(other.isRun())
+    }
+
+    @Test
+    fun cancellingLastBookWhileShelfUpdatesHavePausedDownloadsEndsWorker() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        model.setLoading()
+        val worker = launch { CacheBook.startProcessJob(dispatcher) }
+        runCurrent()
+        CacheBook.setWorkingState(false)
+        advanceTimeBy(1100)
+        assertTrue(worker.isActive)
+        model.stop()
+        try {
+            withTimeout(2500) { worker.join() }
+            assertTrue(CacheBook.cacheBookMap.isEmpty())
+        } finally {
+            CacheBook.setWorkingState(true)
+            worker.cancel()
+        }
+    }
+
+    @Test
+    fun lowerUserLimitAndThreeAttemptBudgetAreRespected() = runTest {
+        AppConfig.threadCount = 1
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val second = chapter.copy(index = 1, url = "chapter-1")
+        appDb.bookChapterDao.insert(second)
+        model.addDownload(0, 1)
+        val worker = launch { CacheBook.startProcessJob(dispatcher) }
+        runCurrent()
+        assertEquals(1, CacheBook.errorDownloadMap[chapter.primaryStr()])
+        assertEquals(0, model.onDownloadCount)
+        assertEquals(1, model.waitCount)
+        withTimeout(12000) { worker.join() }
+        assertEquals(3, CacheBook.errorDownloadMap[chapter.primaryStr()])
+        assertEquals(3, CacheBook.errorDownloadMap[second.primaryStr()])
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+    }
+
+    @Test
+    fun foregroundReadDoesNotWaitForRetryOrLeaveDuplicateWork() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        model.addDownload(0, 0)
+        model.download(this, dispatcher)
+        runCurrent()
+        assertEquals(1, CacheBook.errorDownloadMap[chapter.primaryStr()])
+        BookHelp.saveText(book, chapter, "前台正文")
+        val text = withTimeout(250) { model.downloadAwait(chapter, generation = null) }
+        assertEquals("前台正文", text)
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertEquals("前台正文", BookHelp.getContent(book, chapter))
+        assertEquals(0, model.waitCount)
+        assertTrue(CacheBook.errorDownloadMap.isEmpty())
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+    }
+
+    @Test
+    fun overlappingRetriesSurviveAnotherChaptersCompletion() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val second = chapter.copy(index = 1, url = "chapter-1")
+        appDb.bookChapterDao.insert(second)
+        model.addDownload(0, 1)
+        model.download(this, dispatcher)
+        advanceTimeBy(500)
+        model.download(this, dispatcher)
+        advanceTimeBy(600)
+        BookHelp.saveText(book, chapter, "第一章已完成")
+        model.download(this, dispatcher)
+        assertTrue(model.isRun())
+        assertSame(model, CacheBook.cacheBookMap[book.bookUrl])
+        BookHelp.saveText(book, second, "第二章已完成")
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertTrue(CacheBook.errorDownloadMap.isEmpty())
+        assertFalse(model.isRun())
+    }
+
+    @Test
+    fun cancellingTheWorkerKeepsUnfinishedWorkForItsSuccessor() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        model.addDownload(0, 0)
+        val worker = launch { CacheBook.startProcessJob(dispatcher) }
+        runCurrent()
+        worker.cancelAndJoin()
+        runCurrent()
+        assertEquals(1, model.waitCount)
+        assertSame(model, CacheBook.cacheBookMap[book.bookUrl])
+        BookHelp.saveText(book, chapter, "已恢复")
+        withTimeout(3500) { CacheBook.startProcessJob(dispatcher) }
+        assertTrue(CacheBook.cacheBookMap.isEmpty())
+    }
+
+    @Test
+    fun queueClaimsEachChapterOnceAndRetriesOnlyTheFailedOne() = runBlocking {
+        val calls = AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/body") { exchange ->
+            val html = if (calls.incrementAndGet() == 1) "<p>empty</p>" else "<p id='body'>recovered</p>"
+            val bytes = html.toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            source.ruleContent = ContentRule(content = "id.body@text")
+            source.enabledCookieJar = false
+            source.header = """{"User-Agent":"QueueTest"}"""
+            val first = chapter.copy(url = "http://127.0.0.1:${server.address.port}/body")
+            val last = chapter.copy(index = 1, url = "chapter-1")
+            appDb.bookChapterDao.insert(first, last)
+            BookHelp.saveText(book, last, "already cached")
+            model.addDownload(0, 1)
+            withTimeout(15000) { CacheBook.startProcessJob(Dispatchers.IO) }
+            assertEquals(2, calls.get())
+            assertEquals("recovered", BookHelp.getContent(book, first)?.trim())
+            assertEquals("already cached", BookHelp.getContent(book, last))
+            assertTrue(CacheBook.cacheBookMap.isEmpty())
+            assertTrue(CacheBook.errorDownloadMap.isEmpty())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun serviceDrainsNewBatchEvenWhenPreviousWorkerFinishedBeforeDestroy() {
+        appDb.bookSourceDao.insert(source)
+        book.totalChapterNum = 1
+        appDb.bookDao.update(book)
+        BookHelp.saveText(book, chapter, "已缓存的章节")
+        val controller = Robolectric.buildService(CacheBookService::class.java).create()
+        val service = controller.get()
+        try {
+            for (startId in 1..2) {
+                val intent = Intent(appCtx, CacheBookService::class.java)
+                    .setAction(IntentAction.start)
+                    .putExtra("bookUrl", book.bookUrl)
+                    .putExtra("start", 0)
+                    .putExtra("end", 0)
+                service.onStartCommand(intent, 0, startId)
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+                while (shadowOf(service).stopSelfId != startId && System.nanoTime() < deadline) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertEquals(startId, shadowOf(service).stopSelfId)
+                assertTrue(CacheBook.cacheBookMap.isEmpty())
+            }
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun staleWorkerCannotRemoveReplacementForSameBook() = runBlocking {
+        val replacement = CacheBook.CacheBookModel(source, book)
+        replacement.addDownload(0, 0)
+        model.download(this, Dispatchers.Unconfined)
+        assertSame(replacement, CacheBook.cacheBookMap[book.bookUrl])
+    }
+}
+
+class CacheBookQueueApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        injectAsAppCtx()
+    }
+}

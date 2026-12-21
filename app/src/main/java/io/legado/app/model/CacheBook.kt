@@ -17,7 +17,6 @@ import io.legado.app.help.book.hasUsableChapterCacheContent
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.menuCapabilities
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.coroutine.CompositeCoroutine
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.exoplayer.AudioDownloadCache
 import io.legado.app.model.webBook.WebBook
@@ -44,6 +43,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 
@@ -59,7 +59,7 @@ object CacheBook {
     internal fun <T> withIdleBook(bookUrl: String, block: () -> T): T {
         val model = cacheBookMap[bookUrl] ?: return block()
         return synchronized(model) {
-            if (model.isRun() || model.waitingRetry) {
+            if (model.isRun()) {
                 throw NoStackTraceException("正在缓存，请完成后再调整目录顺序")
             }
             block()
@@ -152,7 +152,7 @@ object CacheBook {
     suspend fun startProcessJob(context: CoroutineContext) = mutex.withLock {
         setWorkingState(true)
         flow {
-            while (currentCoroutineContext().isActive && cacheBookMap.isNotEmpty()) {
+            while (currentCoroutineContext().isActive && isRun) {
                 var emitted = false
 
                 cacheBookMap.forEach { (_, model) ->
@@ -160,10 +160,14 @@ object CacheBook {
                         emit(model)
                         emitted = true
                     }
-                    workingState.first { it }
+                    // If the last book was cancelled, the shelf updater may
+                    // already have stopped sending resume events.
+                    while (!workingState.value && isRun) {
+                        withTimeoutOrNull(1000) { workingState.first { it } }
+                    }
                 }
 
-                if (!emitted) {
+                if (!emitted && isRun) {
                     delay(1000)
                 }
             }
@@ -221,11 +225,15 @@ object CacheBook {
         private val onDownloadSet = linkedSetOf<Int>()
         private val downloadGenerations = hashMapOf<Int, Long?>()
         private val downloadCompletions = hashMapOf<Int, CompletableDeferred<Unit>>()
-        private val tasks = CompositeCoroutine()
+        // Background requests stay registered through the retry delay, even
+        // after the reader is free to fetch the same chapter.
+        private class CacheTask(val request: Coroutine<*>) {
+            var retrying = false
+        }
+        private val tasks = hashMapOf<Int, CacheTask>()
         private var isStopped = false
-        internal var waitingRetry = false
-            private set
-        private var isLoading = false
+        internal class TocRequest
+        private val tocRequests = hashSetOf<TocRequest>()
 
         val waitCount get() = waitDownloadSet.size
         val onDownloadCount get() = onDownloadSet.size
@@ -236,18 +244,17 @@ object CacheBook {
 
         @Synchronized
         fun isRun(): Boolean {
-            return waitDownloadSet.isNotEmpty() || onDownloadSet.isNotEmpty() || isLoading
+            return tocRequests.isNotEmpty() || waitDownloadSet.isNotEmpty() ||
+                onDownloadSet.isNotEmpty() || tasks.isNotEmpty()
         }
 
         @Synchronized
         fun isStop(): Boolean {
-            return isStopped || (!isRun() && !waitingRetry)
+            return isStopped || !isRun()
         }
 
         @Synchronized
-        fun isLoading(): Boolean {
-            return isLoading
-        }
+        fun isLoading(): Boolean = tocRequests.isNotEmpty()
 
         @Synchronized
         fun hasWaitingDownload(): Boolean {
@@ -255,30 +262,45 @@ object CacheBook {
         }
 
         @Synchronized
-        fun setLoading() {
-            isLoading = true
+        internal fun setLoading(): TocRequest {
+            isStopped = false
+            return TocRequest().also { tocRequests.add(it) }
+        }
+
+        @Synchronized
+        internal fun ownsToc(request: TocRequest): Boolean =
+            request in tocRequests && cacheBookMap[book.bookUrl] === this
+
+        @Synchronized
+        internal fun finishToc(request: TocRequest, range: IntRange?) {
+            if (!tocRequests.remove(request) || cacheBookMap[book.bookUrl] !== this) return
+            if (range == null) publishState() else addDownload(range.first, range.last)
         }
 
         @Synchronized
         fun stop() {
-            waitDownloadSet.clear()
-            tasks.clear()
             isStopped = true
-            isLoading = false
-            postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
+            tocRequests.clear()
+            waitDownloadSet.clear()
+            val cancelled = tasks.toMap()
+            tasks.clear()
+            cancelled.forEach { (index, task) ->
+                if (!task.retrying) finishDownload(index)
+                task.request.cancel()
+            }
+            publishState()
         }
 
         @Synchronized
         fun addDownload(start: Int, end: Int) {
             isStopped = false
             for (i in start..end) {
-                if (!onDownloadSet.contains(i)) {
+                if (i !in onDownloadSet && i !in tasks) {
                     waitDownloadSet.add(i)
                 }
             }
-            cacheBookMap[book.bookUrl] = this
-            isLoading = false
-            postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
+            if (isRun()) cacheBookMap[book.bookUrl] = this
+            publishState()
         }
 
         // Called under the model lock. Waiters only resume on their own scope and
@@ -298,7 +320,6 @@ object CacheBook {
 
         @Synchronized
         private fun onPreError(chapter: BookChapter, error: Throwable) {
-            waitingRetry = true
             if (error !is ConcurrentException) {
                 errorDownloadMap[chapter.primaryStr()] =
                     (errorDownloadMap[chapter.primaryStr()] ?: 0) + 1
@@ -317,7 +338,6 @@ object CacheBook {
                     error
                 )
             }
-            waitingRetry = false
         }
 
         @Synchronized
@@ -333,11 +353,59 @@ object CacheBook {
         }
 
         @Synchronized
-        private fun onFinally() {
-            if (waitDownloadSet.isEmpty() && onDownloadSet.isEmpty()) {
-                cacheBookMap.remove(book.bookUrl)
-            }
+        private fun publishState() {
+            if (!isRun()) cacheBookMap.remove(book.bookUrl, this)
             postEvent(EventBus.UP_DOWNLOAD, book.bookUrl)
+        }
+
+        // Register these lazy requests before starting them. A cancelled worker
+        // returns its chapter to the queue, but stop() has already detached it.
+        private fun <T> Coroutine<T>.startDownload(
+            chapter: BookChapter,
+            persist: suspend (T) -> Unit = {},
+            reportSuccess: (T) -> Unit = {},
+            reportFailure: (Throwable) -> Unit = {}
+        ) {
+            val index = chapter.index
+            val task = CacheTask(this)
+            tasks[index] = task
+            onSuccess { value ->
+                persist(value)
+                currentCoroutineContext().ensureActive()
+                synchronized(this@CacheBookModel) {
+                    if (!tasks.remove(index, task)) return@onSuccess
+                    this@CacheBookModel.onSuccess(chapter)
+                }
+                reportSuccess(value)
+            }
+            onError { error ->
+                if (error is CancellationException) throw error
+                synchronized(this@CacheBookModel) {
+                    if (tasks[index] !== task) return@onError
+                    task.retrying = true
+                    onPreError(chapter, error)
+                }
+                delay(1000)
+                synchronized(this@CacheBookModel) {
+                    if (!tasks.remove(index, task) || index in onDownloadSet) return@onError
+                    // Recheck the files after a foreground read, including any missing images.
+                    onPostError(chapter, error)
+                    if (error !is ConcurrentException && !errorDownloadMap.containsKey(chapter.primaryStr())) {
+                        return@onError
+                    }
+                }
+                reportFailure(error)
+            }
+            invokeOnCompletion { cause ->
+                synchronized(this@CacheBookModel) {
+                    if (tasks.remove(index, task) && cause is CancellationException) {
+                        if (!task.retrying) finishDownload(index)
+                        if (!isStopped && index !in onDownloadSet) waitDownloadSet.add(index)
+                    }
+                    publishState()
+                }
+            }
+            start()
         }
 
         /**
@@ -345,30 +413,31 @@ object CacheBook {
          */
         fun download(scope: CoroutineScope, context: CoroutineContext) {
             val generation = ReadBook.captureLoadGeneration(book.bookUrl)
-            downloadNext(scope, context, generation)
+            synchronized(this) {
+                val index = waitDownloadSet.firstOrNull() ?: return
+                // Claim before Room can run another queued callback on this thread.
+                waitDownloadSet.remove(index)
+                if (!onDownloadSet.add(index)) return
+                try {
+                    downloadNext(scope, context, generation, index)
+                } finally {
+                    // Skipped entries have no async completion callback.
+                    if (index !in tasks && index in onDownloadSet) finishDownload(index)
+                    if (!isRun()) publishState()
+                }
+            }
         }
 
-        @Synchronized
-        private fun downloadNext(scope: CoroutineScope, context: CoroutineContext, generation: Long?) {
-            val chapterIndex = waitDownloadSet.firstOrNull()
-            if (chapterIndex == null) {
-                if (!isLoading && onDownloadSet.isEmpty()) {
-                    cacheBookMap.remove(book.bookUrl)
-                }
-                return
-            }
-            if (onDownloadSet.contains(chapterIndex)) {
-                waitDownloadSet.remove(chapterIndex)
-                return
-            }
-            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, chapterIndex) ?: let {
-                waitDownloadSet.remove(chapterIndex)
-                return
-            }
+        private fun downloadNext(
+            scope: CoroutineScope,
+            context: CoroutineContext,
+            generation: Long?,
+            chapterIndex: Int
+        ) {
+            val chapter = appDb.bookChapterDao.getChapter(book.bookUrl, chapterIndex) ?: return
             if (chapter.isVolume) {
                 /** 修正下载计数 */
                 postEvent(EventBus.SAVE_CONTENT, Pair(book, chapter))
-                waitDownloadSet.remove(chapterIndex)
                 return
             }
             if (book.isAudio) {
@@ -379,32 +448,15 @@ object CacheBook {
             val requestSource = bookSource
             val cachedContent = BookHelp.getContent(requestBook, chapter)
             if (hasCompleteChapterImages(requestBook, chapter, cachedContent)) {
-                waitDownloadSet.remove(chapterIndex)
+                errorDownloadMap.remove(chapter.primaryStr())
                 return
             }
-            waitDownloadSet.remove(chapterIndex)
-            onDownloadSet.add(chapterIndex)
             if (hasUsableChapterCacheContent(requestBook, cachedContent)) {
                 Coroutine.async(
                     scope, context, start = CoroutineStart.LAZY, executeContext = context
                 ) {
                     completeChapterCache(requestSource, requestBook, chapter, cachedContent!!)
-                }.onSuccess {
-                    currentCoroutineContext().ensureActive()
-                    onSuccess(chapter)
-                }.onError {
-                    if (it is CancellationException) throw it
-                    onPreError(chapter, it)
-                    //出现错误等待一秒后重新加入待下载列表
-                    delay(1000)
-                    onPostError(chapter, it)
-                }.onCancel {
-                    onCancel(chapterIndex)
-                }.onFinally {
-                    onFinally()
-                }.apply {
-                    tasks.add(this)
-                }.start()
+                }.startDownload(chapter)
                 return
             }
             var fetchedContent: String? = null
@@ -417,30 +469,20 @@ object CacheBook {
                 context = context,
                 start = CoroutineStart.LAZY,
                 executeContext = context
-            ).onSuccess { content ->
-                fetchedContent = content
-                completeChapterCache(requestSource, requestBook, chapter, content)
-                currentCoroutineContext().ensureActive()
-                onSuccess(chapter)
-                downloadFinish(requestBook, generation, chapter, content)
-            }.onError {
-                if (it is CancellationException) throw it
-                onPreError(chapter, it)
-                //出现错误等待一秒后重新加入待下载列表
-                delay(1000)
-                onPostError(chapter, it)
+            ).startDownload(
+                chapter,
+                persist = { content ->
+                    fetchedContent = content
+                    completeChapterCache(requestSource, requestBook, chapter, content)
+                },
+                reportSuccess = { downloadFinish(requestBook, generation, chapter, it) }
+            ) {
                 // 补图失败只影响缓存任务，不能用正文错误覆盖已获取的正常内容。
                 downloadFinish(
                     requestBook, generation, chapter,
                     fetchedContent ?: "获取正文失败\n${it.localizedMessage}"
                 )
-            }.onCancel {
-                onCancel(chapterIndex)
-            }.onFinally {
-                onFinally()
-            }.apply {
-                tasks.add(this)
-            }.start()
+            }
         }
 
         private fun downloadAudio(
@@ -448,15 +490,12 @@ object CacheBook {
             context: CoroutineContext,
             chapter: BookChapter,
         ) {
-            waitDownloadSet.remove(chapter.index)
             AudioDownloadCache.getCachedChapter(bookSource, book, chapter)?.let {
                 onSuccess(chapter)
                 postEvent(EventBus.SAVE_CONTENT, Pair(book, chapter))
-                onFinally()
                 return
             }
-            onDownloadSet.add(chapter.index)
-            Coroutine.async(scope, context, executeContext = context) {
+            Coroutine.async(scope, context, start = CoroutineStart.LAZY, executeContext = context) {
                 val content = WebBook.getContentAwait(
                     bookSource = bookSource,
                     book = book,
@@ -464,20 +503,9 @@ object CacheBook {
                     needSave = false,
                 ).trim()
                 AudioDownloadCache.cacheChapter(bookSource, book, chapter, content)
-            }.onSuccess {
-                onSuccess(chapter)
+            }.startDownload(chapter, reportSuccess = {
                 postEvent(EventBus.SAVE_CONTENT, Pair(book, chapter))
-            }.onError {
-                onPreError(chapter, it)
-                delay(1000)
-                onPostError(chapter, it)
-            }.onCancel {
-                onCancel(chapter.index)
-            }.onFinally {
-                onFinally()
-            }.let {
-                tasks.add(it)
-            }
+            })
         }
 
         suspend fun downloadAwait(
