@@ -79,6 +79,7 @@ import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.NgSearchBarColorMode
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
 import io.legado.app.ui.design.components.compose.NgSurface
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
@@ -359,6 +360,7 @@ private fun ChangeBookSourceTopBar(
                     .focusRequester(searchFocusRequester),
                 variant = NgSearchBarVariant.TOOLBAR,
                 containerColor = Color.Transparent,
+                colorMode = NgSearchBarColorMode.PANEL,
                 hideHintOnFocus = false,
             )
             return@Row

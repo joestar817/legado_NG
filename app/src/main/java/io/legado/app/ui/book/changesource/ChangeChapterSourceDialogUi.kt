@@ -60,6 +60,7 @@ import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgIconMenuItem
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.NgSearchBarColorMode
 import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
@@ -161,7 +162,7 @@ internal fun ChangeChapterSourceDialogContent(
                     onQueryChange = onQueryChanged,
                     hint = stringResource(R.string.screen),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    containerColor = Color(colors.inputContainer),
+                    colorMode = NgSearchBarColorMode.PANEL,
                 )
                 if (searching) {
                     LinearProgressIndicator(

@@ -992,8 +992,11 @@ private fun ReadCatalogPanel(
     val chapterToolsPanel: @Composable () -> Unit = {
         CatalogToolsPanel(query, stringResource(R.string.read_catalog_search_chapters), changeQuery,
             modifier = Modifier.padding(horizontal = 16.dp),
-            variant = if (persistentChapterSearch) CatalogToolsPanelVariant.MANGA_CAPSULE
-                else CatalogToolsPanelVariant.STANDARD) {
+            variant = when {
+                persistentChapterSearch -> CatalogToolsPanelVariant.MANGA_CAPSULE
+                visualStyle == CatalogDrawerVisualStyle.LISTENING -> CatalogToolsPanelVariant.LISTENING
+                else -> CatalogToolsPanelVariant.STANDARD
+            }) {
             if (visualStyle != CatalogDrawerVisualStyle.LISTENING &&
                 (!useDirectChapterControls || volumeIds.isNotEmpty())) {
                 FlowRow(Modifier.fillMaxWidth().padding(top = 7.dp),
@@ -2591,7 +2594,7 @@ private fun catalogListBackgroundColor(mutedColor: Color): Color = when {
 }
 
 @Composable
-private fun catalogCardColor(): Color = if (NgTheme.snapshot.isDark) {
+internal fun catalogCardColor(): Color = if (NgTheme.snapshot.isDark) {
     Color(NgTheme.colors.cardContainer).copy(alpha = 1f)
 } else {
     Color.White

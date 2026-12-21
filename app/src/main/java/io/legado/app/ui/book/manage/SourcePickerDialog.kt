@@ -57,6 +57,7 @@ import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgManagementLeadingText
 import io.legado.app.ui.design.components.compose.NgManagementListCard
 import io.legado.app.ui.design.components.compose.NgSearchBar
+import io.legado.app.ui.design.components.compose.NgSearchBarColorMode
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.splitNotBlank
@@ -288,7 +289,6 @@ private fun SourcePickerControls(
     onQueryChange: (String) -> Unit,
     onGroupToggle: (String) -> Unit,
 ) {
-    val colors = NgTheme.colors
     val groupItems = remember(sourceGroups) {
         sourceGroups.map { group ->
             NgFilterChipItem(
@@ -306,7 +306,7 @@ private fun SourcePickerControls(
             query = query,
             onQueryChange = onQueryChange,
             hint = stringResource(R.string.search_book_source),
-            containerColor = Color(colors.inputContainer),
+            colorMode = NgSearchBarColorMode.PANEL,
         )
         if (groupItems.isNotEmpty()) {
             NgFilterChipGroup(

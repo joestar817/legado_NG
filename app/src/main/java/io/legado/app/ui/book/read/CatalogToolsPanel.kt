@@ -52,9 +52,10 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
+import io.legado.app.ui.design.components.compose.rememberNgPanelSearchColors
 import io.legado.app.ui.design.theme.NgTheme
 
-internal enum class CatalogToolsPanelVariant { STANDARD, BOOKMARK_INTEGRATED, MANGA_CAPSULE }
+internal enum class CatalogToolsPanelVariant { STANDARD, LISTENING, BOOKMARK_INTEGRATED, MANGA_CAPSULE }
 
 /** Shared inline search shell for chapter tools and bookmark filters. */
 @Composable
@@ -66,14 +67,24 @@ internal fun CatalogToolsPanel(
     variant: CatalogToolsPanelVariant = CatalogToolsPanelVariant.STANDARD,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val primary = Color(NgTheme.colors.primary)
-    val muted = Color(NgTheme.colors.onSurfaceVariant)
+    // 听书抽屉按封面取色，搜索框与章节卡共用底色，独立于应用日夜模式。
+    val fieldColor = when (variant) {
+        CatalogToolsPanelVariant.LISTENING -> catalogCardColor()
+        CatalogToolsPanelVariant.BOOKMARK_INTEGRATED -> Color.Transparent
+        else -> ngDrawerContentCardColor()
+    }
+    val panelColors = if (variant == CatalogToolsPanelVariant.LISTENING) {
+        rememberNgPanelSearchColors(fieldColor)
+    } else null
+    val primary = panelColors?.accent ?: Color(NgTheme.colors.primary)
+    val muted = panelColors?.secondary ?: Color(NgTheme.colors.onSurfaceVariant)
+    val hintColor = panelColors?.secondary ?: muted.copy(alpha = 0.72f)
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
     val integrated = variant == CatalogToolsPanelVariant.BOOKMARK_INTEGRATED
     val fieldShape = when (variant) {
-        CatalogToolsPanelVariant.STANDARD -> RoundedCornerShape(13.dp)
+        CatalogToolsPanelVariant.STANDARD, CatalogToolsPanelVariant.LISTENING -> RoundedCornerShape(13.dp)
         CatalogToolsPanelVariant.BOOKMARK_INTEGRATED -> RoundedCornerShape(8.dp)
         CatalogToolsPanelVariant.MANGA_CAPSULE -> CircleShape
     }
@@ -83,7 +94,7 @@ internal fun CatalogToolsPanel(
             .background(ngDrawerContentCardColor()).padding(horizontal = 8.dp, vertical = 6.dp)
         else Modifier)) {
         Row(Modifier.fillMaxWidth().height(if (integrated) 40.dp else 44.dp).clip(fieldShape)
-            .background(if (integrated) Color.Transparent else ngDrawerContentCardColor())
+            .background(fieldColor)
             .then(when {
                 focused -> Modifier.border(1.dp, primary.copy(alpha = 0.5f), fieldShape)
                 integrated -> Modifier.border(0.5.dp, muted.copy(alpha = 0.15f), fieldShape)
@@ -97,12 +108,12 @@ internal fun CatalogToolsPanel(
                 modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = NgTheme.fontFamily,
-                    color = Color(NgTheme.colors.onSurface), fontSize = textSize),
+                    color = panelColors?.text ?: Color(NgTheme.colors.onSurface), fontSize = textSize),
                 cursorBrush = SolidColor(primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus(); keyboard?.hide() }),
                 decorationBox = { inner ->
-                    if (query.isEmpty() && !focused) Text(hint, color = muted.copy(alpha = 0.72f), fontSize = textSize)
+                    if (query.isEmpty() && !focused) Text(hint, color = hintColor, fontSize = textSize)
                     inner()
                 })
             if (query.isNotEmpty()) {

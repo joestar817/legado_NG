@@ -37,7 +37,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.NgVisualSystem
+import io.legado.app.ui.design.theme.NgColorMath
 import io.legado.app.ui.design.theme.NgTheme
 
 enum class NgSearchBarVariant {
@@ -57,6 +60,33 @@ enum class NgSearchBarVariant {
     COMPACT,
     COMPACT_FILTER,
     TOOLBAR
+}
+
+/** 只有使用独立配色的面板显式选择 PANEL。普通透明顶栏仍使用应用搜索资源。 */
+enum class NgSearchBarColorMode { DEFAULT, PANEL }
+
+internal data class NgPanelSearchColors(val text: Color, val secondary: Color, val accent: Color)
+
+@Composable
+internal fun rememberNgPanelSearchColors(containerColor: Color): NgPanelSearchColors {
+    val colors = NgTheme.colors
+    return remember(containerColor, colors) {
+        // 透明搜索栏沿用下方的面板。合成色仅用于计算对比度，不额外绘制底板。
+        val panel = Color(colors.drawerContainer).copy(alpha = 1f)
+        val background = containerColor.compositeOver(panel)
+        fun contrast(color: Color) = NgColorMath.contrastRatio(
+            color.compositeOver(background).toArgb(), background.toArgb()
+        )
+        // 透明栏下的玻璃会透出页面背景，按更高的文字对比度选色，给实际合成留出余量。
+        val textTarget = if (containerColor.alpha == 0f) 7.0 else 4.5
+        val text = Color(colors.onSurface).takeIf { contrast(it) >= textTarget }
+            ?: if (contrast(Color.Black) > contrast(Color.White)) Color.Black else Color.White
+        NgPanelSearchColors(
+            text = text,
+            secondary = Color(colors.onSurfaceVariant).takeIf { contrast(it) >= textTarget } ?: text,
+            accent = Color(colors.primary).takeIf { contrast(it) >= 3.0 } ?: text,
+        )
+    }
 }
 
 /** 普通调用保持原几何；新资源中心使用互不重叠的 48dp 触控槽。 */
@@ -312,6 +342,7 @@ fun NgSearchBar(
     onFocusChanged: (Boolean) -> Unit = {},
     leadingActionLabel: String? = null,
     onLeadingAction: (() -> Unit)? = null,
+    colorMode: NgSearchBarColorMode = NgSearchBarColorMode.DEFAULT,
     onSearch: (String) -> Unit = {}
 ) {
     val isToolbar = variant == NgSearchBarVariant.TOOLBAR
@@ -330,10 +361,14 @@ fun NgSearchBar(
         NgSearchBarVariant.TOOLBAR -> 18.dp
     }
     val shape = RoundedCornerShape(cornerRadius)
-    val contentColor = colorResource(R.color.ng_search_content)
-    val iconColor = colorResource(R.color.ng_search_icon)
-    val secondaryColor = colorResource(R.color.ng_search_hint)
-    val resolvedContainerColor = containerColor ?: colorResource(R.color.ng_search_surface)
+    val usePanel = colorMode == NgSearchBarColorMode.PANEL
+    val resolvedContainerColor = containerColor ?: if (usePanel) {
+        Color(NgTheme.colors.inputContainer)
+    } else colorResource(R.color.ng_search_surface)
+    val panelColors = if (usePanel) rememberNgPanelSearchColors(resolvedContainerColor) else null
+    val contentColor = panelColors?.text ?: colorResource(R.color.ng_search_content)
+    val iconColor = panelColors?.secondary ?: colorResource(R.color.ng_search_icon)
+    val secondaryColor = panelColors?.secondary ?: colorResource(R.color.ng_search_hint)
     val strokeColor = if (isToolbar || variant == NgSearchBarVariant.COMPACT_FILTER) {
         Color.Transparent
     } else {
@@ -383,7 +418,7 @@ fun NgSearchBar(
                 lineHeight = 18.sp,
                 letterSpacing = 0.sp,
             ),
-            cursorBrush = SolidColor(Color(NgTheme.colors.primary)),
+            cursorBrush = SolidColor(panelColors?.accent ?: Color(NgTheme.colors.primary)),
             keyboardOptions = KeyboardOptions(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
