@@ -579,8 +579,8 @@ class ReadStyleDialog : BaseComposeDialogFragment() {
             ReadBookConfig.fullLineUnderlineEnabled = enabled
             refreshFullLineUnderlineState()
         },
-        onFullLineUnderlineDashedChanged = { dashed ->
-            ReadBookConfig.dottedLine = dashed
+        onFullLineUnderlineStyleChanged = { style ->
+            ReadBookConfig.fullLineUnderlineStyle = style
             refreshFullLineUnderlineState()
         },
         onFullLineUnderlineColorChanged = { color ->
@@ -1237,7 +1237,7 @@ class ReadStyleDialog : BaseComposeDialogFragment() {
 
     private fun currentFullLineUnderlineState() = FullLineUnderlineUiState(
         enabled = ReadBookConfig.fullLineUnderlineEnabled,
-        dashed = ReadBookConfig.dottedLine,
+        style = ReadBookConfig.fullLineUnderlineStyle,
         color = ReadBookConfig.config.underlineColorForMode(presetEditorMode),
         width = ReadBookConfig.underlineHeight.coerceIn(1, 20),
         offset = ReadBookConfig.underlinePadding.coerceIn(0, 20),

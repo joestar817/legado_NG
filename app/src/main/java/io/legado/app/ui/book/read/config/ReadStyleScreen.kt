@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.Book
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.NgDrawerAppearanceConfig
 import io.legado.app.help.config.EffectiveReadFloatingColor
 import io.legado.app.help.config.ReadAppearanceMode
@@ -195,9 +196,16 @@ internal enum class HighlightSelectionMode { NONE, MULTI }
 
 internal enum class HighlightBatchAction { EXPORT, DELETE }
 
+internal val FullLineUnderlineStyle.labelRes: Int
+    get() = when (this) {
+        FullLineUnderlineStyle.SOLID -> R.string.read_style_underline_solid
+        FullLineUnderlineStyle.DASHED -> R.string.read_style_underline_dashed
+        FullLineUnderlineStyle.WAVY -> R.string.highlight_rule_underline_wavy
+    }
+
 internal data class FullLineUnderlineUiState(
     val enabled: Boolean,
-    val dashed: Boolean,
+    val style: FullLineUnderlineStyle,
     val color: Int,
     val width: Int,
     val offset: Int,
@@ -338,7 +346,7 @@ internal data class ReadStyleActions(
     val onFloatingColorStyleChanged: (ReadFloatingColorStyle) -> Unit,
     val onFloatingAppearanceChangeFinished: () -> Unit,
     val onFullLineUnderlineEnabledChanged: (Boolean) -> Unit,
-    val onFullLineUnderlineDashedChanged: (Boolean) -> Unit,
+    val onFullLineUnderlineStyleChanged: (FullLineUnderlineStyle) -> Unit,
     val onFullLineUnderlineColorChanged: (Int) -> Unit,
     val onFullLineUnderlineWidthChanged: (Int) -> Unit,
     val onFullLineUnderlineOffsetChanged: (Int) -> Unit,
@@ -1993,11 +2001,7 @@ private fun EditorPage(
                 EditorNavigationRow(
                     title = stringResource(R.string.read_style_full_underline),
                     summary = if (state.fullLineUnderline.enabled) {
-                        if (state.fullLineUnderline.dashed) {
-                            stringResource(R.string.read_style_underline_dashed)
-                        } else {
-                            stringResource(R.string.read_style_underline_solid)
-                        }
+                        stringResource(state.fullLineUnderline.style.labelRes)
                     } else {
                         stringResource(R.string.close)
                     },

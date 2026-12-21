@@ -577,7 +577,7 @@ internal object ReadStylePackageManager {
         "titleLineSpacingExtra", "titleLineSpacingSub", "titleSegType", "titleSegScaling",
         "titleSegDistance", "titleSegFlag", "titleSegCustomType", "paragraphIndent", "underlineMode", "underline",
         "underlinePadding", "underlineHeight", "underlineExtend", "underlineColor",
-        "underlineColorNight", "dottedLine", "dottedBase", "dottedRatio", "paddingBottom",
+        "underlineColorNight", "dottedLine", "wavyLine", "dottedBase", "dottedRatio", "paddingBottom",
         "paddingLeft", "paddingRight", "paddingTop", "headerPaddingBottom", "headerPaddingLeft",
         "headerPaddingRight", "headerPaddingTop", "footerPaddingBottom", "footerPaddingLeft",
         "footerPaddingRight", "footerPaddingTop", "showHeaderLine", "showFooterLine",

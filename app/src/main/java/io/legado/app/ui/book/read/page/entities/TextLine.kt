@@ -15,6 +15,7 @@ import androidx.core.graphics.withSave
 import io.legado.app.help.PaintPool
 import io.legado.app.help.book.isImage
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.page.ContentTextView
@@ -216,7 +217,7 @@ data class TextLine(
         if (!isImage && !isHtml && ReadBook.book?.isImage != true &&
             ReadBookConfig.fullLineUnderlineEnabled
         ) {
-            drawFullLineUnderline(canvas)
+            drawFullLineUnderline(view, canvas)
         }
     }
 
@@ -392,14 +393,23 @@ data class TextLine(
         }
     }
 
-    private fun drawWavyUnderline(canvas: Canvas, paint: Paint, start: Float, end: Float, y: Float) {
-        val path = Path().apply { moveTo(start, y) }
+    private fun drawWavyUnderline(
+        canvas: Canvas,
+        paint: Paint,
+        start: Float,
+        end: Float,
+        y: Float,
+        path: Path = Path(),
+        waveHeight: Float = 3.dpToPx().toFloat(),
+    ) {
+        path.rewind()
+        path.moveTo(start, y)
         var x = start
         var upwards = true
         val length = 6.dpToPx().toFloat()
         while (x < end) {
             val next = (x + length).coerceAtMost(end)
-            path.quadTo((x + next) / 2, y + if (upwards) -3.dpToPx() else 3.dpToPx(), next, y)
+            path.quadTo((x + next) / 2, y + if (upwards) -waveHeight else waveHeight, next, y)
             upwards = !upwards
             x = next
         }
@@ -422,19 +432,36 @@ data class TextLine(
         canvas.restore()
     }
 
-    private fun drawFullLineUnderline(canvas: Canvas) {
+    private fun drawFullLineUnderline(view: ContentTextView, canvas: Canvas) {
         val paint = PaintPool.obtain()
         paint.set(ChapterProvider.contentPaint)
         paint.clearShadowLayer()
         paint.color = ReadBookConfig.resolvedUnderlineColor
         paint.strokeWidth = ReadBookConfig.underlineHeight.toFloat()
         paint.style = Paint.Style.STROKE
-        paint.pathEffect = if (ReadBookConfig.dottedLine && !AppConfig.isEInkMode) {
+        val style = ReadBookConfig.fullLineUnderlineStyle
+        paint.pathEffect = if (style == FullLineUnderlineStyle.DASHED && !AppConfig.isEInkMode) {
             DashPathEffect(floatArrayOf(ReadBookConfig.dottedBase, ReadBookConfig.dottedRatio), 0f)
         } else {
             null
         }
-        val lineY = height + (ReadBookConfig.underlinePadding - 10).dpToPx()
+        val requestedY = height + (ReadBookConfig.underlinePadding - 10).dpToPx()
+        // 二次曲线的波峰、波谷距中心各为控制点偏移的一半。
+        val requestedWaveHeight = if (style == FullLineUnderlineStyle.WAVY) 3.dpToPx().toFloat() else 0f
+        val fit = if (view.hasFixedPageBounds) {
+            fitPageUnderline(requestedY, paint.strokeWidth, view.height, ChapterProvider.visibleRect, requestedWaveHeight)
+        } else null
+        if (fit != null) paint.strokeWidth = fit.width
+        val lineY = fit?.y ?: requestedY
+        val waveHeight = fit?.waveHeight ?: requestedWaveHeight
+        fun drawSegment(start: Float, end: Float) {
+            if (waveHeight > 0f) {
+                paint.strokeJoin = Paint.Join.ROUND
+                drawWavyUnderline(canvas, paint, start, end, lineY, view.fullLineWavePath, waveHeight)
+            } else {
+                canvas.drawLine(start, lineY, end, lineY, paint)
+            }
+        }
         val pageOffset = if (textPage.doublePage && !isLeftLine) {
             ChapterProvider.viewWidth / 2f
         } else {
@@ -456,14 +483,42 @@ data class TextLine(
             val blockedEnd = highlightEnd.coerceIn(startX, endX)
             if (blockedEnd <= segmentStart) return@forEach
             if (blockedStart > segmentStart) {
-                canvas.drawLine(segmentStart, lineY, blockedStart, lineY, paint)
+                drawSegment(segmentStart, blockedStart)
             }
             segmentStart = maxOf(segmentStart, blockedEnd)
         }
         if (segmentStart < endX) {
-            canvas.drawLine(segmentStart, lineY, endX, lineY, paint)
+            drawSegment(segmentStart, endX)
         }
         PaintPool.recycle(paint)
+    }
+
+    internal data class FittedUnderline(val y: Float, val width: Float, val waveHeight: Float)
+
+    // 只收回越界的栏末下划线。使用正文视图的固定边界，避免翻页时跟随动画裁切区域移动。
+    internal fun fitPageUnderline(
+        y: Float,
+        width: Float,
+        viewHeight: Int,
+        visibleRect: RectF,
+        waveHeight: Float = 0f,
+    ): FittedUnderline? {
+        if (y <= height && waveHeight == 0f) return null
+        val bottom = minOf(viewHeight.toFloat(), visibleRect.bottom)
+        if (lineTop + y + (width + waveHeight) / 2f <= bottom) return null
+        if (lineTop < maxOf(0f, visibleRect.top) || lineBottom > bottom) return null
+        val lines = textPage.lines
+        val isColumnEnd = lines.lastOrNull() === this ||
+            (textPage.doublePage && lines.getOrNull(textPage.leftLineSize - 1) === this)
+        if (!isColumnEnd) return null
+
+        // 优先保留线宽，留白不足时降低波幅，零边距只占行底的最后一个像素。
+        val space = (bottom - lineBottom).coerceAtLeast(1f)
+        val fittedWidth = minOf(width, space)
+        val fittedWave = minOf(waveHeight, space - fittedWidth)
+        val total = fittedWidth + fittedWave
+        val gap = minOf(space - total, 1f.dpToPx())
+        return FittedUnderline(bottom - lineTop - gap - total / 2f, fittedWidth, fittedWave)
     }
 
     private fun highlightUnderlineRanges(): List<Pair<Float, Float>> {

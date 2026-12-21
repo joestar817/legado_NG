@@ -1,14 +1,14 @@
 package io.legado.app.ui.book.read.page
 
-import android.content.Context
 import android.view.View
-import androidx.test.core.app.ApplicationProvider
 import io.legado.app.R
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -29,7 +29,8 @@ class PageDecorationImageVisibilityTest {
             config.footerImageHeight = 160
             config.footerImageEnabled = false
 
-            val page = PageView(ApplicationProvider.getApplicationContext<Context>())
+            // 正文视图需要阅读页的回调。只创建宿主，不启动开书流程。
+            val page = PageView(Robolectric.buildActivity(ReadBookActivity::class.java).get())
             val header = page.findViewById<View>(R.id.iv_header_image)
             val footer = page.findViewById<View>(R.id.iv_footer_image)
             assertEquals(View.VISIBLE, header.visibility)

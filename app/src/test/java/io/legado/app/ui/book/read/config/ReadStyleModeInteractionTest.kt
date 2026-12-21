@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.ReadAppearanceMode
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.EffectiveReadFloatingColor
@@ -42,6 +43,31 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "en-rUS-w411dp-h891dp-xxhdpi", application = InterfaceFontTestApplication::class)
 class ReadStyleModeInteractionTest {
     @get:Rule val composeRule = createComposeRule()
+
+    @Test
+    fun fullLineStyleSwitchesBetweenThreeOptionsAndOnlyDashedShowsDashControls() {
+        var state by mutableStateOf(initialState())
+        val actions = floatingTestActions(onTab = {}, onMode = {}, onToolbarOrder = {}).copy(
+            onFullLineUnderlineStyleChanged = { style ->
+                state = state.copy(fullLineUnderline = state.fullLineUnderline.copy(style = style))
+            },
+        )
+        composeRule.setContent {
+            NgAppTheme(snapshot = testTheme(), updateSystemBars = false) {
+                FullLineUnderlinePage(state, Color.Black, Color(0xFF008577), actions)
+            }
+        }
+        composeRule.onNodeWithText("Solid").assertIsSelected()
+        composeRule.onNodeWithText("Dashed").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Dash length").assertExists()
+        composeRule.onNodeWithText("Gap length").assertExists()
+        composeRule.onNodeWithText("Wavy").performClick().assertIsSelected()
+        composeRule.onNodeWithText("Dash length").assertDoesNotExist()
+        composeRule.onNodeWithText("Gap length").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(FullLineUnderlineStyle.WAVY, state.fullLineUnderline.style) }
+        composeRule.onNodeWithText("Solid").performClick().assertIsSelected()
+        composeRule.runOnIdle { assertEquals(initialState().fullLineUnderline, state.fullLineUnderline) }
+    }
 
     @Test
     fun highlightTabUpdatesOwnerAndUiStateWithoutSwitchingReader() {
@@ -245,7 +271,8 @@ class ReadStyleModeInteractionTest {
         onPageSelected = {}, onCreatePreset = {}, onSelectPreset = {}, onImportPreset = {},
         onEditPreset = {}, onExportPreset = {}, onDeletePreset = {}, onRestoreCurrentPreset = {},
         onRestoreAllPresets = {}, onEpubStyleChanged = {}, onOnlyThisBookChanged = {},
-        onShareLayoutChanged = {}, onGlobalFloatingFollowAppChanged = {}, onImportHighlights = {},
+        onShareLayoutChanged = {}, onGlobalFloatingFollowAppChanged = {}, onFloatingLiquidGlassChanged = {},
+        onImportHighlights = {},
         onBeginHighlightSelection = {}, onRestoreBuiltInHighlights = {}, onToggleHighlightSelection = {},
         onToggleAllHighlightSelection = {}, onCancelHighlightSelection = {},
         onConfirmHighlightSelection = {}, onBack = {}, onPresetNameChanged = {}, onTextColorChanged = {},
@@ -255,7 +282,7 @@ class ReadStyleModeInteractionTest {
         onFloatingColorChanged = {}, onRestoreFloatingOriginal = {}, onFloatingTransparencyChanged = {},
         onFloatingPrimaryStrengthChanged = {}, onFloatingColorStyleChanged = {},
         onFloatingAppearanceChangeFinished = {}, onFullLineUnderlineEnabledChanged = {},
-        onFullLineUnderlineDashedChanged = {}, onFullLineUnderlineColorChanged = {},
+        onFullLineUnderlineStyleChanged = {}, onFullLineUnderlineColorChanged = {},
         onFullLineUnderlineWidthChanged = {}, onFullLineUnderlineOffsetChanged = {},
         onFullLineUnderlineExtendChanged = {}, onFullLineUnderlineDashLengthChanged = {},
         onFullLineUnderlineGapLengthChanged = {}, onFontWeight = {}, onFont = {}, onTitleFont = {},
@@ -291,7 +318,7 @@ class ReadStyleModeInteractionTest {
             floatingNightColor = EffectiveReadFloatingColor(0, false, ReadFloatingColorStyle.VIBRANT),
             editorFloatingTransparency = 30,
             editorFloatingPrimaryStrength = 30, editorFloatingColorStyle = ReadFloatingColorStyle.VIBRANT,
-            fullLineUnderline = FullLineUnderlineUiState(true, false, 17, 1, 2, false, 1f, 1f),
+            fullLineUnderline = FullLineUnderlineUiState(true, FullLineUnderlineStyle.SOLID, 17, 1, 2, false, 1f, 1f),
             highlightDraft = null, highlightColorMode = 0, editingHighlightIndex = null,
             editorInitialColor = null, editorInitialColorWasUnset = false,
             editorInitialBackgroundType = null, editorInitialBackgroundName = null, editorInitialBackground = null,

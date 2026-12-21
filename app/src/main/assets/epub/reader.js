@@ -299,6 +299,20 @@
             if(a<line.b && b>line.a && Math.min(line.bottom,bottom)>Math.max(line.top,top))line.blocked.push([a,b]);
         }); });
     }
+    // Same quadratic half-waves as the native reader, along the writing direction.
+    function fullLineWave(start, end, cross, vertical, scale) {
+        function point(along, across) {
+            return vertical ? across + ' ' + along : along + ' ' + across;
+        }
+        var path = 'M' + point(start, cross), rise = -3 * scale;
+        var step = Math.max(1, 6 * scale);
+        for (var x = start; x < end; x += step) {
+            var next = Math.min(x + step, end);
+            path += ' Q' + point((x + next) / 2, cross + rise) + ' ' + point(next, cross);
+            rise = -rise;
+        }
+        return path;
+    }
     function paintFullLineUnderlines() {
         if (fullLineLayer) fullLineLayer.replaceChildren();
         var spec = options.fullLineUnderline;
@@ -323,9 +337,15 @@
             if(cursor<end)segments.push([cursor,end]);
             var cross=line.vertical?rect.left-spec.offset*translation.scale:rect.bottom+spec.offset*translation.scale;
             segments.forEach(function(segment){
-                var shape=document.createElementNS(fullLineLayer.namespaceURI,'line');
-                shape.setAttribute('x1',line.vertical?cross:segment[0]+translation.x);shape.setAttribute('x2',line.vertical?cross:segment[1]+translation.x);
-                shape.setAttribute('y1',line.vertical?segment[0]+translation.y:cross);shape.setAttribute('y2',line.vertical?segment[1]+translation.y:cross);
+                var shape=document.createElementNS(fullLineLayer.namespaceURI,spec.wavy?'path':'line');
+                if (spec.wavy) {
+                    var shift = line.vertical ? translation.y : translation.x;
+                    shape.setAttribute('d', fullLineWave(segment[0]+shift, segment[1]+shift, cross, line.vertical, translation.scale));
+                    style(shape,{fill:'none','stroke-linejoin':'round'});
+                } else {
+                    shape.setAttribute('x1',line.vertical?cross:segment[0]+translation.x);shape.setAttribute('x2',line.vertical?cross:segment[1]+translation.x);
+                    shape.setAttribute('y1',line.vertical?segment[0]+translation.y:cross);shape.setAttribute('y2',line.vertical?segment[1]+translation.y:cross);
+                }
                 style(shape,{stroke:spec.color,'stroke-width':spec.width*translation.scale,'stroke-dasharray':spec.dash?spec.dash.map(function(n){return n*translation.scale;}).join(' '):'none'});
                 fullLineLayer.appendChild(shape);
             });

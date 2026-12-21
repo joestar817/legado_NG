@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.PathParser
 import io.legado.app.R
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.ReadHighlightRule
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadAppearanceMode
@@ -140,14 +141,11 @@ internal fun FullLineUnderlinePage(
                         accentColor,
                     )
                     AdvancedDock(
-                        labels = listOf(
-                            stringResource(R.string.read_style_underline_solid),
-                            stringResource(R.string.read_style_underline_dashed),
-                        ),
-                        selectedIndex = if (underline.dashed) 1 else 0,
+                        labels = FullLineUnderlineStyle.entries.map { stringResource(it.labelRes) },
+                        selectedIndex = underline.style.ordinal,
                         contentColor = contentColor,
                         accentColor = accentColor,
-                        onSelected = { actions.onFullLineUnderlineDashedChanged(it == 1) },
+                        onSelected = { actions.onFullLineUnderlineStyleChanged(FullLineUnderlineStyle.entries[it]) },
                     )
                     Spacer(Modifier.height(10.dp))
                     AdvancedColorRow(
@@ -186,7 +184,7 @@ internal fun FullLineUnderlinePage(
                         contentColor = contentColor,
                         onCheckedChange = actions.onFullLineUnderlineExtendChanged,
                     )
-                    if (underline.dashed) {
+                    if (underline.style == FullLineUnderlineStyle.DASHED) {
                         AdvancedSliderRow(
                             title = stringResource(R.string.read_style_underline_dash_length),
                             valueText = "${underline.dashLength.roundToInt()} dp",

@@ -28,6 +28,35 @@ import java.util.zip.ZipOutputStream
 
 class ReadStylePackageManagerTest {
     @Test
+    fun `full line wave survives preset export and switching preserves previous dash values`() {
+        fun imported(bytes: ByteArray) = ReadStylePackageManager.import(
+            bytes.inputStream(), "underline", temporaryFolder.newFolder(),
+        ).config
+        val legacy = """{"bgType":0,"underline":true,"dottedLine":true,"dottedBase":9,"dottedRatio":4}"""
+        val config = imported(zipOf("readConfig.json" to legacy.toByteArray()))
+        assertEquals(FullLineUnderlineStyle.DASHED, config.fullLineUnderlineStyle)
+        assertEquals(FullLineUnderlineStyle.SOLID, ReadBookConfig.Config().fullLineUnderlineStyle)
+        config.fullLineUnderlineStyle = FullLineUnderlineStyle.WAVY
+        assertFalse(config.dottedLine)
+        val snapshot = ReadBookConfig.Config(bgType = 0, bgStr = "#FFFFFF").copyForBook(config)
+        assertEquals(FullLineUnderlineStyle.WAVY, snapshot.fullLineUnderlineStyle)
+        val output = ByteArrayOutputStream()
+        ReadStylePackageManager.export(snapshot, output, temporaryFolder.newFolder(), { null })
+        val result = imported(output.toByteArray())
+        assertTrue(result.underline)
+        assertEquals(FullLineUnderlineStyle.WAVY, result.fullLineUnderlineStyle)
+        assertFalse("wavyLine" in result.ngUnknownFields)
+        result.fullLineUnderlineStyle = FullLineUnderlineStyle.DASHED
+        assertTrue(result.dottedLine)
+        assertEquals(FullLineUnderlineStyle.DASHED, result.fullLineUnderlineStyle)
+        assertEquals(9f, result.dottedBase, 0f)
+        assertEquals(4f, result.dottedRatio, 0f)
+        result.fullLineUnderlineStyle = FullLineUnderlineStyle.SOLID
+        assertEquals(FullLineUnderlineStyle.SOLID, result.fullLineUnderlineStyle)
+        assertTrue(result.underline)
+    }
+
+    @Test
     fun `resource ownership is local and never imported exported or copied`() {
         val json = """{"bgType":0,"ngResourcePresetTarget":"foreign","ngResourcePresetSha256":"${"a".repeat(64)}"}"""
         val imported = ReadStylePackageManager.import(

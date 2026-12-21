@@ -91,6 +91,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private var textHighlights: List<Bookmark> = emptyList()
     private var characterNames = CharacterNameMarks.empty
     private var characterMarkSettings = ReadCharacterMarkSettings.load(context)
+    internal val fullLineWavePath by lazy { Path() }
     private val characterNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
@@ -112,6 +113,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private val pageFactory get() = callBack.pageFactory
     private val pageDelegate get() = callBack.pageDelegate
     private var pageOffset = 0
+    internal val hasFixedPageBounds: Boolean
+        get() = !callBack.isScroll && !longScreenshot && pageOffset == 0
     private var selectionPages: NativeSelectionPages<TextPage>? = null
     private data class SelectionTurn(
         val start: TextPos,

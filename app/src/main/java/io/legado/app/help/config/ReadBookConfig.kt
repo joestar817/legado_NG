@@ -60,6 +60,8 @@ internal fun resolveBundledReadBackgroundName(backgroundName: String): String = 
     else -> backgroundName
 }
 
+internal enum class FullLineUnderlineStyle { SOLID, DASHED, WAVY }
+
 enum class ReadThemeMode(val storageValue: String) {
     FOLLOW_SYSTEM("follow"),
     DAY("day"),
@@ -729,10 +731,10 @@ object ReadBookConfig {
             config.underlineExtend = value
         }
 
-    var dottedLine: Boolean
-        get() = config.dottedLine
+    internal var fullLineUnderlineStyle: FullLineUnderlineStyle
+        get() = config.fullLineUnderlineStyle
         set(value) {
-            config.dottedLine = value
+            config.fullLineUnderlineStyle = value
         }
 
     var dottedBase: Float
@@ -909,7 +911,7 @@ object ReadBookConfig {
             exportConfig.underlineHeight = shareConfig.underlineHeight
             exportConfig.underlineExtend = shareConfig.underlineExtend
             exportConfig.copyUnderlineColorsFrom(shareConfig)
-            exportConfig.dottedLine = shareConfig.dottedLine
+            exportConfig.fullLineUnderlineStyle = shareConfig.fullLineUnderlineStyle
             exportConfig.dottedBase = shareConfig.dottedBase
             exportConfig.dottedRatio = shareConfig.dottedRatio
             exportConfig.paddingBottom = shareConfig.paddingBottom
@@ -1138,6 +1140,7 @@ object ReadBookConfig {
         @SerializedName("underlineColor") var underlineColor: String = "#3E3D3B",
         @SerializedName("underlineColorNight") var underlineColorNight: String = "#ADADAD",
         @SerializedName("dottedLine") var dottedLine: Boolean = false,
+        @SerializedName("wavyLine") private var wavyLine: Boolean = false,
         @SerializedName("dottedBase") var dottedBase: Float = 6f,
         @SerializedName("dottedRatio") var dottedRatio: Float = 6f,
         var paddingBottom: Int = 6,
@@ -1349,6 +1352,18 @@ object ReadBookConfig {
             tipColor != 0 -> tipColor
             else -> curTextColor()
         }
+
+        // 保留预设已有的虚线字段，线型切换不重置虚线的长度和间距。
+        internal var fullLineUnderlineStyle: FullLineUnderlineStyle
+            get() = when {
+                wavyLine -> FullLineUnderlineStyle.WAVY
+                dottedLine -> FullLineUnderlineStyle.DASHED
+                else -> FullLineUnderlineStyle.SOLID
+            }
+            set(value) {
+                dottedLine = value == FullLineUnderlineStyle.DASHED
+                wavyLine = value == FullLineUnderlineStyle.WAVY
+            }
 
         fun curUnderlineColor(): Int = runCatching {
             if (ReadBookConfig.isNightTheme) underlineColorNight.toColorInt()

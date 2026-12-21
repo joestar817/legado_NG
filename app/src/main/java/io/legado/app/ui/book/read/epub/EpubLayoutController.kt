@@ -19,6 +19,7 @@ import io.legado.app.ui.book.read.readerSceneGap
 import io.legado.app.ui.book.read.readerScenePalette
 import io.legado.app.help.book.SceneDraftAction
 import io.legado.app.help.book.isEpub
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadCharacterMarkSettings
 import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
@@ -1066,6 +1067,7 @@ internal class EpubLayoutController(
         val document = documents[documentIndex]
         val item = publication.spine.getOrNull(document.spineIndex)
         val metrics = host.resources.displayMetrics
+        val underlineStyle = ReadBookConfig.fullLineUnderlineStyle
         val reader = JSONObject()
             .put("color", String.format("#%06X", ReadBookConfig.textColor and 0xffffff))
             .put("fontSize", ChapterProvider.contentPaint.textSize / metrics.density)
@@ -1129,7 +1131,8 @@ internal class EpubLayoutController(
                 .put("width", ReadBookConfig.underlineHeight / metrics.density)
                 .put("offset", ReadBookConfig.underlinePadding - 10)
                 .put("extend", ReadBookConfig.underlineExtend)
-                .put("dash", if (ReadBookConfig.dottedLine && !AppConfig.isEInkMode) JSONArray()
+                .put("wavy", underlineStyle == FullLineUnderlineStyle.WAVY)
+                .put("dash", if (underlineStyle == FullLineUnderlineStyle.DASHED && !AppConfig.isEInkMode) JSONArray()
                     .put(ReadBookConfig.dottedBase / metrics.density).put(ReadBookConfig.dottedRatio / metrics.density)
                     else JSONObject.NULL) else JSONObject.NULL)
             .put("features", JSONObject(EpubLayoutPreferences.read(boundBook?.bookUrl)))
