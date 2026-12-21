@@ -34,6 +34,9 @@ abstract class BaseDialogFragment(
 
     private var onDismissListener: OnDismissListener? = null
 
+    // 透明窗口内的贴底抽屉只给实际面板画墨水屏边框。
+    protected open val drawsOwnEInkBorder: Boolean get() = false
+
     fun setOnDismissListener(onDismissListener: OnDismissListener?) {
         this.onDismissListener = onDismissListener
     }
@@ -51,6 +54,7 @@ abstract class BaseDialogFragment(
                 it.attributes = attr
                 it.decorView.setBackgroundKeepPadding(R.color.transparent)
             }
+            if (drawsOwnEInkBorder) return
             // 修改gravity的时机一般在子类的onStart方法中, 因此需要在onStart之后执行.
             lifecycle.addObserver(LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) {

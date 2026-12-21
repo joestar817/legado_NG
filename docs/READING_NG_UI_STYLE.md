@@ -843,6 +843,13 @@ EPUB 排版沿用 `ReadDrawerStyle.themeSnapshot()` 与 `NgGlassSurface + readFl
 几何组件，但不可用全局 `NgBottomDrawerSurface`／`NgSideDrawerSurface` 替换阅读承载面。
 听书播放器与漫画面板继续遵循各自已有外观分支，不在此阅读文字／EPUB 例外中统一替换。
 
+**会展开或切换内容的贴底抽屉**
+
+- 新增独立的透明贴底窗口时，复用 [NgBottomDrawerDialogFragment](../app/src/main/java/io/legado/app/ui/widget/dialog/NgBottomDrawerDialogFragment.kt)。阅读设置继承 `ReadSettingsDialogFragment`，普通设置列表使用 `ReadSettingsDrawer`。已有稳定窗口的抽屉直接在窗口内贴底布局，保留各自的材质和关闭语义。
+- 窗口尺寸保持稳定。让内容的测量、贴底定位在同一次布局完成。禁止把逐帧变化的内容高度交给 `Gravity.BOTTOM` 和 `WRAP_CONTENT` 组合的窗口。这样做可能让内容先挤到下方，窗口下一帧才跟上。
+- 用宿主收到的实际约束限制面板高度。系统栏、刘海和输入法只避让一次。短内容自然包裹，超高时标题与常驻操作留在可视区，正文可滚到末项。关闭手势的起点和阈值取实际面板，空白处点击只关闭当前层。
+- 交付前同时核对长屏和短屏，录下展开和收起过程。具体检查见[同类界面对照检查](NG_COMPONENT_ACCEPTANCE_CHECKLIST.md#同类界面对照检查)。
+
 阅读样式“调整”一排的字重、字体、缩进、简繁、边距和信息均先关闭样式抽屉，待其保存与
 菜单计数清理后再打开对应的居中弹窗。Fragment 弹窗挂到 Activity 的 FragmentManager；
 字重、缩进和简繁使用现有独立 ComponentDialog。正文字体独立处理选择结果，不能依赖已

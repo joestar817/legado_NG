@@ -121,7 +121,8 @@ class ReadMoreConfigScreenTest {
         ).forEach { composeRule.onNodeWithText(context.getString(it)).assertExists() }
         composeRule.onNodeWithText(context.getString(R.string.read_settings_tab_content))
             .assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.read_menu_scroll)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.read_menu_scroll))
+            .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.read_bottom_toolbar))
             .performScrollTo().performClick()
         composeRule.onNodeWithText(context.getString(R.string.read_menu_floating))
@@ -142,7 +143,7 @@ class ReadMoreConfigScreenTest {
 
         composeRule.runOnIdle {
             assertEquals(true, openedToolbar)
-            assertEquals(listOf(ReadBottomTool.FLOATING), shortcuts)
+            assertEquals(listOf(ReadBottomTool.SCROLL, ReadBottomTool.FLOATING), shortcuts)
             assertEquals(
                 listOf(
                     PreferKey.screenOrientation to "1",
