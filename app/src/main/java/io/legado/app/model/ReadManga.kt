@@ -12,6 +12,7 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isSameNameAuthor
+import io.legado.app.help.book.publishOnlineChapters
 import io.legado.app.help.book.readSimulating
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.update
@@ -527,20 +528,18 @@ object ReadManga : CoroutineScope by MainScope() {
         if (System.currentTimeMillis() - book.lastCheckTime < 600000) return
         book.lastCheckTime = System.currentTimeMillis()
         val oldBook = book.copy()
-        WebBook.getChapterList(this, bookSource, book).onSuccess(IO) { cList ->
+        val refreshed = book.copy()
+        WebBook.getChapterList(this, bookSource, refreshed).onSuccess(IO) { cList ->
             ensureActive()
             if (!isLoadCurrent(book.bookUrl, generation)) return@onSuccess
             if (cList.size > chapterSize) {
-                if (oldBook.bookUrl == book.bookUrl) {
-                    appDb.bookDao.update(book)
-                } else {
-                    appDb.bookDao.replace(oldBook, book)
-                    BookHelp.updateCacheFolder(oldBook, book)
+                val changed = publishOnlineChapters(oldBook, refreshed, cList) {
+                    if (!isLoadCurrent(book.bookUrl, generation)) throw CancellationException()
                 }
-                appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                appDb.bookChapterDao.insert(*cList.toTypedArray())
-                onChapterListUpdated(book, false)
-                nextMangaChapter ?: loadContent(durChapterIndex + 1)
+                if (!changed) {
+                    onChapterListUpdated(refreshed, false)
+                    nextMangaChapter ?: loadContent(durChapterIndex + 1)
+                }
             }
         }
     }
@@ -618,6 +617,23 @@ object ReadManga : CoroutineScope by MainScope() {
 
     fun loadFail(msg: String, retry: Boolean = true) {
         mCallback?.loadFail(msg, retry)
+    }
+
+    /** Old page and preload callbacks still refer to the previous directory indices. */
+    @Synchronized
+    internal fun onChapterRefresh(updated: Book) {
+        if (book?.bookUrl != updated.bookUrl || book?.origin != updated.origin) return
+        loadEpoch.invalidate()
+        preDownloadTask?.cancel()
+        preDownloadTask = null
+        loadingChapters.clear()
+        downloadedChapters.clear()
+        downloadFailChapters.clear()
+        clearMangaChapter()
+        durChapterIndex = updated.durChapterIndex
+        durChapterPos = updated.durChapterPos
+        onChapterListUpdated(updated, loadContent = false)
+        if (mCallback != null) loadContent()
     }
 
     fun onChapterListUpdated(newBook: Book, loadContent: Boolean = true) {

@@ -6,6 +6,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.bumptech.glide.Glide
 import io.legado.app.api.ReturnData
 import io.legado.app.data.appDb
+import io.legado.app.help.book.publishOnlineChapters
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.BookSource
@@ -137,15 +138,15 @@ object BookController {
             } else {
                 val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
                     ?: return returnData.setErrorMsg("未找到对应书源,请换源")
+                val previous = book.copy()
                 val toc = runBlocking {
                     if (book.tocUrl.isBlank()) {
                         WebBook.getBookInfoAwait(bookSource, book)
                     }
-                    WebBook.getChapterListAwait(bookSource, book).getOrThrow()
+                    WebBook.getChapterListAwait(bookSource, book).getOrThrow().also {
+                        publishOnlineChapters(previous, book, it)
+                    }
                 }
-                appDb.bookChapterDao.delByBook(book.bookUrl)
-                appDb.bookChapterDao.insert(*toc.toTypedArray())
-                appDb.bookDao.update(book)
                 return returnData.setData(toc)
             }
         } catch (e: Exception) {

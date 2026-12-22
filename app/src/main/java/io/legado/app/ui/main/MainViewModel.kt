@@ -16,13 +16,12 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.AppWebDav
-import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isUpError
 import io.legado.app.help.book.removeType
-import io.legado.app.help.book.sync
+import io.legado.app.help.book.publishOnlineChapters
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.CacheBook
 import io.legado.app.model.ReadBook
@@ -344,23 +343,8 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
             }
             val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
             book.removeType(BookType.updateError)
-            val committed = appDb.withTransaction {
-                val current = appDb.bookDao.getBook(bookUrl)
-                if (current == null || current.origin != oldBook.origin ||
-                    current.isNotShelf != oldBook.isNotShelf || current.isLocal != oldBook.isLocal
-                ) return@withTransaction false
-                book.sync(oldBook)
-                if (book.bookUrl == bookUrl) appDb.bookDao.update(book)
-                else appDb.bookDao.replace(oldBook, book)
-                appDb.bookChapterDao.delByBook(bookUrl)
-                appDb.bookChapterDao.insert(*toc.toTypedArray())
-                true
-            }
-            if (!committed) return@runCatching false
-            if (book.bookUrl != bookUrl) {
-                BookHelp.updateCacheFolder(oldBook, book)
-            }
-            ReadBook.onChapterListUpdated(book)
+            val changed = publishOnlineChapters(oldBook, book, toc, fromShelf = true)
+            if (!changed) ReadBook.onChapterListUpdated(book)
             addDownload(source, book)
             true
         }.onFailure {

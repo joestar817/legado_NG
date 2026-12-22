@@ -307,6 +307,106 @@ class ChapterCacheReorderTest {
         assertNoStaging(directory)
     }
 
+    @Test
+    fun onlineRefreshPreservesTheOriginalImageListAndPositionThroughInsertRenameAndAppend() {
+        val book = book(BookType.image).apply { durChapterIndex = 1; durChapterPos = 7 }
+        val directory = directory(book)
+        val old = chapters(book, "a", "b", "c")
+        old.forEach { write(File(directory, it.getFileName()), "body:${it.url}") }
+        val image = write(File(directory, "images/test.webp"), "image")
+        val lastModified = image.lastModified()
+        val inserted = chapters(book, "s", "a", "b", "c")
+        val renamed = inserted.map { if (it.index == 2) it.copy(title = "新渡口") else it }
+        val appended = renamed + old.last().copy(url = "new", title = "追加", index = 4)
+        var previous = old
+        for (incoming in listOf(inserted, renamed, appended, appended)) {
+            val refresh = ChapterRefresh(book.bookUrl, previous, incoming)
+            refresh.publish(book) { refresh.remapProgress(book) { it.title } }
+            assertEquals(2, book.durChapterIndex)
+            assertEquals(incoming[2].title, book.durChapterTitle)
+            assertEquals(7, book.durChapterPos)
+            incoming.forEach { chapter ->
+                val file = File(directory, chapter.getFileName())
+                if (old.any { it.url == chapter.url }) {
+                    assertEquals("body:${chapter.url}", file.readText())
+                } else {
+                    assertFalse(file.exists())
+                }
+            }
+            assertEquals(3, directory.listFiles().orEmpty().count { it.extension == "nb" })
+            assertEquals("image", image.readText())
+            assertEquals(lastModified, image.lastModified())
+            assertNoStaging(directory)
+            previous = incoming
+        }
+    }
+
+    @Test
+    fun sameTitleAndSlotDoNotTransferAChapterToAnotherUrlAndRollbackIsExact() {
+        val book = book(BookType.text)
+        val directory = directory(book)
+        val old = chapters(book, "a", "b", "c").map { it.copy(title = "相同") }
+        val incoming = listOf(old[1].copy(index = 0), old[0].copy(index = 1), old[2].copy(url = "different"))
+        old.forEach { write(File(directory, it.getFileName()), it.url) }
+        val before = snapshot(directory)
+        val refresh = ChapterRefresh(book.bookUrl, old, incoming)
+        assertEquals(null, refresh.replacement(2))
+        val failure = runCatching {
+            refresh.publish(book) {
+                assertFalse(File(directory, incoming[2].getFileName()).exists())
+                throw CancellationException()
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is CancellationException)
+        assertEquals(before, snapshot(directory))
+        refresh.publish(book) {}
+        assertEquals(old[1].url, File(directory, incoming[0].getFileName()).readText())
+        assertEquals(old[0].url, File(directory, incoming[1].getFileName()).readText())
+        assertFalse(File(directory, incoming[2].getFileName()).exists())
+        assertNoStaging(directory)
+    }
+
+    @Test
+    fun missingCacheCannotInheritAnotherChaptersBytesWhenAllTitlesAreIdentical() {
+        val book = book(BookType.text)
+        val directory = directory(book)
+        val old = chapters(book, "a", "b", "c").map { it.copy(title = "相同") }
+        write(File(directory, old[0].getFileName()), "a")
+        write(File(directory, old[2].getFileName()), "c")
+        val incoming = (listOf(old.first().copy(url = "first")) + old).mapIndexed { i, c -> c.copy(index = i) }
+        ChapterRefresh(book.bookUrl, old, incoming).publish(book) {}
+        assertFalse(File(directory, incoming[0].getFileName()).exists())
+        assertEquals("a", File(directory, incoming[1].getFileName()).readText())
+        assertFalse(File(directory, incoming[2].getFileName()).exists())
+        assertEquals("c", File(directory, incoming[3].getFileName()).readText())
+    }
+
+    @Test
+    fun refreshRefusesDuplicateKeysForeignChaptersAndAmbiguousAddresses() {
+        val book = book(BookType.image)
+        val old = chapters(book, "a", "b")
+        val invalid = listOf(old[1].copy(url = old[0].url), old[1].copy(index = 0), old[1].copy(bookUrl = "other"))
+        for (bad in invalid) {
+            val malformed = listOf(old[0], bad)
+            assertTrue(runCatching { ChapterRefresh(book.bookUrl, old, malformed) }.isFailure)
+            assertTrue(runCatching { ChapterRefresh(book.bookUrl, malformed, old) }.isFailure)
+        }
+        val relative = old.first().copy(url = "01", baseUrl = "https://a.invalid/")
+        assertFalse(relative.hasSameChapterAddress(relative.copy(baseUrl = "https://b.invalid/")))
+        assertFalse(relative.hasSameChapterAddress(relative.copy(isVolume = true)))
+        assertFalse(relative.copy(url = "").hasSameChapterAddress(relative.copy(url = "")))
+        assertFalse(relative.hasSameChapterAddress(relative.copy(url = "01?x=1")))
+        assertTrue(book.canReuseChapterCache(book.copy()))
+        assertFalse(book.canReuseChapterCache(book.copy(bookUrl = "different")))
+        assertFalse(book.canReuseChapterCache(book.copy(origin = "different")))
+        assertFalse(book.canReuseChapterCache(book.copy(type = BookType.text)))
+        assertFalse(book.canReuseChapterCache(book.copy(type = BookType.local or BookType.image)))
+    }
+
+    private fun chapters(book: Book, vararg keys: String) = keys.mapIndexed { i, key ->
+        BookChapter(bookUrl = book.bookUrl, url = "${book.bookUrl}/$key", title = key, index = i)
+    }
+
     private fun book(type: Int): Book {
         val id = UUID.randomUUID().toString()
         return Book(bookUrl = "https://cache-fixture.invalid/$id", origin = "https://source.invalid",

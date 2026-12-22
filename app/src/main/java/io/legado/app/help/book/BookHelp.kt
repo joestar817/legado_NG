@@ -169,8 +169,15 @@ object BookHelp {
     ) {
         try {
             withChapterCachePublication(book.bookUrl) {
-                val currentChapter = appDb.bookChapterDao.getChapterByUrl(book.bookUrl, bookChapter.url)
-                    ?: bookChapter
+                val stored = appDb.bookChapterDao.getChapterByUrl(book.bookUrl, bookChapter.url)
+                // A response started before a refresh must not fill a reused slot.
+                if (stored == null && appDb.bookChapterDao.getChapter(book.bookUrl, bookChapter.index) != null) {
+                    return@withChapterCachePublication
+                }
+                if (stored != null && !stored.isVolume && !stored.hasSameChapterAddress(bookChapter)) {
+                    return@withChapterCachePublication
+                }
+                val currentChapter = stored ?: bookChapter
                 saveText(book, currentChapter, content)
                 // Preserve the request's chapter object: cache queue completion still owns its index.
                 postEvent(EventBus.SAVE_CONTENT, Pair(book, currentChapter))

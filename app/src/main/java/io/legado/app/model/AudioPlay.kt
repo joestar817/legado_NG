@@ -123,6 +123,19 @@ object AudioPlay : CoroutineScope by MainScope() {
         return true
     }
 
+    @Synchronized
+    internal fun onChapterRefresh(updated: Book, chapters: List<BookChapter>) {
+        if (book?.bookUrl != updated.bookUrl || book?.origin != updated.origin) return
+        val current = chapters.getOrNull(updated.durChapterIndex) ?: return
+        if (durChapter?.url != current.url) return
+        book = updated
+        chapterSize = chapters.size
+        simulatedChapterSize = updated.simulatedTotalChapterNum()
+        durChapterIndex = current.index
+        durChapter = current
+        postEvent(EventBus.AUDIO_SUB_TITLE, current.title)
+    }
+
     /** 同一章节 URL 只改变序号/目录元数据，保留媒体地址、缓存键和实时播放位置。 */
     @Synchronized
     internal fun resumeAfterTocReorder(updatedBook: Book) {

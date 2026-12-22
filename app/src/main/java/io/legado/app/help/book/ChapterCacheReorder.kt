@@ -19,6 +19,7 @@ internal fun <T> withReorderedChapterCache(
     book: Book,
     oldChapters: List<BookChapter>,
     newChapters: List<BookChapter>,
+    unmatched: List<BookChapter> = emptyList(),
     commit: () -> T,
 ): T {
     val oldByUrl = oldChapters.associateBy(BookChapter::url)
@@ -31,6 +32,13 @@ internal fun <T> withReorderedChapterCache(
     require(newChapters.map(BookChapter::index).toSet().size == newChapters.size)
     val directory = File(BookHelp.cachePath, book.getFolderName())
     val existingNames = directory.list()?.toHashSet()
+    // A different URL may occupy exactly the same index and title. Never serve that
+    // file to the newcomer, even if the original chapter has no destination.
+    val stale = unmatched.mapNotNull { chapter ->
+        require(chapter.bookUrl == book.bookUrl)
+        val name = chapter.getFileName()
+        if (existingNames == null || name in existingNames) File(directory, name) else null
+    }
     val moves = buildList {
         oldChapters.forEach { old ->
             val new = newByUrl.getValue(old.url)
@@ -48,9 +56,11 @@ internal fun <T> withReorderedChapterCache(
                     }
             }
         }
-        addAll(AudioDownloadCache.chapterReorderMoves(book, oldChapters, newChapters))
+        if (book.isAudio) {
+            addAll(AudioDownloadCache.chapterReorderMoves(book, oldChapters, newChapters))
+        }
     }
-    return withReorderedCacheFiles(directory, moves, commit)
+    return withReorderedCacheFiles(directory, moves, stale, commit)
 }
 
 /**
@@ -61,6 +71,7 @@ internal fun <T> withReorderedChapterCache(
 internal fun <T> withReorderedCacheFiles(
     cacheDirectory: File,
     moves: List<ChapterCacheFileMove>,
+    stale: List<File> = emptyList(),
     commit: () -> T,
 ): T {
     val root = cacheDirectory.canonicalFile
@@ -76,7 +87,7 @@ internal fun <T> withReorderedCacheFiles(
         .filter { it.source != it.target || it.replacement != null }
     require(plan.map { it.source }.toSet().size == plan.size) { "Duplicate cache sources" }
     require(plan.map { it.target }.toSet().size == plan.size) { "Duplicate cache targets" }
-    val paths = plan.flatMap { listOf(it.source, it.target) }.distinct()
+    val paths = (plan.flatMap { listOf(it.source, it.target) } + stale.map(::checked)).distinct()
     val originals = paths.filter(File::exists)
     if (originals.isEmpty()) return commit()
 

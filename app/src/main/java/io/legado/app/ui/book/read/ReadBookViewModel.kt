@@ -17,6 +17,7 @@ import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.BookHelp
+import io.legado.app.help.book.publishOnlineChapters
 import io.legado.app.help.book.ReaderSceneIllustrations
 import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.ContentProcessor
@@ -331,15 +332,9 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
                 val oldBook = book.copy()
                 WebBook.getChapterListAwait(it, book, true)
                     .onSuccess { cList ->
-                        if (oldBook.bookUrl == book.bookUrl) {
-                            appDb.bookDao.update(book)
-                        } else {
-                            appDb.bookDao.replace(oldBook, book)
-                            BookHelp.updateCacheFolder(oldBook, book)
+                        if (!publishOnlineChapters(oldBook, book, cList)) {
+                            ReadBook.onChapterListUpdated(book)
                         }
-                        appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                        appDb.bookChapterDao.insert(*cList.toTypedArray())
-                        ReadBook.onChapterListUpdated(book)
                         return true
                     }.onFailure {
                         currentCoroutineContext().ensureActive()

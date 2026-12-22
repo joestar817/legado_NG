@@ -25,13 +25,13 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.exception.NoBooksDirException
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ReaderSceneIllustrations
 import io.legado.app.help.book.ReaderScenePreferences
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.publishOnlineChaptersLocked
 import io.legado.app.help.book.isSameNameAuthor
 import io.legado.app.help.book.isWebFile
 import io.legado.app.help.book.removeType
@@ -709,16 +709,13 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
                         if (!inBookshelf && latest?.isNotShelf == true) updated.addType(BookType.notShelf)
                         if (files == null) {
                             updated.removeType(BookType.updateError)
-                            appDb.runInTransaction {
-                                if (oldBook.bookUrl == updated.bookUrl) updated.save()
-                                else appDb.bookDao.replace(oldBook, updated)
-                                appDb.bookChapterDao.delByBook(oldBook.bookUrl)
-                                appDb.bookChapterDao.insert(*chapters.toTypedArray())
+                            val changed = publishOnlineChaptersLocked(
+                                oldBook, updated, chapters, allowInsert = latest == null
+                            ) {
                                 loadContext.ensureActive()
                                 if (!isCurrentLoad()) throw CancellationException()
                             }
-                            if (oldBook.bookUrl != updated.bookUrl) BookHelp.updateCacheFolder(oldBook, updated)
-                            ReadBook.onChapterListUpdated(updated)
+                            if (!changed) ReadBook.onChapterListUpdated(updated)
                         } else {
                             updated.save()
                         }

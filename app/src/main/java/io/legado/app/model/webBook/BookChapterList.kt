@@ -12,6 +12,7 @@ import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.exception.TocEmptyException
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.hasSameChapterAddress
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.Debug
@@ -315,18 +316,13 @@ object BookChapterList {
         }
         val chapterList = appDb.bookChapterDao.getChapterList(book.bookUrl)
         if (chapterList.isNotEmpty()) {
-            val map = HashMap<String, Triple<String?, String?, String?>>(chapterList.size)
-            for (chapter in chapterList) {
-                map["${chapter.index}_${chapter.title}"] = Triple(chapter.wordCount, chapter.variable, chapter.imgUrl)
-            }
+            val map = chapterList.associateBy(BookChapter::url)
             for (chapter in list) {
-                map["${chapter.index}_${chapter.title}"]?.let { (w, v, i) ->
-                    chapter.run {
-                        w?.let { wordCount = it }
-                        v?.let { variable = it }
-                        i?.let { imgUrl = it }
-                    }
-                }
+                val old = map[chapter.url] ?: continue
+                if (!old.hasSameChapterAddress(chapter)) continue
+                old.wordCount?.let { chapter.wordCount = it }
+                old.variable?.let { chapter.variable = it }
+                old.imgUrl?.let { chapter.imgUrl = it }
             }
         }
     }
