@@ -2,6 +2,7 @@ package io.legado.app.ui.main.explore
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -23,15 +24,21 @@ internal fun rememberExploreSourceJsExtensions(
     return key(activity, source?.getKey() ?: infoMap.sourceUrl, infoMap) {
         val scope = rememberCoroutineScope()
         val currentOnRefresh by rememberUpdatedState(onRefresh)
-        // 桥接类仅弱持有回调，页面必须强持有；离开当前书源后旧回调的协程也随之取消。
+        // 桥接类仅弱持有回调。离开书源后，即使旧脚本第一次调用刷新，也不能再发布。
         val callback = remember(scope) {
             object : SourceLoginJsExtensions.Callback {
+                var attached = false
+
                 override fun upUiData(data: Map<String, Any?>?) = Unit
 
                 override fun reUiView(deltaUp: Boolean) {
-                    scope.launch { currentOnRefresh() }
+                    scope.launch { if (attached) currentOnRefresh() }
                 }
             }
+        }
+        DisposableEffect(callback) {
+            callback.attached = true
+            onDispose { callback.attached = false }
         }
         remember(activity, source, callback) {
             SourceLoginJsExtensions(activity, source, callback = callback)

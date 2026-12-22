@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -448,15 +450,24 @@ private fun ExploreListSourceItem(
                 }
             )
         }
-        if (expanded && kinds != null) {
-            ExploreKindRows(
-                source = source,
-                kinds = kinds,
-                onOpenKind = onOpenKind,
-                onShowError = onShowError,
-                onRefreshSource = onRefreshSource,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+        if (expanded) {
+            var previousHeight by remember(source.bookSourceUrl) { mutableIntStateOf(0) }
+            if (kinds != null) {
+                // An edited source can have the same address but new JS handlers.
+                key(source.lastUpdateTime) {
+                    ExploreKindRows(
+                        source = source,
+                        kinds = kinds,
+                        onOpenKind = onOpenKind,
+                        onShowError = onShowError,
+                        onRefreshSource = onRefreshSource,
+                        modifier = Modifier.onSizeChanged { previousHeight = it.height }.padding(top = 4.dp)
+                    )
+                }
+            } else if (loading && previousHeight > 0) {
+                // Don't clamp the list's scroll offset while replacing the last row's categories.
+                Spacer(Modifier.height(with(LocalDensity.current) { previousHeight.toDp() }))
+            }
         }
     }
 }

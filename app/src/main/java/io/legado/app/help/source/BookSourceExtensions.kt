@@ -14,7 +14,10 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.fromJsonArray
 import io.legado.app.utils.isJsonArray
 import io.legado.app.utils.printOnDebug
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -24,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 采用md5作为key可以在分类修改后自动重新计算,不需要手动刷新
  */
 
-private val mutexMap by lazy { hashMapOf<String, Mutex>() }
+private val mutexMap by lazy { ConcurrentHashMap<String, Mutex>() }
 private val exploreKindsMap by lazy { ConcurrentHashMap<String, List<ExploreKind>>() }
 private val aCache by lazy { ACache.get("explore") }
 
@@ -47,7 +50,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
     if (exploreUrl.isNullOrBlank()) {
         return emptyList()
     }
-    val mutex = mutexMap[bookSourceUrl] ?: Mutex().apply { mutexMap[bookSourceUrl] = this }
+    val mutex = mutexMap.getOrPut(bookSourceUrl) { Mutex() }
     mutex.withLock {
         exploreKindsMap[exploreKindsKey]?.let { return it }
         val kinds = arrayListOf<ExploreKind>()
@@ -64,6 +67,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                                     put("infoMap", exploreInfoMap)
                                 }.toString().trim()
                             }.also {
+                                ensureActive()
                                 aCache.put(exploreKindsKey, it)
                             }
                         }
@@ -78,6 +82,7 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                                     put("infoMap", exploreInfoMap)
                                 }.toString().trim()
                             }.also {
+                                ensureActive()
                                 aCache.put(exploreKindsKey, it)
                             }
                         }
@@ -95,10 +100,12 @@ suspend fun BookSource.exploreKinds(): List<ExploreKind> {
                     }
                 }
             }.onFailure {
+                if (it is CancellationException) throw it
                 kinds.add(ExploreKind("ERROR:${it.localizedMessage}", it.stackTraceToString()))
                 it.printOnDebug()
             }
         }
+        currentCoroutineContext().ensureActive()
         exploreKindsMap[exploreKindsKey] = kinds
         return kinds
     }
