@@ -1332,6 +1332,15 @@
     <string name="extract_book_cover_selection">%1$d books to process, %2$d skipped</string>
     <string name="book_cache_label">Cache:</string>
     <string name="book_cache_progress">%1$d/%2$d</string>
+    <string name="cache_source_missing">Book source not found. Switch sources or import it again.</string>
+    <string name="cache_all_sources_missing">No books queued. All selected books are missing their sources.</string>
+    <string name="cache_book_missing">Cannot cache the book. Book not found.</string>
+    <string name="cache_book_unsupported">Caching is unavailable for this type of book.</string>
+    <string name="cache_sources_skipped">Queued %1$d. Skipped %2$d with missing sources.</string>
+    <string name="cache_batch_skipped">Queued %1$d. Skipped %2$s.</string>
+    <string name="cache_missing_source_count">%1$d with missing sources</string>
+    <string name="cache_missing_book_count">%1$d not found</string>
+    <string name="cache_unsupported_count">%1$d unsupported</string>
     <string name="epub_parsed_cache_count">Parsed cache: %1$s chapters</string>
     <string name="action_save">Save</string>
     <string name="edit_source">Edit source</string>

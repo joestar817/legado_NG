@@ -1359,6 +1359,15 @@
     <string name="extract_book_cover_selection">可处理 %1$d 本，跳过 %2$d 本</string>
     <string name="book_cache_label">缓存：</string>
     <string name="book_cache_progress">%1$d/%2$d</string>
+    <string name="cache_source_missing">当前书源不存在，请换源或重新导入书源</string>
+    <string name="cache_all_sources_missing">所选书籍均缺少书源，无法缓存</string>
+    <string name="cache_book_missing">未找到书籍，无法缓存</string>
+    <string name="cache_book_unsupported">该类型书籍不支持缓存</string>
+    <string name="cache_sources_skipped">已提交 %1$d 本，跳过 %2$d 本缺少书源的书籍</string>
+    <string name="cache_batch_skipped">已提交 %1$d 本，已跳过 %2$s</string>
+    <string name="cache_missing_source_count">%1$d 本缺少书源</string>
+    <string name="cache_missing_book_count">%1$d 本未找到</string>
+    <string name="cache_unsupported_count">%1$d 本不支持缓存</string>
     <string name="epub_parsed_cache_count">解析缓存 %1$s章</string>
     <string name="action_save">保存</string>
     <string name="edit_source">编辑源</string>

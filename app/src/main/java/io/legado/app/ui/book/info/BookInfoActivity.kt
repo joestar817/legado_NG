@@ -1427,9 +1427,9 @@ class BookInfoActivity :
                 if (!it.isStop()) {
                     CacheBook.remove(this, book.bookUrl)
                 } else {
-                    CacheBook.start(this, book, 0, end)
+                    CacheBook.startManual(this, book, 0, end)
                 }
-            } ?: CacheBook.start(this, book, 0, end)
+            } ?: CacheBook.startManual(this, book, 0, end)
         }
         if (!viewModel.inBookshelf) {
             viewModel.saveBook(book) {

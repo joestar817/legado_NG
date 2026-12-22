@@ -3,11 +3,15 @@ package io.legado.app.model
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
+import android.os.ResultReceiver
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.sun.net.httpserver.HttpServer
 import io.legado.app.App
+import io.legado.app.R
+import io.legado.app.constant.BookType
 import io.legado.app.constant.IntentAction
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
@@ -35,6 +39,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -410,6 +415,137 @@ class CacheBookQueueTest {
             store.clear()
             server.stop(0)
             AppConfig.preDownloadNum = previousLimit
+        }
+    }
+
+    @Test
+    fun manualStartDistinguishesMissingSourceFromMissingAndUnsupportedBooks() {
+        val skipped = mutableListOf<CacheStartResult>()
+        // 阅读器还持有旧书源时，手动缓存仍须以数据库为准。
+        assertNull(CacheBook.getOrCreate(book.bookUrl) { skipped.add(it) })
+        assertSame(model, CacheBook.cacheBookMap[book.bookUrl])
+        assertFalse(model.isRun())
+        assertNull(CacheBook.getOrCreate("deleted-book") { skipped.add(it) })
+        val video = book.copy(bookUrl = "video", name = "视频", type = BookType.video)
+        appDb.bookDao.insert(video)
+        assertNull(CacheBook.getOrCreate(video.bookUrl) { skipped.add(it) })
+        appDb.bookSourceDao.insert(source)
+        assertSame(model, CacheBook.getOrCreate(book.bookUrl) { skipped.add(it) })
+        assertEquals(
+            listOf(CacheStartResult.SOURCE_MISSING, CacheStartResult.BOOK_MISSING, CacheStartResult.UNSUPPORTED),
+            skipped
+        )
+    }
+
+    @Test
+    fun manualStartKeepsRangeAndRemoveDoesNotRequestFeedback() {
+        val application = shadowOf(appCtx as Application)
+        CacheBook.startManual(appCtx, book, 2, 11)
+        val start = application.nextStartedService
+        assertEquals(IntentAction.start, start.action)
+        assertEquals(book.bookUrl, start.getStringExtra("bookUrl"))
+        assertEquals(2, start.getIntExtra("start", -1))
+        assertEquals(11, start.getIntExtra("end", -1))
+        assertTrue(start.hasExtra(CacheBookService.EXTRA_START_FEEDBACK))
+        CacheBook.remove(appCtx, book.bookUrl)
+        val cancel = application.nextStartedService
+        assertEquals(IntentAction.remove, cancel.action)
+        assertEquals(book.bookUrl, cancel.getStringExtra("bookUrl"))
+        assertFalse(cancel.hasExtra(CacheBookService.EXTRA_START_FEEDBACK))
+        CacheBook.start(appCtx, book, 0, 0)
+        assertFalse(application.nextStartedService.hasExtra(CacheBookService.EXTRA_START_FEEDBACK))
+    }
+
+    @Test
+    fun batchUsesOneReceiverForDownloadableBooksAndSkipsUnsupportedItems() {
+        val application = shadowOf(appCtx as Application)
+        val other = book.copy(bookUrl = "other", totalChapterNum = 9)
+        CacheBook.startBatch(appCtx, listOf(book, book.copy(type = BookType.video), other))
+        val first = application.nextStartedService
+        val second = application.nextStartedService
+        assertEquals(book.bookUrl, first.getStringExtra("bookUrl"))
+        assertEquals(other.bookUrl, second.getStringExtra("bookUrl"))
+        assertEquals(8, second.getIntExtra("end", -1))
+        assertNull(application.nextStartedService)
+        fun receiver(intent: Intent) = IntentCompat.getParcelableExtra(
+            intent, CacheBookService.EXTRA_START_FEEDBACK, ResultReceiver::class.java
+        )
+        assertSame(checkNotNull(receiver(first)), receiver(second))
+    }
+
+    @Test
+    fun oneMessagePerClickEvenWithInterleavedResultsAndCancelledItems() {
+        val messages = mutableListOf<String>()
+        fun feedback(count: Int) = CacheStartFeedback(count) { messages.add(it) }
+        fun send(receiver: ResultReceiver, result: CacheStartResult) {
+            receiver.send(result.ordinal, null)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val mixed = feedback(3)
+        val missing = feedback(2)
+        send(mixed, CacheStartResult.SOURCE_MISSING)
+        send(missing, CacheStartResult.SOURCE_MISSING)
+        send(mixed, CacheStartResult.SUBMITTED)
+        send(feedback(1), CacheStartResult.SUBMITTED)
+        send(feedback(1), CacheStartResult.CANCELLED)
+        assertTrue(messages.isEmpty())
+        send(missing, CacheStartResult.SOURCE_MISSING)
+        send(mixed, CacheStartResult.SOURCE_MISSING)
+        send(feedback(1), CacheStartResult.SOURCE_MISSING)
+        send(feedback(1), CacheStartResult.BOOK_MISSING)
+        assertEquals(
+            listOf(
+                appCtx.getString(R.string.cache_all_sources_missing),
+                appCtx.getString(R.string.cache_sources_skipped, 1, 2),
+                appCtx.getString(R.string.cache_source_missing),
+                appCtx.getString(R.string.cache_book_missing)
+            ), messages
+        )
+        val combined = feedback(4)
+        send(combined, CacheStartResult.UNSUPPORTED)
+        send(combined, CacheStartResult.SOURCE_MISSING)
+        send(combined, CacheStartResult.CANCELLED)
+        send(combined, CacheStartResult.SUBMITTED)
+        assertEquals(5, messages.size)
+        assertTrue(messages.last().contains(appCtx.getString(R.string.cache_missing_source_count, 1)))
+        assertTrue(messages.last().contains(appCtx.getString(R.string.cache_unsupported_count, 1)))
+    }
+
+    @Test
+    fun serviceReportsMissingSourceOnceAndStillDrainsTheValidBook() {
+        val valid = book.copy(bookUrl = "valid", name = "正常书", origin = "https://valid.invalid", totalChapterNum = 1)
+        val cached = chapter.copy(bookUrl = valid.bookUrl)
+        appDb.bookDao.insert(valid)
+        appDb.bookSourceDao.insert(BookSource(bookSourceUrl = valid.origin))
+        appDb.bookChapterDao.insert(cached)
+        BookHelp.saveText(valid, cached, "已缓存")
+        val controller = Robolectric.buildService(CacheBookService::class.java).create()
+        val messages = mutableListOf<String>()
+        val feedback = CacheStartFeedback(2) { messages.add(it) }
+        try {
+            val service = controller.get()
+            listOf(book, valid).forEachIndexed { index, item ->
+                val intent = Intent(appCtx, CacheBookService::class.java)
+                    .setAction(IntentAction.start)
+                    .putExtra("bookUrl", item.bookUrl)
+                    .putExtra("start", 0).putExtra("end", 0)
+                    .putExtra(CacheBookService.EXTRA_START_FEEDBACK, feedback)
+                service.onStartCommand(intent, 0, index + 1)
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+            while ((messages.isEmpty() || shadowOf(service).stopSelfId != 2) && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(appCtx.getString(R.string.cache_sources_skipped, 1, 1)), messages)
+            assertEquals(2, shadowOf(service).stopSelfId)
+            assertFalse(CacheBook.cacheBookMap.containsKey(valid.bookUrl))
+            assertTrue(CacheBook.errorDownloadMap.isEmpty())
+            assertEquals("已缓存", BookHelp.getContent(valid, cached))
+        } finally {
+            controller.destroy()
+            File(BookHelp.cachePath, valid.getFolderName()).deleteRecursively()
         }
     }
 

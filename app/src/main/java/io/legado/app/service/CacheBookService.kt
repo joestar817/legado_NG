@@ -1,7 +1,9 @@
 package io.legado.app.service
 
 import android.content.Intent
+import android.os.ResultReceiver
 import androidx.core.app.NotificationCompat
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.base.BaseService
@@ -15,6 +17,7 @@ import io.legado.app.help.book.update
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.CacheBook
+import io.legado.app.model.CacheStartResult
 import io.legado.app.model.webBook.WebBook
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.utils.activityPendingIntent
@@ -42,6 +45,7 @@ import kotlin.math.min
 class CacheBookService : BaseService() {
 
     companion object {
+        internal const val EXTRA_START_FEEDBACK = "cacheStartFeedback"
         var isRun = false
             private set
     }
@@ -93,7 +97,8 @@ class CacheBookService : BaseService() {
                 IntentAction.start -> addDownloadData(
                     intent.getStringExtra("bookUrl"),
                     intent.getIntExtra("start", 0),
-                    intent.getIntExtra("end", 0)
+                    intent.getIntExtra("end", 0),
+                    IntentCompat.getParcelableExtra(intent, EXTRA_START_FEEDBACK, ResultReceiver::class.java)
                 )
 
                 IntentAction.remove -> removeDownload(intent.getStringExtra("bookUrl"))
@@ -111,12 +116,16 @@ class CacheBookService : BaseService() {
         postEvent(EventBus.UP_DOWNLOAD, "")
     }
 
-    private fun addDownloadData(bookUrl: String?, start: Int, end: Int) {
-        bookUrl ?: return
+    private fun addDownloadData(bookUrl: String?, start: Int, end: Int, feedback: ResultReceiver?) {
+        if (bookUrl == null) {
+            feedback?.send(CacheStartResult.BOOK_MISSING.ordinal, null)
+            return
+        }
+        var result = CacheStartResult.CANCELLED
         val request = execute<String?>(start = CoroutineStart.LAZY) {
             val (cacheBook, tocRequest) = synchronized(CacheBook) {
                 ensureActive()
-                val model = CacheBook.getOrCreate(bookUrl) ?: return@execute null
+                val model = CacheBook.getOrCreate(bookUrl) { result = it } ?: return@execute null
                 val needsToc = appDb.bookChapterDao.getChapterCount(bookUrl) == 0
                 synchronized(model) {
                     ensureActive()
@@ -129,6 +138,9 @@ class CacheBookService : BaseService() {
                     }
                 }
             }
+            // 加入队列或开始加载目录就算已提交，不等待网络结果。
+            result = CacheStartResult.SUBMITTED
+            feedback?.send(result.ordinal, null)
             if (tocRequest != null) {
                 var range: IntRange? = null
                 try {
@@ -140,6 +152,12 @@ class CacheBookService : BaseService() {
                 }
             }
             CacheBook.downloadSummary
+        }
+        if (feedback != null) {
+            // 取消可能早于协程启动。也要回收此项的名额，但不提示取消失败。
+            request.invokeOnCompletion {
+                if (result != CacheStartResult.SUBMITTED) feedback.send(result.ordinal, null)
+            }
         }
         pendingStarts[request] = bookUrl
         request.onSuccess { summary ->

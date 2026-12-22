@@ -266,7 +266,7 @@ abstract class BaseReadBookActivity :
                         val start = startText.toIntOrNull() ?: 0
                         val end = endText.toIntOrNull() ?: book.totalChapterNum
                         dismiss()
-                        CacheBook.start(this@BaseReadBookActivity, book, start - 1, end - 1)
+                        CacheBook.startManual(this@BaseReadBookActivity, book, start - 1, end - 1)
                     },
                 )
             }

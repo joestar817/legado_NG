@@ -67,21 +67,16 @@ object CacheBook {
     }
 
     @Synchronized
-    fun getOrCreate(bookUrl: String): CacheBookModel? {
-        val book = appDb.bookDao.getBook(bookUrl) ?: return null
-        if (!book.menuCapabilities.download) return null
-        val bookSource = appDb.bookSourceDao.getBookSource(book.origin) ?: return null
-        updateBookSource(bookSource)
-        var cacheBook = cacheBookMap[bookUrl]
-        if (cacheBook != null) {
-            //存在时更新,书源可能会变化,必须更新
-            cacheBook.bookSource = bookSource
-            cacheBook.book = book
-            return cacheBook
+    internal fun getOrCreate(bookUrl: String, onSkipped: (CacheStartResult) -> Unit): CacheBookModel? {
+        fun skip(reason: CacheStartResult): CacheBookModel? {
+            onSkipped(reason)
+            return null
         }
-        cacheBook = CacheBookModel(bookSource, book)
-        cacheBookMap[bookUrl] = cacheBook
-        return cacheBook
+        val book = appDb.bookDao.getBook(bookUrl) ?: return skip(CacheStartResult.BOOK_MISSING)
+        if (!book.menuCapabilities.download) return skip(CacheStartResult.UNSUPPORTED)
+        val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+            ?: return skip(CacheStartResult.SOURCE_MISSING)
+        return getOrCreate(bookSource, book)
     }
 
     @Synchronized
@@ -109,13 +104,29 @@ object CacheBook {
     }
 
     fun start(context: Context, book: Book, start: Int, end: Int) {
-        if (book.menuCapabilities.download) {
-            context.startService<CacheBookService> {
-                action = IntentAction.start
-                putExtra("bookUrl", book.bookUrl)
-                putExtra("start", start)
-                putExtra("end", end)
-            }
+        start(context, book, start, end, null)
+    }
+
+    internal fun startManual(context: Context, book: Book, start: Int, end: Int) {
+        start(context, book, start, end, CacheStartFeedback(1))
+    }
+
+    internal fun startBatch(context: Context, books: List<Book>) {
+        val feedback = CacheStartFeedback(books.size)
+        books.forEach { start(context, it, 0, it.lastChapterIndex, feedback) }
+    }
+
+    private fun start(context: Context, book: Book, start: Int, end: Int, feedback: CacheStartFeedback?) {
+        if (!book.menuCapabilities.download) {
+            feedback?.send(CacheStartResult.UNSUPPORTED.ordinal, null)
+            return
+        }
+        context.startService<CacheBookService> {
+            action = IntentAction.start
+            putExtra("bookUrl", book.bookUrl)
+            putExtra("start", start)
+            putExtra("end", end)
+            if (feedback != null) putExtra(CacheBookService.EXTRA_START_FEEDBACK, feedback)
         }
     }
 

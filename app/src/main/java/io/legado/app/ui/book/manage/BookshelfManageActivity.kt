@@ -340,13 +340,11 @@ class BookshelfManageActivity :
         val allSelected = selectedBooks()
         val selected = allSelected.filter { action.isApplicable(it, it.bookUrl in clearableBookUrls) }
         if (selected.isEmpty()) return
-        if (selected.size < allSelected.size) {
+        if (action != BookshelfManageDockAction.CACHE && selected.size < allSelected.size) {
             toastOnUi(getString(R.string.book_action_eligible_selection, selected.size, allSelected.size - selected.size))
         }
         when (action) {
-            BookshelfManageDockAction.CACHE -> selected.forEach { book ->
-                cacheBook(book, 0, book.lastChapterIndex)
-            }
+            BookshelfManageDockAction.CACHE -> CacheBook.startBatch(this, allSelected)
 
             BookshelfManageDockAction.UPDATE_COVER -> {
                 if (coverUpdateJob?.isActive == true) {
@@ -468,11 +466,6 @@ class BookshelfManageActivity :
             }
             isManualSort = true
         }
-    }
-
-    private fun cacheBook(book: Book, start: Int, end: Int) {
-        if (!book.menuCapabilities.download) return
-        CacheBook.start(this, book, start, end)
     }
 
     private fun showExportSettings(books: List<Book>) {
