@@ -3,8 +3,11 @@ package io.legado.app.model
 import android.app.Application
 import android.content.Intent
 import android.os.Looper
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.sun.net.httpserver.HttpServer
+import io.legado.app.App
 import io.legado.app.constant.IntentAction
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.appDb
@@ -12,13 +15,16 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.rule.ContentRule
+import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.service.CacheBookService
+import io.legado.app.ui.main.MainViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -39,6 +45,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import splitties.init.appCtx
 import splitties.init.injectAsAppCtx
 import java.io.File
@@ -335,6 +342,74 @@ class CacheBookQueueTest {
             assertTrue(CacheBook.errorDownloadMap.isEmpty())
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun consecutiveShelfRefreshesDownloadOnlyNewChapters() {
+        val previousLimit = AppConfig.preDownloadNum
+        val store = ViewModelStore()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${server.address.port}"
+        val refreshes = AtomicInteger()
+        val downloads = List(3) { AtomicInteger() }
+        server.createContext("/toc") { exchange ->
+            val count = if (refreshes.incrementAndGet() == 1) 2 else 3
+            val bytes = (1..count).joinToString("") {
+                """<a class="entry" href="$base/body/$it">第${it}章</a>"""
+            }.toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/body/") { exchange ->
+            val number = exchange.requestURI.path.substringAfterLast('/').toInt()
+            downloads[number - 1].incrementAndGet()
+            val bytes = "<p id='body'>content $number</p>".toByteArray()
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            AppConfig.preDownloadNum = 2
+            source.enabledCookieJar = false
+            source.header = """{"User-Agent":"QueueTest"}"""
+            source.ruleToc = TocRule(chapterList = "class.entry", chapterName = "text", chapterUrl = "href")
+            source.ruleContent = ContentRule(content = "id.body@text")
+            appDb.bookSourceDao.insert(source)
+            model.stop()
+            appDb.bookDao.delete(book)
+            book.bookUrl = "$base/book"
+            book.tocUrl = "$base/toc"
+            appDb.bookDao.insert(book)
+            // BaseViewModel 需要 App 类型，沿用测试上下文，不启动真实应用的后台服务。
+            val app = App().apply { ReflectionHelpers.setField(this, "mBase", appCtx) }
+            val shelf = MainViewModel(app)
+            store.put("shelf", shelf)
+            val scopeJob = shelf.viewModelScope.coroutineContext.job
+            for (round in 1..3) {
+                shelf.upToc(listOf(book), onlyUpdateRead = false)
+                // 等到本轮任务退出，防止上一轮仍在执行的下载任务顺带处理下一轮。
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+                while (scopeJob.children.any() && System.nanoTime() < deadline) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertFalse("第 ${round} 轮书架任务超时", scopeJob.children.any())
+                assertEquals(round, refreshes.get())
+                assertFalse(shelf.isUpdate(book.bookUrl))
+                val expected = if (round == 1) listOf(1, 1, 0) else listOf(1, 1, 1)
+                assertEquals("第 ${round} 轮累计请求数", expected, downloads.map { it.get() })
+                assertFalse("第 ${round} 轮仍有待下载章节", CacheBook.isRun)
+                val chapters = appDb.bookChapterDao.getChapterList(book.bookUrl)
+                assertEquals(if (round == 1) 2 else 3, chapters.size)
+                chapters.forEach {
+                    assertEquals("content ${it.index + 1}", BookHelp.getContent(book, it)?.trim())
+                }
+            }
+        } finally {
+            store.clear()
+            server.stop(0)
+            AppConfig.preDownloadNum = previousLimit
         }
     }
 
