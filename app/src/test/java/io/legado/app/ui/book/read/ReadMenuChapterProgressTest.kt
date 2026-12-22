@@ -1,9 +1,8 @@
 package io.legado.app.ui.book.read
 
 import android.content.Context
-import android.view.ContextThemeWrapper
-import android.view.LayoutInflater
 import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
@@ -20,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -48,10 +48,16 @@ class ReadMenuChapterProgressTest {
 
     @Test
     fun hidingChapterControlsShrinksTheBottomGlassAndKeepsActions() {
-        val context = ContextThemeWrapper(
-            ApplicationProvider.getApplicationContext<Context>(), R.style.AppTheme_Light,
-        )
-        val binding = ViewReadMenuBinding.inflate(LayoutInflater.from(context))
+        Robolectric.buildActivity(ComponentActivity::class.java).use { controller ->
+            val activity = controller.setup().get()
+            activity.setTheme(R.style.AppTheme_Light)
+            val binding = ViewReadMenuBinding.inflate(activity.layoutInflater)
+            activity.setContentView(binding.root)
+            verifyChapterControls(binding)
+        }
+    }
+
+    private fun verifyChapterControls(binding: ViewReadMenuBinding) {
         fun measureBottom(): Int {
             binding.bottomGlassContainer.measure(
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),

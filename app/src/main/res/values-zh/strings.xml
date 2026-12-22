@@ -2455,6 +2455,7 @@
     <string name="full_screen">全屏</string>
     <string name="open_fun">打开方式</string>
     <string name="use_browser_open">是否使用外部浏览器打开？</string>
+    <string name="read_chapter_external_unsupported">当前章节不支持使用外部浏览器打开</string>
     <string name="see">查看</string>
     <string name="open">打开</string>
     <string name="del_login_header">删除登录头</string>
