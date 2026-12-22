@@ -169,16 +169,16 @@ data class TextLine(
         return visible
     }
 
-    fun draw(view: ContentTextView, canvas: Canvas) {
+    internal fun draw(view: ContentTextView, canvas: Canvas, scrollFit: FittedUnderline? = null) {
         val inlineNoteSpacers = view.textHighlightNoteSpacerPositions(this)
         if (inlineNoteSpacers.isNotEmpty()) {
-            drawTextLineWithInlineNoteSpacers(view, canvas, inlineNoteSpacers)
-        } else if (AppConfig.optimizeRender && !hasLiveScene) {
+            drawTextLineWithInlineNoteSpacers(view, canvas, inlineNoteSpacers, scrollFit)
+        } else if (scrollFit == null && AppConfig.optimizeRender && !hasLiveScene) {
             canvasRecorder.recordIfNeededThenDraw(canvas, view.width, height.toInt()) {
                 drawTextLine(view, this)
             }
         } else {
-            drawTextLine(view, canvas)
+            drawTextLine(view, canvas, scrollFit)
         }
         if (inlineNoteSpacers.isEmpty()) drawNineSliceFrames(canvas)
     }
@@ -193,7 +193,7 @@ data class TextLine(
         }
     }
 
-    private fun drawTextLine(view: ContentTextView, canvas: Canvas) {
+    private fun drawTextLine(view: ContentTextView, canvas: Canvas, scrollFit: FittedUnderline? = null) {
         drawHighlightBackgrounds(canvas)
         if (checkFastDraw()) {
             fastDrawTextLine(view, canvas)
@@ -217,7 +217,7 @@ data class TextLine(
         if (!isImage && !isHtml && ReadBook.book?.isImage != true &&
             ReadBookConfig.fullLineUnderlineEnabled
         ) {
-            drawFullLineUnderline(view, canvas)
+            drawFullLineUnderline(view, canvas, scrollFit)
         }
     }
 
@@ -225,6 +225,7 @@ data class TextLine(
         view: ContentTextView,
         canvas: Canvas,
         spacerPositions: List<Float>,
+        scrollFit: FittedUnderline?,
     ) {
         var sourceStart = 0f
         var inlineOffset = 0f
@@ -235,6 +236,7 @@ data class TextLine(
                 clipStart = sourceStart + inlineOffset,
                 clipEnd = spacerX + inlineOffset,
                 inlineOffset = inlineOffset,
+                scrollFit = scrollFit,
             )
             sourceStart = spacerX
             inlineOffset += view.textHighlightNoteSpacerWidthPx
@@ -245,6 +247,7 @@ data class TextLine(
             clipStart = sourceStart + inlineOffset,
             clipEnd = view.width.toFloat(),
             inlineOffset = inlineOffset,
+            scrollFit = scrollFit,
         )
     }
 
@@ -254,6 +257,7 @@ data class TextLine(
         clipStart: Float,
         clipEnd: Float,
         inlineOffset: Float,
+        scrollFit: FittedUnderline?,
     ) {
         if (clipEnd <= clipStart) return
         val underlineOverflow = maxOf(10.dpToPx().toFloat(),
@@ -262,7 +266,7 @@ data class TextLine(
         canvas.withSave {
             clipRect(clipStart, -underlineOverflow, clipEnd, height + underlineOverflow)
             translate(inlineOffset, 0f)
-            drawTextLine(view, this)
+            drawTextLine(view, this, scrollFit)
             drawNineSliceFrames(this)
         }
     }
@@ -432,7 +436,7 @@ data class TextLine(
         canvas.restore()
     }
 
-    private fun drawFullLineUnderline(view: ContentTextView, canvas: Canvas) {
+    private fun drawFullLineUnderline(view: ContentTextView, canvas: Canvas, scrollFit: FittedUnderline?) {
         val paint = PaintPool.obtain()
         paint.set(ChapterProvider.contentPaint)
         paint.clearShadowLayer()
@@ -448,7 +452,7 @@ data class TextLine(
         val requestedY = height + (ReadBookConfig.underlinePadding - 10).dpToPx()
         // 二次曲线的波峰、波谷距中心各为控制点偏移的一半。
         val requestedWaveHeight = if (style == FullLineUnderlineStyle.WAVY) 3.dpToPx().toFloat() else 0f
-        val fit = if (view.hasFixedPageBounds) {
+        val fit = scrollFit ?: if (view.hasFixedPageBounds) {
             fitPageUnderline(requestedY, paint.strokeWidth, view.height, ChapterProvider.visibleRect, requestedWaveHeight)
         } else null
         if (fit != null) paint.strokeWidth = fit.width
@@ -457,7 +461,8 @@ data class TextLine(
         fun drawSegment(start: Float, end: Float) {
             if (waveHeight > 0f) {
                 paint.strokeJoin = Paint.Join.ROUND
-                drawWavyUnderline(canvas, paint, start, end, lineY, view.fullLineWavePath, waveHeight)
+                val path = if (scrollFit == null) view.fullLineWavePath else view.scrollLineWavePath
+                drawWavyUnderline(canvas, paint, start, end, lineY, path, waveHeight)
             } else {
                 canvas.drawLine(start, lineY, end, lineY, paint)
             }
@@ -493,7 +498,7 @@ data class TextLine(
         PaintPool.recycle(paint)
     }
 
-    internal data class FittedUnderline(val y: Float, val width: Float, val waveHeight: Float)
+    internal class FittedUnderline(val line: TextLine, val y: Float, val width: Float, val waveHeight: Float)
 
     // 只收回越界的栏末下划线。使用正文视图的固定边界，避免翻页时跟随动画裁切区域移动。
     internal fun fitPageUnderline(
@@ -511,14 +516,17 @@ data class TextLine(
         val isColumnEnd = lines.lastOrNull() === this ||
             (textPage.doublePage && lines.getOrNull(textPage.leftLineSize - 1) === this)
         if (!isColumnEnd) return null
+        return fitUnderline(bottom, width, waveHeight)
+    }
 
+    internal fun fitUnderline(bottom: Float, width: Float, waveHeight: Float): FittedUnderline {
         // 优先保留线宽，留白不足时降低波幅，零边距只占行底的最后一个像素。
         val space = (bottom - lineBottom).coerceAtLeast(1f)
         val fittedWidth = minOf(width, space)
         val fittedWave = minOf(waveHeight, space - fittedWidth)
         val total = fittedWidth + fittedWave
         val gap = minOf(space - total, 1f.dpToPx())
-        return FittedUnderline(bottom - lineTop - gap - total / 2f, fittedWidth, fittedWave)
+        return FittedUnderline(this, bottom - lineTop - gap - total / 2f, fittedWidth, fittedWave)
     }
 
     private fun highlightUnderlineRanges(): List<Pair<Float, Float>> {

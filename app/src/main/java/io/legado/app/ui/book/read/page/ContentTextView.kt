@@ -92,6 +92,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private var characterNames = CharacterNameMarks.empty
     private var characterMarkSettings = ReadCharacterMarkSettings.load(context)
     internal val fullLineWavePath by lazy { Path() }
+    // 屏幕末行实时绘制时，预绘线程仍可能在录制相邻页的波浪线。
+    internal val scrollLineWavePath by lazy { Path() }
     private val characterNamePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
@@ -255,7 +257,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     ) {
         collectTextHighlightNoteMarkers(page, relativeOffset)
         drawTextHighlights(canvas, page, relativeOffset, backgroundPass = true)
-        page.draw(this, canvas, relativeOffset)
+        page.draw(this, canvas, relativeOffset, scrolling = callBack.isScroll && !longScreenshot)
         drawCharacterNames(canvas, page, relativeOffset)
         drawTextHighlights(canvas, page, relativeOffset, backgroundPass = false)
     }

@@ -225,6 +225,10 @@
                 if (clippedRight <= clippedLeft || clippedBottom <= clippedTop) return;
                 c.translateX -= clippedLeft - c.left; c.translateY -= clippedTop - c.top;
                 c.left = clippedLeft; c.top = clippedTop; c.width = clippedRight - clippedLeft; c.height = clippedBottom - clippedTop;
+                // The incoming chapter can be clipped even before its own scroll offset changes.
+                if (options.fullLineUnderline && axis === 'y' && !entry.cover) {
+                    entry.api.setFullLineClip(-c.translateY, c.height - c.translateY);
+                }
                 // Measure against the fixed child viewport, then apply only the final clip.
                 moveWindow(entry.wrapper, entry.iframe, c);
                 if (entry.wrapper.style.pointerEvents) entry.wrapper.style.pointerEvents = '';

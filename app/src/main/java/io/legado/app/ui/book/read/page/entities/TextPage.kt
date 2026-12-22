@@ -8,9 +8,11 @@ import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.FullLineUnderlineStyle
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextChapter.Companion.emptyTextChapter
+import io.legado.app.ui.book.read.page.entities.TextLine.FittedUnderline
 import io.legado.app.ui.book.read.page.entities.column.TextBaseColumn
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
@@ -298,24 +300,67 @@ data class TextPage(
         return chapterPos in startPos..<endPos
     }
 
-    fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
-        if (AppConfig.optimizeRender && !hasLiveScene && !view.hasTextHighlightNoteSpacers(this)) {
-            render(view)
-            canvas.withTranslation(0f, relativeOffset) {
-                canvasRecorder.draw(this)
+    fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float, scrolling: Boolean = false) {
+        var left: FittedUnderline? = null
+        var right: FittedUnderline? = null
+        if (scrolling && ReadBookConfig.fullLineUnderlineEnabled) {
+            // 将视口换算到本页坐标。下一页可能只露出几行，不能以逻辑页末行来判断。
+            val clip = ChapterProvider.visibleRect
+            val top = maxOf(0f, clip.top) - relativeOffset
+            val bottom = minOf(view.height.toFloat(), clip.bottom) - relativeOffset
+            val offset = (ReadBookConfig.underlinePadding - 10).dpToPx().toFloat()
+            val width = ReadBookConfig.underlineHeight.toFloat()
+            val wave = if (ReadBookConfig.fullLineUnderlineStyle == FullLineUnderlineStyle.WAVY) {
+                3.dpToPx().toFloat()
+            } else 0f
+            val split = if (doublePage) leftLineSize.coerceIn(0, lineSize) else lineSize
+            left = fitScrollUnderline(0, split, top, bottom, offset, width, wave)
+            if (split < lineSize) {
+                right = fitScrollUnderline(split, lineSize, top, bottom, offset, width, wave)
             }
-        } else {
-            canvas.withTranslation(0f, relativeOffset) {
-                drawPage(view, this)
+        }
+        canvas.withTranslation(0f, relativeOffset) {
+            // 临时收回的线不进入页缓存和行缓存，滚走后直接复用原来的绘制结果。
+            if (left == null && right == null && AppConfig.optimizeRender && !hasLiveScene &&
+                !view.hasTextHighlightNoteSpacers(this@TextPage)
+            ) {
+                render(view)
+                canvasRecorder.draw(this)
+            } else {
+                drawPage(view, this, left, right)
             }
         }
     }
 
-    private fun drawPage(view: ContentTextView, canvas: Canvas) {
+    internal fun fitScrollUnderline(
+        start: Int, end: Int, top: Float, bottom: Float,
+        offset: Float, width: Float, waveHeight: Float,
+    ): FittedUnderline? {
+        if (offset < 0f || bottom <= top) return null
+        for (i in end - 1 downTo start) {
+            val line = lines[i]
+            if (line.lineBottom > bottom) continue
+            if (line.lineTop < top || line.isImage || line.isHtml) return null
+            // 将分页已有的 1dp 留白算进临界点，避免刚滚过边界时线条突然跳动。
+            val stroke = width + waveHeight
+            val gap = (bottom - line.lineBottom - stroke).coerceIn(0f, 1f.dpToPx())
+            if (line.lineBottom + offset + stroke / 2f <= bottom - gap) return null
+            return line.fitUnderline(bottom, width, waveHeight)
+        }
+        return null
+    }
+
+    // 预绘线程也会录制这一页。整页回放改成逐行回放时，不能同时写同一份行缓存。
+    @Synchronized
+    private fun drawPage(
+        view: ContentTextView, canvas: Canvas,
+        left: FittedUnderline? = null, right: FittedUnderline? = null,
+    ) {
         for (i in lines.indices) {
             val line = lines[i]
+            val fit = if (line === left?.line) left else if (line === right?.line) right else null
             canvas.withTranslation(0f, line.lineTop) {
-                line.draw(view, this)
+                line.draw(view, this, fit)
             }
         }
     }

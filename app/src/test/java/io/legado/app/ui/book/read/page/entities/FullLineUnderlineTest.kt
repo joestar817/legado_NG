@@ -6,6 +6,7 @@ import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.utils.dpToPx
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -107,5 +108,62 @@ class FullLineUnderlineTest {
     fun smallMarginsDoNotPushTheEntireThickStrokeOntoText() {
         assertEquals(2355f to 6f, fit(18f, viewHeight = 2358))
         assertEquals(2351.5f to 1f, fit(18f, viewHeight = 2352))
+    }
+
+    @Test
+    fun scrollUsesTheLastCompleteRowOfTheVisibleSliceAndReleasesItAsItMoves() {
+        val next = TextLine(lineTop = 2368f, lineBottom = 2440f)
+        page.addLine(next)
+        fun fitAt(bottom: Float) = page.fitScrollUnderline(0, 2, 100f, bottom, 30f, 2f, 0f)
+        val fit = checkNotNull(fitAt(2375f))
+        assertSame(last, fit.line)
+        assertEquals(2374f - 1f.dpToPx(), last.lineTop + fit.y, 0f)
+        assertEquals(2f, fit.width, 0f)
+        assertNull(fitAt(2351f))
+        val limit = 2383f + 1f.dpToPx()
+        assertEquals(2381.5f, last.lineTop + checkNotNull(fitAt(limit - .5f)).y, 0f)
+        assertNull(fitAt(limit))
+        assertSame(next, checkNotNull(fitAt(2448f)).line)
+        assertEquals(fit.y, checkNotNull(fitAt(2375f)).y, 0f)
+        assertNull(last.fitPageUnderline(last.height + 30f, 2f, 2375, clip))
+        assertEquals(2352f, last.lineBottom, 0f)
+    }
+
+    @Test
+    fun nextPageAndBothColumnsUseLocalClipWithoutCoveringPartialText() {
+        val left = TextLine(lineTop = 100f, lineBottom = 172f)
+        val right = TextLine(lineTop = 100f, lineBottom = 184f)
+        val incoming = TextPage(text = "跨页").apply {
+            doublePage = true
+            leftLineSize = 1
+            addLine(left)
+            addLine(right)
+        }
+        val offset = 2190f
+        val bottom = 2375f - offset
+        fun fitAt(column: Int, top: Float) =
+            incoming.fitScrollUnderline(column, column + 1, top, bottom, 24f, 17f, 9f)
+        val fit = checkNotNull(fitAt(0, -offset))
+        assertEquals(13f, fit.width, 0f)
+        assertEquals(0f, fit.waveHeight, 0f)
+        assertEquals(2375f, offset + left.lineTop + fit.y + fit.width / 2, 0f)
+        assertEquals(1f, checkNotNull(fitAt(1, -offset)).width, 0f)
+        assertNull(fitAt(0, 101f))
+    }
+
+    @Test
+    fun scrollRespectsWaveEnvelopeAndSkipsImagesHtmlAndUpwardStrokes() {
+        fun fitAt(bottom: Float, offset: Float = 24f) =
+            page.fitScrollUnderline(0, 1, 0f, bottom, offset, 17f, 9f)
+        val wave = checkNotNull(fitAt(2375f))
+        assertEquals(17f, wave.width, 0f)
+        assertEquals(6f, wave.waveHeight, 0f)
+        assertEquals(1f, checkNotNull(fitAt(2352f)).width, 0f)
+        assertNull(fitAt(2352f, -1f))
+        last.isImage = true
+        assertNull(fitAt(2375f))
+        last.isImage = false
+        last.isHtml = true
+        assertNull(fitAt(2375f))
     }
 }

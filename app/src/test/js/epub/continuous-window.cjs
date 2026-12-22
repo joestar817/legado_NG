@@ -59,6 +59,7 @@ function fixture(layout = {}) {
                 textLength: 1000, hasSelectableText: true, chapterBoundaries: [] }),
             currentToken: () => node.token,
             bleedRects: () => [],
+            setFullLineClip(top, bottom) { node.underlineClip = [top, bottom]; },
             scrollBy(delta) { node.scroll += delta; },
             captureLocation() { node.anchor = node.scroll; return { textOffset: node.anchor }; },
             flowPosition(value) { return value.location?.textOffset ?? value.textOffset ?? 0; },
@@ -119,6 +120,16 @@ function fixture(layout = {}) {
 
 (async () => {
     let checks = 0;
+    // The two frame origins differ. Content insets apply only at the screen edges.
+    {
+        const f = fixture();
+        await f.configure(f.options(['a', 'b'], {
+            offset: 920, readerInsets: { top: 16, bottom: 10 }, fullLineUnderline: { width: 2 }
+        }));
+        assert.deepEqual(f.current('a').underlineClip, [36, 100]);
+        assert.deepEqual(f.current('b').underlineClip, [0, 10]);
+        f.close(); checks++;
+    }
     // An edge scroll must paint both visible chapters before announcing the settled viewport.
     {
         const f = fixture({ selectionGeometry: true });

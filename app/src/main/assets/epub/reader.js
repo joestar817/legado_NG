@@ -260,7 +260,7 @@
         if (!a || !b) return null;
         var range = document.createRange(); range.setStart(a.node, a.offset); range.setEnd(b.node, b.offset); return range;
     }
-    var fullLineUnderlines = [], fullLineLayer;
+    var fullLineUnderlines = [], fullLineLayer, fullLineClip;
     function bodyTranslation() {
         var matrix = /^matrix\(([^)]+)\)$/.exec(getComputedStyle(body).transform);
         var values = matrix && matrix[1].split(',').map(Number);
@@ -300,11 +300,11 @@
         }); });
     }
     // Same quadratic half-waves as the native reader, along the writing direction.
-    function fullLineWave(start, end, cross, vertical, scale) {
+    function fullLineWave(start, end, cross, vertical, scale, waveHeight) {
         function point(along, across) {
             return vertical ? across + ' ' + along : along + ' ' + across;
         }
-        var path = 'M' + point(start, cross), rise = -3 * scale;
+        var path = 'M' + point(start, cross), rise = -waveHeight;
         var step = Math.max(1, 6 * scale);
         for (var x = start; x < end; x += step) {
             var next = Math.min(x + step, end);
@@ -312,6 +312,11 @@
             rise = -rise;
         }
         return path;
+    }
+    function setFullLineClip(top, bottom) {
+        if (fullLineClip && fullLineClip.top === top && fullLineClip.bottom === bottom) return;
+        fullLineClip = { top: top, bottom: bottom };
+        paintFullLineUnderlines();
     }
     function paintFullLineUnderlines() {
         if (fullLineLayer) fullLineLayer.replaceChildren();
@@ -336,17 +341,34 @@
             });
             if(cursor<end)segments.push([cursor,end]);
             var cross=line.vertical?rect.left-spec.offset*translation.scale:rect.bottom+spec.offset*translation.scale;
+            var width = spec.width * translation.scale, waveHeight = spec.wavy ? 3 * translation.scale : 0;
+            // Only a fully visible final row may borrow the space below its text.
+            // Keep the measured ranges intact so the line moves back with the next scroll.
+            if (fullLineClip && !line.vertical && spec.offset >= 0 &&
+                rect.top >= fullLineClip.top && rect.bottom <= fullLineClip.bottom) {
+                var space = fullLineClip.bottom - rect.bottom;
+                var gap = Math.min(1, Math.max(0, space - width - waveHeight));
+                var limit = fullLineClip.bottom - gap;
+                if (cross + (width + waveHeight) / 2 > limit && !fullLineUnderlines.some(function (next) {
+                    return !next.vertical && next.top >= line.bottom && next.bottom + translation.y <= fullLineClip.bottom;
+                })) {
+                    space = Math.max(1 / window.devicePixelRatio, space);
+                    width = Math.min(width, space);
+                    waveHeight = Math.min(waveHeight, space - width);
+                    cross = limit - (width + waveHeight) / 2;
+                }
+            }
             segments.forEach(function(segment){
                 var shape=document.createElementNS(fullLineLayer.namespaceURI,spec.wavy?'path':'line');
                 if (spec.wavy) {
                     var shift = line.vertical ? translation.y : translation.x;
-                    shape.setAttribute('d', fullLineWave(segment[0]+shift, segment[1]+shift, cross, line.vertical, translation.scale));
+                    shape.setAttribute('d', fullLineWave(segment[0]+shift, segment[1]+shift, cross, line.vertical, translation.scale, waveHeight));
                     style(shape,{fill:'none','stroke-linejoin':'round'});
                 } else {
                     shape.setAttribute('x1',line.vertical?cross:segment[0]+translation.x);shape.setAttribute('x2',line.vertical?cross:segment[1]+translation.x);
                     shape.setAttribute('y1',line.vertical?segment[0]+translation.y:cross);shape.setAttribute('y2',line.vertical?segment[1]+translation.y:cross);
                 }
-                style(shape,{stroke:spec.color,'stroke-width':spec.width*translation.scale,'stroke-dasharray':spec.dash?spec.dash.map(function(n){return n*translation.scale;}).join(' '):'none'});
+                style(shape,{stroke:spec.color,'stroke-width':width,'stroke-dasharray':spec.dash?spec.dash.map(function(n){return n*translation.scale;}).join(' '):'none'});
                 fullLineLayer.appendChild(shape);
             });
         });
@@ -1698,7 +1720,7 @@
         if (window.__ngEpubContent && window.__ngEpubContent.clearLineBoxes()) indexContentNodes();
         if (window.__ngEpubContent) window.__ngEpubContent.clearUnderlines();
         if (window.__ngEpubContent) window.__ngEpubContent.clearStyleImages();
-        fullLineUnderlines = []; if (fullLineLayer) fullLineLayer.replaceChildren();
+        fullLineUnderlines = []; fullLineClip = null; if (fullLineLayer) fullLineLayer.replaceChildren();
         if (window.__ngEpubContent && window.__ngEpubContent.setNotes(value.noteMarkers || [], value.noteMarkerStyle || null)) {
             indexContentNodes();
         }
@@ -2063,6 +2085,7 @@
         scrollBy: scrollBy,
         currentToken: function () { return state.token; },
         bleedRects: bleedRects,
+        setFullLineClip: setFullLineClip,
         beginScroll: function () { state.scrollOvershoot = 0; },
         setHighlights: setHighlights,
         setSelectionTransparent: setSelectionTransparent,
