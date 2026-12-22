@@ -11,6 +11,7 @@ import io.legado.app.data.AppDatabase
 import io.legado.app.data.DatabaseMigrations
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacterProfile
+import io.legado.app.data.entities.TtsReadingProfile
 import io.legado.app.ui.book.character.StoryboardSegment
 import io.legado.app.ui.book.character.StoryboardSegmentType
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
@@ -40,6 +41,53 @@ class BookVoiceRosterMigrationTest {
     )
 
     @Test
+    fun releaseUpgradeKeepsBookNarratorIndependentOfCharactersAndDefaults() = withMigratedDatabase(120, {
+        card(101, "阿护")
+        voice("character", 101, "guard")
+        voice("narrator", 0, "teacher")
+    }) { db ->
+        val dao = db.ttsReadingProfileDao
+        assertEquals(TtsReadingProfile(workKey, narratorEngine = engine.id, narratorVoice = "teacher"),
+            dao.profile(workKey))
+        assertNull(dao.profile(""))
+        assertEquals(ReadingVoiceDefaults.narrator, ReadAloudVoices.choice("other", VoiceUse.NARRATOR))
+
+        val global = VoiceSelection(engine.id, "alternate")
+        ReadAloudVoices.choose("", VoiceUse.NARRATOR, global)
+        assertEquals(global, ReadAloudVoices.choice("other", VoiceUse.NARRATOR))
+        assertEquals(VoiceSelection(engine.id, "teacher"), ReadAloudVoices.choice(workKey, VoiceUse.NARRATOR))
+        ReadAloudVoices.chooseRoleEngine(workKey, engine.id)
+        assertEquals("teacher", ReadAloudVoices.playback(workKey, multi = true).engine?.activeVoiceId)
+        assertEquals("guard", routedVoice("阿护", cardId = 101))
+
+        ReadAloudVoices.choose(workKey, VoiceUse.NARRATOR, null)
+        assertEquals(global, ReadAloudVoices.choice(workKey, VoiceUse.NARRATOR))
+        assertEquals("guard", routedVoice("阿护", cardId = 101))
+    }
+
+    @Test
+    fun onlyUnambiguousManualBookNarratorsBecomeOverrides() = withMigratedDatabase(126, {
+        execSQL("INSERT INTO bookCharacterProfiles(workKey) VALUES (''),('tie'),('auto'),('blank'),('missing'),('other')")
+        execSQL("""
+            INSERT INTO bookCharacterTtsBindings
+                (workKey, targetType, targetId, engineId, voiceId, bindingMode, updatedAt)
+            VALUES ('', 'narrator', 0, 'A', 'global', 'manual', 1),
+                   ('tie', 'narrator', 0, 'A', 'first', 'manual', 2),
+                   ('tie', 'narrator', 0, 'B', 'second', 'manual', 2),
+                   ('auto', 'narrator', 0, 'A', 'auto', 'auto', 3),
+                   ('blank', 'narrator', 0, 'A', ' ', 'manual', 4),
+                   ('missing', 'narrator', 0, 'A', NULL, 'manual', 4),
+                   ('other', 'dialogue_male', 0, 'A', 'male', 'manual', 5),
+                   ('other', 'narrator', 0, 'B', 'new', 'manual', 6),
+                   ('other', 'narrator', 0, 'A', 'old', 'manual', 1)
+        """.trimIndent())
+    }) { db ->
+        val dao = db.ttsReadingProfileDao
+        listOf("", workKey, "tie", "auto", "blank", "missing").forEach { assertNull(dao.profile(it)) }
+        assertEquals(TtsReadingProfile("other", narratorEngine = "B", narratorVoice = "new"), dao.profile("other"))
+    }
+
+    @Test
     fun sameNameOwnedByAnotherCardDoesNotMergeTheirManualVoices() = withMigratedDatabase(121, {
         card(101, "阿护")
         card(102, "先生")
@@ -48,6 +96,7 @@ class BookVoiceRosterMigrationTest {
         voice("character", 101, "guard", style = """{"angry":"low"}""")
         voice("character", 102, "teacher")
     }) { db ->
+        ReadAloudVoices.chooseRoleEngine(workKey, engine.id)
         val dao = db.bookCharacterDao
         val guard = requireNotNull(dao.getTtsCastRoleLinkedToCharacter(workKey, 101))
         assertEquals("阿护（3）", guard.name)
@@ -73,6 +122,7 @@ class BookVoiceRosterMigrationTest {
         voice("cast_role", 501, "blocked")
         voice("cast_role", 502, "blocked")
     }) { db ->
+        ReadAloudVoices.chooseRoleEngine(workKey, engine.id)
         val dao = db.bookCharacterDao
         assertTrue(dao.getTtsCastRole(501)!!.ignored)
         assertTrue(dao.getTtsCastRole(502)!!.ignored)
@@ -102,6 +152,7 @@ class BookVoiceRosterMigrationTest {
         voice("character", 102, "teacher", mode = "auto")
         voice("cast_role", 502, null, mode = "inherit")
     }) { db ->
+        ReadAloudVoices.chooseRoleEngine(workKey, engine.id)
         val dao = db.bookCharacterDao
         assertNull(dao.getTtsCastRole(501)!!.linkedCharacterId)
         assertEquals("guard", routedVoice("阿护", cardId = 101))
@@ -200,7 +251,6 @@ class BookVoiceRosterMigrationTest {
             migrated.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use {
                 assertFalse(it.moveToFirst())
             }
-            if (version < 127) ReadAloudVoices.chooseRoleEngine(workKey, engine.id)
             check(migrated)
         } finally {
             TtsEngineStore.saveEngines(emptyList())

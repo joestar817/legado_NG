@@ -71,6 +71,21 @@ object DatabaseMigrations {
     private val migration_126_128 = object : Migration(126, 128) {
         override fun migrate(db: SupportSQLiteDatabase) {
             createTtsReadingProfiles(db)
+            // 旧版按更新时间选择本书旁白。只迁入明确的手选值，最新记录并列时不代替用户选声。
+            db.execSQL("""
+                INSERT INTO ttsReadingProfiles (workKey, narratorEngine, narratorVoice)
+                SELECT n.workKey, n.engineId, n.voiceId
+                FROM bookCharacterTtsBindings n
+                WHERE n.targetType = 'narrator' AND n.targetId = 0 AND n.slot = 'all'
+                  AND n.bindingMode = 'manual' AND trim(n.workKey) != ''
+                  AND trim(n.engineId) != '' AND trim(n.voiceId) != ''
+                  AND NOT EXISTS (
+                      SELECT 1 FROM bookCharacterTtsBindings other
+                      WHERE other.workKey = n.workKey AND other.targetType = n.targetType
+                        AND other.targetId = n.targetId AND other.slot = n.slot
+                        AND other.engineId != n.engineId AND other.updatedAt >= n.updatedAt
+                  )
+            """.trimIndent())
             // 同一角色同一阶段的多套历史绑定保留在配音记录中，不替用户决定当前人选。
             db.execSQL("""
                 CREATE TABLE newTtsBindings (
