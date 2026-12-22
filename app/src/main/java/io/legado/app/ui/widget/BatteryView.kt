@@ -27,6 +27,7 @@ class BatteryView @JvmOverloads constructor(
         Typeface.createFromAsset(context.assets, "font/number.ttf")
     }
     private val canvasRecorder = CanvasRecorderFactory.create()
+    private var tipTypeface: Typeface? = null
     var isBattery = false
         set(value) {
             field = value
@@ -44,6 +45,7 @@ class BatteryView @JvmOverloads constructor(
     }
 
     override fun setTypeface(tf: Typeface?) {
+        tipTypeface = tf
         if (!isBattery) {
             super.setTypeface(tf)
         }
@@ -59,6 +61,9 @@ class BatteryView @JvmOverloads constructor(
         val label = if (text.isNullOrEmpty()) number else "$text  $number"
         setText(SpannableString(label).apply {
             if (isBattery) {
+                if (!text.isNullOrEmpty()) {
+                    setSpan(ClockSpan(text, tipTypeface), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 setSpan(
                     BatterySpan(), label.length - number.length, label.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -66,6 +71,45 @@ class BatteryView @JvmOverloads constructor(
             }
         })
         invalidate()
+    }
+
+    // 时间使用所在栏的字体。保留电池模式原有的行高，避免改变正文可用高度。
+    private class ClockSpan(private val time: String, private val typeface: Typeface?) : ReplacementSpan() {
+        private val clockPaint = Paint()
+        private val bounds = Rect()
+        private val colon = time.indexOf(':')
+
+        private fun prepare(paint: Paint) {
+            clockPaint.set(paint)
+            clockPaint.typeface = typeface
+        }
+
+        override fun getSize(
+            paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?
+        ): Int {
+            if (fm != null) paint.getFontMetricsInt(fm)
+            prepare(paint)
+            return ceil(clockPaint.measureText(time)).toInt()
+        }
+
+        override fun draw(
+            canvas: Canvas, text: CharSequence, start: Int, end: Int,
+            x: Float, top: Int, y: Int, bottom: Int, paint: Paint
+        ) {
+            prepare(paint)
+            val centerY = y + paint.glyphCenter("0", bounds)
+            val baseline = centerY - clockPaint.glyphCenter("0", bounds)
+            if (colon < 0) {
+                canvas.drawText(time, x, baseline, clockPaint)
+                return
+            }
+            // 部分字体的冒号按小写字母高度设计，按字形中心与时间数字对齐。
+            val colonX = x + clockPaint.measureText(time, 0, colon)
+            val minuteX = x + clockPaint.measureText(time, 0, colon + 1)
+            canvas.drawText(time, 0, colon, x, baseline, clockPaint)
+            canvas.drawText(":", colonX, centerY - clockPaint.glyphCenter(":", bounds), clockPaint)
+            canvas.drawText(time, colon + 1, time.length, minuteX, baseline, clockPaint)
+        }
     }
 
     private class BatterySpan : ReplacementSpan() {
@@ -101,8 +145,7 @@ class BatteryView @JvmOverloads constructor(
             val bodyHeight = size * 0.95f
             val stroke = (size * 0.065f).coerceAtLeast(0.6f.dpToPx())
             // Align the shell optically with the adjacent time digits, not the TextView bounds.
-            paint.getTextBounds("0", 0, 1, numberBounds)
-            val centerY = y + (numberBounds.top + numberBounds.bottom) / 2f
+            val centerY = y + paint.glyphCenter("0", numberBounds)
             frame.set(
                 x + stroke / 2f,
                 centerY - bodyHeight / 2f + stroke / 2f,
@@ -127,8 +170,7 @@ class BatteryView @JvmOverloads constructor(
 
             batteryPaint.textSize = size * 0.78f
             batteryPaint.textAlign = Paint.Align.CENTER
-            batteryPaint.getTextBounds("0", 0, 1, numberBounds)
-            val numberBaseline = centerY - (numberBounds.top + numberBounds.bottom) / 2f
+            val numberBaseline = centerY - batteryPaint.glyphCenter("0", numberBounds)
             canvas.drawText(text, start, end, x + bodyWidth / 2f, numberBaseline, batteryPaint)
         }
 
@@ -160,4 +202,9 @@ class BatteryView @JvmOverloads constructor(
         canvasRecorder?.invalidate()
     }
 
+}
+
+private fun Paint.glyphCenter(glyph: String, bounds: Rect): Float {
+    getTextBounds(glyph, 0, glyph.length, bounds)
+    return bounds.exactCenterY()
 }
