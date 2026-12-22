@@ -12,7 +12,9 @@ import io.legado.app.data.entities.rule.ContentRule
 import io.legado.app.help.CacheManager
 import io.legado.app.help.config.AppConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -57,6 +59,88 @@ class BookChapterCacheTest {
         cacheDirectories.forEach { it.deleteRecursively() }
         loginHeaderKeys.forEach(CacheManager::deleteMemory)
         AppConfig.tocCountWords = originalCountWords
+    }
+
+    @Test
+    fun mangaCatalogAndDetailRequireAllOriginalImages() = runBlocking {
+        val f = fixture()
+        val content = """<img src="a.png"><img src="b.png">"""
+        BookHelp.saveText(f.book, f.chapter, content)
+        val original = File(f.directory, "glide").apply { writeBytes(png()) }
+        suspend fun checkStatus(complete: Boolean) {
+            val names = cachedMangaChapterFiles(f.book, listOf(f.chapter))
+            assertEquals(if (complete) setOf(f.chapter.getFileName()) else emptySet<String>(), names)
+            assertEquals(if (complete) 1 else 0, f.status().cached)
+        }
+        checkStatus(false)
+        val first = BookHelp.getImage(f.book, "${f.book.bookUrl}/chapter/a.png")
+        val second = BookHelp.getImage(f.book, "${f.book.bookUrl}/chapter/b.png")
+        loadMangaImageFile(first, {}) { original }
+        checkStatus(false)
+        loadMangaImageFile(second, {}) { original }
+        assertTrue(original.delete())
+        checkStatus(true)
+        second.writeText("truncated")
+        checkStatus(false)
+        assertEquals("truncated", second.readText())
+    }
+
+    @Test
+    fun displayPreloadAndManualCacheShareOneOriginal() = runBlocking {
+        val f = fixture()
+        val src = "https://cache-fixture.invalid/image"
+        val file = BookHelp.getImage(f.book, src)
+        val original = File(f.directory, "glide").apply { parentFile!!.mkdirs(); writeBytes(png()) }
+        val ready = CompletableDeferred<Unit>()
+        var transfers = 0
+        var writes = 0
+        suspend fun fetch() = loadMangaImageFile(file, { writes++ }) {
+            transfers++
+            ready.await()
+            original
+        }
+        val preload = async(start = CoroutineStart.UNDISPATCHED) { fetch() }
+        val display = async(start = CoroutineStart.UNDISPATCHED) { fetch() }
+        val manual = async(start = CoroutineStart.UNDISPATCHED) {
+            BookHelp.saveImageForCache(f.source, f.book, src, f.chapter)
+        }
+        assertFalse(file.exists())
+        assertFalse(manual.isCompleted)
+        ready.complete(Unit)
+        assertEquals(file, preload.await())
+        assertEquals(file, display.await())
+        manual.await()
+        assertArrayEquals(original.readBytes(), file.readBytes())
+        assertEquals(file, fetch())
+        assertEquals(1, transfers)
+        assertEquals(1, writes)
+    }
+
+    @Test
+    fun cancellationAndStorageFailureDoNotLeavePartialMangaImages() = runBlocking {
+        val f = fixture()
+        val file = BookHelp.getImage(f.book, "https://cache-fixture.invalid/cancel")
+        val original = File(f.directory, "glide").apply { parentFile!!.mkdirs(); writeBytes(png()) }
+        val blocked = launch(start = CoroutineStart.UNDISPATCHED) {
+            loadMangaImageFile(file, { fail() }) { CompletableDeferred<File>().await() }
+        }
+        blocked.cancel()
+        blocked.join()
+        assertFalse(file.exists())
+        assertEquals(file, loadMangaImageFile(file, {}) { original })
+        val unwritable = File(original, "no-directory")
+        assertEquals(original, loadMangaImageFile(unwritable, { fail() }) { original })
+        assertFalse(unwritable.exists())
+        assertEquals(setOf(file.name), file.parentFile!!.list()!!.toSet())
+    }
+
+    @Test
+    fun readingImagePersistenceIsLimitedToOnlineManga() {
+        assertTrue(fixture().book.isOnlineManga)
+        for (type in listOf(BookType.text, BookType.audio, BookType.video, BookType.image or BookType.local,
+            BookType.image or BookType.audio, BookType.image or BookType.video)) {
+            assertFalse(fixture(type).book.isOnlineManga)
+        }
     }
 
     @Test

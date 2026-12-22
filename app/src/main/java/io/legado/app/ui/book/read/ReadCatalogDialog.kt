@@ -112,7 +112,9 @@ import io.legado.app.data.entities.CatalogOutlineEntry
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.cachedMangaChapterFiles
 import io.legado.app.help.book.isLocalTxt
+import io.legado.app.help.book.isOnlineManga
 import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.bookmark.AllBookmarkFilter
@@ -139,6 +141,7 @@ import io.legado.app.utils.observeEvent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -152,6 +155,7 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
     private var chapterCount by mutableStateOf(0)
     private var bookmarks by mutableStateOf<List<Bookmark>>(emptyList())
     private var cachedChapterFiles by mutableStateOf<Set<String>>(emptySet())
+    private var mangaCacheJob: Job? = null
     private var cacheRunning by mutableStateOf(false)
     private var loading by mutableStateOf(true)
     private var refreshing by mutableStateOf(false)
@@ -368,12 +372,14 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
         loadCatalogData(book)
         observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (eventBook, chapter) ->
             if (eventBook.bookUrl == book.bookUrl) {
-                cachedChapterFiles = cachedChapterFiles + chapter.getFileName()
+                if (book.isOnlineManga) refreshMangaCache(book, delayed = true)
+                else cachedChapterFiles = cachedChapterFiles + chapter.getFileName()
             }
         }
         observeEvent<String>(EventBus.UP_DOWNLOAD) { bookUrl ->
             if (bookUrl.isEmpty() || bookUrl == book.bookUrl) {
                 cacheRunning = isCacheRunning(book)
+                if (book.isOnlineManga) refreshMangaCache(book, delayed = true)
             }
         }
         viewLifecycleOwner.lifecycleScope.launch {
@@ -433,7 +439,19 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
             .onFailure { AppLog.put("显示阅读目录抽屉失败 tag:$tag", it) }
     }
 
+    private fun refreshMangaCache(book: Book, delayed: Boolean = false) {
+        mangaCacheJob?.cancel()
+        mangaCacheJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (delayed) delay(200)
+            val names = withContext(Dispatchers.IO) { cachedMangaChapterFiles(book) }
+            if (catalogBook()?.bookUrl == book.bookUrl) cachedChapterFiles = names
+        }
+    }
+
     private fun loadCatalogData(book: Book, onLoaded: () -> Unit = {}) {
+        // 不用等待漫画图片扫描结束才显示目录。
+        val manga = book.isOnlineManga && showCacheState()
+        if (manga) refreshMangaCache(book)
         viewLifecycleOwner.lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -447,7 +465,7 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
                         } else {
                             emptyList()
                         },
-                        if (showCacheState()) {
+                        if (showCacheState() && !manga) {
                             cachedChapterFileNames(book)
                         } else {
                             emptySet()
@@ -462,7 +480,7 @@ internal abstract class CatalogDrawerDialog : BottomSheetDialogFragment() {
                 chapterCount = totalCount
                 catalogOutline = outline
                 bookmarks = bookmarkItems
-                cachedChapterFiles = cacheFiles
+                if (!manga) cachedChapterFiles = cacheFiles
                 dataVersion++
             }.onFailure {
                 if (it is CancellationException) throw it

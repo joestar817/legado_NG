@@ -8,7 +8,9 @@ import com.bumptech.glide.load.model.ModelLoader
 import com.bumptech.glide.load.model.ModelLoaderFactory
 import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.bumptech.glide.signature.ObjectKey
+import io.legado.app.data.entities.Book
 import io.legado.app.exception.NoStackTraceException
+import io.legado.app.help.source.SourceHelp
 import io.legado.app.model.ReadManga
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.ImageUtils
@@ -27,14 +29,14 @@ class LegadoDataUrlLoader : ModelLoader<String, InputStream> {
         if (options.get(OkHttpModelLoader.mangaOption) == false) {
             return null
         }
-        return ModelLoader.LoadData(ObjectKey(model), LegadoDataUrlFetcher(model))
+        return ModelLoader.LoadData(ObjectKey(model), LegadoDataUrlFetcher(model, options.get(OkHttpModelLoader.mangaBookOption)))
     }
 
     override fun handles(model: String): Boolean {
         return model.startsWith("data:")
     }
 
-    class LegadoDataUrlFetcher(private val model: String) : DataFetcher<InputStream> {
+    class LegadoDataUrlFetcher(private val model: String, private val book: Book? = null) : DataFetcher<InputStream> {
 
         private val coroutineContext = Job()
 
@@ -43,13 +45,14 @@ class LegadoDataUrlLoader : ModelLoader<String, InputStream> {
             callback: DataFetcher.DataCallback<in InputStream>
         ) {
             try {
+                val source = if (book == null) ReadManga.bookSource else SourceHelp.getSource(book.origin)
                 val bytes = AnalyzeUrl(
-                    model, source = ReadManga.bookSource,
+                    model, source = source,
                     coroutineContext = coroutineContext
                 ).getByteArray()
                 val decoded = runScriptWithContext(coroutineContext) {
                     ImageUtils.decode(
-                        model, bytes, isCover = false, ReadManga.bookSource, ReadManga.book
+                        model, bytes, isCover = false, source, book ?: ReadManga.book
                     )?.inputStream()
                 }
                 if (decoded == null) {

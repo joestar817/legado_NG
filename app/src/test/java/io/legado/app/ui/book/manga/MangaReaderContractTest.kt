@@ -11,6 +11,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MangaReaderContractTest {
+    @Test fun preloadStartsForwardAfterChapterJumpAndRespectsSubsequentDirection() {
+        val pages = List(6) { i ->
+            MangaPage(chapterIndex = i / 3, chapterSize = 2, mImageUrl = "image-$i", index = i % 3)
+        }
+        assertEquals(listOf("image-4", "image-5"), mangaPreloadUrls(pages, 3, 10, null).toList())
+        assertEquals(listOf("image-2", "image-1"), mangaPreloadUrls(pages, 3, 2, 4).toList())
+        assertEquals(listOf("image-4"), mangaPreloadUrls(pages, 3, 1, 2).toList())
+        assertTrue(mangaPreloadUrls(pages, 3, 0, null).isEmpty())
+    }
+
     @Test fun directionChangesPhysicalCornersWithoutChangingMenuOrDisablingItsEntry() {
         assertEquals(MangaTap.NEXT, mangaTapAction(5f, 95f, 100f, 100f, true, true))
         assertEquals(MangaTap.PREVIOUS, mangaTapAction(95f, 95f, 100f, 100f, true, true))

@@ -21,6 +21,14 @@ import java.io.InputStream
 class LegadoGlideModule : AppGlideModule() {
 
     override fun registerComponents(context: Context, glide: Glide, registry: Registry) {
+        registry.append(
+            MangaImageRequest::class.java, InputStream::class.java,
+            MangaImageLoader(InputStream::class.java) { it.inputStream() }
+        )
+        registry.append(
+            MangaImageRequest::class.java, File::class.java,
+            MangaImageLoader(File::class.java) { it }
+        )
         registry.replace(
             GlideUrl::class.java,
             InputStream::class.java,

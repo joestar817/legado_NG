@@ -54,7 +54,6 @@ import com.bumptech.glide.request.target.Target
 import io.legado.app.help.glide.progress.ProgressManager
 import io.legado.app.R
 import io.legado.app.model.BookCover
-import io.legado.app.model.ReadManga
 import io.legado.app.ui.book.manga.entities.BaseMangaPage
 import io.legado.app.ui.book.manga.entities.EpaperTransformation
 import io.legado.app.ui.book.manga.entities.GrayscaleTransformation
@@ -97,7 +96,7 @@ private fun MangaContinuousImages(ui: MangaReaderState, onPage: (BaseMangaPage) 
     val context = LocalContext.current
     val imageRatios = remember(ui.bookUrl, ui.sourceOrigin) { MangaImageRatioCache() }
     val preloader = remember(context, ui.bookUrl, ui.sourceOrigin) {
-        MangaImagePreloader(context, imageRatios, scope, ui.sourceOrigin)
+        MangaImagePreloader(context, ui.bookUrl, ui.sourceOrigin, imageRatios, scope)
     }
     DisposableEffect(preloader) { onDispose { preloader.clear() } }
 
@@ -181,11 +180,15 @@ private fun MangaContinuousImages(ui: MangaReaderState, onPage: (BaseMangaPage) 
                 }
             }
         }
-        LaunchedEffect(ui.pages, ui.preload, ui.active) {
-            if (!ui.active) { preloader.clear(); return@LaunchedEffect }
-            var previous = list.firstVisibleItemIndex
-            snapshotFlow { list.firstVisibleItemIndex }.distinctUntilChanged().collect { position ->
-                preloader.update(ui.pages, position, ui.preload, position >= previous)
+        LaunchedEffect(ui.pages, ui.preload, ui.active, ui.loading) {
+            if (!ui.active || ui.loading) { preloader.clear(); return@LaunchedEffect }
+            // 换章后旧列表的位置可能比新章首图大，不能据此推断用户在反向阅读。
+            var previous: Int? = null
+            snapshotFlow {
+                if (pendingJump || appliedJump != ui.jumpRevision) null else list.firstVisibleItemIndex
+            }.collect { position ->
+                if (position == null) return@collect
+                preloader.update(ui.pages, position, ui.preload, previous)
                 previous = position
             }
         }
@@ -364,9 +367,11 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
         0f, 0f, (255 - ui.filter.b) / 255f, 0f, 0f,
         0f, 0f, 0f, (255 - ui.filter.a) / 255f, 0f,
     ))) }
-    val request: (RequestBuilder<Drawable>) -> RequestBuilder<Drawable> = remember(context, page.mImageUrl, ui.sourceOrigin, retry, transform) {
+    val bookUrl = ui.bookUrl
+    val sourceOrigin = ui.sourceOrigin
+    val request: (RequestBuilder<Drawable>) -> RequestBuilder<Drawable> = remember(context, page.mImageUrl, bookUrl, sourceOrigin, retry, transform) {
         {
-            BookCover.loadManga(context, page.mImageUrl, sourceOrigin = ui.sourceOrigin, transformation = transform)
+            BookCover.loadManga(context, page.mImageUrl, sourceOrigin = sourceOrigin, transformation = transform, bookUrl = bookUrl)
                 .listener(object : RequestListener<Drawable> {
                     override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<Drawable>, isFirstResource: Boolean): Boolean {
                         loading = false; failed = true; return false
@@ -401,7 +406,7 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
         val fit = paged || ui.horizontal
         val imageModifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(imageHeight)
         Box(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(verticalHeight), Alignment.TopCenter) {
-            key(page.mImageUrl, ui.sourceOrigin, retry, transform) {
+            key(page.mImageUrl, bookUrl, sourceOrigin, retry, transform) {
                 GlideImage(page.mImageUrl, "${page.mChapterName} ${page.index + 1}", imageModifier,
                     contentScale = if (fit) ContentScale.Fit else ContentScale.FillBounds,
                     colorFilter = filter,
@@ -420,16 +425,34 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
     }
 }
 
+internal fun mangaPreloadUrls(
+    pages: List<BaseMangaPage>, position: Int, count: Int, previous: Int?,
+): Set<String> {
+    val forward = previous == null || position >= previous
+    val range = if (forward) maxOf(0, position + 1)..pages.lastIndex
+        else minOf(pages.lastIndex, position - 1) downTo 0
+    val urls = linkedSetOf<String>()
+    var remaining = count
+    for (index in range) {
+        if (remaining <= 0) break
+        val page = pages[index] as? MangaPage ?: continue
+        urls.add(page.mImageUrl)
+        remaining--
+    }
+    return urls
+}
+
 /** 只替代 RecyclerViewPreloader 的视口消费端；下载/缓存仍走 BookCover。 */
 internal class MangaImagePreloader(
     private val context: android.content.Context,
+    private val bookUrl: String,
+    private val sourceOrigin: String,
     private val imageRatios: MangaImageRatioCache? = null,
     private val scope: CoroutineScope? = null,
-    private val sourceOrigin: String? = null,
 ) {
     private val targets = linkedMapOf<String, Target<File?>>()
     private val metadataTargets = linkedMapOf<String, Target<File?>>()
-    fun update(pages: List<BaseMangaPage>, position: Int, count: Int, forward: Boolean) {
+    fun update(pages: List<BaseMangaPage>, position: Int, count: Int, previous: Int?) {
         // 只读取相邻已缓存文件的尺寸，不额外下载反方向图片。
         if (imageRatios != null) {
             val nearby = pages.subList((position - 4).coerceIn(0, pages.size), (position + 5).coerceIn(0, pages.size))
@@ -440,30 +463,28 @@ internal class MangaImagePreloader(
                 if (entry.key !in nearby) { Glide.with(context).clear(entry.value); metadataIterator.remove() }
             }
             for (url in nearby) if (url !in metadataTargets) {
-                metadataTargets[url] = request(url).onlyRetrieveFromCache(true).preload()
+                metadataTargets[url] = request(url, metadataOnly = true).preload()
             }
         }
-        val urls = linkedSetOf<String>()
-        val range = if (forward) maxOf(0, position + 1)..pages.lastIndex
-            else minOf(pages.lastIndex, position - 1) downTo 0
-        var remaining = count
-        for (index in range) {
-            if (remaining <= 0) break
-            val page = pages.getOrNull(index) as? MangaPage ?: continue
-            urls.add(page.mImageUrl)
-            remaining--
-        }
+        val urls = mangaPreloadUrls(pages, position, count, previous)
+        val currentUrl = (pages.getOrNull(position) as? MangaPage)?.mImageUrl
         val iterator = targets.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (entry.key !in urls) { Glide.with(context).clear(entry.value); iterator.remove() }
+            // 刚进入视口的图片仍可能在预加载中，让显示请求复用这次传输。
+            if (entry.key !in urls && entry.key != currentUrl) {
+                Glide.with(context).clear(entry.value)
+                iterator.remove()
+            }
         }
         for (url in urls) if (url !in targets) {
             targets[url] = request(url).preload()
         }
     }
-    private fun request(url: String): RequestBuilder<File?> {
-        val request = BookCover.preloadManga(context, url, sourceOrigin = sourceOrigin ?: ReadManga.book?.origin)
+    private fun request(url: String, metadataOnly: Boolean = false): RequestBuilder<File?> {
+        val request = BookCover.preloadManga(
+            context, url, sourceOrigin = sourceOrigin, bookUrl = bookUrl, metadataOnly = metadataOnly
+        )
         if (imageRatios == null || scope == null) return request
         return request.addListener(object : RequestListener<File?> {
             override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<File?>, isFirstResource: Boolean) = false

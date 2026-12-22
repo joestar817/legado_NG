@@ -19,8 +19,10 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.book.cachedMangaChapterFiles
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isLocalTxt
+import io.legado.app.help.book.isOnlineManga
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.exoplayer.AudioDownloadCache
@@ -40,6 +42,7 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.Default
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
@@ -256,11 +259,14 @@ class TocActivity : VMBaseActivity<NgActionMenuHostBinding, TocViewModel>(
         }
     }
 
-    private fun loadCachedFiles(book: Book) {
+    private fun loadCachedFiles(book: Book, delayed: Boolean = false) {
         cacheJob?.cancel()
         cacheJob = lifecycleScope.launch {
+            if (delayed) delay(200)
             val cacheFiles = withContext(IO) {
-                if (book.isAudio) {
+                if (book.isOnlineManga) {
+                    cachedMangaChapterFiles(book)
+                } else if (book.isAudio) {
                     appDb.bookSourceDao.getBookSource(book.origin)?.let {
                         AudioDownloadCache.getCachedChapterFileNames(it, book)
                     }.orEmpty()
@@ -387,8 +393,18 @@ class TocActivity : VMBaseActivity<NgActionMenuHostBinding, TocViewModel>(
 
     override fun observeLiveBus() {
         super.observeLiveBus()
+        observeEvent<String>(EventBus.UP_DOWNLOAD) { bookUrl ->
+            val book = viewModel.bookData.value ?: return@observeEvent
+            if (book.isOnlineManga && (bookUrl.isEmpty() || book.bookUrl == bookUrl)) {
+                loadCachedFiles(book, delayed = true)
+            }
+        }
         observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (book, chapter) ->
-            if (viewModel.bookData.value?.bookUrl == book.bookUrl) {
+            val current = viewModel.bookData.value ?: return@observeEvent
+            if (current.bookUrl != book.bookUrl) return@observeEvent
+            if (current.isOnlineManga) {
+                loadCachedFiles(current, delayed = true)
+            } else {
                 uiState = uiState.copy(
                     cachedFileNames = uiState.cachedFileNames + chapter.getFileName(),
                 )

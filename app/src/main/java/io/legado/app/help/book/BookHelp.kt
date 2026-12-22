@@ -248,7 +248,15 @@ object BookHelp {
         book: Book,
         src: String,
         chapter: BookChapter? = null
-    ) = saveImageInternal(bookSource, book, src, chapter, strict = true)
+    ) {
+        if (book.isOnlineManga) {
+            withMangaImageLock(getImage(book, src)) {
+                saveImageInternal(bookSource, book, src, chapter, strict = true)
+            }
+        } else {
+            saveImageInternal(bookSource, book, src, chapter, strict = true)
+        }
+    }
 
     private suspend fun saveImageInternal(
         bookSource: BookSource?,
@@ -323,14 +331,17 @@ object BookHelp {
     }
 
     private fun writeImageForCache(book: Book, src: String, bytes: ByteArray) {
-        val file = getImage(book, src)
+        writeImageForCache(getImage(book, src)) { it.writeBytes(bytes) }
+    }
+
+    internal fun writeImageForCache(file: File, write: (File) -> Unit) {
         val parent = file.parentFile ?: throw IOException("无法创建图片缓存目录")
         if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) {
             throw IOException("无法创建图片缓存目录")
         }
         val temporary = File.createTempFile(".${file.name}.", ".tmp", parent)
         try {
-            temporary.writeBytes(bytes)
+            write(temporary)
             if (getCachedBookImage(temporary) == null) {
                 throw IOException("图片下载后校验失败")
             }

@@ -8,6 +8,7 @@ import io.legado.app.ui.book.manga.config.withContent
 import io.legado.app.ui.book.manga.entities.MangaPage
 import org.junit.Assert.*
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 class MangaFooterConfigTest {
     @Test fun slotIdsAndSerializedFieldsRemainStable() {
@@ -16,7 +17,8 @@ class MangaFooterConfigTest {
             MangaFooterContent.IMAGE_NUMBER, MangaFooterContent.CHAPTER_NUMBER, MangaFooterContent.PROGRESS,
             MangaFooterContent.TIME, MangaFooterContent.BATTERY, MangaFooterContent.TIME_BATTERY,
         ))
-        val names = MangaFooterConfig::class.java.declaredFields.associate {
+        // Compose 编译器生成的静态字段不参与 Gson 实例序列化。
+        val names = MangaFooterConfig::class.java.declaredFields.filterNot { Modifier.isStatic(it.modifiers) }.associate {
             it.name to it.getAnnotation(SerializedName::class.java)?.value
         }
         assertEquals(mapOf("hideFooter" to "hideFooter", "left" to "left",
