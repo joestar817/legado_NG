@@ -61,6 +61,7 @@ import io.legado.app.help.tts.prepareReadAloudAudioTasks
 import io.legado.app.help.tts.readAloudPlaylistAppendAction
 import io.legado.app.help.tts.readAloudPlaybackCompletionTarget
 import io.legado.app.help.tts.ReadAloudParagraphProjection
+import io.legado.app.help.tts.estimateReadAloudSpeechOffset
 import io.legado.app.help.tts.readText
 import io.legado.app.help.tts.projectStoryboardForPlayback
 import io.legado.app.help.tts.normalizeStoryboardSynthesisText
@@ -1752,27 +1753,45 @@ class HttpReadAloudService : BaseReadAloudService(),
             if (speakTextLength <= 0) {
                 return@launch
             }
-            val durationMs = exoPlayer.duration
-            val start = if (durationMs > 0L) {
-                speakTextLength * exoPlayer.currentPosition / durationMs
-            } else {
-                0L
-            }
-            upTtsProgress(progressBase + start.toInt() + 1)
-            if (durationMs <= 0L) return@launch
-            val playbackRate = TtsPlayerFactory.currentPlaybackSpeed(exoPlayer)
-                .coerceAtLeast(0.1f)
-            val sleep = maxOf(1L, (durationMs / speakTextLength / playbackRate).toLong())
-            for (i in start..speakTextLength.toLong()) {
-                if (activeGeneration != progressGeneration) return@launch
-                if (pageIndex + 1 < readAloudPageCount(textChapter)
-                    && progressBase + i > readAloudPageStart(textChapter, pageIndex + 1)
-                ) {
-                    pageIndex++
-                    moveReadAloudPage(true)
-                    upTtsProgress(progressBase + i.toInt())
+            val mediaId = exoPlayer.currentMediaItem?.mediaId ?: return@launch
+            var lastOffset = estimateReadAloudSpeechOffset(
+                speakTextLength, exoPlayer.currentPosition, exoPlayer.duration
+            )
+            upTtsProgress(progressBase + lastOffset + 1)
+            // Read the media clock rather than advancing through characters on an independent timer.
+            // Pauses, buffering, speed changes and seeks can never run the subtitles ahead of audio.
+            var lastSubtitleAt = android.os.SystemClock.elapsedRealtime()
+            var lastSubtitleOffset = lastOffset
+            while (activeGeneration == progressGeneration && ownsPlaybackState() && !isPreparingReadAloud && !pause &&
+                exoPlayer.currentMediaItem?.mediaId == mediaId
+            ) {
+                if (exoPlayer.playbackState == Player.STATE_ENDED ||
+                    exoPlayer.playbackState == Player.STATE_IDLE) return@launch
+                if (exoPlayer.isPlaying && exoPlayer.duration > 0L) {
+                    val offset = estimateReadAloudSpeechOffset(
+                        speakTextLength, exoPlayer.currentPosition, exoPlayer.duration
+                    )
+                    val position = progressBase + offset + 1
+                    if (pageIndex + 1 < readAloudPageCount(textChapter)
+                        && position > readAloudPageStart(textChapter, pageIndex + 1)
+                    ) {
+                        pageIndex++
+                        moveReadAloudPage(true)
+                        upTtsProgress(position)
+                    } else if (needsLayoutProgress && offset != lastOffset) {
+                        upTtsProgress(position)
+                    } else if (offset != lastSubtitleOffset &&
+                        android.os.SystemClock.elapsedRealtime() - lastSubtitleAt >= 180L
+                    ) {
+                        publishSubtitleProgress(position)
+                        lastSubtitleOffset = offset
+                        lastSubtitleAt = android.os.SystemClock.elapsedRealtime()
+                    }
+                    lastOffset = offset
                 }
-                else if (needsLayoutProgress) upTtsProgress(progressBase + i.toInt())
+                val playbackRate = TtsPlayerFactory.currentPlaybackSpeed(exoPlayer).coerceAtLeast(0.1f)
+                val sleep = (exoPlayer.duration.coerceAtLeast(1L) / speakTextLength / playbackRate)
+                    .toLong().coerceIn(50L, 200L)
                 delay(sleep)
             }
         }

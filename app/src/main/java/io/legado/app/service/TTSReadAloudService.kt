@@ -314,6 +314,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                         upTtsProgress(readAloudNumber + start)
                     }
                     else if (needsLayoutProgress) upTtsProgress(readAloudNumber + start)
+                    else publishSubtitleProgress(readAloudNumber + start)
                 }
             }
         }

@@ -38,6 +38,7 @@ import io.legado.app.help.MediaHelp
 import io.legado.app.help.bgm.BgmPlaybackController
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.ReadAloudBufferProgress
+import io.legado.app.help.tts.ReadAloudSubtitleProgress
 import io.legado.app.help.tts.ReadAloudParagraphProjection
 import io.legado.app.help.tts.readText
 import io.legado.app.help.coroutine.Coroutine
@@ -105,6 +106,13 @@ abstract class BaseReadAloudService : BaseService(),
 
         @Volatile
         private var actualPlaybackConfirmed = false
+
+        @Volatile
+        private var subtitleProgress: ReadAloudSubtitleProgress? = null
+
+        fun currentSubtitlePosition(bookUrl: String?, chapterIndex: Int): Int? =
+            subtitleProgress?.takeIf { isRun && it.bookUrl == bookUrl && it.chapterIndex == chapterIndex }
+                ?.chapterPosition
 
         @Volatile
         var preparationStage: Int = PREPARATION_NONE
@@ -227,6 +235,7 @@ abstract class BaseReadAloudService : BaseService(),
     override fun onCreate() {
         super.onCreate()
         playbackStateOwner = this
+        subtitleProgress = null
         backgroundMusic = BgmPlaybackController(this)
         ReadingRecordTracker.register(ReadingRecordSource.READ_ALOUD, this)
         actualPlaybackConfirmed = false
@@ -292,6 +301,7 @@ abstract class BaseReadAloudService : BaseService(),
             preparationStage = PREPARATION_NONE
             ttsRouteWarning = null
             playbackStateOwner = null
+            subtitleProgress = null
             activeBookUrl = null
             abandonFocus()
             postEvent(EventBus.TTS_ROUTE_WARNING, true)
@@ -347,6 +357,7 @@ abstract class BaseReadAloudService : BaseService(),
         contentPosition: Int? = null,
     ) {
         positionRequest?.cancel()
+        if (ownsPlaybackState()) subtitleProgress = null
         val chapter = ReadBook.curTextChapter ?: return
         val bookUrl = ReadBook.book?.bookUrl
         val fromLast = toLast
@@ -381,6 +392,7 @@ abstract class BaseReadAloudService : BaseService(),
                 textChapter = chapter
                 bindReadAloudInput(chapter, readAloudText)
                 activeBookUrl = bookUrl
+                rememberSubtitleProgress(number, dispatch = false)
                 readAloudNumber = number
                 readAloudByPage = byPage
                 contentList = contents
@@ -654,7 +666,19 @@ abstract class BaseReadAloudService : BaseService(),
 
     open fun prepareTtsCasting() = Unit
 
+    protected fun publishSubtitleProgress(progress: Int) = rememberSubtitleProgress(progress, dispatch = true)
+
+    private fun rememberSubtitleProgress(progress: Int, dispatch: Boolean) {
+        if (!ownsPlaybackState()) return
+        val chapter = textChapter ?: return
+        val next = ReadAloudSubtitleProgress(chapter.chapter.bookUrl, chapter.chapter.index, progress)
+        if (subtitleProgress == next) return
+        subtitleProgress = next
+        if (dispatch) postEvent(EventBus.TTS_SUBTITLE_PROGRESS, next)
+    }
+
     fun upTtsProgress(progress: Int) {
+        rememberSubtitleProgress(progress, dispatch = false)
         // 先同步共享位置，确保新打开的阅读页和播放器原文页首帧就使用真实播放段落。
         // 这也覆盖跳过章名时服务在界面收到下一次事件前已经推进到正文的场景。
         ReadBook.durChapterPos = progress

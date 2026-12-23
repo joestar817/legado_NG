@@ -7,6 +7,7 @@ object EventBus {
     const val BOOKSHELF_REFRESH = "bookshelfRefresh"
     const val ALOUD_STATE = "aloud_state"
     const val TTS_PROGRESS = "ttsStart"
+    const val TTS_SUBTITLE_PROGRESS = "ttsSubtitleProgress"
     const val TTS_BUFFER_PROGRESS = "ttsBufferProgress"
     const val TTS_ROUTE_WARNING = "ttsRouteWarning"
     const val AUDIO_DS = "audioDs"

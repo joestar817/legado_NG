@@ -1,5 +1,14 @@
 package io.legado.app.help.tts
 
+/** Fine subtitle-only cursor; not used for page navigation or persistence. */
+data class ReadAloudSubtitleProgress(val bookUrl: String, val chapterIndex: Int, val chapterPosition: Int)
+
+internal fun estimateReadAloudSpeechOffset(textLength: Int, positionMs: Long, durationMs: Long): Int {
+    if (textLength <= 0 || durationMs <= 0L) return 0
+    return (positionMs.coerceIn(0L, durationMs).toDouble() / durationMs * textLength)
+        .toInt().coerceIn(0, textLength - 1)
+}
+
 data class ReadAloudBufferProgress(
     val chapterIndex: Int,
     val chapterPosition: Int

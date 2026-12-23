@@ -30,6 +30,7 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.ReadAloudBufferProgress
+import io.legado.app.help.tts.ReadAloudSubtitleProgress
 import io.legado.app.help.tts.ReadAloudVoices
 import io.legado.app.help.tts.VoiceUse
 import io.legado.app.help.tts.voiceWorkKey
@@ -46,8 +47,6 @@ import io.legado.app.ui.book.character.BookCharacterTtsActivity
 import io.legado.app.ui.book.character.BookStoryboardActivity
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
-import io.legado.app.ui.book.read.page.provider.ChapterProvider.reviewChar
-import io.legado.app.ui.book.read.page.provider.ChapterProvider.srcReplaceChar
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.TtsSheetLaunchDebouncer
@@ -82,6 +81,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private var playerThemeKey: String? = null
     private var lastProgress = -1
     private var cachedChapterIndex = -1
+    private var cachedTextChapter: io.legado.app.ui.book.read.page.entities.TextChapter? = null
     private var cachedParagraphs = emptyList<ReadAloudParagraphUi>()
     private var lastParagraphIndex = -1
     private var paragraphSeeking = false
@@ -121,7 +121,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         refreshStaticState()
         refreshVoiceLabelIfDirty()
         refreshPreparationState()
-        refreshProgress(ReadBook.durChapterPos)
+        refreshProgress(currentSubtitlePosition())
         consumeAutoStart(intent)
     }
 
@@ -133,7 +133,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         refreshStaticState()
         refreshVoiceLabelIfDirty()
         refreshPreparationState()
-        refreshProgress(ReadBook.durChapterPos)
+        refreshProgress(currentSubtitlePosition())
         consumeAutoStart(intent)
     }
 
@@ -207,7 +207,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (changed) {
             resetParagraphCache()
             refreshStaticState()
-            refreshProgress(ReadBook.durChapterPos, restoreSubtitle = true)
+            refreshProgress(currentSubtitlePosition(), restoreSubtitle = true)
         }
     }
 
@@ -358,7 +358,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             setPlayButtonLoading(BaseReadAloudService.isPreparing())
             refreshStaticState()
             refreshPreparationState()
-            refreshProgress(ReadBook.durChapterPos)
+            refreshProgress(currentSubtitlePosition())
             return
         }
         startReadAloudAfterContentReady()
@@ -444,6 +444,10 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (uiState.isPlaying != playing) uiState = uiState.copy(isPlaying = playing)
     }
 
+    private fun currentSubtitlePosition(): Int = BaseReadAloudService.currentSubtitlePosition(
+        ReadBook.book?.bookUrl, ReadBook.durChapterIndex
+    ) ?: ReadBook.durChapterPos
+
     private fun refreshProgress(progress: Int, restoreSubtitle: Boolean = false) {
         if (!shouldHandleReadAloudProgress(
                 paragraphSeeking = paragraphSeeking,
@@ -465,35 +469,33 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun refreshSubtitle(progress: Int) {
         if (!ensureParagraphCache()) return
         val index = currentParagraphIndex(progress)
-        val subtitle = cachedParagraphs.getOrNull(index)?.text ?: "正在准备朗读…"
+        val paragraph = cachedParagraphs.getOrNull(index)
+        val subtitle = paragraph?.text ?: "正在准备朗读…"
+        val offset = paragraph?.displayOffset(progress) ?: 0
         if (!shouldProjectReadAloudSubtitle(
                 lastParagraphIndex = lastParagraphIndex,
                 currentSubtitle = uiState.subtitle,
                 nextParagraphIndex = index,
                 nextSubtitle = subtitle
             )
-        ) return
+        ) {
+            if (uiState.subtitleOffset != offset) uiState = uiState.copy(subtitleOffset = offset)
+            return
+        }
         lastParagraphIndex = index
         syncParagraphProgress(index)
         syncLyrics(index)
-        uiState = uiState.copy(subtitle = subtitle)
+        uiState = uiState.copy(subtitle = subtitle, subtitleOffset = offset)
     }
 
     private fun ensureParagraphCache(): Boolean {
         val chapterIndex = ReadBook.durChapterIndex
-        if (chapterIndex == cachedChapterIndex && cachedParagraphs.isNotEmpty()) return true
         val chapter = ReadBook.curTextChapter?.takeIf { it.isCompleted } ?: return false
+        if (chapterIndex == cachedChapterIndex && cachedTextChapter === chapter && cachedParagraphs.isNotEmpty()) return true
         cachedChapterIndex = chapterIndex
+        cachedTextChapter = chapter
         lastParagraphIndex = -1
-        cachedParagraphs = chapter.getParagraphs(false).mapNotNull { paragraph ->
-            val text = paragraph.text
-                .replace(reviewChar, ' ')
-                .replace(srcReplaceChar, ' ')
-                .replace(Regex("\\s+"), " ")
-                .trim()
-                .take(160)
-            if (text.isBlank()) null else ReadAloudParagraphUi(paragraph.chapterIndices, text)
-        }
+        cachedParagraphs = readAloudSubtitleParagraphs(chapter.readAloudText.text)
         uiState = uiState.copy(
             paragraphs = cachedParagraphs,
             progressMax = (cachedParagraphs.size - 1).coerceAtLeast(0),
@@ -567,6 +569,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             bufferedProgress = maxOf(uiState.bufferedProgress, safeIndex),
             currentParagraphIndex = safeIndex,
             subtitle = cachedParagraphs[safeIndex].text,
+            subtitleOffset = 0,
         )
     }
 
@@ -576,7 +579,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         paragraphSeeking = false
         pendingSeekParagraphIndex = -1
         if (targetIndex == currentParagraphIndex(ReadBook.durChapterPos)) {
-            refreshProgress(ReadBook.durChapterPos)
+            refreshProgress(currentSubtitlePosition())
         } else {
             seekToParagraph(targetIndex)
         }
@@ -693,7 +696,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 loadingChapterContent = false
                 resetParagraphCache()
                 refreshStaticState()
-                refreshProgress(ReadBook.durChapterPos)
+                refreshProgress(currentSubtitlePosition())
                 val play = wantsPlayback()
                 if (wasRun) {
                     resumeReadAloudAfterReload(play)
@@ -756,7 +759,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 }
                 resetParagraphCache()
                 refreshStaticState()
-                refreshProgress(ReadBook.durChapterPos)
+                refreshProgress(currentSubtitlePosition())
                 if (pendingPlayState == false) {
                     settlePlayState(false)
                     return@launch
@@ -1035,7 +1038,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             else -> {
                 setPlayButtonLoading(false)
                 if (!paragraphSeeking) {
-                    refreshProgress(ReadBook.durChapterPos, restoreSubtitle = true)
+                    refreshProgress(currentSubtitlePosition(), restoreSubtitle = true)
                 }
             }
         }
@@ -1146,7 +1149,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                         setPlayButtonLoading(true)
                     } else {
                         settlePlayState(true)
-                        refreshProgress(ReadBook.durChapterPos, restoreSubtitle = true)
+                        refreshProgress(currentSubtitlePosition(), restoreSubtitle = true)
                     }
                 }
             }
@@ -1162,7 +1165,14 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             ) {
                 settlePlayState(true)
             }
-            refreshProgress(it, restoreSubtitle = !preparing)
+            refreshProgress(if (preparing) it else currentSubtitlePosition(), restoreSubtitle = !preparing)
+        }
+        observeEvent<ReadAloudSubtitleProgress>(EventBus.TTS_SUBTITLE_PROGRESS) { cursor ->
+            if (cursor.bookUrl == ReadBook.book?.bookUrl && cursor.chapterIndex == ReadBook.durChapterIndex &&
+                !switchingChapter && !switchingVoice && !loadingChapterContent && !BaseReadAloudService.isPreparing()
+            ) {
+                refreshProgress(currentSubtitlePosition())
+            }
         }
         observeEvent<ReadAloudBufferProgress>(EventBus.TTS_BUFFER_PROGRESS) {
             enqueueParagraphBufferProgress(it)
@@ -1183,6 +1193,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun resetParagraphCache() {
         clearPendingBufferProgress()
         cachedChapterIndex = -1
+        cachedTextChapter = null
         cachedParagraphs = emptyList()
         lastParagraphIndex = -1
         lastProgress = -1
@@ -1195,6 +1206,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         uiState = uiState.copy(
             chapterTitle = message,
             subtitle = message,
+            subtitleOffset = 0,
             paragraphs = emptyList(),
             currentParagraphIndex = 0,
             progressMax = 0,

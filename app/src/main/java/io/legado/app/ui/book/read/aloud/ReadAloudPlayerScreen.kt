@@ -11,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -118,17 +120,13 @@ internal enum class ReadAloudPlayerPage {
     TEXT,
 }
 
-internal data class ReadAloudParagraphUi(
-    val range: IntRange,
-    val text: String,
-)
-
 internal data class ReadAloudPlayerUiState(
     val bookName: String = "阅读NG",
     val bookAuthor: String = "",
     val bookUrl: String = "",
     val chapterTitle: String = "正在准备朗读",
     val subtitle: String = "正在准备朗读…",
+    val subtitleOffset: Int = 0,
     val coverPath: String? = null,
     val sourceOrigin: String? = null,
     val page: ReadAloudPlayerPage = ReadAloudPlayerPage.COVER,
@@ -778,22 +776,55 @@ private fun PlayerCoverInfoCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = state.subtitle,
-                    color = Color(NgTheme.colors.onSurface).copy(alpha = 0.92f),
-                    fontSize = 17.sp,
-                    lineHeight = 25.sp,
-                    textAlign = TextAlign.Center,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            FollowingSubtitleText(
+                text = state.subtitle,
+                offset = state.subtitleOffset,
+                playing = state.isPlaying,
+                color = Color(NgTheme.colors.onSurface).copy(alpha = 0.92f),
+                style = TextStyle(fontSize = 17.sp, lineHeight = 25.sp, textAlign = TextAlign.Center),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
+    }
+}
+
+/** The whole subtitle remains present and scrollable, including in the compact cover card. */
+@Composable
+internal fun FollowingSubtitleText(
+    text: String,
+    offset: Int,
+    color: Color,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    playing: Boolean = false,
+) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val resolvedStyle = LocalTextStyle.current.merge(style)
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val width = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val height = with(density) { maxHeight.roundToPx() }
+        val layout = remember(text, width, resolvedStyle, density.density, density.fontScale) {
+            measurer.measure(text, style = resolvedStyle, constraints = Constraints(maxWidth = width))
+        }
+        val line = if (text.isEmpty()) 0 else layout.getLineForOffset(offset.coerceIn(0, text.lastIndex))
+        val target = if (layout.lineCount == 0) 0 else readAloudSubtitleScrollOffset(
+            layout.size.height, height,
+            layout.getLineTop(line).roundToInt(),
+            layout.getLineBottom(line).roundToInt(),
+        )
+        LaunchedEffect(text, target, scrollState.maxValue, playing) {
+            if (scrollState.maxValue != Int.MAX_VALUE) {
+                scrollState.animateScrollTo(target.coerceIn(0, scrollState.maxValue))
             }
         }
+        Text(
+            text = text,
+            modifier = Modifier.fillMaxWidth().verticalScroll(scrollState),
+            color = color,
+            style = resolvedStyle,
+        )
     }
 }
 
@@ -815,7 +846,7 @@ private fun PlayerProgress(
 }
 
 @Composable
-private fun PlayerTextScene(
+internal fun PlayerTextScene(
     state: ReadAloudPlayerUiState,
     artwork: ImageBitmap?,
     listState: LazyListState,
@@ -840,35 +871,35 @@ private fun PlayerTextScene(
     val currentIndex = state.currentParagraphIndex.takeIf {
         it in state.paragraphs.indices
     }
-    val scrollTarget = remember(
-        state.paragraphs,
-        currentIndex,
-        textViewportSize,
-        density.density,
-        density.fontScale,
-        activeParagraphStyle,
-        inactiveParagraphStyle,
+    val horizontalPadding = with(density) { 2 * 22.dp.roundToPx() }
+    val verticalPadding = with(density) { 2 * 24.dp.roundToPx() }
+    val paragraphSpacing = with(density) { 24.dp.roundToPx() }
+    val textWidth = (textViewportSize.width - horizontalPadding).coerceAtLeast(1)
+    val usableHeight = (textViewportSize.height - verticalPadding).coerceAtLeast(1)
+    val activeLayout = remember(
+        state.paragraphs, currentIndex, textViewportSize, density.density, density.fontScale, activeParagraphStyle,
     ) {
-        if (currentIndex == null || textViewportSize == IntSize.Zero) {
-            null
-        } else {
-            val horizontalPadding = with(density) { 44.dp.roundToPx() }
-            val verticalPadding = with(density) { 48.dp.roundToPx() }
-            val paragraphSpacing = with(density) { 24.dp.roundToPx() }
-            val textWidth = (textViewportSize.width - horizontalPadding).coerceAtLeast(1)
-            val usableHeight = (textViewportSize.height - verticalPadding).coerceAtLeast(1)
-            fun paragraphHeight(index: Int, style: TextStyle): Int =
-                textMeasurer.measure(
+        if (currentIndex == null || textViewportSize == IntSize.Zero) null else textMeasurer.measure(
+            text = state.paragraphs[currentIndex].text,
+            style = activeParagraphStyle,
+            constraints = Constraints(maxWidth = textWidth),
+        )
+    }
+    // Short paragraphs retain the existing lyrics-style context above the active paragraph.
+    val shortTarget = remember(
+        state.paragraphs, currentIndex, activeLayout, usableHeight, textWidth,
+        paragraphSpacing, inactiveParagraphStyle, density.density, density.fontScale,
+    ) {
+        if (currentIndex == null || activeLayout == null) null else {
+            var target = currentIndex
+            var occupiedHeight = activeLayout.size.height
+            for (index in currentIndex - 1 downTo (currentIndex - 2).coerceAtLeast(0)) {
+                val height = textMeasurer.measure(
                     text = state.paragraphs[index].text,
-                    style = style,
+                    style = inactiveParagraphStyle,
                     constraints = Constraints(maxWidth = textWidth),
                 ).size.height
-
-            var target = currentIndex
-            var occupiedHeight = paragraphHeight(currentIndex, activeParagraphStyle)
-            for (index in currentIndex - 1 downTo (currentIndex - 2).coerceAtLeast(0)) {
-                val nextHeight = occupiedHeight + paragraphSpacing +
-                    paragraphHeight(index, inactiveParagraphStyle)
+                val nextHeight = occupiedHeight + paragraphSpacing + height
                 if (nextHeight > usableHeight) break
                 occupiedHeight = nextHeight
                 target = index
@@ -876,9 +907,19 @@ private fun PlayerTextScene(
             target
         }
     }
-    LaunchedEffect(state.paragraphs, currentIndex, scrollTarget) {
+    // A paragraph taller than the viewport advances only as its estimated spoken line reaches the lower edge.
+    val scrollTarget = if (currentIndex != null && activeLayout != null && activeLayout.size.height > usableHeight) {
+        val text = state.paragraphs[currentIndex].text
+        val line = activeLayout.getLineForOffset(state.subtitleOffset.coerceIn(0, text.lastIndex.coerceAtLeast(0)))
+        currentIndex to readAloudSubtitleScrollOffset(
+            activeLayout.size.height, usableHeight,
+            activeLayout.getLineTop(line).roundToInt(),
+            activeLayout.getLineBottom(line).roundToInt(),
+        )
+    } else shortTarget?.let { it to 0 }
+    LaunchedEffect(state.paragraphs, currentIndex, scrollTarget, state.isPlaying) {
         if (scrollTarget != null) {
-            listState.animateScrollToItem(scrollTarget)
+            listState.animateScrollToItem(scrollTarget.first, scrollTarget.second)
         }
     }
     Column(modifier = modifier.fillMaxSize()) {
