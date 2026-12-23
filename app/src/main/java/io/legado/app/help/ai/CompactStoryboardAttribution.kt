@@ -18,7 +18,10 @@ internal class CompactStoryboardAttribution(
         }
     }
 
-    fun resolve(reply: BasicStoryboardProtocol.Reply): CompactStoryboardProtocol.Result {
+    fun resolve(
+        reply: BasicStoryboardProtocol.Reply,
+        bindKnownGuestNames: Boolean = false,
+    ): CompactStoryboardProtocol.Result {
         val newRoles = linkedMapOf<Int, CompactStoryboardProtocol.Role>()
         val numbers = mutableMapOf<Pair<String, Boolean>, Int>()
         val assignments = reply.voices.mapIndexed { index, voice ->
@@ -27,7 +30,7 @@ internal class CompactStoryboardAttribution(
                 BasicStoryboardProtocol.DEFAULT_SPEAKER -> 0
                 BasicStoryboardProtocol.MALE_SPEAKER -> CompactStoryboardProtocol.ANONYMOUS_MALE
                 BasicStoryboardProtocol.FEMALE_SPEAKER -> CompactStoryboardProtocol.ANONYMOUS_FEMALE
-                else -> registered[key(voice.speaker)]?.takeUnless { voice.guest }
+                else -> registered[key(voice.speaker)]?.takeUnless { voice.guest && !bindKnownGuestNames }
                     ?: numbers.getOrPut(key(voice.speaker) to voice.guest) {
                         val id = roster.size + newRoles.size + 1
                         newRoles[id] = CompactStoryboardProtocol.Role(voice.speaker, "", false, voice.guest)
@@ -47,10 +50,11 @@ internal class CompactStoryboardAttribution(
     fun resolveProfiles(
         reply: BasicStoryboardProtocol.Reply,
         result: CompactStoryboardProtocol.Result,
+        includeGuestProfiles: Boolean = false,
     ): Map<Int, SpeakerProfile> {
         return reply.profiles.entries.groupBy(
             { result.assignments[it.key - 1].roleNumber }, { it.value }
-        ).filterKeys { it > 0 && result.roles[it]?.isGuest != true }.mapValues { (_, hints) ->
+        ).filterKeys { it > 0 && (includeGuestProfiles || result.roles[it]?.isGuest != true) }.mapValues { (_, hints) ->
             // 同一角色的别名可以指向同一个编号。冲突字段留空，不再从引文猜测性别或年龄。
             val genders = hints.mapNotNull { it.gender }
             val code = genders.map { it.value }.distinct().singleOrNull()

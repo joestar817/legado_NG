@@ -30,141 +30,6 @@ class AiTtsStoryboardHelperTest {
     }
 
     @Test
-    fun truncatedHalfIsSplitAgainWithoutRepeatingSuccessfulBatches() = runBlocking {
-        val units = List(7) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
-        val batchSizes = mutableListOf<Int>()
-        val failedBatchSizes = mutableListOf<Int>()
-
-        val assignments = AiTtsStoryboardHelper.requestStoryboardUnitBatches(
-            units,
-            onSplit = { count, _ -> failedBatchSizes += count }
-        ) { batch ->
-            batchSizes += batch.size
-            if (batch.size > 3) throw AiTtsStoryboardHelper.StoryboardOutputTruncatedException()
-            batch.map { AiTtsStoryboardHelper.ModelUnitResult(unitId = it.unitId) }
-        }
-
-        assertEquals(listOf(7, 4, 2, 2, 3), batchSizes)
-        assertEquals(listOf(7, 4), failedBatchSizes)
-        assertEquals(units.map { it.unitId }, assignments.map { it.unitId })
-    }
-
-    @Test
-    fun persistentlyTruncatedOutputStopsAtTheRetryLimit() {
-        val units = List(8) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
-        val batchSizes = mutableListOf<Int>()
-
-        assertThrows(AiTtsStoryboardHelper.StoryboardOutputTruncatedException::class.java) {
-            runBlocking {
-                AiTtsStoryboardHelper.requestStoryboardUnitBatches(units, onSplit = { _, _ -> }) { batch ->
-                    batchSizes += batch.size
-                    throw AiTtsStoryboardHelper.StoryboardOutputTruncatedException()
-                }
-            }
-        }
-
-        assertEquals(listOf(8, 4, 2), batchSizes)
-    }
-
-    @Test
-    fun modelIgnoringReasoningOffIsNotRetriedAsSmallerBatches() {
-        var attempts = 0
-        val units = List(4) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
-        assertThrows(AiReasoningNotDisabledException::class.java) {
-            runBlocking {
-                AiTtsStoryboardHelper.requestStoryboardUnitBatches(units, onSplit = { _, _ -> }) {
-                    attempts++
-                    throw AiReasoningNotDisabledException()
-                }
-            }
-        }
-        assertEquals(1, attempts)
-    }
-
-    @Test
-    fun invalidJsonKeepsTheSingleSplitRetry() {
-        val units = List(8) { AiTtsStoryboardHelper.CandidateUnit(unitId = "u$it") }
-        val batchSizes = mutableListOf<Int>()
-        val invalidJson = com.google.gson.JsonSyntaxException("fixture invalid JSON")
-
-        val error = assertThrows(com.google.gson.JsonSyntaxException::class.java) {
-            runBlocking {
-                AiTtsStoryboardHelper.requestStoryboardUnitBatches(units, onSplit = { _, _ -> }) { batch ->
-                    batchSizes += batch.size
-                    throw invalidJson
-                }
-            }
-        }
-
-        assertEquals(invalidJson, error)
-        assertEquals(listOf(8, 4), batchSizes)
-    }
-
-    @Test
-    fun fallbackRequestCombinesOnlyWhenActorGuidanceIsOff() {
-        assertTrue(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("style_tags", "emotion")))
-        assertFalse(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("scene_context")))
-        assertFalse(AiTtsStoryboardHelper.shouldCombineFallbackRequest(listOf("performance_instruction")))
-    }
-
-    @Test
-    fun combinedFallbackResponseValidatesScenesAndUnitsTogether() {
-        val paragraphs = listOf(
-            AiTtsStoryboardHelper.ContextParagraph(0, "陈升走进车棚。"),
-            AiTtsStoryboardHelper.ContextParagraph(1, "“你来了？”")
-        )
-        val units = listOf(
-            AiTtsStoryboardHelper.CandidateUnit(
-                unitId = "u1",
-                ranges = listOf(AiTtsStoryboardHelper.TextRange(paragraphIndex = 1)),
-                textPreview = "“你来了？”"
-            )
-        )
-        val raw = """
-            {
-              "scenes": [{
-                "sceneId": "scene_1",
-                "title": "陈升走进车棚",
-                "startParagraphIndex": 0,
-                "endParagraphIndex": 1
-              }],
-              "units": [{
-                "unitId": "u1",
-                "roleType": "character",
-                "characterName": "",
-                "characterId": 0,
-                "castRoleId": 0,
-                "speakerGender": "unknown",
-                "identityType": "guest",
-                "nameType": "generic_label",
-                "identityEvidence": "contextual",
-                "genderEvidence": "unknown",
-                "mergeCastRoleIds": [],
-                "status": "unknown",
-                "confidence": 0.8,
-                "evidence": "场景人物开口",
-                "performanceContext": [],
-                "performanceInstruction": "",
-                "styleConcepts": [],
-                "emotion": null,
-                "emotionIntensity": null,
-                "expressiveConfidence": null
-              }],
-              "newCharacters": []
-            }
-        """.trimIndent()
-
-        val (scenes, assignments) = AiTtsStoryboardHelper.parseAndValidateCombinedForTest(
-            raw = raw,
-            paragraphs = paragraphs,
-            targetUnits = units
-        )
-
-        assertEquals("陈升走进车棚", scenes.single().title)
-        assertEquals("u1", assignments.single().unitId)
-    }
-
-    @Test
     fun cacheIdentityDoesNotDependOnMutableCharacterProfiles() {
         val key = AiTtsStoryboardHelper.storyboardCacheKeyForTest(
             book = Book(bookUrl = "book-url", name = "Book", author = "Author"),
@@ -207,27 +72,6 @@ class AiTtsStoryboardHelperTest {
     }
 
     @Test
-    fun semanticSceneTitlesAreValidatedAndKept() {
-        val paragraphs = listOf(
-            AiTtsStoryboardHelper.ContextParagraph(0, "陈升推车走进车棚。"),
-            AiTtsStoryboardHelper.ContextParagraph(1, "沈言卿站在车棚门口。"),
-            AiTtsStoryboardHelper.ContextParagraph(2, "回家后，陈升向妈妈撒娇。")
-        )
-
-        val scenes = AiTtsStoryboardHelper.parseAndValidateScenesForTest(
-            raw = """
-                {"scenes":[
-                  {"sceneId":"scene_1","title":"陈升与沈言卿在车棚","startParagraphIndex":0,"endParagraphIndex":1},
-                  {"sceneId":"scene_2","title":"陈升向妈妈撒娇","startParagraphIndex":2,"endParagraphIndex":2}
-                ]}
-            """.trimIndent(),
-            paragraphs = paragraphs
-        )
-
-        assertEquals(listOf("陈升与沈言卿在车棚", "陈升向妈妈撒娇"), scenes.map { it.title })
-    }
-
-    @Test
     fun narratedQuoteReferencesAreNotHintedAsDialogue() {
         val recalled = "那句“靠你了”总往她心窝子钻，钻得她暖暖热热。"
         val summarized = "电话里，沈言卿娇憨甜脆地说了好长一串“很想”。"
@@ -240,8 +84,6 @@ class AiTtsStoryboardHelperTest {
         assertEquals("character", quoteHint(direct))
         assertEquals("character", quoteHint(colonDialogue))
         assertEquals("thought", quoteHint(thought))
-        assertEquals("narrator", AiTtsStoryboardHelper.routedRoleType("narrator", "character"))
-        assertEquals("character", AiTtsStoryboardHelper.routedRoleType("character", "character"))
     }
 
     @Test
@@ -288,15 +130,6 @@ class AiTtsStoryboardHelperTest {
 
         assertEquals(listOf("scene_context", "performance_instruction"), capabilities)
         assertEquals(
-            listOf(
-                "skills/tts_storyboard/modules/protocol.md",
-                "skills/tts_storyboard/modules/base-routing.md",
-                "skills/tts_storyboard/modules/scene-context.md",
-                "skills/tts_storyboard/modules/performance-instruction.md"
-            ),
-            AiTtsStoryboardHelper.storyboardSkillAssets(capabilities)
-        )
-        assertEquals(
             listOf("scene_context"),
             AiTtsStoryboardHelper.resolveStoryboardSkillCapabilities(
                 declaredCapabilities = setOf("scene_context")
@@ -312,6 +145,8 @@ class AiTtsStoryboardHelperTest {
 
     @Test
     fun performanceInstructionIsShortAndProviderNeutral() {
+        assertEquals("追问", AiTtsStoryboardHelper.sanitizePerformanceInstruction("追问", "什么道理？", true))
+        assertEquals("", AiTtsStoryboardHelper.sanitizePerformanceInstruction("……", "什么道理？", true))
         assertEquals(
             "刚哭过，开口迟疑，后半句逐渐变轻",
             AiTtsStoryboardHelper.sanitizePerformanceInstruction(
@@ -336,59 +171,6 @@ class AiTtsStoryboardHelperTest {
                 enabled = false
             )
         )
-    }
-
-    @Test
-    fun basicModeAcceptsStableExpressiveShapeAndClearsUnsupportedFields() {
-        val raw = """
-            {
-              "units": [
-                {
-                  "unitId": "u1",
-                  "roleType": "character",
-                  "characterName": "",
-                  "characterId": 0,
-                  "castRoleId": 0,
-                  "speakerGender": "unknown",
-                  "identityType": "guest",
-                  "nameType": "generic_label",
-                  "identityEvidence": "contextual",
-                  "genderEvidence": "unknown",
-                  "mergeCastRoleIds": [],
-                  "status": "unknown",
-                  "confidence": 0.8,
-                  "evidence": "场景路人开口",
-                  "performanceContext": ["不应透传"],
-                  "performanceInstruction": "不应透传",
-                  "styleConcepts": ["不应透传"],
-                  "emotion": "愤怒",
-                  "emotionIntensity": 0.9,
-                  "expressiveConfidence": 0.9
-                }
-              ],
-              "newCharacters": []
-            }
-        """.trimIndent()
-
-        val unit = AiTtsStoryboardHelper.parseAndValidateForTest(
-            raw = raw,
-            targetUnits = listOf(
-                AiTtsStoryboardHelper.CandidateUnit(
-                    unitId = "u1",
-                    roleHint = "character",
-                    textPreview = "你好。"
-                )
-            ),
-            capabilities = emptyList(),
-            allowNewCharacters = false
-        ).single()
-
-        assertEquals(emptyList<String>(), unit.performanceContext)
-        assertEquals("", unit.performanceInstruction)
-        assertEquals(emptyList<String>(), unit.styleConcepts)
-        assertEquals(null, unit.emotion)
-        assertEquals(null, unit.emotionIntensity)
-        assertEquals(null, unit.expressiveConfidence)
     }
 
     @Test
@@ -459,15 +241,12 @@ class AiTtsStoryboardHelperTest {
     @Test
     fun explicitNicknameAssignmentKeepsAliasAndCreatesFormalIdentityLink() {
         val character = BookCharacter(id = 8L, name = "沈言卿")
-        val assignment = AiTtsStoryboardHelper.parseAndValidateForTest(
-            raw = explicitAliasResponse(characterId = 8L),
-            targetUnits = listOf(
-                AiTtsStoryboardHelper.CandidateUnit(unitId = "u1", textPreview = "你好。")
-            ),
-            capabilities = emptyList(),
-            allowNewCharacters = false,
-            knownCharacters = listOf(character)
-        ).single()
+        val assignment = AiTtsStoryboardHelper.ModelUnitResult(
+            unitId = "u1", roleType = "character", characterName = "青青子衿", characterId = 8L,
+            identityType = StoryboardSegment.IdentityType.FORMAL_CHARACTER, nameType = StoryboardSegment.NameType.ALIAS,
+            identityEvidence = StoryboardSegment.Evidence.EXPLICIT, confidence = 0.95f,
+            evidence = "正文明确说明青青子衿是沈言卿",
+        )
 
         assertEquals("青青子衿", assignment.characterName)
         val link = AiTtsStoryboardHelper.identityLinksFromAssignments(
@@ -524,34 +303,6 @@ class AiTtsStoryboardHelperTest {
 
         assertTrue(links.isEmpty())
     }
-
-    private fun explicitAliasResponse(characterId: Long): String = """
-        {
-          "units": [{
-            "unitId": "u1",
-            "roleType": "character",
-            "characterName": "青青子衿",
-            "characterId": $characterId,
-            "castRoleId": 0,
-            "speakerGender": "female",
-            "identityType": "formal_character",
-            "nameType": "alias",
-            "identityEvidence": "explicit",
-            "genderEvidence": "unknown",
-            "mergeCastRoleIds": [],
-            "status": "assigned",
-            "confidence": 0.95,
-            "evidence": "正文明确说明青青子衿是沈言卿",
-            "performanceContext": [],
-            "performanceInstruction": "",
-            "styleConcepts": [],
-            "emotion": null,
-            "emotionIntensity": null,
-            "expressiveConfidence": null
-          }],
-          "newCharacters": []
-        }
-    """.trimIndent()
 
     private fun quoteHint(text: String): String {
         val start = text.indexOf('“')

@@ -1,9 +1,6 @@
 package io.legado.app.help.ai
 
 import android.util.Log
-import com.google.gson.JsonElement
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.google.gson.annotations.SerializedName
 import io.legado.app.BuildConfig
 import io.legado.app.R
@@ -51,21 +48,6 @@ import kotlin.coroutines.cancellation.CancellationException
 
 object AiTtsStoryboardHelper {
 
-    private const val PROTOCOL_SKILL_ASSET = "skills/tts_storyboard/modules/protocol.md"
-    private const val BASE_ROUTING_SKILL_ASSET = "skills/tts_storyboard/modules/base-routing.md"
-    private const val SCENE_CONTEXT_SKILL_ASSET = "skills/tts_storyboard/modules/scene-context.md"
-    private const val PERFORMANCE_INSTRUCTION_SKILL_ASSET =
-        "skills/tts_storyboard/modules/performance-instruction.md"
-    private const val STYLE_TAGS_SKILL_ASSET = "skills/tts_storyboard/modules/style-tags.md"
-    private const val EMOTION_SKILL_ASSET = "skills/tts_storyboard/modules/emotion.md"
-    private const val PERFORMANCE_SCENES_SKILL_ASSET = "skills/tts_storyboard/modes/performance-scenes.md"
-    private const val COMBINED_FALLBACK_SKILL_ASSET = "skills/tts_storyboard/modes/fallback-combined.md"
-    private const val BASIC_ROUTING_SKILL_ASSET = "skills/tts_storyboard/modes/compact-basic.md"
-    private const val COMPACT_EXPRESSIONS_SKILL_ASSET = "skills/tts_storyboard/modes/compact-expressions.md"
-    private const val COMPACT_SCENES_SKILL_ASSET = "skills/tts_storyboard/modes/compact-scenes.md"
-    private const val ENGLISH_ROUTING_SKILL_ASSET = "skills/tts_storyboard/modes/compact-basic-en.md"
-    private const val ENGLISH_EXPRESSIONS_SKILL_ASSET = "skills/tts_storyboard/modes/compact-expressions-en.md"
-    private const val ENGLISH_SCENES_SKILL_ASSET = "skills/tts_storyboard/modes/compact-scenes-en.md"
     private const val BASIC_ROUTING_REVISION = "explicit-source-v1"
     private const val EXPRESSIVE_ROUTING_REVISION = "explicit-source-expressions-v1"
     private const val SCENE_ROUTING_REVISION = "explicit-source-scenes-v1"
@@ -75,7 +57,6 @@ object AiTtsStoryboardHelper {
     private const val IDENTITY_CACHE_VERSION = 2
     private const val EXPRESSIVE_CACHE_VERSION = 2
     private const val MEMORY_CACHE_TTL = 5 * 60 * 1000L
-    private const val MAX_UNIT_SPLIT_DEPTH = 2
     private object StoryboardMode {
         const val BASIC = "basic"
         const val PERFORMANCE = "performance"
@@ -130,44 +111,10 @@ object AiTtsStoryboardHelper {
     private val narratedQuoteShortCues = listOf(
         "一句", "一声", "一串", "几个字", "两个字", "三个字", "四个字", "五个字"
     )
-    private val textLeakKeys = setOf(
-        "text", "input", "content", "sourceText", "source_text", "output", "ranges", "start", "end"
-    )
-    private val baseUnitKeys = setOf(
-        "unitId", "roleType", "characterName", "characterId", "castRoleId", "speakerGender",
-        "identityType", "nameType", "identityEvidence", "genderEvidence", "mergeCastRoleIds",
-        "status", "confidence", "evidence", "performanceContext", "performanceInstruction",
-        "styleConcepts", "emotion", "emotionIntensity", "expressiveConfidence"
-    )
-    private val sceneKeys = setOf("sceneId", "title", "startParagraphIndex", "endParagraphIndex")
-    private val rootKeys = setOf("units", "newCharacters")
-    private val roleTypes = setOf("narrator", "character", "thought", "other")
-    private val statuses = setOf("assigned", "unknown")
     private val speakerGenders = setOf(
         StoryboardSegment.SpeakerGender.MALE,
         StoryboardSegment.SpeakerGender.FEMALE,
         StoryboardSegment.SpeakerGender.UNKNOWN
-    )
-    private val identityTypes = setOf(
-        StoryboardSegment.IdentityType.NONE,
-        StoryboardSegment.IdentityType.FORMAL_CHARACTER,
-        StoryboardSegment.IdentityType.CAST_ROLE,
-        StoryboardSegment.IdentityType.STABLE_CANDIDATE,
-        StoryboardSegment.IdentityType.PENDING,
-        StoryboardSegment.IdentityType.GUEST
-    )
-    private val nameTypes = setOf(
-        StoryboardSegment.NameType.PROPER_NAME,
-        StoryboardSegment.NameType.ALIAS,
-        StoryboardSegment.NameType.UNIQUE_TITLE,
-        StoryboardSegment.NameType.GENERIC_LABEL,
-        StoryboardSegment.NameType.UNKNOWN
-    )
-    private val evidenceLevels = setOf(
-        StoryboardSegment.Evidence.EXPLICIT,
-        StoryboardSegment.Evidence.CONTEXTUAL,
-        StoryboardSegment.Evidence.INFERRED,
-        StoryboardSegment.Evidence.UNKNOWN
     )
     private val cacheMutex = Mutex()
     private val memoryCache = linkedMapOf<String, MemoryCacheEntry>()
@@ -286,10 +233,8 @@ object AiTtsStoryboardHelper {
                 } else null
                 if (cached == null || timeline != null) onColdRequest()
                 val cache = cached ?: run {
-                    val identity = loadIdentityCache(request)
-                    val generated = generate(request, identity?.storyboard?.scenes.orEmpty())
-                    val result = if (identity == null || request.usesCompactScenes()) generated.cache
-                    else mergeIdentityLayer(identity, generated.cache, request.routingRevision != null)
+                    val generated = generate(request)
+                    val result = generated.cache
                     if (generated.cacheable) cacheMutex.withLock {
                         memoryCache[request.cacheKey] = MemoryCacheEntry(
                             cache = result,
@@ -652,7 +597,11 @@ object AiTtsStoryboardHelper {
             )
         }
         if (includePayload) {
-            data["payload"] = request.toPayload(request.units)
+            val previous = if (BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)) {
+                BasicStoryboardProtocol.previousTail(readCachedBasicChapter(request, 1))
+            } else ""
+            val (system, user) = unifiedPrompt(request, previous)
+            data["payload"] = mapOf("protocol" to "unified-lines-v1", "system" to system, "user" to user)
         }
         return data
     }
@@ -687,22 +636,16 @@ object AiTtsStoryboardHelper {
 
     private suspend fun generate(
         request: StoryboardRequest,
-        cachedScenes: List<SceneRange>
     ): GenerateResult {
         // 分镜、声龄与缓存键必须使用同一次选择，生成期间可能切换模型。
         val selection = checkNotNull(request.selection) { appCtx.getString(R.string.ai_read_aloud_reasoning_select_model_first) }
-        val reusableScenes = cachedScenes.takeIf { request.acceptsSceneRanges(it) }.orEmpty()
-        val prepared = if (request.routingRevision != null) {
-            requestSourceRouting(request, selection, reusableScenes)
-        } else {
-            requestExpressiveRouting(request, selection, reusableScenes)
-        }
+        val prepared = requestUnifiedRouting(request, selection)
         val preparedRequest = prepared.request
-        val identityLinks = identityLinksFromAssignments(
+        val identityLinks = (identityLinksFromAssignments(
             assignments = prepared.assignments,
             characters = preparedRequest.characters,
             castRoles = preparedRequest.castRoles
-        )
+        ) + prepared.identityLinks).distinctBy { Triple(it.aliasName, it.characterId, it.castRoleId) }
         return GenerateResult(
             cache = StoryboardCache(
                 cacheVersion = CACHE_VERSION,
@@ -731,167 +674,104 @@ object AiTtsStoryboardHelper {
         )
     }
 
-    private suspend fun requestExpressiveRouting(
+    /** Keep existing cache keys: complete legacy actor storyboards remain playable. */
+    private suspend fun requestUnifiedRouting(
         request: StoryboardRequest,
         selection: AiModelSelection,
-        reusableScenes: List<SceneRange>,
     ): PreparedModelResult {
-        return if (reusableScenes.isNotEmpty()) {
-            val preparedRequest = request.withNaturalScenes(reusableScenes)
-            PreparedModelResult(
-                request = preparedRequest,
-                assignments = requestModelUnits(
-                    request = preparedRequest,
-                    selection = selection,
-                    systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    targetUnits = preparedRequest.units
-                )
-            )
-        } else if (request.combineSceneAndRouting) {
-            runCatching {
-                requestCombinedScenesAndUnits(request, selection)
-            }.getOrElse { error ->
-                if (error is CancellationException || error is AiReasoningNotDisabledException) throw error
-                io.legado.app.constant.AppLog.put(
-                    "基础分镜合并请求无效，已回退到分步生成\n${error.localizedMessage}",
-                    error
-                )
-                val preparedRequest = request.withNaturalScenes(selection)
-                PreparedModelResult(
-                    request = preparedRequest,
-                    assignments = requestModelUnits(
-                        request = preparedRequest,
-                        selection = selection,
-                        systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                        targetUnits = preparedRequest.units
-                    )
-                )
-            }
-        } else {
-            val preparedRequest = request.withNaturalScenes(selection)
-            PreparedModelResult(
-                request = preparedRequest,
-                assignments = requestModelUnits(
-                    request = preparedRequest,
-                    selection = selection,
-                    systemPrompt = readSkillPrompt(preparedRequest.storyboardCapabilities),
-                    targetUnits = preparedRequest.units
-                )
-            )
-        }
-    }
-
-    private suspend fun requestSourceRouting(
-        request: StoryboardRequest,
-        selection: AiModelSelection,
-        cachedScenes: List<SceneRange>,
-    ): PreparedModelResult {
-        val scenes = cachedScenes.ifEmpty {
-            fallbackSceneRanges(request.paragraphs).map { it.copy(sceneId = LOCAL_SCENE_ID_PREFIX + it.sceneId) }
-        }
-        val characters = request.characters.map { it.toKnownCharacter() }
-        val castRoles = request.castRoles.map { it.toKnownCastRole() }
-        val formalActors = characters.map { BasicStoryboardSource.Actor(it.name, it.aliases) }
-        val castActors = castRoles.map { BasicStoryboardSource.Actor(it.name, it.aliases) }
-        val roster = formalActors + castActors
-        val prepared = request.withNaturalScenes(scenes)
-        if (prepared.units.isEmpty()) return PreparedModelResult(prepared, emptyList())
-        val attribution = CompactStoryboardAttribution(roster, ChineseUtils::t2s)
-        val english = request.englishSource
-        val previous = if (BasicStoryboardProtocol.needsPreviousChapter(prepared.paragraphs, prepared.units)) {
+        val previous = if (BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)) {
             readBasicPreviousTail(request)
         } else ""
-        val includeScenes = request.usesCompactScenes()
-        val chapterNames = if (english) StoryboardEnglishSpeechEvidence.chapterNames(
-            prepared.paragraphs, roster,
-            characters.flatMap { listOf(it.name) + it.aliases } +
-                BookTtsCastingCoordinator.protectedStoryboardAliasNames(request.book),
-        ) else null
-        val namePairs = chapterNames?.candidates.orEmpty()
-        val chapter = BasicStoryboardProtocol.chapterSource(
-            prepared.paragraphs, prepared.units,
-            english = english,
-            numberParagraphs = includeScenes,
-        )
-        val includeExpressions = TtsEngineCapability.STYLE_TAGS in request.storyboardCapabilities ||
-            TtsEngineCapability.EMOTION in request.storyboardCapabilities
-        val expressionPrompt = when {
-            includeExpressions -> readAssetPrompt(if (english) ENGLISH_EXPRESSIONS_SKILL_ASSET else COMPACT_EXPRESSIONS_SKILL_ASSET)
-            else -> ""
-        }
-        val scenePrompt = if (includeScenes) {
-            readAssetPrompt(if (english) ENGLISH_SCENES_SKILL_ASSET else COMPACT_SCENES_SKILL_ASSET)
-        } else ""
-        val pinnedActors = request.castRoles.zip(castActors).mapNotNull { (role, actor) ->
-            actor.takeIf { role.isPinnedInRoster() }
-        }
-        val promptRoster = if (!english && BookTtsAutomationConfig.stagedVoicesEnabled(
-                BookCharacterProfile.workKey(request.book.name, request.book.author)
-            )) roster.distinctBy { it.name } else formalActors + pinnedActors
-        val userPrompt = BasicStoryboardProtocol.userPrompt(
-            book = request.book.name,
-            chapterTitle = request.chapterTitle,
-            capabilities = request.storyboardCapabilities.joinToString(","),
-            castJson = GSON.toJson(promptRoster.mapIndexed { index, role -> listOf(index + 1, role.name, role.aliases) }),
-            unitCount = prepared.units.size,
-            previous = previous,
-            chapter = chapter,
-            english = english,
-            englishNamePairsJson = if (namePairs.isEmpty()) "" else GSON.toJson(
-                namePairs.mapIndexed { i, pair -> listOf(i + 1, pair.title, pair.fullName) },
-            ),
-        )
-        val raw = selection.requestStoryboardText(
-            logSource = when {
-                includeScenes -> "AI听书 · 场景与对白"
-                includeExpressions -> "AI听书 · 对白与演绎"
-                else -> "AI听书 · 基础分镜"
-            },
-            messages = listOf(
-                AiMessage(
-                    AiMessage.Role.SYSTEM,
-                    BasicStoryboardProtocol.systemPrompt(
-                        readAssetPrompt(if (english) ENGLISH_ROUTING_SKILL_ASSET else BASIC_ROUTING_SKILL_ASSET),
-                        previous.isNotEmpty(),
-                        chapter.windowed,
-                        expressionPrompt,
-                        dashDialogue = prepared.units.any { it.kind == "dash_dialogue" },
-                        english = english,
-                        checkEnglishNamePairs = namePairs.isNotEmpty(),
-                        scenePrompt = scenePrompt,
-                    ) + if (!english) "\n画面中的过去、童年、改名、转生都是同一个人。已知角色有明确对应时请一律用正名，不能标为临时角色。" else "",
+        val (system, user) = unifiedPrompt(request, previous)
+        suspend fun generateAndDecode(retry: String? = null): UnifiedStoryboardMapped {
+            val raw = selection.requestStoryboardText(
+                logSource = "AI听书 · 统一分镜",
+                messages = listOf(
+                    AiMessage(AiMessage.Role.SYSTEM, if (retry == null) system else
+                        "$system\n上一次分镜未通过结构校验：$retry。请按协议重新返回全部编号和场景。"),
+                    AiMessage(AiMessage.Role.USER, user),
                 ),
-                AiMessage(AiMessage.Role.USER, userPrompt),
-            ),
-            params = selection.storyboardUnitParams(prepared.units.size),
-        )
-        val reply = BasicStoryboardProtocol.parse(
-            raw, prepared.units.size, includeExpressions, english = english, englishNamePairCount = namePairs.size,
-            sceneParagraphCount = if (includeScenes) prepared.paragraphs.size else 0,
-            source = chapter,
-        )
-        val units = prepared.units + reply.thoughtUnits
-        val resolved = attribution.resolve(reply)
-        val routed = chapterNames?.applyTo(resolved, roster, reply.confirmedNamePairs) ?: resolved
-        val profiles = attribution.resolveProfiles(reply, routed)
-        val sceneContext = if (includeScenes) {
-            val names = roster + routed.roles.values.filterNot { it.isGuest }.map {
-                BasicStoryboardSource.Actor(it.name, emptyList())
-            }
-            CompactStoryboardScenes(prepared.paragraphs, units, names, english)
-        } else null
-        val naturalScenes = sceneContext?.ranges(reply.scenes, routed.assignments).orEmpty()
-        val finalRequest = if (naturalScenes.isEmpty() && reply.thoughtUnits.isEmpty()) prepared else {
-            prepared.copy(units = units).withNaturalScenes(naturalScenes.ifEmpty { scenes })
+                // The line protocol is not a JSON object; do not force provider JSON mode.
+                params = AiConfig.readAloudStoryboardParams(request.units.size).copy(jsonResponse = false),
+            )
+            return decodeUnifiedResponse(raw, request.paragraphs, request.units, request.characters, request.castRoles, request.storyboardCapabilities)
         }
-        return PreparedModelResult(
-            finalRequest,
-            compactModelUnits(routed, finalRequest, characters, castRoles, profiles, sceneContext),
-        )
+        val mapped = requestUnifiedWithRepair(onRepair = { message ->
+            AppLog.put("统一分镜结构无效，重试一次：$message")
+        }, request = ::generateAndDecode)
+        if (BuildConfig.DEBUG && mapped.optionalWarnings > 0) {
+            Log.d("Legado", "AI听书 统一分镜忽略可选无效项：" + mapped.optionalWarnings)
+        }
+        return PreparedModelResult(request.copy(units = mapped.units, scenes = mapped.scenes), mapped.assignments, mapped.identityLinks)
     }
 
-    private fun StoryboardRequest.usesCompactScenes(): Boolean =
-        routingRevision != null && TtsEngineCapability.SCENE_CONTEXT in storyboardCapabilities
+    private fun unifiedPrompt(request: StoryboardRequest, previous: String): Pair<String, String> {
+        val roster = (
+            request.characters.map { it.toKnownCharacter().let { card -> listOf(card.name, card.aliases) } } +
+                request.castRoles.map { it.toKnownCastRole().let { role -> listOf(role.name, role.aliases) } }
+            ).distinct()
+        val system = UnifiedStoryboardProtocol.systemPrompt(
+            readAssetPrompt("skills/tts_storyboard/modes/unified.md"), request.storyboardCapabilities, request.englishSource,
+        )
+        val user = UnifiedStoryboardProtocol.userPrompt(
+            request.book.name, request.chapterTitle, GSON.toJson(roster), request.paragraphs, request.units, previous,
+        )
+        return system to user
+    }
+
+    internal suspend fun <T> requestUnifiedWithRepair(onRepair: (String) -> Unit = {}, request: suspend (String?) -> T): T =
+        try { request(null) } catch (error: UnifiedStoryboardProtocol.Invalid) {
+            val message = error.localizedMessage ?: "结构无效"
+            onRepair(message)
+            request(message)
+        }
+
+    internal data class UnifiedStoryboardMapped(
+        val units: List<CandidateUnit>,
+        val scenes: List<SceneRange>,
+        val assignments: List<ModelUnitResult>,
+        val optionalWarnings: Int,
+        val identityLinks: List<StoryboardIdentityLink> = emptyList(),
+    )
+
+    /** The same production decoder is used by frozen real-response replay tests. */
+    internal fun decodeUnifiedResponse(
+        raw: String,
+        paragraphs: List<ContextParagraph>,
+        units: List<CandidateUnit>,
+        characters: List<BookCharacter> = emptyList(),
+        castRoles: List<BookTtsCastRole> = emptyList(),
+        capabilities: List<String> = UnifiedStoryboardProtocol.actorCapabilities,
+    ): UnifiedStoryboardMapped {
+        val decoded = UnifiedStoryboardProtocol.decode(raw, paragraphs, units, capabilities)
+        val knownCharacters = characters.map { it.toKnownCharacter() }
+        val knownCastRoles = castRoles.map { it.toKnownCastRole() }
+        val roster = knownCharacters.map { BasicStoryboardSource.Actor(it.name, it.aliases) } +
+            knownCastRoles.map { BasicStoryboardSource.Actor(it.name, it.aliases) }
+        val attribution = CompactStoryboardAttribution(roster, ChineseUtils::t2s)
+        val resolved = attribution.resolve(decoded.reply, bindKnownGuestNames = true)
+        val profiles = attribution.resolveProfiles(decoded.reply, resolved, includeGuestProfiles = true)
+        val allUnits = assignSceneIds(units + decoded.reply.thoughtUnits, decoded.scenes)
+        val assignments = compactModelUnits(
+            resolved, allUnits, capabilities,
+            decoded.scenes, knownCharacters, knownCastRoles, profiles,
+            actorInstructions = decoded.instructions,
+            unifiedExpressions = decoded.expressions,
+        )
+        val links = decoded.aliases.mapNotNull { hint ->
+            val nameKey = BookTtsCastingCoordinator.normalizeIdentityName(hint.speaker)
+            val aliasKey = BookTtsCastingCoordinator.normalizeIdentityName(hint.alias)
+            if (aliasKey.isBlank() || aliasKey == nameKey) return@mapNotNull null
+            val matchedCharacter = knownCharacters.singleOrNull { BookTtsCastingCoordinator.normalizeIdentityName(it.name) == nameKey }
+            val matchedCast = knownCastRoles.singleOrNull { BookTtsCastingCoordinator.normalizeIdentityName(it.name) == nameKey }
+            if (matchedCharacter == null && matchedCast == null || matchedCharacter != null && matchedCast != null) return@mapNotNull null
+            // Do not override an existing role or alias; the user can resolve genuinely conflicting names.
+            if (roster.any { actor -> (listOf(actor.name) + actor.aliases).any { BookTtsCastingCoordinator.normalizeIdentityName(it) == aliasKey } }) return@mapNotNull null
+            StoryboardIdentityLink(hint.alias, matchedCharacter?.characterId, matchedCast?.castRoleId, hint.evidence)
+        }.distinctBy { Triple(it.aliasName, it.characterId, it.castRoleId) }
+            .groupBy { BookTtsCastingCoordinator.normalizeIdentityName(it.aliasName) }.values.mapNotNull { it.singleOrNull() }
+        return UnifiedStoryboardMapped(allUnits, decoded.scenes, assignments, decoded.optionalWarnings, links)
+    }
 
     private suspend fun readBasicPreviousTail(request: StoryboardRequest): String = withContext(Dispatchers.IO) {
         BasicStoryboardProtocol.previousTail(readCachedBasicChapter(request, 1))
@@ -917,17 +797,20 @@ object AiTtsStoryboardHelper {
 
     private fun compactModelUnits(
         result: CompactStoryboardProtocol.Result,
-        request: StoryboardRequest,
+        units: List<CandidateUnit>,
+        capabilities: List<String>,
+        sceneRanges: List<SceneRange>,
         characters: List<KnownCharacter>,
         castRoles: List<KnownCastRole>,
         profiles: Map<Int, CompactStoryboardAttribution.SpeakerProfile> = emptyMap(),
-        sceneContext: CompactStoryboardScenes? = null,
+        actorInstructions: Map<Int, String> = emptyMap(),
+        unifiedExpressions: Map<Int, UnifiedStoryboardProtocol.Expressive> = emptyMap(),
     ): List<ModelUnitResult> {
-        val styles = TtsEngineCapability.STYLE_TAGS in request.storyboardCapabilities
-        val emotions = TtsEngineCapability.EMOTION in request.storyboardCapabilities
-        val scenes = if (sceneContext == null) emptyMap() else request.scenes.associateBy { it.sceneId }
+        val styles = TtsEngineCapability.STYLE_TAGS in capabilities
+        val emotions = TtsEngineCapability.EMOTION in capabilities
+        val scenes = sceneRanges.associateBy { it.sceneId }
         return result.assignments.map { assignment ->
-            val source = request.units[assignment.unitNumber - 1]
+            val source = units[assignment.unitNumber - 1]
             val number = assignment.roleNumber
             val roleType = when {
                 number == CompactStoryboardProtocol.NARRATOR -> "narrator"
@@ -990,170 +873,30 @@ object AiTtsStoryboardHelper {
                     else -> StoryboardSegment.Evidence.INFERRED
                 },
                 status = if (character != null || castRole != null) "assigned" else "unknown",
-                performanceContext = sceneContext?.context(source, scenes[source.sceneId], name, assignment.isThought)
-                    .orEmpty(),
-                styleConcepts = listOfNotNull(assignment.style.takeIf { styles && it.isNotBlank() }),
-                emotion = assignment.emotion.takeIf { emotions && it.isNotBlank() },
+                performanceContext = if (TtsEngineCapability.SCENE_CONTEXT in capabilities) {
+                    sanitizePerformanceContext(
+                        listOfNotNull(scenes[source.sceneId]?.title), source.textPreview, true,
+                    ).also { if (it.isEmpty()) throw UnifiedStoryboardProtocol.Invalid("对白场景缺少有效背景") }
+                } else emptyList(),
+                performanceInstruction = actorInstructions[assignment.unitNumber].orEmpty(),
+                styleConcepts = unifiedExpressions[assignment.unitNumber]?.styles
+                    ?: listOfNotNull(assignment.style.takeIf { styles && it.isNotBlank() }),
+                emotion = unifiedExpressions[assignment.unitNumber]?.emotion
+                    ?: assignment.emotion.takeIf { emotions && it.isNotBlank() },
+                emotionIntensity = unifiedExpressions[assignment.unitNumber]?.intensity,
             )
         }
     }
 
-    private suspend fun requestCombinedScenesAndUnits(
-        request: StoryboardRequest,
-        selection: AiModelSelection,
-    ): PreparedModelResult {
-        val content = selection.requestStoryboardText(
-            logSource = "AI听书 · 合并分镜",
-            messages = listOf(
-                AiMessage(
-                    AiMessage.Role.SYSTEM,
-                    readSkillPrompt(request.storyboardCapabilities) +
-                        "\n\n" + readAssetPrompt(COMBINED_FALLBACK_SKILL_ASSET)
-                ),
-                AiMessage(AiMessage.Role.USER, GSON.toJson(request.toPayload(request.units)))
-            ),
-            params = selection.storyboardUnitParams(
-                targetUnitCount = request.units.size,
-            )
-        )
-        return parseAndValidateCombined(
-            raw = content,
-            request = request
-        )
-    }
-
-    private suspend fun StoryboardRequest.withNaturalScenes(
-        selection: AiModelSelection,
-    ): StoryboardRequest {
-        if (paragraphs.isEmpty()) return this
-        val generated = runCatching {
-            requestSceneRanges(selection)
-        }.getOrElse { error ->
-            if (error is CancellationException || error is AiReasoningNotDisabledException) {
-                throw error
-            }
-            io.legado.app.constant.AppLog.put(
-                "自然场景划分失败，已使用连续段落边界\n${error.localizedMessage}",
-                error
-            )
-            fallbackSceneRanges(paragraphs)
+    private fun assignSceneIds(units: List<CandidateUnit>, generated: List<SceneRange>): List<CandidateUnit> =
+        units.map { unit ->
+            val paragraphIndex = unit.ranges.firstOrNull()?.paragraphIndex
+            val sceneId = generated.firstOrNull { scene ->
+                paragraphIndex != null && paragraphIndex in scene.startParagraphIndex..scene.endParagraphIndex
+            }?.sceneId
+            check(sceneId != null) { "候选片段未命中自然场景：" + unit.unitId }
+            unit.copy(sceneId = sceneId)
         }
-        return withNaturalScenes(generated)
-    }
-
-    private fun StoryboardRequest.withNaturalScenes(
-        generated: List<SceneRange>
-    ): StoryboardRequest {
-        if (paragraphs.isEmpty()) return this
-        return copy(
-            scenes = generated,
-            units = units.map { unit ->
-                val paragraphIndex = unit.ranges.firstOrNull()?.paragraphIndex
-                val sceneId = generated.firstOrNull { scene ->
-                    paragraphIndex != null && paragraphIndex in scene.startParagraphIndex..scene.endParagraphIndex
-                }?.sceneId
-                check(sceneId != null) { "候选片段未命中自然场景：${unit.unitId}" }
-                unit.copy(sceneId = sceneId)
-            }
-        )
-    }
-
-    private suspend fun StoryboardRequest.requestSceneRanges(
-        selection: AiModelSelection,
-    ): List<SceneRange> {
-        val payload = ScenePayload(
-            chapter = PayloadChapter(chapterIndex, chapterTitle),
-            paragraphCount = paragraphs.size,
-            firstParagraphIndex = paragraphs.first().paragraphIndex,
-            lastParagraphIndex = paragraphs.last().paragraphIndex,
-            contextParagraphs = paragraphs
-        )
-        val content = selection.requestStoryboardText(
-            logSource = "AI听书 · 场景划分",
-            messages = listOf(
-                AiMessage(AiMessage.Role.SYSTEM, readAssetPrompt(PERFORMANCE_SCENES_SKILL_ASSET)),
-                AiMessage(AiMessage.Role.USER, GSON.toJson(payload))
-            ),
-            params = AiConfig.readAloudStoryboardParams(
-                targetUnitCount = paragraphs.size,
-                largeUnitOutput = false
-            )
-        )
-        return parseAndValidateScenes(content, paragraphs)
-    }
-
-    private suspend fun requestModelUnits(
-        request: StoryboardRequest,
-        selection: AiModelSelection,
-        systemPrompt: String,
-        targetUnits: List<CandidateUnit>
-    ): List<ModelUnitResult> {
-        return requestStoryboardUnitBatches(targetUnits, onSplit = { count, error ->
-            AppLog.put(
-                "AI听书分镜（${count} 个片段）结果无效，改为两段重试\n${error.localizedMessage}",
-                error
-            )
-        }) { batch ->
-            requestModelUnitsOnce(
-                request = request,
-                selection = selection,
-                systemPrompt = systemPrompt,
-                targetUnits = batch
-            )
-        }
-    }
-
-    internal suspend fun requestStoryboardUnitBatches(
-        targetUnits: List<CandidateUnit>,
-        onSplit: (Int, Throwable) -> Unit,
-        requestBatch: suspend (List<CandidateUnit>) -> List<ModelUnitResult>
-    ): List<ModelUnitResult> {
-        if (targetUnits.isEmpty()) return emptyList()
-        suspend fun generateBatch(units: List<CandidateUnit>, splitDepth: Int): List<ModelUnitResult> {
-            return try {
-                requestBatch(units)
-            } catch (error: Exception) {
-                if (error is CancellationException || error is AiReasoningNotDisabledException ||
-                    units.size < 2 || splitDepth >= MAX_UNIT_SPLIT_DEPTH
-                ) {
-                    throw error
-                }
-                if (splitDepth > 0 && error !is StoryboardOutputTruncatedException) throw error
-                onSplit(units.size, error)
-                val midpoint = (units.size + 1) / 2
-                generateBatch(units.subList(0, midpoint), splitDepth + 1) +
-                    generateBatch(units.subList(midpoint, units.size), splitDepth + 1)
-            }
-        }
-        return generateBatch(targetUnits, splitDepth = 0)
-    }
-
-    private suspend fun requestModelUnitsOnce(
-        request: StoryboardRequest,
-        selection: AiModelSelection,
-        systemPrompt: String,
-        targetUnits: List<CandidateUnit>
-    ): List<ModelUnitResult> {
-        val payload = request.toPayload(targetUnits)
-        val content = selection.requestStoryboardText(
-            logSource = "AI听书 · 分镜归因",
-            messages = listOf(
-                AiMessage(AiMessage.Role.SYSTEM, systemPrompt),
-                AiMessage(AiMessage.Role.USER, GSON.toJson(payload))
-            ),
-            params = selection.storyboardUnitParams(
-                targetUnitCount = targetUnits.size,
-            )
-        )
-        return parseAndValidate(
-            raw = content,
-            targetUnits = targetUnits,
-            capabilities = request.storyboardCapabilities,
-            allowNewCharacters = false,
-            knownCharacters = request.characters.map { it.toKnownCharacter() },
-            knownCastRoles = request.castRoles.map { it.toKnownCastRole() }
-        )
-    }
 
     private suspend fun AiModelSelection.requestStoryboardText(
         logSource: String,
@@ -1211,18 +954,16 @@ object AiTtsStoryboardHelper {
         }
         val enabledCharacters = characters.filter { it.enabled && it.name.isNotBlank() }
         val knownCastRoles = BookTtsCastingCoordinator.storyboardContextRoles(book, chapterIndex)
+        // Routing revisions below are legacy cache-key namespaces only. Generation is capability-driven.
+        val englishSource = BasicStoryboardProtocol.isEnglishSource(paragraphs)
         val sourceRoutingRevision = when {
             mode == StoryboardMode.BASIC -> BASIC_ROUTING_REVISION
-            ReadAloudStoryboardRouting.supportsCompact(storyboardCapabilities) -> if (TtsEngineCapability.SCENE_CONTEXT in storyboardCapabilities) {
+            ReadAloudStoryboardRouting.legacyExplicitSourceCache(storyboardCapabilities) -> if (TtsEngineCapability.SCENE_CONTEXT in storyboardCapabilities) {
                 "$SCENE_ROUTING_REVISION:${storyboardCapabilities.joinToString(",")}"
             } else EXPRESSIVE_ROUTING_REVISION
             else -> null
         }
-        val englishSource = sourceRoutingRevision != null && BasicStoryboardProtocol.isEnglishSource(paragraphs)
-        val routingRevision = if (englishSource) "$sourceRoutingRevision-english-v1" else sourceRoutingRevision
-        val combineSceneAndRouting = shouldCombineFallbackRequest(
-            capabilities = storyboardCapabilities
-        )
+        val routingRevision = if (englishSource && sourceRoutingRevision != null) "$sourceRoutingRevision-english-v1" else sourceRoutingRevision
         val selection = aiBuiltinModels.selection(AiBuiltinFeature.READ_ALOUD)
         val identityCacheKey = storyboardIdentityCacheKey(
             book = book,
@@ -1264,17 +1005,21 @@ object AiTtsStoryboardHelper {
             paragraphs = paragraphs,
             characters = enabledCharacters,
             castRoles = knownCastRoles,
-            units = buildCandidateUnits(paragraphs, basic = routingRevision != null, chapterTitle = chapterTitle),
+            units = buildUnifiedCandidateUnits(paragraphs, chapterTitle),
             routingRevision = routingRevision,
             englishSource = englishSource,
-            combineSceneAndRouting = combineSceneAndRouting
         )
     }
+
+    /** Shared source boundary scanner; language conventions adapt within this layer, never by TTS engine. */
+    internal fun buildUnifiedCandidateUnits(paragraphs: List<ContextParagraph>, chapterTitle: String? = null): List<CandidateUnit> =
+        buildCandidateUnits(paragraphs, basic = true, chapterTitle = chapterTitle, preserveNestedQuotes = true)
 
     internal fun buildCandidateUnits(
         paragraphs: List<ContextParagraph>,
         basic: Boolean = false,
         chapterTitle: String? = null,
+        preserveNestedQuotes: Boolean = false,
     ): List<CandidateUnit> {
         val heading = chapterTitle?.trim()?.takeIf(String::isNotEmpty)
         val body = if (basic && heading != null && paragraphs.firstOrNull()?.text?.trim() == heading) {
@@ -1343,9 +1088,9 @@ object AiTtsStoryboardHelper {
                     val quoteText = if ('\'' in text && englishProse) {
                         StoryboardEnglishQuotes.normalizeAsciiSingleQuotes(text)
                     } else text
-                    findQuoteSpans(quoteText, quoteStart, basic, sourceText = text).flatMap { splitExchangedReplies(text, it) }
+                    findQuoteSpans(quoteText, quoteStart, basic, sourceText = text, preserveNested = preserveNestedQuotes).flatMap { splitExchangedReplies(text, it) }
                 }
-                else -> findQuoteSpans(text, freeStart, basic)
+                else -> findQuoteSpans(text, freeStart, basic, preserveNested = preserveNestedQuotes)
             }
             quoteSpans.forEach { span ->
                 val continuation = if (reopened != null) {
@@ -1577,8 +1322,10 @@ object AiTtsStoryboardHelper {
         freeStart: Int,
         recoverInvertedOpening: Boolean,
         sourceText: String = text,
+        preserveNested: Boolean = false,
     ): List<UnitSpan> {
         val spans = arrayListOf<UnitSpan>()
+        val nestedEnds = if (preserveNested) UnifiedStoryboardProtocol.nestedQuoteEnds(text) else emptyMap()
         val firstText = text.indexOfFirst { !it.isWhitespace() }
         var index = freeStart
         if (recoverInvertedOpening && firstText >= freeStart && text[firstText].isUpperCase()) {
@@ -1633,7 +1380,7 @@ object AiTtsStoryboardHelper {
                 index = account.end
                 continue
             }
-            val close = findNextQuoteClose(text, index + 1, open, recoverInvertedOpening)
+            val close = nestedEnds[index] ?: findNextQuoteClose(text, index + 1, open, recoverInvertedOpening)
             if (close < 0) {
                 val thoughtBoundary = if (recoverInvertedOpening && index == firstText) {
                     thoughtReportAfterMissingClose.find(text, index + 1)?.range?.first
@@ -1667,7 +1414,7 @@ object AiTtsStoryboardHelper {
                     continue
                 }
             }
-            val boundary = if (recoverInvertedOpening) {
+            val boundary = if (recoverInvertedOpening && index !in nestedEnds) {
                 val nextOpening = if (open in "「『") text.indexOf(open, index + 1) else -1
                 val expectedClose = quotePairs.getValue(open)
                 val attemptedClose = if (nextOpening in index + 1 until close &&
@@ -2214,10 +1961,6 @@ object AiTtsStoryboardHelper {
         return quotedLength <= 16 && narratedQuoteShortCues.any(nearbyPrefix::contains)
     }
 
-    internal fun routedRoleType(roleHint: String, modelRoleType: String): String {
-        return if (roleHint == "narrator") "narrator" else modelRoleType
-    }
-
     private fun contextBefore(
         paragraphs: Map<Int, String>,
         paragraphIndex: Int,
@@ -2259,22 +2002,6 @@ object AiTtsStoryboardHelper {
             textPreview = textPreview,
             cueBefore = cueBefore,
             cueAfter = cueAfter
-        )
-    }
-
-    private fun StoryboardRequest.toPayload(targetUnits: List<CandidateUnit>): StoryboardPayload {
-        return StoryboardPayload(
-            book = PayloadBook(book.name, book.author),
-            chapter = PayloadChapter(chapterIndex, chapterTitle),
-            mode = mode,
-            storyboardCapabilities = storyboardCapabilities,
-            allowNewCharacters = false,
-            knownCharacters = characters.map { it.toKnownCharacter() },
-            knownCastRoles = castRoles.map { it.toKnownCastRole() },
-            contextParagraphs = paragraphs,
-            scenes = scenes,
-            units = targetUnits,
-            targetUnitIds = targetUnits.map { it.unitId }
         )
     }
 
@@ -2327,254 +2054,6 @@ object AiTtsStoryboardHelper {
         )
     }
 
-    private fun parseAndValidate(
-        raw: String,
-        targetUnits: List<CandidateUnit>,
-        capabilities: List<String>,
-        allowNewCharacters: Boolean,
-        knownCharacters: List<KnownCharacter> = emptyList(),
-        knownCastRoles: List<KnownCastRole> = emptyList()
-    ): List<ModelUnitResult> {
-        val json = normalizeModelOutput(raw).extractJsonObjectCandidate()
-        check(json.isNotBlank()) { "AI 未返回 JSON 对象" }
-        val element = JsonParser.parseString(json)
-        check(element is JsonObject) { "AI 返回根节点不是 JSON 对象" }
-        val rootExtraKeys = element.keySet() - rootKeys
-        check(rootExtraKeys.isEmpty()) { "AI 返回额外根字段：${rootExtraKeys.joinToString()}" }
-        check(findTextLeaks(element).isEmpty()) { "AI 返回中包含正文字段" }
-        val unitsElement = element.get("units")
-        check(unitsElement?.isJsonArray == true) { "AI 返回 units 不是数组" }
-        if (!allowNewCharacters) {
-            val newCharacters = element.get("newCharacters")
-            check(newCharacters == null || (newCharacters.isJsonArray && newCharacters.asJsonArray.size() == 0)) {
-                "AI 返回了未允许的新角色"
-            }
-        }
-        val output = GSON.fromJson(json, StoryboardModelOutput::class.java)
-        val targetUnitIds = targetUnits.map { it.unitId }
-        val targetSet = targetUnitIds.toSet()
-        val seen = output.units.map { it.unitId }
-        val missing = targetUnitIds.filter { it !in seen }
-        val duplicated = seen.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-        val unknown = seen.filter { it !in targetSet }
-        check(missing.isEmpty()) { "AI 漏掉目标 unit：${missing.take(3).joinToString()}" }
-        check(duplicated.isEmpty()) { "AI 重复返回 unit：${duplicated.take(3).joinToString()}" }
-        check(unknown.isEmpty()) { "AI 返回未知 unit：${unknown.take(3).joinToString()}" }
-        val knownIndex = knownSpeakerIndex(knownCharacters, knownCastRoles)
-        val supportsScene = TtsEngineCapability.SCENE_CONTEXT in capabilities
-        val supportsInstruction = TtsEngineCapability.PERFORMANCE_INSTRUCTION in capabilities
-        val supportsStyle = TtsEngineCapability.STYLE_TAGS in capabilities
-        val supportsEmotion = TtsEngineCapability.EMOTION in capabilities
-        val supportsIntensity = TtsEngineCapability.EMOTION_INTENSITY in capabilities
-        return output.units.mapIndexed { index, unit ->
-            val item = unitsElement.asJsonArray[index].asJsonObject
-            val extraKeys = item.keySet() - baseUnitKeys
-            check(extraKeys.isEmpty()) { "AI 返回 unit 额外字段：${extraKeys.joinToString()}" }
-            check(unit.roleType in roleTypes) { "AI 返回非法 roleType：${unit.roleType}" }
-            check(unit.status in statuses) { "AI 返回非法 status：${unit.status}" }
-            check(unit.speakerGender in speakerGenders) { "AI 返回非法 speakerGender：${unit.speakerGender}" }
-            check(unit.identityType in identityTypes) { "AI 返回非法 identityType：${unit.identityType}" }
-            check(unit.nameType in nameTypes) { "AI 返回非法 nameType：${unit.nameType}" }
-            check(unit.identityEvidence in evidenceLevels) { "AI 返回非法 identityEvidence：${unit.identityEvidence}" }
-            check(unit.genderEvidence in evidenceLevels) { "AI 返回非法 genderEvidence：${unit.genderEvidence}" }
-            check(unit.confidence in 0f..1f) { "AI 返回非法 confidence：${unit.confidence}" }
-            val source = targetUnits.first { it.unitId == unit.unitId }
-            val roleType = routedRoleType(source.roleHint, unit.roleType)
-            val isSpokenUnit = roleType == "character" || roleType == "thought"
-            val performanceContext = sanitizePerformanceContext(
-                context = unit.performanceContext,
-                targetText = source.textPreview,
-                enabled = supportsScene && isSpokenUnit
-            )
-            val performanceInstruction = sanitizePerformanceInstruction(
-                instruction = unit.performanceInstruction,
-                targetText = source.textPreview,
-                enabled = supportsInstruction && isSpokenUnit
-            )
-            check(!supportsScene || !isSpokenUnit || performanceContext.isNotEmpty()) {
-                "AI 未给对白或心声返回有效场景：${unit.unitId}"
-            }
-            check(!supportsInstruction || !isSpokenUnit || performanceInstruction.isNotEmpty()) {
-                "AI 未给对白或心声返回有效演员指导：${unit.unitId}"
-            }
-            val styleConcepts = unit.styleConcepts
-                .takeIf { supportsStyle && isSpokenUnit }
-                .orEmpty()
-                .map { it.trim().replace(Regex("\\s+"), " ").take(16) }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .take(4)
-            val emotion = unit.emotion
-                ?.trim()
-                ?.lowercase()
-                ?.take(24)
-                ?.takeIf { supportsEmotion && isSpokenUnit && it.isNotBlank() }
-            val emotionIntensity = unit.emotionIntensity
-                ?.takeIf { supportsIntensity && isSpokenUnit && it in 0f..1f }
-            val expressiveConfidence = unit.expressiveConfidence
-                ?.takeIf { supportsEmotion && isSpokenUnit && it in 0f..1f }
-            val normalizedUnit = unit.copy(
-                roleType = roleType,
-                performanceContext = performanceContext,
-                performanceInstruction = performanceInstruction,
-                styleConcepts = styleConcepts,
-                emotion = emotion,
-                emotionIntensity = emotionIntensity,
-                expressiveConfidence = expressiveConfidence
-            )
-            normalizeModelUnit(normalizedUnit, knownIndex)
-        }
-    }
-
-    internal fun parseAndValidateForTest(
-        raw: String,
-        targetUnits: List<CandidateUnit>,
-        capabilities: List<String>,
-        allowNewCharacters: Boolean,
-        knownCharacters: List<BookCharacter> = emptyList(),
-        knownCastRoles: List<BookTtsCastRole> = emptyList()
-    ): List<ModelUnitResult> = parseAndValidate(
-        raw = raw,
-        targetUnits = targetUnits,
-        capabilities = capabilities,
-        allowNewCharacters = allowNewCharacters,
-        knownCharacters = knownCharacters.map { it.toKnownCharacter() },
-        knownCastRoles = knownCastRoles.map { it.toKnownCastRole() }
-    )
-
-    private fun parseAndValidateScenes(
-        raw: String,
-        paragraphs: List<ContextParagraph>
-    ): List<SceneRange> {
-        val json = normalizeModelOutput(raw).extractJsonObjectCandidate()
-        check(json.isNotBlank()) { "AI 未返回场景 JSON" }
-        val element = JsonParser.parseString(json)
-        check(element is JsonObject && element.keySet() == setOf("scenes")) {
-            "AI 场景返回包含非法字段"
-        }
-        val scenesElement = element.get("scenes")
-        check(scenesElement?.isJsonArray == true) { "AI 场景返回不是数组" }
-        scenesElement.asJsonArray.forEach { item ->
-            check(item.isJsonObject && item.asJsonObject.keySet() == sceneKeys) {
-                "AI 场景项包含非法字段"
-            }
-        }
-        val output = GSON.fromJson(json, SceneOutput::class.java)
-        val scenes = output.scenes
-            .map { it.copy(title = it.title.replace(Regex("\\s+"), " ").trim()) }
-            .sortedBy { it.startParagraphIndex }
-        check(scenes.isNotEmpty()) { "AI 未返回自然场景" }
-        check(scenes.map { it.sceneId }.all { it.isNotBlank() }) { "AI 返回空 sceneId" }
-        check(scenes.map { it.sceneId }.distinct().size == scenes.size) { "AI 返回重复 sceneId" }
-        scenes.forEach { scene ->
-            check(scene.title.length in 2..30) { "AI 返回非法场景标题" }
-            check(scene.startParagraphIndex <= scene.endParagraphIndex) { "AI 返回非法场景范围" }
-        }
-        val indexes = paragraphs.map { it.paragraphIndex }
-        indexes.forEach { paragraphIndex ->
-            check(scenes.count { paragraphIndex in it.startParagraphIndex..it.endParagraphIndex } == 1) {
-                "自然段 $paragraphIndex 未被场景唯一覆盖"
-            }
-        }
-        check(scenes.first().startParagraphIndex == indexes.first()) { "场景未从首段开始" }
-        check(scenes.last().endParagraphIndex == indexes.last()) { "场景未覆盖末段" }
-        return scenes
-    }
-
-    internal fun parseAndValidateScenesForTest(
-        raw: String,
-        paragraphs: List<ContextParagraph>
-    ): List<SceneRange> = parseAndValidateScenes(raw, paragraphs)
-
-    internal fun shouldCombineFallbackRequest(
-        capabilities: List<String>
-    ): Boolean =
-        TtsEngineCapability.SCENE_CONTEXT !in capabilities &&
-        TtsEngineCapability.PERFORMANCE_INSTRUCTION !in capabilities
-
-    private fun parseAndValidateCombined(
-        raw: String,
-        request: StoryboardRequest
-    ): PreparedModelResult {
-        val (scenes, assignments) = parseCombinedPayload(
-            raw = raw,
-            paragraphs = request.paragraphs,
-            targetUnits = request.units,
-            capabilities = request.storyboardCapabilities,
-            knownCharacters = request.characters.map { it.toKnownCharacter() },
-            knownCastRoles = request.castRoles.map { it.toKnownCastRole() }
-        )
-        val preparedRequest = request.withNaturalScenes(scenes)
-        return PreparedModelResult(preparedRequest, assignments)
-    }
-
-    private fun parseCombinedPayload(
-        raw: String,
-        paragraphs: List<ContextParagraph>,
-        targetUnits: List<CandidateUnit>,
-        capabilities: List<String>,
-        knownCharacters: List<KnownCharacter> = emptyList(),
-        knownCastRoles: List<KnownCastRole> = emptyList()
-    ): Pair<List<SceneRange>, List<ModelUnitResult>> {
-        val json = normalizeModelOutput(raw).extractJsonObjectCandidate()
-        check(json.isNotBlank()) { "AI 未返回合并分镜 JSON" }
-        val element = JsonParser.parseString(json)
-        check(element is JsonObject && element.keySet() == setOf("scenes", "units", "newCharacters")) {
-            "AI 合并分镜返回包含非法字段"
-        }
-        val sceneRoot = JsonObject().apply {
-            add("scenes", element.get("scenes"))
-        }
-        val unitRoot = JsonObject().apply {
-            add("units", element.get("units"))
-            add("newCharacters", element.get("newCharacters"))
-        }
-        val scenes = parseAndValidateScenes(GSON.toJson(sceneRoot), paragraphs)
-        val assignments = parseAndValidate(
-            raw = GSON.toJson(unitRoot),
-            targetUnits = targetUnits,
-            capabilities = capabilities,
-            allowNewCharacters = false,
-            knownCharacters = knownCharacters,
-            knownCastRoles = knownCastRoles
-        )
-        return scenes to assignments
-    }
-
-    internal fun parseAndValidateCombinedForTest(
-        raw: String,
-        paragraphs: List<ContextParagraph>,
-        targetUnits: List<CandidateUnit>,
-        capabilities: List<String> = emptyList()
-    ): Pair<List<SceneRange>, List<ModelUnitResult>> = parseCombinedPayload(
-        raw = raw,
-        paragraphs = paragraphs,
-        targetUnits = targetUnits,
-        capabilities = capabilities
-    )
-
-    private fun fallbackSceneRanges(paragraphs: List<ContextParagraph>): List<SceneRange> {
-        if (paragraphs.isEmpty()) return emptyList()
-        val scenes = arrayListOf<SceneRange>()
-        var start = paragraphs.first().paragraphIndex
-        var end = start
-        var count = 0
-        var length = 0
-        paragraphs.forEach { paragraph ->
-            if (count > 0 && (count >= 8 || length + paragraph.text.length > 900)) {
-                scenes += SceneRange("scene_${scenes.size + 1}", "", start, end)
-                start = paragraph.paragraphIndex
-                count = 0
-                length = 0
-            }
-            end = paragraph.paragraphIndex
-            count++
-            length += paragraph.text.length
-        }
-        scenes += SceneRange("scene_${scenes.size + 1}", "", start, end)
-        return scenes
-    }
-
     internal fun sanitizePerformanceContext(
         context: List<String>,
         targetText: String,
@@ -2607,7 +2086,7 @@ object AiTtsStoryboardHelper {
     ): String {
         if (!enabled) return ""
         val sanitized = instruction.trim().replace(Regex("\\s+"), " ")
-        if (sanitized.length !in 4..40) return ""
+        if (sanitized.length !in 2..40 || sanitized.none(Char::isLetter)) return ""
         val target = targetText.normalizeComparisonText()
         val normalizedInstruction = sanitized.normalizeComparisonText()
         if (target.isNotBlank() &&
@@ -2618,180 +2097,6 @@ object AiTtsStoryboardHelper {
 
     private fun String.normalizeComparisonText(): String {
         return replace(Regex("[\\s“”‘’\\\"'，。！？!?；;：:、…—-]+"), "")
-    }
-
-    private fun knownSpeakerIndex(
-        knownCharacters: List<KnownCharacter>,
-        knownCastRoles: List<KnownCastRole>
-    ): KnownSpeakerIndex {
-        val charactersById = knownCharacters
-            .filter { it.characterId > 0L }
-            .associateBy { it.characterId }
-        val charactersByName = buildMap {
-            knownCharacters.forEach { character ->
-                (listOf(character.name) + character.aliases).forEach { name ->
-                    val key = BookTtsCastingCoordinator.normalizeIdentityName(name)
-                    if (key.isNotBlank()) put(key, character)
-                }
-            }
-        }
-        val castRolesById = knownCastRoles.filter { it.castRoleId > 0L }.associateBy { it.castRoleId }
-        val castRolesByName = buildMap {
-            knownCastRoles.forEach { role ->
-                (listOf(role.name) + role.aliases).forEach { name ->
-                    val key = BookTtsCastingCoordinator.normalizeIdentityName(name)
-                    if (key.isNotBlank()) put(key, role)
-                }
-            }
-        }
-        return KnownSpeakerIndex(charactersById, charactersByName, castRolesById, castRolesByName)
-    }
-
-    private fun sameSpeakerIdentity(first: ModelUnitResult, second: ModelUnitResult): Boolean {
-        if (first.characterId > 0L && first.characterId == second.characterId) return true
-        if (first.castRoleId > 0L && first.castRoleId == second.castRoleId) return true
-        val firstName = BookTtsCastingCoordinator.normalizeIdentityName(first.characterName)
-        val secondName = BookTtsCastingCoordinator.normalizeIdentityName(second.characterName)
-        return firstName.isNotBlank() && firstName == secondName
-    }
-
-    private fun normalizeModelUnit(
-        unit: ModelUnitResult,
-        knownIndex: KnownSpeakerIndex
-    ): ModelUnitResult {
-        if (unit.roleType == "narrator" || unit.roleType == "other") {
-            return unit.copy(
-                characterName = "",
-                characterId = 0L,
-                castRoleId = 0L,
-                speakerGender = StoryboardSegment.SpeakerGender.UNKNOWN,
-                identityType = StoryboardSegment.IdentityType.NONE,
-                nameType = StoryboardSegment.NameType.UNKNOWN,
-                identityEvidence = StoryboardSegment.Evidence.UNKNOWN,
-                genderEvidence = StoryboardSegment.Evidence.UNKNOWN,
-                mergeCastRoleIds = emptyList(),
-                status = "unknown",
-                performanceContext = emptyList(),
-                performanceInstruction = "",
-                styleConcepts = emptyList(),
-                emotion = null,
-                emotionIntensity = null,
-                expressiveConfidence = null
-            )
-        }
-        val modelDisplayName = unit.characterName.trim()
-        val normalizedDisplayName = BookTtsCastingCoordinator.normalizeIdentityName(modelDisplayName)
-        val knownCharacter = knownIndex.charactersById[unit.characterId]
-            ?: normalizedDisplayName.takeIf { it.isNotBlank() }?.let { knownIndex.charactersByName[it] }
-        if (knownCharacter != null) {
-            val mergeIds = unit.mergeCastRoleIds
-                .filter { it > 0L && it in knownIndex.castRolesById }
-                .distinct()
-                .takeIf {
-                    unit.identityEvidence == StoryboardSegment.Evidence.EXPLICIT && unit.confidence >= 0.85f
-                }
-                .orEmpty()
-            val explicitAlias = unit.nameType == StoryboardSegment.NameType.ALIAS &&
-                unit.identityEvidence == StoryboardSegment.Evidence.EXPLICIT &&
-                unit.confidence >= 0.85f &&
-                normalizedDisplayName.isNotBlank() &&
-                normalizedDisplayName != BookTtsCastingCoordinator.normalizeIdentityName(knownCharacter.name)
-            return unit.copy(
-                characterName = modelDisplayName.takeIf { explicitAlias } ?: knownCharacter.name,
-                characterId = knownCharacter.characterId,
-                castRoleId = 0L,
-                speakerGender = knownCharacter.gender.takeIf {
-                    it in speakerGenders && it != StoryboardSegment.SpeakerGender.UNKNOWN
-                }
-                    ?: unit.speakerGender,
-                identityType = StoryboardSegment.IdentityType.FORMAL_CHARACTER,
-                mergeCastRoleIds = mergeIds,
-                status = "assigned"
-            )
-        }
-        val hasStableNameType = unit.nameType == StoryboardSegment.NameType.PROPER_NAME ||
-            unit.nameType == StoryboardSegment.NameType.ALIAS ||
-            unit.nameType == StoryboardSegment.NameType.UNIQUE_TITLE
-        val knownCastRole = if (
-            unit.identityType == StoryboardSegment.IdentityType.GUEST && !hasStableNameType
-        ) {
-            null
-        } else {
-            knownIndex.castRolesById[unit.castRoleId]
-                ?: if (unit.identityType == StoryboardSegment.IdentityType.CAST_ROLE || hasStableNameType) {
-                    normalizedDisplayName.takeIf { it.isNotBlank() }?.let { knownIndex.castRolesByName[it] }
-                } else null
-        }
-        if (knownCastRole != null) {
-            val incomingGenderIsStronger = evidenceRank(unit.genderEvidence) > evidenceRank(knownCastRole.genderEvidence)
-            val resolvedGender = unit.speakerGender.takeIf {
-                incomingGenderIsStronger && it in speakerGenders && it != StoryboardSegment.SpeakerGender.UNKNOWN
-            } ?: knownCastRole.gender.takeIf {
-                it in speakerGenders && it != StoryboardSegment.SpeakerGender.UNKNOWN
-            } ?: unit.speakerGender
-            val mergeIds = unit.mergeCastRoleIds
-                .filter { it > 0L && it != knownCastRole.castRoleId && it in knownIndex.castRolesById }
-                .distinct()
-                .takeIf {
-                    unit.identityEvidence == StoryboardSegment.Evidence.EXPLICIT && unit.confidence >= 0.85f
-                }
-                .orEmpty()
-            return unit.copy(
-                characterName = modelDisplayName.ifBlank { knownCastRole.name },
-                characterId = 0L,
-                castRoleId = knownCastRole.castRoleId,
-                speakerGender = resolvedGender,
-                identityType = if (unit.identityType == StoryboardSegment.IdentityType.PENDING) {
-                    StoryboardSegment.IdentityType.PENDING
-                } else {
-                    StoryboardSegment.IdentityType.CAST_ROLE
-                },
-                nameType = unit.nameType.takeUnless { it == StoryboardSegment.NameType.UNKNOWN }
-                    ?: knownCastRole.nameType,
-                mergeCastRoleIds = mergeIds.takeUnless {
-                    unit.identityType == StoryboardSegment.IdentityType.PENDING
-                }.orEmpty(),
-                status = "assigned"
-            )
-        }
-        val hasClassifiedIdentity = shouldKeepUnboundSpeaker(
-            modelDisplayName,
-            unit.identityType,
-            unit.nameType
-        )
-        if (hasClassifiedIdentity) {
-            val normalizedIdentityType = normalizedUnboundIdentityType(
-                identityType = unit.identityType,
-                nameType = unit.nameType
-            )
-            return unit.copy(
-                characterName = modelDisplayName,
-                characterId = 0L,
-                castRoleId = 0L,
-                identityType = normalizedIdentityType,
-                mergeCastRoleIds = emptyList(),
-                status = "unknown"
-            )
-        }
-        return unit.copy(
-            roleType = "narrator",
-            characterName = "",
-            characterId = 0L,
-            castRoleId = 0L,
-            speakerGender = StoryboardSegment.SpeakerGender.UNKNOWN,
-            identityType = StoryboardSegment.IdentityType.NONE,
-            nameType = StoryboardSegment.NameType.UNKNOWN,
-            identityEvidence = StoryboardSegment.Evidence.UNKNOWN,
-            genderEvidence = StoryboardSegment.Evidence.UNKNOWN,
-            mergeCastRoleIds = emptyList(),
-            status = "unknown",
-            performanceContext = emptyList(),
-            performanceInstruction = "",
-            styleConcepts = emptyList(),
-            emotion = null,
-            emotionIntensity = null,
-            expressiveConfidence = null
-        )
     }
 
     internal fun identityLinksFromAssignments(
@@ -2831,13 +2136,6 @@ object AiTtsStoryboardHelper {
                 link.castRoleId
             )
         }
-    }
-
-    private fun evidenceRank(value: String): Int = when (value) {
-        StoryboardSegment.Evidence.EXPLICIT -> 3
-        StoryboardSegment.Evidence.CONTEXTUAL -> 2
-        StoryboardSegment.Evidence.INFERRED -> 1
-        else -> 0
     }
 
     internal fun shouldKeepUnboundSpeaker(
@@ -2890,7 +2188,7 @@ object AiTtsStoryboardHelper {
         }
     }
 
-    private fun StoryboardCache.toChapterStoryboard(): ChapterStoryboard {
+    internal fun StoryboardCache.toChapterStoryboard(): ChapterStoryboard {
         val assignmentMap = assignments.associateBy { it.unitId }
         val unitMap = units.associateBy { it.unitId }
         val paragraphSegments = paragraphs.associate { paragraph ->
@@ -3154,10 +2452,31 @@ object AiTtsStoryboardHelper {
                     it.identityKey == request.identityCacheKey &&
                     it.capabilities == request.storyboardCapabilities
             }
-        if (request.routingRevision != null && request.storyboardCapabilities.isNotEmpty() && expressive == null) {
-            return null
+        if (request.storyboardCapabilities.isNotEmpty()) {
+            if (expressive == null || expressive.generatedAt != identity.storyboard.generatedAt ||
+                expressive.assignments.map { it.unitId }.toSet() != identity.storyboard.assignments.map { it.unitId }.toSet()) return null
         }
-        return composeLayeredCache(request, identity, expressive).takeIf { request.acceptsSceneRanges(it.scenes) }
+        return composeLayeredCache(request, identity, expressive).takeIf {
+            request.acceptsSceneRanges(it.scenes) && request.acceptsUnifiedCache(it)
+        }
+    }
+
+    private fun StoryboardRequest.acceptsUnifiedCache(cache: StoryboardCache): Boolean =
+        hasCompleteUnifiedCache(cache, units, storyboardCapabilities)
+
+    /** The output schema is unchanged; complete legacy and new actor caches use the same key. */
+    internal fun hasCompleteUnifiedCache(cache: StoryboardCache, requiredUnits: List<CandidateUnit> = emptyList(), capabilities: List<String> = UnifiedStoryboardProtocol.actorCapabilities): Boolean {
+        // A valid old cache can remain; a missing or differently split candidate needs fresh generation.
+        val cachedRanges = cache.units.mapTo(hashSetOf()) { it.ranges }
+        if (requiredUnits.any { it.ranges !in cachedRanges }) return false
+        val ids = cache.units.map { it.unitId }
+        val assignments = cache.assignments.map { it.unitId }
+        if (ids.size != ids.toSet().size || assignments.size != ids.size || assignments.toSet() != ids.toSet()) return false
+        return cache.assignments.all {
+            (it.roleType != "character" && it.roleType != "thought") ||
+                ((TtsEngineCapability.PERFORMANCE_INSTRUCTION !in capabilities || it.performanceInstruction.isNotBlank()) &&
+                    (TtsEngineCapability.SCENE_CONTEXT !in capabilities || it.performanceContext.isNotEmpty()))
+        }
     }
 
     private fun StoryboardRequest.acceptsSceneRanges(scenes: List<SceneRange>): Boolean =
@@ -3205,37 +2524,6 @@ object AiTtsStoryboardHelper {
             assignments = identity.storyboard.assignments.map { base ->
                 base.withExpressiveLayer(expressiveByUnit[base.unitId])
             },
-        )
-    }
-
-    private fun mergeIdentityLayer(
-        identity: StoryboardIdentityCache,
-        generated: StoryboardCache,
-        mergeSpeakerProfiles: Boolean,
-    ): StoryboardCache {
-        val generatedByUnit = generated.assignments.associateBy { it.unitId }
-        val identityIds = identity.storyboard.assignments.map { it.unitId }.toSet()
-        val generatedIds = generated.assignments.map { it.unitId }.toSet()
-        if (identityIds != generatedIds) return generated
-        return generated.copy(
-            identityCacheKey = identity.key,
-            assignments = identity.storyboard.assignments.map { base ->
-                val incoming = generatedByUnit[base.unitId]
-                val combined = base.withExpressiveLayer(incoming)
-                if (!mergeSpeakerProfiles || incoming == null || !sameSpeakerIdentity(base, incoming) ||
-                    base.nameType == StoryboardSegment.NameType.GENERIC_LABEL || base.roleType == "narrator"
-                ) return@map combined
-                val fillGender = base.speakerGender == StoryboardSegment.SpeakerGender.UNKNOWN &&
-                    incoming.speakerGender != StoryboardSegment.SpeakerGender.UNKNOWN
-                combined.copy(
-                    speakerGender = if (fillGender) incoming.speakerGender else base.speakerGender,
-                    genderEvidence = if (fillGender) incoming.genderEvidence else base.genderEvidence,
-                    speakerAgeBand = incoming.speakerAgeBand ?: base.speakerAgeBand,
-                    voiceGenderHint = if (!fillGender && base.speakerGender == StoryboardSegment.SpeakerGender.UNKNOWN) {
-                        incoming.voiceGenderHint ?: base.voiceGenderHint
-                    } else null,
-                )
-            }
         )
     }
 
@@ -3310,7 +2598,7 @@ object AiTtsStoryboardHelper {
                 it.key == request.cacheKey &&
                 it.contentHash == request.contentHash &&
                 it.mode == request.mode &&
-                request.acceptsSceneRanges(it.scenes)
+                request.acceptsSceneRanges(it.scenes) && request.acceptsUnifiedCache(it)
         }
     }
 
@@ -3340,7 +2628,7 @@ object AiTtsStoryboardHelper {
                     cache.storyboardCapabilities == request.storyboardCapabilities &&
                     cache.providerId == request.providerId &&
                     cache.modelId == request.modelId &&
-                    request.acceptsSceneRanges(cache.scenes) &&
+                    request.acceptsSceneRanges(cache.scenes) && request.acceptsUnifiedCache(cache) &&
                     (cache.bookUrl.isBlank() || cache.bookUrl == request.book.bookUrl) &&
                     (cache.chapterIndex < 0 || cache.chapterIndex == request.chapterIndex) &&
                     (cache.bookUrl == request.book.bookUrl || cache.key in legacyKeys)
@@ -3386,7 +2674,7 @@ object AiTtsStoryboardHelper {
                     it.key == request.cacheKey &&
                     it.contentHash == request.contentHash &&
                     it.mode == request.mode &&
-                    request.acceptsSceneRanges(it.scenes)
+                    request.acceptsSceneRanges(it.scenes) && request.acceptsUnifiedCache(it)
             }
     }
 
@@ -3583,28 +2871,6 @@ object AiTtsStoryboardHelper {
         declaredCapabilities: Set<String>
     ): List<String> = ReadAloudStoryboardRouting.capabilities(declaredCapabilities)
 
-    internal fun storyboardSkillAssets(
-        capabilities: List<String>
-    ): List<String> {
-        return buildList {
-            add(PROTOCOL_SKILL_ASSET)
-            add(BASE_ROUTING_SKILL_ASSET)
-            if (TtsEngineCapability.SCENE_CONTEXT in capabilities) {
-                add(SCENE_CONTEXT_SKILL_ASSET)
-            }
-            if (TtsEngineCapability.PERFORMANCE_INSTRUCTION in capabilities) {
-                add(PERFORMANCE_INSTRUCTION_SKILL_ASSET)
-            }
-            if (TtsEngineCapability.STYLE_TAGS in capabilities) add(STYLE_TAGS_SKILL_ASSET)
-            if (TtsEngineCapability.EMOTION in capabilities) add(EMOTION_SKILL_ASSET)
-        }
-    }
-
-    private fun readSkillPrompt(capabilities: List<String>): String {
-        return storyboardSkillAssets(capabilities)
-            .joinToString("\n\n---\n\n") { readAssetPrompt(it) }
-    }
-
     private fun readAssetPrompt(asset: String): String {
         val raw = appCtx.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
         if (!raw.startsWith("---")) return raw.trim()
@@ -3622,47 +2888,6 @@ object AiTtsStoryboardHelper {
                 .trim()
         }
         return output
-    }
-
-    private fun String.extractJsonObjectCandidate(): String {
-        val start = indexOf('{')
-        if (start < 0) return ""
-        val source = substring(start).trim()
-        var inString = false
-        var escaped = false
-        var depth = 0
-        source.forEachIndexed { index, char ->
-            if (escaped) {
-                escaped = false
-                return@forEachIndexed
-            }
-            when {
-                char == '\\' && inString -> escaped = true
-                char == '"' -> inString = !inString
-                !inString && char == '{' -> depth++
-                !inString && char == '}' -> {
-                    depth--
-                    if (depth == 0) return source.substring(0, index + 1)
-                }
-            }
-        }
-        return source
-    }
-
-    private fun findTextLeaks(value: JsonElement, path: String = "root"): List<String> {
-        val leaks = arrayListOf<String>()
-        if (value.isJsonObject) {
-            value.asJsonObject.entrySet().forEach { (key, child) ->
-                val childPath = "$path.$key"
-                if (key in textLeakKeys) leaks += childPath
-                leaks += findTextLeaks(child, childPath)
-            }
-        } else if (value.isJsonArray) {
-            value.asJsonArray.forEachIndexed { index, child ->
-                leaks += findTextLeaks(child, "$path[$index]")
-            }
-        }
-        return leaks
     }
 
     private fun AiTextResult.emptyContentMessage(): String {
@@ -3706,8 +2931,7 @@ object AiTtsStoryboardHelper {
         val units: List<CandidateUnit>,
         val scenes: List<SceneRange> = emptyList(),
         val routingRevision: String? = null,
-        val englishSource: Boolean = false,
-        val combineSceneAndRouting: Boolean = false
+        val englishSource: Boolean = false
     ) {
         val providerId get() = selection?.providerId.orEmpty()
         val modelId get() = selection?.modelId.orEmpty()
@@ -3715,7 +2939,8 @@ object AiTtsStoryboardHelper {
 
     private data class PreparedModelResult(
         val request: StoryboardRequest,
-        val assignments: List<ModelUnitResult>
+        val assignments: List<ModelUnitResult>,
+        val identityLinks: List<StoryboardIdentityLink> = emptyList(),
     )
 
     private data class GenerateResult(
@@ -3844,63 +3069,6 @@ object AiTtsStoryboardHelper {
         val end: Int = 0
     )
 
-    private data class StoryboardPayload(
-        @SerializedName("book")
-        val book: PayloadBook,
-        @SerializedName("chapter")
-        val chapter: PayloadChapter,
-        @SerializedName("mode")
-        val mode: String,
-        @SerializedName("storyboardCapabilities")
-        val storyboardCapabilities: List<String>,
-        @SerializedName("allowNewCharacters")
-        val allowNewCharacters: Boolean,
-        @SerializedName("knownCharacters")
-        val knownCharacters: List<KnownCharacter>,
-        @SerializedName("knownCastRoles")
-        val knownCastRoles: List<KnownCastRole>,
-        @SerializedName("contextParagraphs")
-        val contextParagraphs: List<ContextParagraph>,
-        @SerializedName("scenes")
-        val scenes: List<SceneRange>,
-        @SerializedName("units")
-        val units: List<CandidateUnit>,
-        @SerializedName("targetUnitIds")
-        val targetUnitIds: List<String>
-    )
-
-    private data class PayloadBook(
-        @SerializedName("name")
-        val name: String,
-        @SerializedName("author")
-        val author: String
-    )
-
-    private data class PayloadChapter(
-        @SerializedName("index")
-        val index: Int,
-        @SerializedName("title")
-        val title: String
-    )
-
-    private data class ScenePayload(
-        @SerializedName("chapter")
-        val chapter: PayloadChapter,
-        @SerializedName("paragraphCount")
-        val paragraphCount: Int,
-        @SerializedName("firstParagraphIndex")
-        val firstParagraphIndex: Int,
-        @SerializedName("lastParagraphIndex")
-        val lastParagraphIndex: Int,
-        @SerializedName("contextParagraphs")
-        val contextParagraphs: List<ContextParagraph>
-    )
-
-    private data class SceneOutput(
-        @SerializedName("scenes")
-        val scenes: List<SceneRange> = emptyList()
-    )
-
     data class SceneRange(
         @SerializedName("sceneId")
         val sceneId: String = "",
@@ -3950,20 +3118,6 @@ object AiTtsStoryboardHelper {
         val representativeTexts: List<String>,
         @SerializedName("evidence")
         val evidence: List<String>
-    )
-
-    private data class KnownSpeakerIndex(
-        val charactersById: Map<Long, KnownCharacter>,
-        val charactersByName: Map<String, KnownCharacter>,
-        val castRolesById: Map<Long, KnownCastRole>,
-        val castRolesByName: Map<String, KnownCastRole>
-    )
-
-    private data class StoryboardModelOutput(
-        @SerializedName("units")
-        val units: List<ModelUnitResult> = emptyList(),
-        @SerializedName("newCharacters")
-        val newCharacters: List<JsonObject> = emptyList()
     )
 
     data class ModelUnitResult(

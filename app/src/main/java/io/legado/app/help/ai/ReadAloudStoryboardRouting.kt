@@ -15,11 +15,8 @@ internal object ReadAloudStoryboardRouting {
         ).filter { it in normalized }
     }
 
-    fun supportsCompact(capabilities: List<String>): Boolean {
-        return capabilities.all {
-            it == TtsEngineCapability.SCENE_CONTEXT ||
-                it == TtsEngineCapability.STYLE_TAGS ||
-                it == TtsEngineCapability.EMOTION
-        }
+    /** Retired source-route capability grouping, retained solely to locate compatible cached files. */
+    fun legacyExplicitSourceCache(capabilities: List<String>): Boolean = capabilities.all {
+        it == TtsEngineCapability.SCENE_CONTEXT || it == TtsEngineCapability.STYLE_TAGS || it == TtsEngineCapability.EMOTION
     }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate AI role attribution for novel TTS candidate units.
+"""Historical JSON baseline evaluator for novel TTS candidate units (not the current app protocol).
 
 Usage:
   set SILICONFLOW_API_KEY=...
@@ -27,7 +27,7 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL_ROOT = ROOT / "app/src/main/assets/skills/tts_storyboard"
+SKILL_ROOT = ROOT / "scripts/fixtures/tts_storyboard_legacy"  # Historical JSON baseline; not the app protocol.
 PROTOCOL_SKILL_FILE = SKILL_ROOT / "modules/protocol.md"
 BASE_ROUTING_SKILL_FILE = SKILL_ROOT / "modules/base-routing.md"
 SCENE_CONTEXT_SKILL_FILE = SKILL_ROOT / "modules/scene-context.md"

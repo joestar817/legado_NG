@@ -16,15 +16,15 @@ import org.junit.Test
 class CompactStoryboardScenesTest {
     @Test
     fun compactRouteOnlyDependsOnExpressionCapabilities() {
-        assertTrue(ReadAloudStoryboardRouting.supportsCompact(listOf(TtsEngineCapability.SCENE_CONTEXT)))
-        assertTrue(ReadAloudStoryboardRouting.supportsCompact(
+        assertTrue(ReadAloudStoryboardRouting.legacyExplicitSourceCache(listOf(TtsEngineCapability.SCENE_CONTEXT)))
+        assertTrue(ReadAloudStoryboardRouting.legacyExplicitSourceCache(
             listOf(TtsEngineCapability.SCENE_CONTEXT, TtsEngineCapability.STYLE_TAGS, TtsEngineCapability.EMOTION),
         ))
-        assertTrue(ReadAloudStoryboardRouting.supportsCompact(listOf(TtsEngineCapability.EMOTION)))
-        assertFalse(ReadAloudStoryboardRouting.supportsCompact(
+        assertTrue(ReadAloudStoryboardRouting.legacyExplicitSourceCache(listOf(TtsEngineCapability.EMOTION)))
+        assertFalse(ReadAloudStoryboardRouting.legacyExplicitSourceCache(
             listOf(TtsEngineCapability.SCENE_CONTEXT, TtsEngineCapability.PERFORMANCE_INSTRUCTION),
         ))
-        assertFalse(ReadAloudStoryboardRouting.supportsCompact(
+        assertFalse(ReadAloudStoryboardRouting.legacyExplicitSourceCache(
             listOf(TtsEngineCapability.SCENE_CONTEXT, TtsEngineCapability.EMOTION_INTENSITY),
         ))
     }

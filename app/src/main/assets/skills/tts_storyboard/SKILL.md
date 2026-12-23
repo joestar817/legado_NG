@@ -1,32 +1,17 @@
 ---
 id: tts_storyboard
 name: 听书分镜
-description: 为多人朗读拆分旁白、对白和心声，并按 TTS 引擎能力补充场景与表演信息
-version: 8
+description: 完整正文统一分镜协议，按引擎能力动态启用演绎字段
+version: 9
 ---
 
 # 听书分镜
 
-这是 Legado NG 的听书分镜 Skill Package。
+所有引擎及语种只使用 `modes/unified.md`，完整原文按自然段 P、候选 D 编号。统一生成入口正常只发一次关闭推理的请求。候选扫描仅确定原文范围，角色身份、场景和实际语言表达由模型判断。
 
-开启分阶段配音时，APP 并行使用 modes/voice-timeline.md 判断主线声龄与临时演出的原文范围。时间表和基础分镜独立缓存。只在实际发言缺声时批量选音，用户手选全书固定。
+- 必需 R/A：章节角色表与完整 D 归因，N/U/M/F 和直接心声使用稳定声源标识。
+- 可选 P/T/V/L：有依据的性别声龄画像、未编号直接心声/发话原文范围、已知角色准确别名证据。仅校验精确原文定位、不重叠、结构及身份冲突，不补编语义规则。
+- 引擎声明 scene_context 时增加必需 S，performance_instruction 时追加实际发声演员指导；style_tags、emotion、emotion_intensity 按声明启用 E。基础引擎不填无关表演字段。
+- 必需结构无效最多一次整章修复；无效可选项单独忽略，不静默丢失正文。有效旧缓存仍可定位复用；必需候选或演绎缺失时按新协议重新生成。
 
-当前多人 TTS 引擎只需要基础多角色归属时，APP 使用 `modes/compact-basic.md`。原文按片段编号，模型一次返回每段的声源，可为有原文依据的新具名角色附性别和年龄段，供自动选音使用。APP 在本地校验回包和原文线索。基础分镜关闭模型推理。
-
-仅需风格标签或情绪的引擎沿用这套对白归属，在同一次关闭推理的请求中追加 `modes/compact-expressions.md`，以片段号附加风格和情绪。
-
-声明 `scene_context` 且需要的演绎字段均可用短协议表达时，APP 使用 `modes/compact-scenes.md`。同一次关推理的请求用段号返回场景起点和共用背景。每句的语气由 APP 从相邻原文取出。场景变化本身不会触发换声。
-
-需要自然语言演绎指导、情绪强度等其他能力时，APP 自动装配所需模块。
-
-1. `modules/base-routing.md`：演绎分镜的基础归因。
-2. `modules/scene-context.md`：引擎声明 `scene_context` 时加载。
-3. `modules/performance-instruction.md`：引擎声明 `performance_instruction` 时加载，并同时加载场景上下文层。
-4. `modules/style-tags.md`：引擎声明 `style_tags` 时加载，输出供应商无关的风格概念。
-5. `modules/emotion.md`：引擎声明 `emotion` 时加载；只有同时声明 `emotion_intensity` 才输出强度。
-
-演绎分镜的公共输入与输出边界由 `modules/protocol.md` 定义。需要原文场景时由 `modes/performance-scenes.md` 生成自然场景。
-
-能力采用向下兼容：演员层可以同时获得场景和表演指令；只支持导演层的引擎只获得场景；两者都不支持时仍可使用基础归因。用户不选择内部能力等级，TTS 脚本负责把通用信息转换成自己的接口参数。
-
-APP 按全局多人 TTS 引擎的能力声明动态装配上述模块。能力使用“能力名@版本”参与缓存身份；Skill 只输出供应商无关语义，具体 voice/style/参数由引擎适配器映射。
+分阶段声龄仍通过 `modes/voice-timeline.md` 独立并行与缓存，选音仍是独立流程。旧版模型分镜协议与串行生成不再进入 APP；历史对照脚本所需冻结协议已移到 scripts/fixtures/tts_storyboard_legacy，不随 APK 打包。
