@@ -316,7 +316,7 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 
 - 对照[目录规则](../app/src/main/java/io/legado/app/ui/book/toc/rule/TxtTocRuleScreen.kt)的顶栏、行尾和底栏批量菜单。操作菜单默认使用[柔雾玻璃和弱化亮边](../app/src/main/java/io/legado/app/ui/design/components/compose/NgActionMenuSurface.kt)。保留各入口的定位、圆角、滚动和原有操作。带尖角的菜单共用一个外轮廓，底沿和尖角连接处不再叠加白色描边。
 - 普通操作菜单用 `NgExpandableActionMenu`，自定义菜单项用 `NgActionDropdownMenu`。独立弹层在弹出前取得宿主，只对背景做虚化。传统工具栏用 [NgActionMenuFrame](../app/src/main/java/io/legado/app/ui/design/components/view/NgActionMenuFrame.kt) 复用相同的底色和亮边。检查浅色、深色、无虚化时的文字对比，以及墨水屏的不透明背景。
-- 阅读浮窗保留阅读配色和透明度设置。选字黑白模式、横向纯图标栏、表单下拉和专用筛选面板沿用各自样式。复用操作菜单组件的纯文字单选用 `NgActionMenuMaterial.STANDARD`。
+- 阅读浮窗保留阅读配色和透明度设置。选字黑白模式、横向纯图标栏、表单下拉和专用筛选面板沿用各自样式。复用操作菜单组件的纯文字单选用 `NgActionMenuMaterial.STANDARD`。 书架紧凑导航的图标＋分组名称＋勾选属于图文导航菜单，使用同页更多的柔雾材质；不能仅因有选中项就划入纯文字例外。
 
 #### 更多菜单的图标与宽度
 

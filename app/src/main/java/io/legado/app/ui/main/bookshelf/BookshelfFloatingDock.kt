@@ -67,7 +67,6 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
-import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
@@ -660,7 +659,6 @@ private fun CompactToolbarGroupAction(
             onDismissRequest = { expanded = false },
             items = menuItems,
             width = menuWidth,
-            material = NgActionMenuMaterial.STANDARD,
             offset = BookshelfToolbarMenuOffset,
             variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
             onItemClick = { item ->
