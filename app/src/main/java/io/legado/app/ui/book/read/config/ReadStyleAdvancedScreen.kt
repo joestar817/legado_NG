@@ -78,7 +78,12 @@ import io.legado.app.ui.book.read.page.provider.ReadCharStyle
 import io.legado.app.ui.book.read.page.provider.ReadHighlightImageRenderer
 import io.legado.app.ui.book.read.page.provider.ReadHighlightMatcher
 import io.legado.app.ui.config.NgInlineColorPicker
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
+import io.legado.app.ui.design.components.compose.NgDrawerHeaderPill
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderVariant
+import io.legado.app.ui.book.character.readerCharacterHeaderActionContainerColor
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
 import io.legado.app.ui.design.components.compose.NgSwitchControl
@@ -931,41 +936,27 @@ internal fun AdvancedEditorHeader(
     onAction: (() -> Unit)? = null,
     actionColor: Color = contentColor,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ReadSettingsBackButton(onClick = onBack)
-        Text(
-            text = title,
-            modifier = Modifier.padding(start = 2.dp).weight(1f),
-            color = contentColor,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (actionLabel != null && onAction != null) {
-            Box(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
+    NgLongDrawerHeader(
+        title = title,
+        titleColor = contentColor,
+        titleFontWeight = FontWeight.Normal,
+        titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
+        centerTitle = true,
+        showDragHandle = false,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        variant = NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP,
+        navigationContent = { ReadSettingsBackButton(onClick = onBack) },
+        centeredTrailingContent = {
+            if (actionLabel != null && onAction != null) {
+                NgDrawerHeaderPill(
                     text = actionLabel,
-                    color = actionColor,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    contentColor = actionColor,
+                    containerColor = readerCharacterHeaderActionContainerColor(),
+                    onClick = onAction,
                 )
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable

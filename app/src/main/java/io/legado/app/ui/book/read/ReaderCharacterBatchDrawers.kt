@@ -49,6 +49,7 @@ import io.legado.app.ui.book.character.readerCharacterHeaderActionContainerColor
 import io.legado.app.ui.book.character.rememberBookCharacterSilhouetteStyle
 import io.legado.app.ui.design.components.NgStatusTagStyle
 import io.legado.app.ui.design.components.NgStatusTagVariant
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -69,6 +70,7 @@ internal fun ReaderCharacterCandidateDrawer(
 ) {
     BookCharacterDrawer(
         title = stringResource(R.string.ai_character_card_candidates),
+        titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
         onClose = onClose,
         variant = BookCharacterDrawerVariant.READER_AI,
         navigationAccented = true,
@@ -157,6 +159,7 @@ internal fun ReaderCharacterReviewDrawer(
     val silhouetteStyle = (pendingSilhouetteStyle ?: storedStyle).resolve(automaticStyle)
     BookCharacterDrawer(
         title = stringResource(R.string.ai_character_card_review),
+        titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
         onClose = onClose,
         saving = saving,
         variant = BookCharacterDrawerVariant.READER_AI_REVIEW,

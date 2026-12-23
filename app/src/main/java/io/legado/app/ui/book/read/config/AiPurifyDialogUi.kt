@@ -68,11 +68,13 @@ import io.legado.app.R
 import io.legado.app.ui.book.character.readerCharacterHeaderAccentColor
 import io.legado.app.ui.book.character.readerCharacterHeaderActionContainerColor
 import io.legado.app.ui.config.NgThemeSheetActionButton
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
+import io.legado.app.ui.design.components.compose.NgDrawerHeaderPill
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderVariant
 import io.legado.app.ui.design.components.compose.NgSliderStepButton
 import io.legado.app.ui.design.theme.NgTheme
@@ -164,6 +166,7 @@ internal fun AiPurifyRangeDrawer(
     val focus = LocalFocusManager.current
     AiPurifyDrawer(
         title = stringResource(R.string.ai_purify_chapter),
+        titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
         leading = {
             AiPurifyRoundAction(R.drawable.ic_baseline_close, stringResource(R.string.cancel), onClose)
         },
@@ -572,6 +575,7 @@ internal fun AiPurifyDrawer(
     back: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    titleStyle: NgLongDrawerHeaderTitleStyle = NgLongDrawerHeaderTitleStyle.STANDARD,
     content: @Composable () -> Unit,
 ) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.91f).dp
@@ -585,6 +589,7 @@ internal fun AiPurifyDrawer(
         ) {
             NgLongDrawerHeader(
                 title = title, centerTitle = true, titleFontWeight = FontWeight.Normal,
+                titleStyle = titleStyle,
                 variant = NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP,
                 centeredTrailingContent = trailing,
                 navigationContent = leading ?: if (onNavigate == null) null else {
@@ -636,19 +641,12 @@ private fun AiPurifyHeaderPill(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val color = readerCharacterHeaderActionContainerColor()
-    Box(
-        Modifier.heightIn(min = 44.dp).clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.heightIn(min = 34.dp)
-                .background(color.copy(alpha = color.alpha * if (enabled) 1f else 0.45f), CircleShape)
-                .padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) { content() }
-    }
+    NgDrawerHeaderPill(
+        containerColor = readerCharacterHeaderActionContainerColor(),
+        enabled = enabled,
+        onClick = onClick,
+        content = content,
+    )
 }
 
 @Composable

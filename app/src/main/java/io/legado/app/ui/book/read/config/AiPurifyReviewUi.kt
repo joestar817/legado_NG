@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.ui.book.character.readerCharacterHeaderAccentColor
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgCircularSelectionIndicator
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
 import io.legado.app.ui.design.components.compose.NgFormPanel
@@ -69,6 +70,7 @@ internal fun AiPurifyCompletedDrawer(
 ) {
     AiPurifyDrawer(
         title = stringResource(R.string.ai_purify_last_changes),
+        titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
         onNavigate = onClose,
         trailing = { AiPurifyHeaderPill(stringResource(R.string.ai_purify_undo_batch), onClick = onUndo) },
     ) {

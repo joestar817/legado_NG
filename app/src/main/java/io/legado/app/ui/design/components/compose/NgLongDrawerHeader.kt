@@ -1,6 +1,8 @@
 package io.legado.app.ui.design.components.compose
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,8 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,6 +23,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
@@ -28,6 +35,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.ui.design.theme.NgTheme
+
+enum class NgLongDrawerHeaderTitleStyle(val size: Int, val lineHeight: Int) {
+    STANDARD(17, 21),
+    READER_COMPACT(16, 20),
+}
 
 enum class NgLongDrawerHeaderVariant {
     COMPACT,
@@ -76,6 +88,9 @@ fun NgLongDrawerHeader(
     navigationContent: (@Composable () -> Unit)? = null,
     actionContent: (@Composable () -> Unit)? = null,
     actionPopup: (@Composable () -> Unit)? = null,
+    showDragHandle: Boolean = true,
+    titleColor: Color = Color(NgTheme.colors.onSurface),
+    titleStyle: NgLongDrawerHeaderTitleStyle = NgLongDrawerHeaderTitleStyle.STANDARD,
     centeredTrailingContent: (@Composable () -> Unit)? = null,
 ) {
     val colors = NgTheme.colors
@@ -84,7 +99,7 @@ fun NgLongDrawerHeader(
     val hasSecondaryAction = secondaryActionIconRes != null && onSecondaryActionClick != null
     val rowModifier = Modifier.fillMaxWidth().height(if (roundActions) 48.dp else 42.dp)
     Column(modifier = modifier.fillMaxWidth()) {
-        NgDrawerDragHandle(variant = NgDrawerDragHandleVariant.COMPACT)
+        if (showDragHandle) NgDrawerDragHandle(variant = NgDrawerDragHandleVariant.COMPACT)
         if (centerTitle && centeredTrailingContent != null) {
             DrawerHeaderWithCenteredTitle(
                 modifier = rowModifier,
@@ -103,7 +118,7 @@ fun NgLongDrawerHeader(
                         )
                     }
                 },
-                title = { DrawerHeaderTitle(title, centerTitle, titleFontWeight) },
+                title = { DrawerHeaderTitle(title, centerTitle, titleFontWeight, titleColor = titleColor, titleStyle = titleStyle) },
                 trailing = centeredTrailingContent,
                 fitTitleBetweenActions = variant == NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP,
             )
@@ -137,7 +152,7 @@ fun NgLongDrawerHeader(
                     size = actionSize,
                 )
             }
-            DrawerHeaderTitle(title, centerTitle, titleFontWeight, Modifier.weight(1f))
+            DrawerHeaderTitle(title, centerTitle, titleFontWeight, Modifier.weight(1f), titleColor, titleStyle)
             if (!statusText.isNullOrBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (statusIconRes != null) {
@@ -261,13 +276,15 @@ private fun DrawerHeaderTitle(
     centered: Boolean,
     fontWeight: FontWeight,
     modifier: Modifier = Modifier,
+    titleColor: Color,
+    titleStyle: NgLongDrawerHeaderTitleStyle,
 ) {
     Text(
         text = title,
         modifier = modifier,
-        color = Color(NgTheme.colors.onSurface),
-        fontSize = 17.sp,
-        lineHeight = 21.sp,
+        color = titleColor,
+        fontSize = titleStyle.size.sp,
+        lineHeight = titleStyle.lineHeight.sp,
         fontWeight = fontWeight,
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         maxLines = 1,
@@ -330,5 +347,47 @@ private fun DrawerHeaderIconSlot(
             }
             popup?.invoke()
         }
+    }
+}
+
+/** Reader drawer text action: visible pill with an independent touch area. */
+@Composable
+internal fun NgDrawerHeaderPill(
+    text: String,
+    contentColor: Color,
+    containerColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    NgDrawerHeaderPill(containerColor, enabled, onClick) {
+        Text(
+            text = text,
+            color = contentColor.copy(alpha = if (enabled) 1f else 0.45f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun NgDrawerHeaderPill(
+    containerColor: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        Modifier.heightIn(min = 44.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.heightIn(min = 34.dp)
+                .background(containerColor.copy(alpha = containerColor.alpha * if (enabled) 1f else 0.45f), CircleShape)
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) { content() }
     }
 }

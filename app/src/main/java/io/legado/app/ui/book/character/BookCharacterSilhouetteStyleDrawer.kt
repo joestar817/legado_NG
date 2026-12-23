@@ -55,6 +55,7 @@ import io.legado.app.data.entities.BookCharacter
 import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.config.ngThemeSheetActionContainerColor
 import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFormActionButton
@@ -105,6 +106,7 @@ internal fun BookCharacterDrawer(
     navigationAccented: Boolean = false,
     maxHeightFraction: Float = 0.91f,
     headerTrailingContent: (@Composable () -> Unit)? = null,
+    titleStyle: NgLongDrawerHeaderTitleStyle = NgLongDrawerHeaderTitleStyle.STANDARD,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -125,6 +127,7 @@ internal fun BookCharacterDrawer(
                     title = title,
                     centerTitle = true,
                     titleFontWeight = FontWeight.Normal,
+                    titleStyle = titleStyle,
                     variant = if (review) {
                         NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP
                     } else {

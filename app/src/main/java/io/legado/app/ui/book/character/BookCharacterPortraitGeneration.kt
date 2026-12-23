@@ -82,6 +82,7 @@ import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
 import io.legado.app.ui.design.components.compose.NgFormActionButton
 import io.legado.app.ui.design.components.compose.NgFormActionButtonAppearance
@@ -94,6 +95,7 @@ import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
 import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
+import io.legado.app.ui.design.components.compose.NgDrawerHeaderPill
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderVariant
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.createNgBottomDrawerComposeHost
@@ -469,7 +471,12 @@ internal fun BookCharacterPortraitGenerationContent(
             title = stringResource(page.title),
             modifier = Modifier.padding(horizontal = 14.dp),
             centerTitle = true,
-            variant = NgLongDrawerHeaderVariant.ROUND_ACTIONS,
+            titleStyle = if (page == PortraitGenerationPage.CONFIGURE)
+                NgLongDrawerHeaderTitleStyle.READER_COMPACT else NgLongDrawerHeaderTitleStyle.STANDARD,
+            titleFontWeight = if (page == PortraitGenerationPage.CONFIGURE)
+                androidx.compose.ui.text.font.FontWeight.Normal else androidx.compose.ui.text.font.FontWeight.Medium,
+            variant = if (page == PortraitGenerationPage.CONFIGURE)
+                NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP else NgLongDrawerHeaderVariant.ROUND_ACTIONS,
             navigationContent = {
                 val enabled = saveJob == null
                 NgThemeSheetActionButton(::goBack, stringResource(R.string.back), enabled = enabled) {
@@ -489,23 +496,17 @@ internal fun BookCharacterPortraitGenerationContent(
                 page == PortraitGenerationPage.CONFIGURE && onImport != null -> {
                     {
                         val enabled = !extracting && saveJob == null
-                        TextButton(
+                        NgDrawerHeaderPill(
+                            text = stringResource(R.string.import_str),
+                            contentColor = if (accentHeaderActions) readerCharacterHeaderAccentColor()
+                                else Color(NgTheme.colors.primary),
+                            containerColor = readerCharacterHeaderActionContainerColor(),
                             enabled = enabled,
                             onClick = {
                                 focus.clearFocus()
                                 onImport()
                             },
-                        ) {
-                            Text(
-                                text = stringResource(R.string.import_str),
-                                fontSize = 14.sp,
-                                color = when {
-                                    !enabled -> Color(NgTheme.colors.onSurfaceVariant)
-                                    accentHeaderActions -> readerCharacterHeaderAccentColor()
-                                    else -> Color(NgTheme.colors.primary)
-                                },
-                            )
-                        }
+                        )
                     }
                 }
                 else -> null
