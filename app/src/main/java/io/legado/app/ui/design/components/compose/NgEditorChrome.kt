@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,9 +32,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +63,9 @@ data class NgEditorTopBarAction(
     val iconSize: Dp = 22.dp,
 )
 
+/** 网页内容使用全宽玻璃承载，编辑器仍保留原有几何。 */
+enum class NgEditorTopBarVariant { STANDARD, WEB_CONTENT }
+
 /**
  * 高密度编辑页顶栏。标题保持左对齐，动作使用固定槽位，避免业务页逐个调整间距。
  */
@@ -69,44 +75,67 @@ fun NgEditorTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     actions: List<NgEditorTopBarAction> = emptyList(),
+    variant: NgEditorTopBarVariant = NgEditorTopBarVariant.STANDARD,
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        NgEditorTopBarIconButton(
-            icon = painterResource(R.drawable.ic_chevron_left_search),
-            contentDescription = stringResource(R.string.back),
-            onClick = onBack,
-            modifier = Modifier.size(48.dp),
-            iconSize = 24.dp,
-        )
-        Text(
-            text = title,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 2.dp, end = 4.dp),
-            color = Color(NgTheme.colors.onSurface),
-            fontSize = 17.sp,
-            lineHeight = 21.sp,
-            fontWeight = FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        actions.forEach { action ->
+    val webContent = variant == NgEditorTopBarVariant.WEB_CONTENT
+    val textColor = if (webContent) colorResource(R.color.ng_search_content) else Color(NgTheme.colors.onSurface)
+    val iconTint = if (webContent) colorResource(R.color.ng_search_icon) else Color(NgTheme.colors.onSurface)
+    val toolbar: @Composable (Modifier) -> Unit = { rowModifier ->
+        Row(
+            modifier = rowModifier
+                .fillMaxWidth()
+                .height(if (webContent) 48.dp else 56.dp)
+                .padding(horizontal = if (webContent) 0.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             NgEditorTopBarIconButton(
-                icon = action.icon,
-                contentDescription = action.contentDescription,
-                onClick = action.onClick,
-                enabled = action.enabled,
-                iconSize = action.iconSize,
+                icon = painterResource(R.drawable.ic_chevron_left_search),
+                contentDescription = stringResource(R.string.back),
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+                iconSize = 24.dp,
+                tint = iconTint,
             )
+            Text(
+                text = title,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 2.dp, end = 4.dp),
+                color = textColor,
+                fontSize = if (webContent) 16.sp else 17.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            actions.forEach { action ->
+                NgEditorTopBarIconButton(
+                    icon = action.icon,
+                    contentDescription = action.contentDescription,
+                    onClick = action.onClick,
+                    enabled = action.enabled,
+                    iconSize = action.iconSize,
+                    tint = iconTint,
+                )
+            }
+            trailingContent?.invoke(this)
         }
-        trailingContent?.invoke(this)
+    }
+    if (webContent) {
+        NgGlassSurface(
+            modifier = modifier.fillMaxWidth(),
+            role = NgMaterialRole.CONTROL,
+            shape = RectangleShape,
+            liquidCornerRadius = 0.dp,
+            style = NgGlassDefaults.bookDetailStyle(
+                containerColor = colorResource(R.color.ng_bookshelf_manage_header_surface),
+            ),
+        ) {
+            toolbar(Modifier.statusBarsPadding())
+        }
+    } else {
+        toolbar(modifier)
     }
 }
 
@@ -119,6 +148,7 @@ fun NgEditorTopBarIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     iconSize: Dp = 22.dp,
+    tint: Color? = null,
 ) {
     Box(
         modifier = modifier
@@ -130,7 +160,7 @@ fun NgEditorTopBarIconButton(
             painter = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(iconSize),
-            tint = Color(NgTheme.colors.onSurface).copy(
+            tint = (tint ?: Color(NgTheme.colors.onSurface)).copy(
                 alpha = if (enabled) 1f else 0.38f,
             ),
         )

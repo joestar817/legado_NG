@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssPageScaffold
+import io.legado.app.ui.rss.RssPageToolbarStyle
 import io.legado.app.ui.rss.RssToolbarAction
 
 @Composable
@@ -103,7 +104,8 @@ internal fun ReadRssScreen(
                         )
                     )
                 },
-                onAction = onAction
+                onAction = onAction,
+                toolbarStyle = RssPageToolbarStyle.WEB_CONTENT,
             ) {
                 Box(Modifier.fillMaxSize()) {
                     AndroidView(

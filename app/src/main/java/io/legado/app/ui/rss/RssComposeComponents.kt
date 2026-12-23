@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,9 @@ import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
+import io.legado.app.ui.design.components.compose.NgEditorTopBar
+import io.legado.app.ui.design.components.compose.NgEditorTopBarIconButton
+import io.legado.app.ui.design.components.compose.NgEditorTopBarVariant
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
@@ -47,6 +51,8 @@ data class RssToolbarAction(
     @param:DrawableRes val menuIconRes: Int = iconRes
 )
 
+enum class RssPageToolbarStyle { FLOATING, WEB_CONTENT }
+
 @Composable
 fun RssPageScaffold(
     title: String,
@@ -54,8 +60,10 @@ fun RssPageScaffold(
     modifier: Modifier = Modifier,
     actions: List<RssToolbarAction> = emptyList(),
     onAction: (Int) -> Unit = {},
+    toolbarStyle: RssPageToolbarStyle = RssPageToolbarStyle.FLOATING,
     content: @Composable () -> Unit
 ) {
+    val webContent = toolbarStyle == RssPageToolbarStyle.WEB_CONTENT
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -65,7 +73,8 @@ fun RssPageScaffold(
             title = title,
             onBack = onBack,
             actions = actions.filter(RssToolbarAction::visible),
-            onAction = onAction
+            onAction = onAction,
+            webContent = webContent,
         )
         Box(Modifier.weight(1f)) {
             content()
@@ -78,45 +87,94 @@ private fun RssPageTopBar(
     title: String,
     onBack: () -> Unit,
     actions: List<RssToolbarAction>,
-    onAction: (Int) -> Unit
+    onAction: (Int) -> Unit,
+    webContent: Boolean,
+) {
+    val toolbarActions: @Composable () -> Unit = {
+        RssToolbarActions(actions, onAction, webContent)
+    }
+    if (webContent) {
+        NgEditorTopBar(
+            title = title,
+            onBack = onBack,
+            variant = NgEditorTopBarVariant.WEB_CONTENT,
+            trailingContent = { toolbarActions() },
+        )
+    } else {
+        NgFloatingTitleToolbar(
+            title = title,
+            onBack = onBack,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            trailingContent = { toolbarActions() },
+        )
+    }
+}
+
+@Composable
+private fun RssToolbarActions(
+    actions: List<RssToolbarAction>,
+    onAction: (Int) -> Unit,
+    webContent: Boolean,
 ) {
     val menuState = remember { NgPopupToggleState() }
-    NgFloatingTitleToolbar(
-        title = title,
-        onBack = onBack,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    ) {
-        actions.firstOrNull()?.let { action ->
-            NgFloatingToolbarActionButton(
-                iconRes = action.iconRes,
-                contentDescription = stringResource(action.titleRes),
-                onClick = { onAction(action.id) },
+    actions.firstOrNull()?.let { action ->
+        RssToolbarActionButton(
+            iconRes = action.iconRes,
+            contentDescription = stringResource(action.titleRes),
+            onClick = { onAction(action.id) },
+            webContent = webContent,
+        )
+    }
+    if (actions.size > 1) {
+        Box {
+            RssToolbarActionButton(
+                iconRes = R.drawable.ic_grid_menu,
+                contentDescription = stringResource(R.string.menu),
+                onClick = menuState::onAnchorClick,
+                webContent = webContent,
+            )
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                items = actions.drop(1).map {
+                    NgExpandableActionMenuItem(it.id, it.titleRes, it.menuIconRes, dividerBefore = it.dividerBefore)
+                },
+                onItemClick = {
+                    menuState.close()
+                    onAction(it.itemId)
+                },
+                variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
+                sideSlideEndMargin = if (webContent) 10.dp else 8.dp,
+                sideSlideAnchorGap = if (webContent) 8.dp else 16.dp,
+                menuContainerColor = colorResource(R.color.ng_surface_card),
+                properties = PopupProperties(focusable = true, clippingEnabled = false),
             )
         }
-        if (actions.size > 1) {
-            Box {
-                NgFloatingToolbarActionButton(
-                    iconRes = R.drawable.ic_grid_menu,
-                    contentDescription = stringResource(R.string.menu),
-                    onClick = menuState::onAnchorClick,
-                )
-                NgExpandableActionMenu(
-                    expanded = menuState.expanded,
-                    onDismissRequest = menuState::onDismissRequest,
-                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
-                    items = actions.drop(1).map {
-                        NgExpandableActionMenuItem(it.id, it.titleRes, it.menuIconRes, dividerBefore = it.dividerBefore)
-                    },
-                    onItemClick = {
-                        menuState.close()
-                        onAction(it.itemId)
-                    },
-                    variant = NgExpandableActionMenuVariant.SIDE_SLIDE,
-                    menuContainerColor = colorResource(R.color.ng_surface_card),
-                    properties = PopupProperties(focusable = true, clippingEnabled = false),
-                )
-            }
-        }
+    }
+}
+
+@Composable
+private fun RssToolbarActionButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    webContent: Boolean,
+) {
+    if (webContent) {
+        NgEditorTopBarIconButton(
+            icon = painterResource(iconRes),
+            contentDescription = contentDescription,
+            onClick = onClick,
+            iconSize = 20.dp,
+            tint = colorResource(R.color.ng_search_icon),
+        )
+    } else {
+        NgFloatingToolbarActionButton(
+            iconRes = iconRes,
+            contentDescription = contentDescription,
+            onClick = onClick,
+        )
     }
 }
 
