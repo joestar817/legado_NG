@@ -1,6 +1,7 @@
 package io.legado.app.help.tts
 
 import io.legado.app.data.entities.BookCharacterTtsBinding
+import io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage
 
 internal object BookTtsBindingPolicy {
 
@@ -54,3 +55,9 @@ internal fun List<BookCharacterTtsBinding>.roleBindings(): Map<RoleVoiceKey, Boo
 /** 角色手选和旁白代读跨引擎保留；自动配音只复用当前角色引擎的记录。 */
 internal fun BookCharacterTtsBinding.appliesToRoleEngine(roleEngineId: String?): Boolean =
     bindingMode != BookCharacterTtsBinding.BindingMode.AUTO || engineId == roleEngineId
+
+
+/** Old automatic stage bindings are retained for cache/voice reuse, but not an active stage without a trusted event. */
+internal fun BookCharacterTtsBinding.isActiveStage(staged: Boolean, activeStages: Set<ActiveVoiceStage>): Boolean =
+    slot == BookCharacterTtsBinding.Slot.ALL || slot == BookCharacterTtsBinding.Slot.BASE || staged &&
+        (bindingMode != BookCharacterTtsBinding.BindingMode.AUTO || ActiveVoiceStage(targetId, slot) in activeStages)

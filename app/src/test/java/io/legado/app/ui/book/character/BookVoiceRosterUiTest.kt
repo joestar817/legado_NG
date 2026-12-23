@@ -152,7 +152,7 @@ class BookVoiceRosterUiTest {
             youth.copy(slot = "middle_aged", voiceId = "missing"), youth.copy(slot = "base"),
             youth.copy(slot = "older_adult", engineId = "other"), youth.copy(slot = "child", archived = "old"),
         )
-        fun lines(staged: Boolean) = catalog.rosterVoiceLines(context, rows.roleVoiceSummaries(staged, "one")[1L])
+        fun lines(staged: Boolean) = catalog.rosterVoiceLines(context, rows.roleVoiceSummaries(staged, "one", rows.map { io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage(it.targetId, it.slot) }.toSet())[1L])
         assertEquals(
             listOf("儿童 · 青 · 云", "少年 · 待分配发音人", "青年 · 青 · 云", "中年 · 发音人暂不可用", "常规 · 青 · 云"),
             lines(true),

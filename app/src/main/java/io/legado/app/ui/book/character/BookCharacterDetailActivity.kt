@@ -80,6 +80,7 @@ import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -122,12 +123,9 @@ class BookCharacterDetailActivity : AppCompatActivity() {
                 }
                 val roleEngineId = voiceCatalog.roleEngineId
                 val bindings by remember(workKey, roleEngineId) {
-                    appDb.bookCharacterDao.flowTtsBindings(workKey)
-                        .map { rows ->
-                            rows.roleVoiceSummaries(
-                                BookTtsAutomationConfig.stagedVoicesEnabled(workKey), roleEngineId
-                            )
-                        }
+                    combine(appDb.bookCharacterDao.flowTtsBindings(workKey), appDb.bookCharacterDao.flowActiveVoiceStages(workKey)) { rows, stages ->
+                        rows.roleVoiceSummaries(BookTtsAutomationConfig.stagedVoicesEnabled(workKey), roleEngineId, stages.toSet())
+                    }
                         .flowOn(IO)
                 }.collectAsStateWithLifecycle(initialValue = emptyMap())
                 val rolesByCard by remember(workKey) {

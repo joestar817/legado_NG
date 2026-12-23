@@ -11,6 +11,7 @@ import io.legado.app.R
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.EventBus
 import io.legado.app.data.appDb
+import io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
@@ -158,9 +159,10 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
             combine(
                 dao.flowCharacters(workKey),
                 dao.flowTtsCastRoles(workKey),
-                dao.flowTtsBindings(workKey)
-            ) { characters, castRoles, bindings ->
-                Snapshot(characters, castRoles, bindings)
+                dao.flowTtsBindings(workKey),
+                dao.flowActiveVoiceStages(workKey),
+            ) { characters, castRoles, bindings, stages ->
+                Snapshot(characters, castRoles, bindings, stages.toSet())
             }.catch {
                 toastOnUi(it.localizedMessage)
             }.flowOn(IO).collect { value ->
@@ -215,7 +217,7 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
         if (isCharacterPool) return snapshot.characters.filter { it.enabled }.map { Row.Character(it) }
         val charactersById = snapshot.characters.associateBy { it.id }
         val voices = snapshot.bindings.roleVoiceSummaries(
-            BookTtsAutomationConfig.stagedVoicesEnabled(workKey), snapshot.voiceCatalog.roleEngineId
+            BookTtsAutomationConfig.stagedVoicesEnabled(workKey), snapshot.voiceCatalog.roleEngineId, snapshot.activeStages
         )
         val bound = snapshot.bindings.mapTo(hashSetOf()) { it.targetId }
         return buildList {
@@ -552,6 +554,7 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
         val characters: List<BookCharacter> = emptyList(),
         val castRoles: List<BookTtsCastRole> = emptyList(),
         val bindings: List<BookCharacterTtsBinding> = emptyList(),
+        val activeStages: Set<ActiveVoiceStage> = emptySet(),
         val voiceCatalog: BookCharacterVoiceCatalog = BookCharacterVoiceCatalog()
     )
 

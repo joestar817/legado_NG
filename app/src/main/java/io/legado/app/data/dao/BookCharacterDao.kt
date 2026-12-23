@@ -50,16 +50,18 @@ interface BookCharacterDao {
     fun voiceChapter(bookUrl: String, index: Int): BookTtsVoiceChapter?
 
     @Query("""
-        SELECT * FROM bookTtsVoiceChapters WHERE bookUrl = :bookUrl AND chapterIndex < :index
+        SELECT * FROM bookTtsVoiceChapters WHERE bookUrl = :bookUrl AND chapterIndex < :index AND sourceHash LIKE 'facts2:%'
         ORDER BY chapterIndex DESC LIMIT 1
     """)
     fun precedingVoiceChapter(bookUrl: String, index: Int): BookTtsVoiceChapter?
 
     @Query("""
         SELECT e.* FROM bookTtsVoiceEvents e
-        WHERE e.bookUrl = :bookUrl AND e.chapterIndex < :index AND e.endParagraph IS NULL AND e.chapterIndex = (
+        JOIN bookTtsVoiceChapters c ON c.bookUrl = e.bookUrl AND c.chapterIndex = e.chapterIndex
+        WHERE e.bookUrl = :bookUrl AND e.chapterIndex < :index AND e.endParagraph IS NULL AND c.sourceHash LIKE 'facts2:%' AND e.chapterIndex = (
             SELECT MAX(prev.chapterIndex) FROM bookTtsVoiceEvents prev
-            WHERE prev.bookUrl = :bookUrl AND prev.roleId = e.roleId
+            JOIN bookTtsVoiceChapters pc ON pc.bookUrl = prev.bookUrl AND pc.chapterIndex = prev.chapterIndex
+            WHERE pc.sourceHash LIKE 'facts2:%' AND prev.bookUrl = :bookUrl AND prev.roleId = e.roleId
             AND prev.endParagraph IS NULL AND prev.chapterIndex < :index
         ) ORDER BY e.paragraph, e.startOffset
     """)
@@ -67,6 +69,23 @@ interface BookCharacterDao {
 
     @Query("SELECT * FROM bookTtsVoiceEvents WHERE bookUrl = :bookUrl AND chapterIndex = :index ORDER BY paragraph, startOffset")
     fun voiceEvents(bookUrl: String, index: Int): List<BookTtsVoiceEvent>
+
+    data class ActiveVoiceStage(val roleId: Long, val band: String)
+
+    // Only stages referenced by the current trustworthy timeline are active. Legacy binding rows remain for reuse.
+    @Query("""
+        SELECT DISTINCT e.roleId, e.band FROM bookTtsVoiceEvents e
+        JOIN bookTtsVoiceChapters c ON c.bookUrl = e.bookUrl AND c.chapterIndex = e.chapterIndex
+        WHERE c.workKey = :workKey AND c.sourceHash LIKE 'facts2:%' AND e.band != 'base'
+    """)
+    fun activeVoiceStages(workKey: String): List<ActiveVoiceStage>
+
+    @Query("""
+        SELECT DISTINCT e.roleId, e.band FROM bookTtsVoiceEvents e
+        JOIN bookTtsVoiceChapters c ON c.bookUrl = e.bookUrl AND c.chapterIndex = e.chapterIndex
+        WHERE c.workKey = :workKey AND c.sourceHash LIKE 'facts2:%' AND e.band != 'base'
+    """)
+    fun flowActiveVoiceStages(workKey: String): Flow<List<ActiveVoiceStage>>
 
     @Insert
     fun insertVoiceChapter(chapter: BookTtsVoiceChapter)

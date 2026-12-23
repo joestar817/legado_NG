@@ -5,6 +5,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import io.legado.app.R
 import io.legado.app.data.appDb
+import io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage
 import io.legado.app.data.entities.BookCharacterTtsBinding.BindingMode
 import io.legado.app.data.entities.BookCharacterTtsBinding.Slot
 import io.legado.app.data.entities.VoiceRef
@@ -17,6 +18,7 @@ import io.legado.app.help.tts.ReadAloudVoices
 import io.legado.app.help.tts.VoiceSelection
 import io.legado.app.help.tts.VoiceUse
 import io.legado.app.help.tts.appliesToRoleEngine
+import io.legado.app.help.tts.isActiveStage
 import io.legado.app.help.tts.voiceRef
 import io.legado.app.help.tts.voiceWorkKey
 import io.legado.app.help.tts.TtsEngineStore
@@ -40,16 +42,15 @@ internal fun FragmentActivity.showBookCharacterVoiceSheet(
     val key = target.workKey
     val dao = appDb.bookCharacterDao
     lifecycleScope.launch {
-        val (roleEngineId, records) = withContext(IO) {
-            ReadAloudVoices.settings(key).roleEngineId to dao.getTtsBindings(key).filter {
+        val (roleEngineId, records, activeStages) = withContext(IO) {
+            Triple(ReadAloudVoices.settings(key).roleEngineId, dao.getTtsBindings(key).filter {
                 it.targetId == target.targetId && it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE
-            }
+            }, dao.activeVoiceStages(key).toSet())
         }
         val fixed = records.firstOrNull { it.slot == Slot.ALL }
-        val active = if (fixed != null) listOf(fixed) else records.filter { it.appliesToRoleEngine(roleEngineId) }
-        val selected = records.roleVoiceSummaries(
-            BookTtsAutomationConfig.stagedVoicesEnabled(key), roleEngineId,
-        )[target.targetId]?.choices.orEmpty().filterNot { it.pending }.mapNotNullTo(hashSetOf()) { it.voiceRef }
+        val summary = records.roleVoiceSummaries(BookTtsAutomationConfig.stagedVoicesEnabled(key), roleEngineId, activeStages)[target.targetId]
+        val active = summary?.choices.orEmpty()
+        val selected = active.filterNot { it.pending }.mapNotNullTo(hashSetOf()) { it.voiceRef }
         val restorable = active.filter { it.pending && it.voiceRef != null }
 
         fun change(refs: Set<VoiceRef>, write: (BookCharacterTtsBinding) -> Unit) {
@@ -181,10 +182,11 @@ internal data class RoleVoiceSummary(
 internal fun List<BookCharacterTtsBinding>.roleVoiceSummaries(
     staged: Boolean,
     roleEngineId: String?,
+    activeStages: Set<ActiveVoiceStage>,
 ): Map<Long, RoleVoiceSummary> =
     asSequence().filter { it.targetType == BookCharacterTtsBinding.TargetType.CAST_ROLE && it.archived.isEmpty() }
         .filter { it.appliesToRoleEngine(roleEngineId) }
-        .filter { staged || it.slot == Slot.ALL || it.slot == Slot.BASE }
+        .filter { it.isActiveStage(staged, activeStages) }
         .groupBy { it.targetId }
         .mapValues { (_, rows) ->
             val fixed = rows.firstOrNull { it.slot == Slot.ALL }

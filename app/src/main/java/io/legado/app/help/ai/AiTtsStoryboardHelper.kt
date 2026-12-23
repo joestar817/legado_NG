@@ -31,14 +31,11 @@ import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import splitties.init.appCtx
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -222,42 +219,22 @@ object AiTtsStoryboardHelper {
         try {
             val started = System.nanoTime()
             val cached = cachedCache
-            val stages = VoiceStageStore.snapshot(book, chapterIndex, "cue1:${request.identityCacheKey}")
-            val storyboard = coroutineScope {
-                // 两路共享进章时的角色快照。已缓存的主分镜和时间表可以独立复用。
-                val timeline = if (stages != null && !stages.matches(cached?.generatedAt)) {
-                    async(Dispatchers.IO) { requestVoiceStages(request, stages) }
-                } else null
-                if (cached == null || timeline != null) onColdRequest()
-                val cache = cached ?: run {
-                    val generated = generate(request)
-                    val result = generated.cache
-                    if (generated.cacheable) cacheMutex.withLock {
-                        memoryCache[request.cacheKey] = MemoryCacheEntry(
-                            cache = result,
-                            expiresAt = System.currentTimeMillis() + MEMORY_CACHE_TTL
-                        )
-                        trimMemoryCache()
-                        writeJson(cacheFile, result)
-                        persistLayeredCaches(request, result)
-                    }
-                    result
+            val stages = VoiceStageStore.snapshot(book, chapterIndex, request.identityCacheKey)
+            if (cached == null) onColdRequest()
+            val cache = cached ?: run {
+                val generated = generate(request, stages)
+                val result = generated.cache
+                if (generated.cacheable) cacheMutex.withLock {
+                    memoryCache[request.cacheKey] = MemoryCacheEntry(result, System.currentTimeMillis() + MEMORY_CACHE_TTL)
+                    trimMemoryCache()
+                    writeJson(cacheFile, result)
+                    persistLayeredCaches(request, result)
                 }
-                val linked = BookTtsCastingCoordinator.prepareRoles(book, cache.toChapterStoryboard())
-                // 主分镜也在等模型时，提前取消并行分支没有收益。只限制它额外占用的等待。
-                val response = timeline?.let { task ->
-                    val elapsed = (System.nanoTime() - started) / 1_000_000
-                    if (BuildConfig.DEBUG) Log.d("Legado", "AI听书 identity chapter=$chapterIndex elapsedMs=$elapsed")
-                    val reply = withTimeoutOrNull((9_000L - elapsed).coerceAtLeast(1_000L)) { task.await() }
-                    if (!task.isCompleted) {
-                        task.cancel()
-                        io.legado.app.constant.AppLog.put("分阶段配音超时，本章沿用已有主线，未缓存时间表")
-                    }
-                    reply
-                }
-                currentCoroutineContext().ensureActive()
-                stages?.resolve(linked, response, request.paragraphs.size) ?: linked
+                result
             }
+            val linked = BookTtsCastingCoordinator.prepareRoles(book, cache.toChapterStoryboard())
+            currentCoroutineContext().ensureActive()
+            val storyboard = stages?.resolve(linked, cache.voiceFactsJson) ?: linked
             if (BuildConfig.DEBUG) {
                 val elapsed = (System.nanoTime() - started) / 1_000_000
                 Log.d("Legado", "AI听书 storyboard chapter=$chapterIndex cache=${cached != null} elapsedMs=$elapsed")
@@ -267,55 +244,6 @@ object AiTtsStoryboardHelper {
         } catch (e: Throwable) {
             inFlightRequests.fail(request.cacheKey, pending, e)
             throw e
-        }
-    }
-
-    private suspend fun requestVoiceStages(
-        request: StoryboardRequest, stages: VoiceStageStore
-    ): VoiceStageProtocol.Reply? {
-        val started = System.nanoTime()
-        try {
-            val selection = request.selection ?: return null
-            val actors = request.characters.map { it.toKnownCharacter().let { card -> card.name to card.aliases } } +
-                request.castRoles.map { it.toKnownCastRole().let { role -> role.name to role.aliases } }
-            val opening = request.castRoles.mapNotNull { role ->
-                stages.opening[role.id]?.let(VoiceStageProtocol.labels::get)?.let { role.name to it }
-            }.toMap()
-            val previous = readCachedBasicChapter(request, 1).joinToString("\n").takeLast(640)
-            val text = BasicStoryboardProtocol.chapterSource(
-                request.paragraphs, request.units, numberParagraphs = true, fullSource = true,
-            ).body.replace(Regex("⟦/[0-9]+⟧"), "」").replace(Regex("⟦[0-9]+⟧"), "「")
-            val prompt = buildString {
-                appendLine("书名 ${request.book.name}")
-                appendLine("章节 ${request.chapterTitle}")
-                appendLine("已知身份与别名 " + GSON.toJson(actors.distinctBy { it.first }.map { listOf(it.first, it.second) }))
-                appendLine("开章时主线配音 " + GSON.toJson(opening))
-                if (stages.memo.isNotBlank()) appendLine("前次配音记录（可能间隔多章，按正文校准） " + GSON.toJson(stages.memo))
-                if (previous.isNotBlank()) appendLine("上章末尾（用于理解上文，不标段）\n$previous")
-                appendLine("本章正文（「」标出候选发言）\n$text")
-                append("核对开场 s，再给 v 和 m。标【段N】的整数。先看上文的最后一幕，若画面还在继续，整章都要按重演中的身体配音，开头不能重置成主线。")
-                append("若长大或重生，标出真正换身体或跳年那一幕的起点，不要等到人物报岁数的段落。回忆开始前说出的最后一句仍在主线，切回后不留旧时的声龄。主线原声 ")
-                append(GSON.toJson(opening))
-                if (stages.memo.isNotBlank()) append("。前次记录 " + GSON.toJson(stages.memo))
-            }
-            val raw = selection.requestStoryboardText(
-                logSource = "AI听书 · 分阶段配音",
-                messages = listOf(
-                    AiMessage(AiMessage.Role.SYSTEM, readAssetPrompt("skills/tts_storyboard/modes/voice-timeline.md")),
-                    AiMessage(AiMessage.Role.USER, prompt)
-                ),
-                params = selection.storyboardUnitParams(request.units.size),
-            )
-            return VoiceStageProtocol.parse(normalizeModelOutput(raw), request.paragraphs.size)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            io.legado.app.constant.AppLog.put("分阶段配音暂不可用，本章沿用已有主线\n${e.localizedMessage}", e)
-            return null
-        } finally {
-            if (BuildConfig.DEBUG) {
-                Log.d("Legado", "AI听书 timeline chapter=${request.chapterIndex} elapsedMs=${(System.nanoTime() - started) / 1_000_000}")
-            }
         }
     }
 
@@ -629,10 +557,11 @@ object AiTtsStoryboardHelper {
 
     private suspend fun generate(
         request: StoryboardRequest,
+        stages: VoiceStageStore?,
     ): GenerateResult {
         // 分镜、声龄与缓存键必须使用同一次选择，生成期间可能切换模型。
         val selection = checkNotNull(request.selection) { appCtx.getString(R.string.ai_read_aloud_reasoning_select_model_first) }
-        val prepared = requestUnifiedRouting(request, selection)
+        val prepared = requestUnifiedRouting(request, selection, stages)
         val preparedRequest = prepared.request
         val identityLinks = (identityLinksFromAssignments(
             assignments = prepared.assignments,
@@ -661,7 +590,8 @@ object AiTtsStoryboardHelper {
                 scenes = preparedRequest.scenes,
                 units = preparedRequest.units,
                 assignments = prepared.assignments,
-                identityLinks = identityLinks
+                identityLinks = identityLinks,
+                voiceFactsJson = prepared.voiceFactsJson,
             ),
             cacheable = true
         )
@@ -671,11 +601,12 @@ object AiTtsStoryboardHelper {
     private suspend fun requestUnifiedRouting(
         request: StoryboardRequest,
         selection: AiModelSelection,
+        stages: VoiceStageStore?,
     ): PreparedModelResult {
-        val previous = if (BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)) {
+        val previous = if (stages != null || BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)) {
             readBasicPreviousTail(request)
         } else ""
-        val (system, user) = unifiedPrompt(request, previous)
+        val (system, user) = unifiedPrompt(request, previous, stages)
         suspend fun generateAndDecode(retry: String? = null): UnifiedStoryboardMapped {
             val raw = selection.requestStoryboardText(
                 logSource = "AI听书 · 统一分镜",
@@ -695,10 +626,10 @@ object AiTtsStoryboardHelper {
         if (BuildConfig.DEBUG && mapped.optionalWarnings > 0) {
             Log.d("Legado", "AI听书 统一分镜忽略可选无效项：" + mapped.optionalWarnings)
         }
-        return PreparedModelResult(request.copy(units = mapped.units, scenes = mapped.scenes), mapped.assignments, mapped.identityLinks)
+        return PreparedModelResult(request.copy(units = mapped.units, scenes = mapped.scenes), mapped.assignments, mapped.identityLinks, mapped.voiceFactsJson)
     }
 
-    private fun unifiedPrompt(request: StoryboardRequest, previous: String): Pair<String, String> {
+    private fun unifiedPrompt(request: StoryboardRequest, previous: String, stages: VoiceStageStore? = null): Pair<String, String> {
         val roster = (
             request.characters.map { it.toKnownCharacter().let { card -> listOf(card.name, card.aliases) } } +
                 request.castRoles.map { it.toKnownCastRole().let { role -> listOf(role.name, role.aliases) } }
@@ -709,7 +640,8 @@ object AiTtsStoryboardHelper {
         val user = UnifiedStoryboardProtocol.userPrompt(
             request.book.name, request.chapterTitle, GSON.toJson(roster), request.paragraphs, request.units, previous,
         )
-        return system to user
+        return if (stages == null) system to user else
+            (system + "\n" + VoiceStageProtocol.prompt) to (stages.promptContext() + "\n" + user)
     }
 
     internal suspend fun <T> requestUnifiedWithRepair(onRepair: (String) -> Unit = {}, request: suspend (String?) -> T): T =
@@ -725,6 +657,7 @@ object AiTtsStoryboardHelper {
         val assignments: List<ModelUnitResult>,
         val optionalWarnings: Int,
         val identityLinks: List<StoryboardIdentityLink> = emptyList(),
+        val voiceFactsJson: String? = null,
     )
 
     /** The same production decoder is used by frozen real-response replay tests. */
@@ -763,7 +696,7 @@ object AiTtsStoryboardHelper {
             StoryboardIdentityLink(hint.alias, matchedCharacter?.characterId, matchedCast?.castRoleId, hint.evidence)
         }.distinctBy { Triple(it.aliasName, it.characterId, it.castRoleId) }
             .groupBy { BookTtsCastingCoordinator.normalizeIdentityName(it.aliasName) }.values.mapNotNull { it.singleOrNull() }
-        return UnifiedStoryboardMapped(allUnits, decoded.scenes, assignments, decoded.optionalWarnings, links)
+        return UnifiedStoryboardMapped(allUnits, decoded.scenes, assignments, decoded.optionalWarnings, links, decoded.voiceFacts?.let { GSON.toJson(it) })
     }
 
     private suspend fun readBasicPreviousTail(request: StoryboardRequest): String = withContext(Dispatchers.IO) {
@@ -2934,6 +2867,7 @@ object AiTtsStoryboardHelper {
         val request: StoryboardRequest,
         val assignments: List<ModelUnitResult>,
         val identityLinks: List<StoryboardIdentityLink> = emptyList(),
+        val voiceFactsJson: String? = null,
     )
 
     private data class GenerateResult(
@@ -2997,6 +2931,8 @@ object AiTtsStoryboardHelper {
         val assignments: List<ModelUnitResult> = emptyList(),
         @SerializedName("identityLinks")
         val identityLinks: List<StoryboardIdentityLink> = emptyList(),
+        @SerializedName("voiceFactsJson")
+        val voiceFactsJson: String? = null,
     )
 
     private data class StoryboardIdentityCache(

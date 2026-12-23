@@ -881,10 +881,14 @@ object BookTtsCastingCoordinator {
         return assignmentMutex(workKey).withLock {
             val snapshot = bindings()
             val roles = dao.getTtsCastRoles(workKey).filter { it.isRoutableRole() }.associateBy { it.id }
+            val activeStages = if (replaceAuto) dao.activeVoiceStages(workKey).toSet() else emptySet()
+            val staged = BookTtsAutomationConfig.stagedVoicesEnabled(workKey)
             val keys = if (!replaceAuto) groups.keys else roles.values.filter {
                 if (roleId != null) it.id == roleId else it.isVisibleTemporaryRole()
             }.flatMap { role ->
-                val slots = snapshot.keys.filter { it.roleId == role.id && it.slot != Slot.ALL }
+                val slots = snapshot.keys.filter { key ->
+                    key.roleId == role.id && key.slot != Slot.ALL && snapshot[key]?.isActiveStage(staged, activeStages) == true
+                }
                 if (roleId != null) slots.filter { snapshot[it]?.pending == true }
                 else slots.ifEmpty { listOf(RoleVoiceKey(role.id, Slot.BASE)) }
             }

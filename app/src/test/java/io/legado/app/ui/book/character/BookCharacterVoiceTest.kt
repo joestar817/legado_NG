@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.character
 
 import io.legado.app.data.entities.BookCharacterTtsBinding
+import io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -15,14 +16,26 @@ class BookCharacterVoiceTest {
         val child = role.copy(slot = "child", voiceId = "child")
         val fixed = role.copy(slot = "all", bindingMode = "manual", voiceId = "fixed")
         val rows = listOf(child, role, role.copy(slot = "middle_aged"), role.copy(engineId = "other", slot = "older_adult"))
-        val all = rows.roleVoiceSummaries(true, "engine").getValue(7L)
+        val active = rows.map { ActiveVoiceStage(it.targetId, it.slot) }.toSet()
+        val all = rows.roleVoiceSummaries(true, "engine", active).getValue(7L)
         assertNull(all.binding)
         assertEquals(2, all.voiceCount)
-        assertEquals("other", rows.roleVoiceSummaries(true, "other").getValue(7L).binding?.engineId)
-        assertNull(rows.roleVoiceSummaries(true, null)[7L])
-        assertEquals(fixed, (rows + fixed).roleVoiceSummaries(true, "other").getValue(7L).binding)
-        assertNull(rows.roleVoiceSummaries(false, "engine")[7L])
-        assertEquals(role, listOf(role).roleVoiceSummaries(true, "engine").getValue(7L).binding)
+        assertEquals("other", rows.roleVoiceSummaries(true, "other", active).getValue(7L).binding?.engineId)
+        assertNull(rows.roleVoiceSummaries(true, null, active)[7L])
+        assertEquals(fixed, (rows + fixed).roleVoiceSummaries(true, "other", active).getValue(7L).binding)
+        assertNull(rows.roleVoiceSummaries(false, "engine", active)[7L])
+        assertEquals(role, listOf(role).roleVoiceSummaries(true, "engine", active).getValue(7L).binding)
+    }
+
+    @Test
+    fun oldAutomaticStageIsNotDisplayedUntilReferencedByTrustedTimeline() {
+        val base = BookCharacterTtsBinding.castRole("book", 7L).copy(engineId = "engine", voiceId = "base", bindingMode = "auto", slot = "base")
+        val stale = base.copy(slot = "young_adult", voiceId = "old")
+        val rows = listOf(base, stale)
+        assertEquals(base, rows.roleVoiceSummaries(true, "engine", emptySet()).getValue(7L).binding)
+        assertEquals(2, rows.roleVoiceSummaries(true, "engine", setOf(ActiveVoiceStage(7L, "young_adult"))).getValue(7L).voiceCount)
+        assertEquals(2, listOf(base, stale.copy(bindingMode = "manual")).roleVoiceSummaries(true, "engine", emptySet()).getValue(7L).voiceCount)
+        assertEquals(base, rows.roleVoiceSummaries(true, "engine", setOf(ActiveVoiceStage(8L, "young_adult"))).getValue(7L).binding)
     }
 
     @Test

@@ -15,7 +15,7 @@ import io.legado.app.help.tts.TtsEngineCapability
 
 /** Shared structural protocol for all storyboard capabilities; the model decides identity and semantics. */
 internal object UnifiedStoryboardProtocol {
-    private val header = Regex("""(?m)^[ \t]*([RSPTVEL])(?:[ \t]*(?:\r?\n[ \t]*)?(?=\[)|[ \t]*\r?$)|^[ \t]*(A)[ \t]*\r?$""")
+    private val header = Regex("""(?m)^[ \t]*([RSPTVELW])(?:[ \t]*(?:\r?\n[ \t]*)?(?=\[)|[ \t]*\r?$|(?<=W)[ \t]+)|^[ \t]*(A)[ \t]*\r?$""")
     private val roleId = Regex("""R[1-9]\d*""")
     private val dialogueId = Regex("""D([1-9]\d*)""")
     private val paragraphId = Regex("""P([1-9]\d*)""")
@@ -34,6 +34,7 @@ internal object UnifiedStoryboardProtocol {
         val optionalWarnings: Int,
         val expressions: Map<Int, Expressive> = emptyMap(),
         val aliases: List<AliasHint> = emptyList(),
+        val voiceFacts: List<VoiceStageProtocol.Fact>? = null,
     )
 
     data class AliasHint(val speaker: String, val alias: String, val evidence: String)
@@ -339,13 +340,20 @@ internal object UnifiedStoryboardProtocol {
             SceneRange("actor_scene_" + (index + 1), start.second, start.first,
                 fullStarts.getOrNull(index + 1)?.first?.minus(1) ?: paragraphs.last().paragraphIndex)
         }
+        val facts = blocks["W"]?.singleOrNull()?.let(::parseArray)?.let { table ->
+            val spoken = expressionIds.mapNotNull { (id, number) ->
+                val row = ordered[number - 1]
+                if (row.role !in roles) null else id to (row.role to allUnits[number - 1].ranges)
+            }.toMap()
+            VoiceStageProtocol.decode(table, paragraphs, roles.mapValues { it.value.speaker }, spoken)
+        }
         return Decoded(
             BasicStoryboardProtocol.Reply(
                 voices = ordered.map { it.voice }, expressions = emptyMap(),
                 profiles = ordered.mapIndexedNotNull { i, row -> profiles[row.role]?.let { i + 1 to it } }.toMap(),
                 thoughtUnits = additional,
             ),
-            ordered.mapIndexed { i, row -> i + 1 to row.instruction }.toMap(), scenes, warnings, expressions, aliases,
+            ordered.mapIndexed { i, row -> i + 1 to row.instruction }.toMap(), scenes, warnings, expressions, aliases, facts,
         )
     }
 
