@@ -93,6 +93,7 @@ import io.legado.app.ui.design.components.compose.rememberNgLazyReorderState
 import io.legado.app.ui.design.theme.NgTheme
 
 private val CharacterCardHeight = 70.dp
+private val CharacterRosterHorizontalPadding = 14.dp
 
 internal enum class BookCharacterTtsRowKind {
     CARD,
@@ -325,7 +326,7 @@ private fun CharacterTopBar(
                 NgExpandableActionMenuItem(
                     itemId = R.id.menu_refresh,
                     titleRes = R.string.character_reassign,
-                    iconRes = R.drawable.ic_menu_tabler_arrows_exchange,
+                    iconRes = R.drawable.ic_menu_tabler_refresh,
                 ),
             )
         }
@@ -353,7 +354,7 @@ private fun CharacterTopBar(
             },
         ),
         onBack = onBack,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = CharacterRosterHorizontalPadding, end = CharacterRosterHorizontalPadding, bottom = 4.dp),
         trailingContent = {
             if (selectionMode) {
                 Box(
@@ -488,9 +489,9 @@ private fun CharacterList(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 14.dp,
+                    start = CharacterRosterHorizontalPadding,
                     top = 4.dp,
-                    end = 14.dp,
+                    end = CharacterRosterHorizontalPadding,
                     bottom = 12.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
