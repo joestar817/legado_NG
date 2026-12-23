@@ -153,21 +153,26 @@ class ContentProcessor private constructor(
                 var title = chapter.title.escapeRegex().replace(spaceRegex, "\\\\s*")
                 var matcher = Pattern.compile("^(\\s|\\p{P}|${name})*${title}(\\s)*")
                     .matcher(mContent)
-                if (matcher.find()) {
+                val epubOpening = if (book.isEpub) EpubOpeningDuplicateTitle.find(mContent, chapter.title) else null
+                if (epubOpening != null) {
+                    mContent = EpubOpeningDuplicateTitle.remove(mContent, epubOpening, positions)
+                    sameTitleRemoved = true
+                } else if (matcher.find()) {
                     positions?.removedTitle = positions?.sourceRange(0, matcher.end())
                     mContent = positions?.slice(mContent, matcher.end(), display = false) ?: mContent.substring(matcher.end())
                     sameTitleRemoved = true
                 } else if (useReplace && book.getUseReplaceRule()) {
-                    title = Pattern.quote(
-                        chapter.getDisplayTitle(
-                            getTitleReplaceRules(),
-                            chineseConvert = false,
-                            replaceBook = replaceBook
-                        )
+                    val displayTitle = chapter.getDisplayTitle(
+                        getTitleReplaceRules(), chineseConvert = false, replaceBook = replaceBook
                     )
+                    title = Pattern.quote(displayTitle)
                     matcher = Pattern.compile("^(\\s|\\p{P}|${name})*${title}(\\s)*")
                         .matcher(mContent)
-                    if (matcher.find()) {
+                    val displayedOpening = if (book.isEpub) EpubOpeningDuplicateTitle.find(mContent, displayTitle) else null
+                    if (displayedOpening != null) {
+                        mContent = EpubOpeningDuplicateTitle.remove(mContent, displayedOpening, positions)
+                        sameTitleRemoved = true
+                    } else if (matcher.find()) {
                         positions?.removedTitle = positions?.sourceRange(0, matcher.end())
                         mContent = positions?.slice(mContent, matcher.end(), display = false) ?: mContent.substring(matcher.end())
                         sameTitleRemoved = true

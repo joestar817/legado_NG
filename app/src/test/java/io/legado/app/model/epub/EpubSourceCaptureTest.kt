@@ -21,6 +21,33 @@ class EpubSourceCaptureTest {
         return checkNotNull(capture.result).also { assertEquals(expected, it.content) }
     }
 
+    @Test
+    fun duplicateHeadingAfterFrontImagePreservesTheImageAndNativeCoordinates() {
+        val source = captureBody("<body><p><img src=\"../Images/p1.png\"></p><h2>第3章</h2><h2>有技术的人</h2><p>正文。</p></body>")
+        val title = "第3章 有技术的人"
+        val trace = ContentPositionMap(source.content)
+        val range = requireNotNull(io.legado.app.help.book.EpubOpeningDuplicateTitle.find(source.content, title))
+        val preserved = io.legado.app.help.book.EpubOpeningDuplicateTitle.remove(source.content, range, trace)
+        assertTrue(preserved.contains("<img"))
+        assertFalse(preserved.contains("第3章"))
+        assertFalse(preserved.contains("有技术的人"))
+        val paragraphs = preserved.split('\n').filter { it.isNotBlank() }
+        var offset = title.length + 1
+        val lines = listOf(EpubContentLine(0, -1, title, true, false, true)) + paragraphs.mapIndexed { index, paragraph ->
+            val text = paragraph.replace(Regex("<img[^>]*>"), "袮")
+            EpubContentLine(offset, index, text, false, false, true).also { offset += text.length + 1 }
+        }
+        val mapped = EpubContentProjection(source, trace).bindNativeContent(paragraphs, lines)
+        assertEquals(1, mapped.documents.flatMap { it.media }.size)
+        val nodes = mapped.documents.flatMap { it.nodes }
+        val represented = nodes.flatMap { node -> node.text.indices.mapNotNull { i ->
+            val start = node.starts[i]
+            if (start < 0 || node.text[i].isWhitespace()) null else start to node.text[i]
+        } }.sortedBy { it.first }
+        assertEquals("第3章有技术的人正文。", represented.joinToString("") { it.second.toString() })
+        assertEquals(represented.size, represented.map { it.first }.distinct().size)
+    }
+
     private fun assertExactCharacters(source: EpubSourceChapter, expected: String) {
         val seen = HashSet<Triple<Int, Int, Int>>()
         val actual = StringBuilder()
