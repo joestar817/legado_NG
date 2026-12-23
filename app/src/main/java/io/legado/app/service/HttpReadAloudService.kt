@@ -67,6 +67,8 @@ import io.legado.app.help.tts.parseReadAloudMediaItemIdentity
 import io.legado.app.help.tts.toTtsSynthesisContext
 import io.legado.app.help.tts.forEngineCapabilities
 import io.legado.app.help.tts.hasReadAloudPlayablePrefix
+import io.legado.app.help.tts.readAloudStartupPrefixCount
+import io.legado.app.help.tts.ReadAloudStartupBuffer
 import io.legado.app.help.tts.hasReadAloudProductionGap
 import io.legado.app.help.tts.shouldHandoffReadAloudChapter
 import io.legado.app.help.tts.writeReadAloudAudioAtomically
@@ -463,7 +465,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val preparedItemCount = preparedAudios
             .takeWhile { it.file.isFile && it.file.length() > 0L }
             .size
-        return hasReadAloudPlayablePrefix(preparedItemCount, itemCount)
+        return hasReadAloudPlayablePrefix(preparedItemCount, itemCount, minimumPrefixCount)
     }
 
     private fun downloadAndPlayAudios(
@@ -552,97 +554,76 @@ class HttpReadAloudService : BaseReadAloudService(),
                     items = currentSpeakItems,
                     router = currentRouter
                 )
+                val minimumPrefixCount = startupPrefixCount(currentSpeakItems, textChapter, nowSpeak == 0 && paragraphStartPos == 0)
+                val startupBuffer = ReadAloudStartupBuffer<PreparedSpeakAudio>(minimumPrefixCount)
+                val cachedPlayable = hasReadAloudPlayablePrefix(cachedPrefix.size, currentSpeakItems.size, minimumPrefixCount)
                 if (!pause) {
-                    if (cachedPrefix.isEmpty()) {
+                    if (!cachedPlayable) {
                         updatePreparationStage(BaseReadAloudService.PREPARATION_AUDIO)
                         postEvent(EventBus.ALOUD_STATE, Status.LOADING)
                     } else {
                         updatePreparationStage(BaseReadAloudService.PREPARATION_NONE)
                     }
                 }
-                if (cachedPrefix.isNotEmpty()) {
-                    withContext(Main) {
-                        if (!playlistProductionState.isCurrent(productionToken)) {
-                            return@withContext
-                        }
-                        cachedPrefix.lastOrNull()?.item?.let { item ->
-                            preparedReadAloudChapterPosition(
-                                paragraphStarts = paragraphStarts,
-                                paragraphIndex = item.paragraphIndex,
-                                preparedEnd = item.end
-                            )?.let(::upTtsBufferProgress)
-                        }
-                        exoPlayer.addMediaItems(
-                            cachedPrefix.mapIndexed { index, cached ->
-                                buildSpeakMediaItem(
-                                    file = cached.file,
-                                    profile = cached.profile,
-                                    generation = productionToken,
-                                    itemIndex = index,
-                                    item = cached.item
-                                )
-                            }
+                // Do not expose a title-only playlist to the player or to prepared seeks. Release a complete
+                // opening prefix atomically, whether its files came from cache or fresh synthesis.
+                fun appendPreparedAudio(audios: List<PreparedSpeakAudio>) {
+                    if (!playlistProductionState.isCurrent(productionToken) || audios.isEmpty()) return
+                    val ready = startupBuffer.offer(audios)
+                    if (ready.isEmpty()) return
+                    val firstIndex = exoPlayer.mediaItemCount
+                    check(firstIndex + ready.size <= currentSpeakItems.size)
+                    val lastItem = currentSpeakItems[firstIndex + ready.lastIndex]
+                    preparedReadAloudChapterPosition(
+                        paragraphStarts = paragraphStarts,
+                        paragraphIndex = lastItem.paragraphIndex,
+                        preparedEnd = lastItem.end
+                    )?.let(::upTtsBufferProgress)
+                    exoPlayer.addMediaItems(ready.mapIndexed { index, audio ->
+                        buildSpeakMediaItem(
+                            file = audio.file,
+                            profile = audio.profile,
+                            generation = productionToken,
+                            itemIndex = firstIndex + index,
+                            item = currentSpeakItems[firstIndex + index]
                         )
-                        playlistProductionState.onItemAppended(productionToken)
-                        applyPlaybackProfile(cachedPrefix.first().profile)
-                        exoPlayer.seekTo(0, 0L)
-                        exoPlayer.prepare()
+                    })
+                    when (readAloudPlaylistAppendAction(
+                        resumeProductionGap = playlistProductionState.onItemAppended(productionToken),
+                        wasPlaylistEmpty = firstIndex == 0,
+                        playbackIdle = firstIndex == 0 || exoPlayer.playbackState == Player.STATE_IDLE
+                    )) {
+                        ReadAloudPlaylistAppendAction.RESUME -> {
+                            applyPlaybackProfile(ready.first().profile)
+                            exoPlayer.seekTo(firstIndex, 0L)
+                            exoPlayer.prepare()
+                        }
+                        ReadAloudPlaylistAppendAction.START -> {
+                            applyPlaybackProfile(ready.first().profile)
+                            exoPlayer.seekTo(0, 0L)
+                            exoPlayer.prepare()
+                        }
+                        ReadAloudPlaylistAppendAction.NONE -> Unit
+                    }
+                    if (firstIndex == 0) {
+                        if (BuildConfig.DEBUG) Log.d("Legado", "AI听书 startup_prefix chapter=$playlistChapterIndex ready=${ready.size} required=$minimumPrefixCount")
                         preloadAfterFirstAudio()
                     }
+                }
+                if (cachedPrefix.isNotEmpty()) withContext(Main) {
+                    appendPreparedAudio(cachedPrefix.map { PreparedSpeakAudio(it.file, it.profile) })
                 }
                 var currentNextAudioPreloadJob: Job? = null
                 try {
                     prepareCurrentSpeakFiles(
                         engineV2 = engineV2,
                         items = currentSpeakItems.drop(cachedPrefix.size),
-                        hasAudio = cachedPrefix.isNotEmpty(),
+                        hasAudio = cachedPlayable,
                         head = head,
                         router = currentRouter,
                         routeWarningTracker = routeWarningTracker
                     ) { audio ->
-                        withContext(Main) {
-                            if (!playlistProductionState.isCurrent(productionToken)) {
-                                return@withContext
-                            }
-                            val nextIndex = exoPlayer.mediaItemCount
-                            val wasPlaylistEmpty = nextIndex == 0
-                            val preparedItem = currentSpeakItems.getOrNull(nextIndex)
-                                ?: return@withContext
-                            preparedReadAloudChapterPosition(
-                                paragraphStarts = paragraphStarts,
-                                paragraphIndex = preparedItem.paragraphIndex,
-                                preparedEnd = preparedItem.end
-                            )?.let(::upTtsBufferProgress)
-                            exoPlayer.addMediaItem(
-                                buildSpeakMediaItem(
-                                    file = audio.file,
-                                    profile = audio.profile,
-                                    generation = productionToken,
-                                    itemIndex = nextIndex,
-                                    item = preparedItem
-                                )
-                            )
-                            when (readAloudPlaylistAppendAction(
-                                resumeProductionGap = playlistProductionState.onItemAppended(
-                                    productionToken
-                                ),
-                                wasPlaylistEmpty = wasPlaylistEmpty,
-                                playbackIdle = exoPlayer.playbackState == Player.STATE_IDLE
-                            )) {
-                                ReadAloudPlaylistAppendAction.RESUME -> {
-                                    applyPlaybackProfile(audio.profile)
-                                    exoPlayer.seekTo(nextIndex, 0L)
-                                    exoPlayer.prepare()
-                                }
-                                ReadAloudPlaylistAppendAction.START -> {
-                                    applyPlaybackProfile(audio.profile)
-                                    exoPlayer.seekTo(0, 0L)
-                                    exoPlayer.prepare()
-                                }
-                                ReadAloudPlaylistAppendAction.NONE -> Unit
-                            }
-                            if (wasPlaylistEmpty) preloadAfterFirstAudio()
-                        }
+                        withContext(Main) { appendPreparedAudio(listOf(audio)) }
                     }
                     currentNextAudioPreloadJob = nextStoryboardTask?.let { preloadTask ->
                         lifecycleScope.launch(IO) {
@@ -735,6 +716,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             nextChapterPlaybackPlan = NextChapterPlaybackPlan(
                 target = target,
                 itemCount = allItems.size,
+                minimumPrefixCount = startupPrefixCount(allItems, textChapter),
                 preparedAudios = preparedAudios.toList()
             )
         }
@@ -799,7 +781,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                     paragraphStarts = nextReadAloudText.readParagraphs(readAloudByPage)
                         .map { it.chapterPosition },
                     router = nextRouter,
-                    items = nextItems
+                    items = nextItems,
+                    startupBuffer = ReadAloudStartupBuffer(startupPrefixCount(nextItems, nextTextChapter))
                 )
                 plan = nextPlan
                 val attached = withContext(Main) {
@@ -868,46 +851,31 @@ class HttpReadAloudService : BaseReadAloudService(),
                     " items=${plan.items.size} cached=${cachedItems.size}" +
                     " workers=${AppConfig.readAloudWorkerCount}"
         )
-        if (cachedItems.isEmpty()) return true
-        val firstMediaItemIndex = exoPlayer.mediaItemCount
-        exoPlayer.addMediaItems(
-            cachedItems.mapIndexed { index, cached ->
-                buildSpeakMediaItem(
-                    file = cached.file,
-                    profile = cached.profile,
-                    generation = plan.generation,
-                    itemIndex = index,
-                    item = cached.item,
-                    chapterIndex = plan.chapterIndex
-                )
-            }
-        )
-        plan.preparedAudios += cachedItems.map { cached ->
-            PreparedSpeakAudio(cached.file, cached.profile)
-        }
-        resumeSeamlessPlaybackIfNeeded(plan.generation, firstMediaItemIndex)
-        return true
+        return appendSeamlessChapterAudios(plan, cachedItems.map { PreparedSpeakAudio(it.file, it.profile) })
     }
 
-    private fun appendSeamlessChapterItem(
-        plan: SeamlessChapterPlan,
-        audio: PreparedSpeakAudio,
-    ): Boolean {
+    private fun appendSeamlessChapterItem(plan: SeamlessChapterPlan, audio: PreparedSpeakAudio): Boolean =
+        appendSeamlessChapterAudios(plan, listOf(audio))
+
+    private fun appendSeamlessChapterAudios(plan: SeamlessChapterPlan, audios: List<PreparedSpeakAudio>): Boolean {
         if (!isActiveSeamlessChapterPlan(plan)) return false
+        if (audios.isEmpty()) return true
+        val ready = plan.startupBuffer.offer(audios)
+        if (ready.isEmpty()) return true
         val itemIndex = plan.preparedAudios.size
-        val item = plan.items.getOrNull(itemIndex) ?: return false
+        if (itemIndex + ready.size > plan.items.size) return false
         val firstMediaItemIndex = exoPlayer.mediaItemCount
-        exoPlayer.addMediaItem(
+        exoPlayer.addMediaItems(ready.mapIndexed { index, audio ->
             buildSpeakMediaItem(
                 file = audio.file,
                 profile = audio.profile,
                 generation = plan.generation,
-                itemIndex = itemIndex,
-                item = item,
+                itemIndex = itemIndex + index,
+                item = plan.items[itemIndex + index],
                 chapterIndex = plan.chapterIndex
             )
-        )
-        plan.preparedAudios += audio
+        })
+        plan.preparedAudios += ready
         if (plan.handedOff) updateSeamlessChapterBufferProgress(plan)
         resumeSeamlessPlaybackIfNeeded(plan.generation, firstMediaItemIndex)
         return true
@@ -1460,6 +1428,14 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
     }
 
+    private fun startupPrefixCount(items: List<SpeakItem>, chapter: TextChapter?, fromChapterStart: Boolean = true): Int {
+        val first = items.firstOrNull()
+        val title = chapter?.title?.filterNot(Char::isWhitespace).orEmpty()
+        val beginsWithTitle = fromChapterStart && first?.paragraphIndex == 0 && title.isNotEmpty() &&
+            first.sourceText.filterNot(Char::isWhitespace) == title
+        return readAloudStartupPrefixCount(items.map { it.paragraphIndex }, beginsWithTitle)
+    }
+
     private fun buildSpeakItems(storyboard: ChapterStoryboard?): List<SpeakItem> {
         return buildSpeakItemsForContent(
             paragraphs = contentList,
@@ -1716,6 +1692,13 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun resumeReadAloudOnPlayerThread() {
+        if (!pageChanged && exoPlayer.mediaItemCount == 0 && downloadTask?.isActive == true &&
+            playlistChapterIndex == ReadBook.durChapterIndex && speakItems.isNotEmpty()) {
+            // A paused opening prefix is still being prepared. Do not discard/restart that producer.
+            super.resumeReadAloud()
+            postEvent(EventBus.ALOUD_STATE, Status.LOADING)
+            return
+        }
         if (pageChanged || exoPlayer.mediaItemCount == 0 ||
             exoPlayer.playbackState == Player.STATE_IDLE ||
             exoPlayer.playbackState == Player.STATE_ENDED
@@ -2108,6 +2091,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     private data class NextChapterPlaybackPlan(
         val target: StoryboardPreloadTarget,
         val itemCount: Int,
+        val minimumPrefixCount: Int,
         val preparedAudios: List<PreparedSpeakAudio>
     )
 
@@ -2143,6 +2127,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val paragraphStarts: List<Int>,
         val router: ReadAloudTtsRouter?,
         val items: List<SpeakItem>,
+        val startupBuffer: ReadAloudStartupBuffer<PreparedSpeakAudio>,
         val preparedAudios: MutableList<PreparedSpeakAudio> = arrayListOf(),
         var handedOff: Boolean = false,
         var productionComplete: Boolean = false

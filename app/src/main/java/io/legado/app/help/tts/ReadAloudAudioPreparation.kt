@@ -19,8 +19,35 @@ internal data class ReadAloudAudioTask<T>(
 
 internal fun hasReadAloudPlayablePrefix(
     preparedItemCount: Int,
-    totalItemCount: Int
-): Boolean = totalItemCount > 0 && preparedItemCount > 0
+    totalItemCount: Int,
+    minimumPrefixCount: Int = 1,
+): Boolean = totalItemCount > 0 && preparedItemCount >= minimumPrefixCount.coerceIn(1, totalItemCount)
+
+/** At chapter start, a spoken title must be accompanied by the first audible body item. */
+internal fun readAloudStartupPrefixCount(
+    itemParagraphs: List<Int>,
+    firstIsSpokenTitle: Boolean,
+): Int {
+    if (itemParagraphs.isEmpty()) return 0
+    if (!firstIsSpokenTitle) return 1
+    val firstBody = itemParagraphs.indexOfFirst { it != itemParagraphs.first() }
+    return if (firstBody >= 0) firstBody + 1 else itemParagraphs.size
+}
+
+/** Hold only the startup prefix, then pass ordered completed items through without further delay. */
+internal class ReadAloudStartupBuffer<T>(private val minimumPrefixCount: Int) {
+    private val pending = arrayListOf<T>()
+    private var opened = false
+    val pendingCount: Int get() = pending.size
+
+    fun offer(items: List<T>): List<T> {
+        if (opened) return items
+        pending.addAll(items)
+        if (pending.size < minimumPrefixCount) return emptyList()
+        opened = true
+        return pending.toList().also { pending.clear() }
+    }
+}
 
 internal fun hasReadAloudProductionGap(
     enqueuedItemCount: Int,

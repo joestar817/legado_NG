@@ -47,6 +47,29 @@ class ReadAloudAudioPreparationTest {
     }
 
     @Test
+    fun titleOnlyPrefixWaitsForFirstAudibleBodyInsteadOfStartingTwice() {
+        val required = readAloudStartupPrefixCount(listOf(0, 0, 3, 4), true)
+        assertEquals(3, required)
+        assertFalse(hasReadAloudPlayablePrefix(2, 4, required))
+        assertTrue(hasReadAloudPlayablePrefix(3, 4, required))
+        val buffer = ReadAloudStartupBuffer<String>(required)
+        assertTrue(buffer.offer(listOf("cached-title-1", "cached-title-2")).isEmpty())
+        assertEquals(2, buffer.pendingCount)
+        assertEquals(listOf("cached-title-1", "cached-title-2", "body"), buffer.offer(listOf("body")))
+        assertEquals(0, buffer.pendingCount)
+        assertEquals(listOf("next"), buffer.offer(listOf("next")))
+    }
+
+    @Test
+    fun cachedCompletePrefixAndChapterWithoutSpokenTitleDoNotWaitUnnecessarily() {
+        assertEquals(listOf(1, 2, 3), ReadAloudStartupBuffer<Int>(2).offer(listOf(1, 2, 3)))
+        assertEquals(1, readAloudStartupPrefixCount(listOf(5, 6), false))
+        assertEquals(listOf("first-body"), ReadAloudStartupBuffer<String>(1).offer(listOf("first-body")))
+        assertEquals(2, readAloudStartupPrefixCount(listOf(0, 0), true))
+        assertEquals(0, readAloudStartupPrefixCount(emptyList(), false))
+    }
+
+    @Test
     fun productionGap_existsOnlyWhileARequiredItemIsMissing() {
         assertTrue(hasReadAloudProductionGap(enqueuedItemCount = 1, totalItemCount = 3))
         assertFalse(hasReadAloudProductionGap(enqueuedItemCount = 3, totalItemCount = 3))
