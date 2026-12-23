@@ -56,7 +56,7 @@ class VariableDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        applyNgCompactEditorWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -79,6 +79,7 @@ class VariableDialog() : BaseComposeDialogFragment() {
                         comment = comment,
                         onVariableChange = { variable = it },
                         onSave = ::save,
+                        onOutsideTap = { cancelNgCompactEditorOnOutsideTap() },
                     )
                 }
             }
@@ -112,10 +113,12 @@ private fun VariableDialogContent(
     comment: String,
     onVariableChange: (String) -> Unit,
     onSave: () -> Unit,
+    onOutsideTap: () -> Unit,
 ) {
     NgCompactEditorDialog(
         title = title,
         actions = null,
+        onOutsideTap = onOutsideTap,
         trailingTools = {
             NgEditorTool(
                 icon = R.drawable.ic_save,

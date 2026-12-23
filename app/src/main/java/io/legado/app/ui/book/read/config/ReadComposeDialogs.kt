@@ -53,6 +53,7 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.ui.widget.dialog.applyNgWindow
+import io.legado.app.ui.design.components.compose.NgStablePanelHost
 
 internal fun showReadComposeDialog(
     context: Context,
@@ -78,7 +79,16 @@ internal fun showReadComposeDialog(
                     snapshot = themeSnapshot,
                     updateSystemBars = false,
                 ) {
-                    content(dialog::dismiss)
+                    if (bottomAligned && !fullScreen) {
+                        NgStablePanelHost(
+                            alignment = Alignment.BottomCenter,
+                            onOutsideTap = if (cancelOnTouchOutside) dialog::cancel else null,
+                        ) {
+                            content(dialog::dismiss)
+                        }
+                    } else {
+                        content(dialog::dismiss)
+                    }
                 }
             }
         }
@@ -117,7 +127,7 @@ internal fun showReadComposeDialog(
             setGravity(Gravity.BOTTOM)
             decorView.setPadding(0, 0, 0, 0)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
     }
     return dialog

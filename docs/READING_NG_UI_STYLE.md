@@ -446,6 +446,8 @@ Reading NG 不限定只能使用 Material Symbols Rounded。图标可以来自�
 
 **紧凑编辑窗**　替换净化、字典、TXT 目录规则、直链上传、画风和源变量复用 [NgCompactEditorDialog 的编辑布局](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCompactEditor.kt)。参照添加模型和确认窗，标题相对整个窗口居中，编辑内容或导入默认在左，拷贝与粘贴在右。标题放不下时工具移至下一行。表单滚动，标题和底部等宽按钮固定。直链上传保留「测试」，源变量保留顶栏保存。阅读页「内容」仅在当前书为本地 TXT 时显示「TXT 目录规则」，与该行上方的分隔线一起显示或隐藏。点击进入全局多选管理。「我的 → 规则管理」入口不受书籍类型限制。本地 TXT 的阅读目录工具和独立章节列表菜单另设「本书目录规则」，复用管理页单选，确认后才回传规则。无需独立列表弹窗。全屏规则页无论从哪里进入，都使用应用配色。页内的新建、编辑和导入窗跟随管理页。
 
+**居中动态编辑窗的测量边界**　普通紧凑编辑器使用固定可用高度的窗口，实际面板在 Compose 同次布局内居中；只滚动正文，标题与操作区保持原位置。使用 [NgStableDialogViewport](../app/src/main/java/io/legado/app/ui/design/components/compose/NgStableDialogViewport.kt) 记录首次有效首屏完整字段高度，后续滚动、父布局的重复测量不得用 constraints、maxHeight、cap 重新初始化。键盘临时缩小可用空间时向下限幅，退出后恢复首屏；真实屏幕或字号变化才重新测量。选择列表也采用同样记忆边界。阅读页 AI 净化、角色卡和场景插图通过 showReadComposeDialog 的贴底分支复用 NgStablePanelHost，平台窗口保持 MATCH_PARENT，面板高度切换与贴底在同一次布局完成，不新增拖动手势。墨水屏紧凑编辑器仍用原外框，视口规则同样生效。不可借修复统一放大短弹窗、隐藏末项、改取消语义或把输入框重新建成另一套。
+
 [编辑字段](../app/src/main/java/io/legado/app/ui/design/components/compose/NgCompactEditorField.kt)标签 13/16sp，正文 15/20sp，左对齐，聚焦时强调下划线。短内容按最少行数展示，输入后扩至各字段原有行数上限。替换净化与字典继续保留原生输入、代码编辑目标和选区，超时仍为数字。阅读页选文新建与编辑生效规则跟随阅读配色。目录规则管理和本书拆章用不同的入口。取消返回时保留原选择，在线书不写回目录地址。分别核对普通与预填、软键盘、取消、未保存退出、重新打开和保存。状态和提交时机仍由各入口负责。
 
 **点选生效的单选**　普通 Compose 页面用 `NgActionDialogWindow` 承载 `NgSingleChoiceDialogContent`，已有 `ComponentDialog` 直接使用内容。阅读页传入 `readFloatingGlassStyle()`。与确认、输入共用 `NgActionDialogSurface`，标题到选项间隔 16dp。保持选项原文、顺序和稳定的业务值。返回或点遮罩不提交，选中后沿用入口原有的提交、关闭和刷新顺序。

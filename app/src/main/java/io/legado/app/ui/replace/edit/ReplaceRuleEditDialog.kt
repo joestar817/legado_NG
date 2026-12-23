@@ -4,7 +4,6 @@ import android.app.Activity.RESULT_OK
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
-import android.view.WindowManager
 import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,7 +49,7 @@ import io.legado.app.ui.design.components.compose.NgGlassStyle
 import io.legado.app.ui.design.components.compose.NgRuleEditorField
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.applyNgCompactEditorWindow
 import io.legado.app.utils.GSON
 import io.legado.app.utils.sendToClip
 import io.legado.app.utils.showHelp
@@ -88,9 +87,8 @@ class ReplaceRuleEditDialog() : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        applyNgCompactEditorWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
         dialog?.setCanceledOnTouchOutside(false)
-        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

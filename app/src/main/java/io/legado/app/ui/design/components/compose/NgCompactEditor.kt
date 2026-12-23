@@ -19,10 +19,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -42,6 +38,7 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.theme.NgTheme
 
 /** 编辑表单用固定的标题和操作区。已有顶栏保存的源变量不另加底部按钮。 */
@@ -54,27 +51,35 @@ internal fun NgCompactEditorDialog(
     leadingTool: (@Composable () -> Unit)? = null,
     trailingTools: (@Composable RowScope.() -> Unit)? = null,
     loading: Boolean = false,
+    onOutsideTap: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    NgActionDialogSurface(
-        modifier = modifier.padding(vertical = 12.dp),
-        style = style,
-        contentPadding = PaddingValues(bottom = if (actions == null) 20.dp else 16.dp),
-    ) {
-        EditorHeader(title, leadingTool, trailingTools)
-        val body = Modifier.fillMaxWidth().weight(1f, fill = false)
-        if (loading) {
-            Box(body.height(220.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp))
+    val panel: @Composable () -> Unit = {
+        NgActionDialogSurface(
+            modifier = modifier.padding(vertical = 12.dp),
+            style = style,
+            contentPadding = PaddingValues(bottom = if (actions == null) 20.dp else 16.dp),
+        ) {
+            EditorHeader(title, leadingTool, trailingTools)
+            val body = Modifier.fillMaxWidth().weight(1f, fill = false)
+            if (loading) {
+                Box(body.height(220.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp))
+                }
+            } else {
+                EditorFields(body, content)
             }
-        } else {
-            EditorFields(body, content)
-        }
-        if (actions != null) {
-            Box(Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 20.dp)) {
-                actions()
+            if (actions != null) {
+                Box(Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 20.dp)) {
+                    actions()
+                }
             }
         }
+    }
+    if (AppConfig.isEInkMode) {
+        panel()
+    } else {
+        NgStablePanelHost(Alignment.Center, onOutsideTap, panel)
     }
 }
 
@@ -84,11 +89,11 @@ private fun EditorFields(modifier: Modifier, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier.heightIn(max = 520.dp)) {
         val limit = constraints.maxHeight
-        var pageHeight by remember(constraints) { mutableStateOf<Dp?>(null) }
+        val viewport = rememberNgStableDialogViewport(maxWidth)
         Layout(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = pageHeight ?: maxHeight)
+                .heightIn(max = viewport.resolve(maxHeight, maxHeight))
                 .editorScrollbar(scroll, Color(NgTheme.colors.onSurface).copy(alpha = 0.32f))
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp),
@@ -97,11 +102,12 @@ private fun EditorFields(modifier: Modifier, content: @Composable () -> Unit) {
             val gap = 8.dp.roundToPx()
             val rows = fields.map { it.measure(bounds.copy(minWidth = 0)) }
             val height = rows.sumOf { it.height } + gap * (rows.size - 1).coerceAtLeast(0)
-            val page = pageHeight?.roundToPx() ?: completeFieldHeight(rows, limit, gap)
+            val initial = if (viewport.isInitialized) maxHeight else completeFieldHeight(rows, limit, gap).toDp()
+            val page = viewport.resolve(initial, maxHeight).roundToPx()
             // 滚到末尾时对齐首个完整字段，避免在标题下露出半截圆框。
             val tail = if (height > page) page - completeFieldHeight(rows.asReversed(), page, gap) else 0
             layout(bounds.maxWidth, height + tail) {
-                if (pageHeight == null) pageHeight = page.toDp()
+                if (rows.isNotEmpty()) viewport.capture(page.toDp())
                 var y = 0
                 for (row in rows) {
                     row.placeRelative(0, y)

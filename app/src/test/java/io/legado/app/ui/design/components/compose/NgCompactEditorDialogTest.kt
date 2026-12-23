@@ -4,6 +4,7 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -12,11 +13,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -26,6 +30,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
@@ -107,6 +113,85 @@ class NgCompactEditorDialogTest {
         compose.onNodeWithTag("row1").assertIsNotDisplayed()
         compose.onNodeWithTag("row3").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("保存").assertIsDisplayed()
+    }
+
+    @Test
+    fun viewportRecoversFromTemporaryHeightLimitWithoutMovingTitleOrActionsOnScroll() {
+        val available = mutableStateOf(245.dp)
+        display {
+            Box(Modifier.heightIn(max = available.value)) {
+                NgCompactEditorDialog(
+                    title = "新建规则",
+                    modifier = Modifier.testTag("window"),
+                    actions = { NgEditorSaveActions({}, {}) },
+                ) {
+                    repeat(8) { Box(Modifier.width(80.dp).height(50.dp).testTag("field$it")) }
+                }
+            }
+        }
+        val title = compose.onNodeWithText("新建规则")
+        val save = compose.onNodeWithText("保存")
+        val originalTitle = title.fetchSemanticsNode().boundsInRoot
+        val originalSave = save.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("field7").performScrollTo().assertIsDisplayed()
+        assertEquals(originalTitle, title.fetchSemanticsNode().boundsInRoot)
+        assertEquals(originalSave, save.fetchSemanticsNode().boundsInRoot)
+        compose.runOnIdle { available.value = 210.dp }
+        save.assertIsDisplayed()
+        compose.onNodeWithTag("field7").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { available.value = 245.dp }
+        assertEquals(originalTitle, title.fetchSemanticsNode().boundsInRoot)
+        assertEquals(originalSave, save.fetchSemanticsNode().boundsInRoot)
+        compose.onNodeWithTag("field0").performScrollTo().assertIsDisplayed()
+        assertEquals(originalSave, save.fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    fun choiceListKeepsFirstViewportAfterScrollAndTemporaryConstraintChange() {
+        val available = mutableStateOf(230.dp)
+        display {
+            Box(Modifier.heightIn(max = available.value)) {
+                NgChoiceDialogList(maxRows = 4) {
+                    items(12) { index ->
+                        Box(Modifier.width(80.dp).height(if (index == 1) 74.dp else 48.dp)
+                            .testTag("option$index"))
+                    }
+                }
+            }
+        }
+        val list = compose.onNode(hasScrollToIndexAction())
+        val initial = list.fetchSemanticsNode().boundsInRoot
+        list.performScrollToIndex(11)
+        compose.onNodeWithTag("option11").assertIsDisplayed()
+        assertEquals(initial.height, list.fetchSemanticsNode().boundsInRoot.height, 1f)
+        compose.runOnIdle { available.value = 180.dp }
+        list.performScrollToIndex(11)
+        compose.onNodeWithTag("option11").assertIsDisplayed()
+        compose.runOnIdle { available.value = 230.dp }
+        assertEquals(initial.height, list.fetchSemanticsNode().boundsInRoot.height, 1f)
+    }
+
+    @Test
+    fun centeredEditorOnlyDismissesFromOutsidePanel() {
+        var outside = 0
+        display {
+            Box(Modifier.fillMaxSize().testTag("host")) {
+                NgCompactEditorDialog(
+                    title = "短表单",
+                    modifier = Modifier.testTag("panel"),
+                    actions = null,
+                    onOutsideTap = { outside++ },
+                ) {
+                    NgCompactEditorLabel("字段")
+                }
+            }
+        }
+        val host = compose.onNodeWithTag("host")
+        val panel = compose.onNodeWithTag("panel")
+        host.performTouchInput { click(Offset(center.x, 2f)) }
+        compose.runOnIdle { assertEquals(1, outside) }
+        panel.performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals(1, outside) }
     }
 
     @Test

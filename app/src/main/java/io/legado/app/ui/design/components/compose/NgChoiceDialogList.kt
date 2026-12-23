@@ -17,10 +17,6 @@ import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -76,18 +72,18 @@ internal fun NgChoiceDialogList(
             // 首屏有换行时，优先多留一行文字的空间，否则收至上一条的末尾。
             // 只看列表首次排出的条目，滚动和展开注释时保持视口稳定。
             val cap = minOf(maxHeight, limit + lineHeight)
-            var pageHeight by remember(state, maxWidth, cap, density) { mutableStateOf<Dp?>(null) }
-            Modifier.heightIn(max = pageHeight ?: limit).onSizeChanged {
-                if (pageHeight != null) return@onSizeChanged
+            val viewport = rememberNgStableDialogViewport(maxWidth, contentKey = state to maxRows)
+            Modifier.heightIn(max = viewport.resolve(limit, cap)).onSizeChanged {
+                if (viewport.isInitialized || state.layoutInfo.totalItemsCount == 0) return@onSizeChanged
                 if (state.canScrollBackward || !state.canScrollForward) {
-                    pageHeight = limit
+                    viewport.capture(limit)
                     return@onSizeChanged
                 }
                 val maxEnd = with(density) { cap.roundToPx() }
                 val last = state.layoutInfo.visibleItemsInfo.lastOrNull {
                     it.index < rows && it.offset + it.size <= maxEnd
                 } ?: return@onSizeChanged
-                pageHeight = with(density) { (last.offset + last.size).toDp() }
+                viewport.capture(with(density) { (last.offset + last.size).toDp() })
             }
         }
         LazyColumn(

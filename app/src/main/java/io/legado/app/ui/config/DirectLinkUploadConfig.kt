@@ -3,7 +3,6 @@ package io.legado.app.ui.config
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.View
-import android.view.WindowManager
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -41,7 +40,8 @@ import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRowVariant
 import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.applyNgCompactEditorWindow
+import io.legado.app.ui.widget.dialog.cancelNgCompactEditorOnOutsideTap
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getClipText
@@ -58,8 +58,7 @@ class DirectLinkUploadConfig : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
-        dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        applyNgCompactEditorWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -78,6 +77,7 @@ class DirectLinkUploadConfig : BaseComposeDialogFragment() {
                         onTest = ::testRule,
                         onCancel = { dismissAllowingStateLoss() },
                         onSave = ::saveRule,
+                        onOutsideTap = { cancelNgCompactEditorOnOutsideTap() },
                     )
                     if (showDefaultRules) {
                         DirectLinkDefaultRuleDialog(
@@ -168,9 +168,11 @@ private fun DirectLinkUploadEditorDialogContent(
     onTest: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
+    onOutsideTap: () -> Unit,
 ) {
     NgCompactEditorDialog(
         title = stringResource(R.string.direct_link_upload_config),
+        onOutsideTap = onOutsideTap,
         leadingTool = {
             NgEditorTool(R.drawable.ic_import, R.string.import_default_rule, 19.dp, onClick = onImportDefault)
         },

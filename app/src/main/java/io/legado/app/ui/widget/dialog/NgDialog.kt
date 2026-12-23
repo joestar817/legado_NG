@@ -68,3 +68,21 @@ fun Dialog.applyNgWindow(
 fun DialogFragment.ngDialogMaxHeight(ratio: Float = NgDialog.DEFAULT_MAX_HEIGHT_RATIO): Int {
     return NgDialog.maxHeight(dialog, ratio)
 }
+
+/** The compact editor centers its panel inside a stable window, rather than resizing the window on scroll. */
+internal fun DialogFragment.applyNgCompactEditorWindow(marginDp: Int) {
+    applyNgDialogWindow(
+        marginDp = marginDp,
+        height = if (AppConfig.isEInkMode) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
+    )
+    dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+}
+
+/** Full-height editor windows bring vertical outside taps inside the window. Preserve the theme's native policy. */
+internal fun DialogFragment.cancelNgCompactEditorOnOutsideTap() {
+    if (!isCancelable) return
+    val current = dialog ?: return
+    val attrs = current.context.obtainStyledAttributes(intArrayOf(android.R.attr.windowCloseOnTouchOutside))
+    val cancelOutside = try { attrs.getBoolean(0, false) } finally { attrs.recycle() }
+    if (cancelOutside) current.cancel()
+}
