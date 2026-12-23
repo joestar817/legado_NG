@@ -179,7 +179,6 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
     private var preparingPresetExport = false
     private var preparingHighlightExport = false
     private var previewReturnPage = ReadStylePage.ADJUST
-    private var editorReturnPage = ReadStylePage.PRESET
     private var colorReturnPage = ReadStylePage.APPEARANCE
     private var underlineReturnPage = ReadStylePage.ADJUST
     private var highlightReturnPage = ReadStylePage.HIGHLIGHT
@@ -935,7 +934,6 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
 
     private fun openEditor(index: Int, isNew: Boolean = false) {
         creatingPreset = isNew
-        editorReturnPage = if (page == ReadStylePage.PRESET_MANAGE) ReadStylePage.PRESET_MANAGE else ReadStylePage.PRESET
         if (editorSession.presetMode == null) editorSession.presetMode = ReadAppearanceMode.current()
         changeBgTextConfig(index)
         page = ReadStylePage.EDIT
@@ -1057,10 +1055,9 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
             }
 
             page == ReadStylePage.EDIT -> {
-                page = editorReturnPage
+                page = ReadStylePage.PRESET
                 refreshUi()
             }
-            page == ReadStylePage.PRESET_MANAGE -> { page = ReadStylePage.PRESET; refreshUi() }
             page == ReadStylePage.FLOATING_TOOLBAR || page == ReadStylePage.FLOATING_SIDE_TOOLBAR ->
                 page = ReadStylePage.FLOATING
             page == ReadStylePage.FLOATING -> {

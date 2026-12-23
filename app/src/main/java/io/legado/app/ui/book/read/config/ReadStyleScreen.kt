@@ -104,14 +104,11 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.design.components.compose.NgActionDropdownMenu
 import io.legado.app.ui.design.components.compose.NgCheckbox
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
-import io.legado.app.ui.design.components.compose.NgIconMenuItem
-import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgFormGroup
 import io.legado.app.ui.design.components.compose.NgFormPanel
 import io.legado.app.ui.design.components.compose.NgFormPanelVariant
@@ -125,8 +122,6 @@ import io.legado.app.ui.design.components.compose.NgSliderVariant
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.NgSwitchControlVariant
 import io.legado.app.ui.design.components.compose.ngSliderStepValue
-import io.legado.app.ui.design.components.compose.rememberNgIconMenuWidth
-import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -176,7 +171,6 @@ internal enum class ReadStylePage {
     FLOATING_COLOR,
     FLOATING_TOOLBAR,
     FLOATING_SIDE_TOOLBAR,
-    PRESET_MANAGE,
     EDIT,
     EDIT_TEXT_COLOR,
     EDIT_BACKGROUND_COLOR,
@@ -460,7 +454,6 @@ internal fun ReadStyleScreen(
             )
         } else {
             when (page) {
-                ReadStylePage.PRESET_MANAGE -> PresetManagementPage(state, contentColor, actions)
                 ReadStylePage.FLOATING -> FloatingSettingsPage(state, contentColor, actions)
                 ReadStylePage.FLOATING_SIDE_TOOLBAR -> ReadStylePageWithDragHandle {
                     ReadFloatingToolOrderPage(
@@ -1267,87 +1260,6 @@ private fun PresetMetadataPage(state: ReadStyleUiState, contentColor: Color, acc
         NgFormGroup("预设信息", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Box(Modifier.padding(horizontal = 14.dp)) {
                 EditorNameRow(state.selectedPresetName, contentColor, accentColor, actions.onPresetNameChanged)
-            }
-        }
-    }
-}
-
-@Composable
-private fun PresetManagementPage(state: ReadStyleUiState, contentColor: Color, actions: ReadStyleActions) {
-    var moreExpanded by remember { mutableStateOf(false) }
-    val height = LocalConfiguration.current.screenHeightDp.dp * 0.72f
-    Column(Modifier.fillMaxWidth().heightIn(max = height).padding(bottom = 10.dp)) {
-        NgDrawerDragHandle(variant = NgDrawerDragHandleVariant.COMPACT)
-        ReadStyleSubpageHeader("预设管理", contentColor, actions.onBack) {
-            Text("新建", Modifier.clickable(onClick = actions.onCreatePreset).padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
-            Text("导入", Modifier.clickable(onClick = actions.onImportPreset).padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
-            Box {
-                Text("更多", Modifier.clickable { moreExpanded = true }.padding(horizontal = 7.dp, vertical = 12.dp), color = contentColor, fontSize = 13.sp)
-                val labels = if (state.onlyThisBook) listOf("恢复当前预设") else listOf("恢复当前预设", "清空并恢复预设")
-                NgActionDropdownMenu(
-                    expanded = moreExpanded, onDismissRequest = { moreExpanded = false },
-                    modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = moreExpanded)),
-                ) {
-                    NgIconMenuItem(labels.first(), R.drawable.ic_menu_tabler_restore,
-                        enabled = state.canRestoreCurrentDefault, minHeight = 48.dp,
-                        onClick = { moreExpanded = false; actions.onRestoreCurrentPreset() })
-                    if (!state.onlyThisBook) NgIconMenuItem(labels.last(), R.drawable.ic_menu_tabler_eraser,
-                        minHeight = 48.dp, onClick = { moreExpanded = false; actions.onRestoreAllPresets() })
-                }
-            }
-        }
-        Text("我的预设", Modifier.padding(start = 26.dp, top = 8.dp, bottom = 6.dp), color = Color(NgTheme.colors.primary), fontSize = 14.sp)
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 16.dp),
-        ) {
-            itemsIndexed(state.presets, key = { _, item -> item.stableId }) { index, item ->
-                val shape = RoundedCornerShape(
-                    topStart = if (index == 0) 12.dp else 0.dp,
-                    topEnd = if (index == 0) 12.dp else 0.dp,
-                    bottomStart = if (index == state.presets.lastIndex) 12.dp else 0.dp,
-                    bottomEnd = if (index == state.presets.lastIndex) 12.dp else 0.dp,
-                )
-                Column(Modifier.fillMaxWidth().clip(shape).background(ngDrawerContentCardColor())) {
-                    Row(
-                        Modifier.fillMaxWidth().height(56.dp).clickable { actions.onSelectPreset(item.index) }.padding(start = 12.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(width = 52.dp, height = 38.dp).clip(RoundedCornerShape(6.dp))
-                            .background(Color(item.textColor).copy(alpha = 0.12f))) {
-                            item.background?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        }
-                        Text(item.name, Modifier.weight(1f).padding(start = 12.dp), color = contentColor, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (item.index == state.selectedPresetIndex) Text("使用中", color = Color(NgTheme.colors.primary), fontSize = 12.sp)
-                        if (!state.onlyThisBook || item.index == -1) {
-                            var menu by remember(item.name, item.index) { mutableStateOf(false) }
-                            Box {
-                                Icon(
-                                    painterResource(R.drawable.ic_more_vert), stringResource(R.string.more),
-                                    Modifier.clickable { menu = true }.padding(horizontal = 12.dp, vertical = 8.dp).size(20.dp),
-                                    tint = contentColor,
-                                )
-                                if (!rememberNgMenuOpened(menu)) return@Box
-                                val followGlobal = item.index == -1
-                                val lastLabel = if (followGlobal) "跟随全局" else "删除"
-                                val labels = listOf("编辑", "复制", "导出", lastLabel)
-                                NgActionDropdownMenu(
-                                    expanded = menu, onDismissRequest = { menu = false },
-                                    modifier = Modifier.width(rememberNgIconMenuWidth(labels, expanded = menu)),
-                                ) {
-                                    NgIconMenuItem("编辑", R.drawable.ic_menu_tabler_edit, minHeight = 48.dp,
-                                        onClick = { menu = false; actions.onEditPresetAt(item.index) })
-                                    if (!state.onlyThisBook) NgIconMenuItem("复制", R.drawable.ic_menu_tabler_copy, minHeight = 48.dp,
-                                        onClick = { menu = false; actions.onCopyPresetAt(item.index) })
-                                    NgIconMenuItem("导出", R.drawable.ic_menu_tabler_file_export, minHeight = 48.dp,
-                                        onClick = { menu = false; actions.onExportPresetAt(item.index) })
-                                    NgIconMenuItem(lastLabel, if (followGlobal) R.drawable.ic_menu_tabler_restore else R.drawable.ic_book_info_delete,
-                                        minHeight = 48.dp, onClick = { menu = false; actions.onDeletePresetAt(item.index) })
-                                }
-                            }
-                        }
-                    }
-                    if (index != state.presets.lastIndex) NgFormGroupDivider()
-                }
             }
         }
     }
