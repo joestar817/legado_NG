@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -369,27 +370,6 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
     ))) }
     val bookUrl = ui.bookUrl
     val sourceOrigin = ui.sourceOrigin
-    val request: (RequestBuilder<Drawable>) -> RequestBuilder<Drawable> = remember(context, page.mImageUrl, bookUrl, sourceOrigin, retry, transform) {
-        {
-            BookCover.loadManga(context, page.mImageUrl, sourceOrigin = sourceOrigin, transformation = transform, bookUrl = bookUrl)
-                .listener(object : RequestListener<Drawable> {
-                    override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<Drawable>, isFirstResource: Boolean): Boolean {
-                        loading = false; failed = true; return false
-                    }
-                    override fun onResourceReady(resource: Drawable, model: Any, target: Target<Drawable>?, dataSource: DataSource, isFirstResource: Boolean): Boolean {
-                        MangaScrollDiagnostics.event("IMAGE_READY") {
-                            "key=${mangaPageKey(page)} instance=$diagnosticInstance oldRatio=$ratio " +
-                                "width=${resource.intrinsicWidth} height=${resource.intrinsicHeight} source=$dataSource"
-                        }
-                        if (resource.intrinsicWidth > 0 && resource.intrinsicHeight > 0) {
-                            imageRatios?.put(page.mImageUrl, resource.intrinsicWidth, resource.intrinsicHeight)
-                            ratio = resource.intrinsicWidth.toFloat() / resource.intrinsicHeight
-                        }
-                        loading = false; failed = false; return false
-                    }
-                })
-        }
-    }
     DisposableEffect(page.mImageUrl, retry, transform) {
         loading = true; failed = false
         ProgressManager.addListener(page.mImageUrl) { _, percentage, _, _ -> progress = percentage }
@@ -404,6 +384,30 @@ internal fun MangaImage(page: MangaPage, ui: MangaReaderState, viewportHeight: a
         val imageHeight = if (ratio > 0) maxWidth / ratio else viewportHeight
         val verticalHeight = if (page.index == page.imageCount - 1) maxOf(imageHeight, viewportHeight * (2f / 3)) else imageHeight
         val fit = paged || ui.horizontal
+        val density = LocalDensity.current
+        val decodeWidth = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val decodeHeight = if (fit) with(density) { viewportHeight.roundToPx() }.coerceAtLeast(1) else null
+        val request: (RequestBuilder<Drawable>) -> RequestBuilder<Drawable> = remember(context, page.mImageUrl, bookUrl, sourceOrigin, retry, transform, decodeWidth, decodeHeight) {
+            {
+                BookCover.loadManga(context, page.mImageUrl, sourceOrigin = sourceOrigin, transformation = transform, bookUrl = bookUrl, viewportWidth = decodeWidth, viewportHeight = decodeHeight)
+                    .listener(object : RequestListener<Drawable> {
+                        override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<Drawable>, isFirstResource: Boolean): Boolean {
+                            loading = false; failed = true; return false
+                        }
+                        override fun onResourceReady(resource: Drawable, model: Any, target: Target<Drawable>?, dataSource: DataSource, isFirstResource: Boolean): Boolean {
+                            MangaScrollDiagnostics.event("IMAGE_READY") {
+                                "key=${mangaPageKey(page)} instance=$diagnosticInstance oldRatio=$ratio " +
+                                    "width=${resource.intrinsicWidth} height=${resource.intrinsicHeight} source=$dataSource"
+                            }
+                            if (resource.intrinsicWidth > 0 && resource.intrinsicHeight > 0) {
+                                imageRatios?.put(page.mImageUrl, resource.intrinsicWidth, resource.intrinsicHeight)
+                                ratio = resource.intrinsicWidth.toFloat() / resource.intrinsicHeight
+                            }
+                            loading = false; failed = false; return false
+                        }
+                    })
+            }
+        }
         val imageModifier = if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(imageHeight)
         Box(if (fit) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(verticalHeight), Alignment.TopCenter) {
             key(page.mImageUrl, bookUrl, sourceOrigin, retry, transform) {

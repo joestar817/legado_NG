@@ -17,7 +17,8 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.model.localBook.EpubFile
 import io.legado.app.model.localBook.MobiFile
 import io.legado.app.model.localBook.PdfFile
-import io.legado.app.utils.BitmapUtils
+import io.legado.app.utils.ReaderBitmapBudget
+import io.legado.app.utils.decodeReaderRaster
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.SvgUtils
 import kotlinx.coroutines.Dispatchers.IO
@@ -194,8 +195,9 @@ object ImageProvider {
         val cacheBitmap = getNotRecycled(key)
         if (cacheBitmap != null) return cacheBitmap
         return kotlin.runCatching {
-            val bitmap = BitmapUtils.decodeBitmap(vFile.absolutePath, width, height)
-                ?: SvgUtils.createBitmap(vFile.absolutePath, width, height)
+            val budget = ReaderBitmapBudget.forContext(appCtx, ReaderBitmapBudget.Use.INLINE)
+            val bitmap = decodeReaderRaster(vFile, width, height, budget)
+                ?: SvgUtils.createReaderBitmap(vFile.absolutePath, width, height, budget)
                 ?: throw NoStackTraceException(appCtx.getString(R.string.error_decode_bitmap))
             put(key, bitmap)
             bitmap

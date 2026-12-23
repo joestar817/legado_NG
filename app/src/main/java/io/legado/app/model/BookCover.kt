@@ -19,7 +19,6 @@ import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
-import com.bumptech.glide.request.target.Target.SIZE_ORIGINAL
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.entities.BaseSource
@@ -34,10 +33,12 @@ import io.legado.app.help.glide.BlurTransformation
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.MangaImageRequest
 import io.legado.app.help.glide.OkHttpModelLoader
+import io.legado.app.help.glide.withReaderDecodeBudget
 import io.legado.app.model.analyzeRule.AnalyzeRule
 import io.legado.app.model.analyzeRule.AnalyzeRule.Companion.setCoroutineContext
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.BitmapUtils
+import io.legado.app.utils.ReaderBitmapBudget
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getPrefBoolean
@@ -181,23 +182,22 @@ object BookCover {
         sourceOrigin: String? = null,
         transformation: Transformation<Bitmap>? = null,
         bookUrl: String? = null,
+        viewportWidth: Int = context.resources.displayMetrics.widthPixels,
+        viewportHeight: Int? = null,
     ): RequestBuilder<Drawable> {
         val options = mangaOptions(loadOnlyWifi, sourceOrigin)
         val request = mangaRequest(options, path, sourceOrigin, bookUrl, preload = false)
         val builder = if (request != null) {
             Glide.with(context).load(request).diskCacheStrategy(DiskCacheStrategy.NONE)
         } else {
-            ImageLoader.load(context, path).apply(options).diskCacheStrategy(DiskCacheStrategy.ALL)
+            // Keep source data, never consume an oversized raster cached by the old sizing policy.
+            ImageLoader.load(context, path).apply(options).diskCacheStrategy(DiskCacheStrategy.DATA)
         }
-        return builder
-            .override(context.resources.displayMetrics.widthPixels, SIZE_ORIGINAL)
-            .skipMemoryCache(true).let {
-                if (transformation != null) {
-                    it.transform(transformation)
-                } else {
-                    it
-                }
-            }
+        val budget = ReaderBitmapBudget.forContext(context,
+            if (transformation == null) ReaderBitmapBudget.Use.MANGA else ReaderBitmapBudget.Use.FILTERED_MANGA)
+        return builder.skipMemoryCache(true).withReaderDecodeBudget(
+            budget, viewportWidth, viewportHeight ?: budget.maxEdge, transformation
+        )
     }
 
     fun preloadManga(

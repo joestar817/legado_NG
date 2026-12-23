@@ -74,7 +74,8 @@ open class MangaVH<VB : ViewBinding>(val binding: VB, private val context: Conte
                 context,
                 imageUrl,
                 sourceOrigin = ReadManga.book?.origin,
-                transformation = transformation
+                transformation = transformation,
+                viewportHeight = context.resources.displayMetrics.heightPixels.takeIf { isHorizontal }
             ).addListener(object : RequestListener<Drawable> {
                 override fun onLoadFailed(
                     e: GlideException?,

@@ -23,7 +23,7 @@ class EpaperTransformation(
 ) : BitmapTransformation() {
 
     private val ID =
-        "io.legado.app.model.EpaperTransformation.${threshold}"
+        "io.legado.app.model.EpaperTransformation.decoded-v2.${threshold}"
     private val ID_BYTES = ID.toByteArray(CHARSET)
 
     override fun transform(
@@ -32,7 +32,10 @@ class EpaperTransformation(
         outWidth: Int,
         outHeight: Int,
     ): Bitmap {
-        val resultBitmap = pool.get(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        val width = toTransform.width
+        val height = toTransform.height
+        val resultBitmap = pool.get(width, height, Bitmap.Config.ARGB_8888)
+        resultBitmap.density = toTransform.density
         val canvas = Canvas(resultBitmap)
         val paint = Paint()
 
@@ -42,16 +45,17 @@ class EpaperTransformation(
         paint.colorFilter = filter
         canvas.drawBitmap(toTransform, 0f, 0f, paint)
 
-        val pixels = IntArray(outWidth * outHeight)
-        resultBitmap.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
-
-        for (i in pixels.indices) {
-            val pixel = pixels[i]
-            val gray = Color.red(pixel)
-            pixels[i] =
-                if (gray < threshold) Color.BLACK else Color.WHITE
+        // A small reusable row block avoids allocating a second full-size pixel array.
+        val blockRows = minOf(height, 32)
+        val pixels = IntArray(width * blockRows)
+        for (y in 0 until height step blockRows) {
+            val rows = minOf(blockRows, height - y)
+            resultBitmap.getPixels(pixels, 0, width, 0, y, width, rows)
+            for (i in 0 until width * rows) {
+                pixels[i] = if (Color.red(pixels[i]) < threshold) Color.BLACK else Color.WHITE
+            }
+            resultBitmap.setPixels(pixels, 0, width, 0, y, width, rows)
         }
-        resultBitmap.setPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight)
 
         return resultBitmap
     }

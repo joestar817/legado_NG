@@ -13,19 +13,20 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.viewinterop.AndroidView
+import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.bumptech.glide.request.RequestOptions
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.glide.ImageLoader
 import io.legado.app.help.glide.OkHttpModelLoader
+import io.legado.app.help.glide.withReaderDecodeBudget
 import io.legado.app.model.BookCover
-import io.legado.app.model.ImageProvider
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.image.PhotoView
+import io.legado.app.utils.ReaderBitmapBudget
 import io.legado.app.utils.setLayout
 
 /** 全屏图片预览；Compose 接管外壳，PhotoView 继续提供缩放手势。 */
@@ -87,17 +88,24 @@ private fun PhotoDialogContent(
         factory = { context ->
             PhotoView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                loadPhoto(
-                    photoView = this,
-                    src = src,
-                    sourceOrigin = sourceOrigin,
-                    isBook = isBook,
-                )
+                // The actual dialog size is known after layout. Re-request on genuine resize,
+                // not on every zoom gesture or Compose recomposition.
+                addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    val width = right - left
+                    val height = bottom - top
+                    if (width > 0 && height > 0 &&
+                        (width != oldRight - oldLeft || height != oldBottom - oldTop)
+                    ) {
+                        loadPhoto(this, src, sourceOrigin, isBook, width, height)
+                    }
+                }
             }
         },
         modifier = Modifier
             .fillMaxSize()
             .background(colorResource(R.color.background)),
+        onRelease = { view -> Glide.with(view.context.applicationContext).clear(view) },
+        update = {},
     )
 }
 
@@ -107,29 +115,29 @@ private fun loadPhoto(
     src: String,
     sourceOrigin: String?,
     isBook: Boolean,
+    viewportWidth: Int,
+    viewportHeight: Int,
 ) {
-    ImageProvider.get(src)?.let {
-        photoView.setImageBitmap(it)
-        return
-    }
+    // Never borrow a possibly recycled or low-resolution inline LRU bitmap.
     val file = if (isBook) ReadBook.book?.let { book ->
         BookHelp.getImage(book, src)
     } else null
-    if (file?.exists() == true) {
+    val request = if (file?.isFile == true && file.length() > 0) {
         ImageLoader.load(photoView.context, file)
             .error(R.drawable.image_loading_error)
-            .dontTransform()
-            .downsample(DownsampleStrategy.NONE)
             .diskCacheStrategy(DiskCacheStrategy.NONE)
-            .into(photoView)
     } else {
         ImageLoader.load(photoView.context, src).apply {
             sourceOrigin?.let {
                 apply(RequestOptions().set(OkHttpModelLoader.sourceOriginOption, it))
             }
         }.error(if (isBook) BookCover.defaultDrawable else R.drawable.image_loading_error)
-            .dontTransform()
-            .downsample(DownsampleStrategy.NONE)
-            .into(photoView)
+            .diskCacheStrategy(DiskCacheStrategy.DATA)
     }
+    val budget = ReaderBitmapBudget.forContext(photoView.context, ReaderBitmapBudget.Use.PREVIEW)
+    // Allow zoom detail within a bounded higher-resolution preview; the cached original is untouched.
+    request.withReaderDecodeBudget(budget,
+        (viewportWidth.toLong() * 2).coerceAtMost(budget.maxEdge.toLong()).toInt(),
+        (viewportHeight.toLong() * 2).coerceAtMost(budget.maxEdge.toLong()).toInt(),
+    ).into(photoView)
 }

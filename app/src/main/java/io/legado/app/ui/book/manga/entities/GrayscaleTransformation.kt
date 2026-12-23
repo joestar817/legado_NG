@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
 class GrayscaleTransformation : BitmapTransformation() {
-    private val ID = "io.legado.app.model.GrayscaleTransformation"
+    private val ID = "io.legado.app.model.GrayscaleTransformation.decoded-v2"
 
     private val ID_BYTES = ID.toByteArray(StandardCharsets.UTF_8)
 
@@ -21,8 +21,9 @@ class GrayscaleTransformation : BitmapTransformation() {
         outWidth: Int,
         outHeight: Int,
     ): Bitmap {
-        val resultBitmap = pool.get(outWidth, outHeight, Bitmap.Config.ARGB_8888)
-
+        val resultBitmap = pool.get(toTransform.width, toTransform.height, Bitmap.Config.ARGB_8888)
+        resultBitmap.density = toTransform.density
+        resultBitmap.setHasAlpha(toTransform.hasAlpha())
         val canvas = Canvas(resultBitmap)
         val paint = Paint()
 

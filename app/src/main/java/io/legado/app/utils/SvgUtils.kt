@@ -40,6 +40,17 @@ object SvgUtils {
         }.getOrNull()
     }
 
+    /** Decode only to the bounded reader size before allocating a raster for vector artwork. */
+    internal fun createReaderBitmap(filePath: String, width: Int, height: Int?, budget: ReaderBitmapBudget): Bitmap? =
+        runCatching {
+            FileInputStream(filePath).use { input ->
+                val svg = SVG.getFromInputStream(input)
+                val size = getSize(svg)
+                val target = budget.fit(size.width, size.height, width, height ?: 0)
+                renderBitmap(svg, size, target.width, target.height)
+            }
+        }.getOrNull()
+
     //获取svg图片大小
     fun getSize(filePath: String): Size? {
         return kotlin.runCatching {
@@ -68,6 +79,10 @@ object SvgUtils {
             else -> 1
         }
 
+        return renderBitmap(svg, size, size.width / ratio, size.height / ratio)
+    }
+
+    private fun renderBitmap(svg: SVG, size: Size, bitmapWidth: Int, bitmapHeight: Int): Bitmap {
         val viewBox: RectF? = svg.documentViewBox
         if (viewBox == null && size.width > 0 && size.height > 0) {
             svg.setDocumentViewBox(0f, 0f, svg.documentWidth, svg.documentHeight)
@@ -76,8 +91,6 @@ object SvgUtils {
         svg.setDocumentWidth("100%")
         svg.setDocumentHeight("100%")
 
-        val bitmapWidth = size.width / ratio
-        val bitmapHeight = size.height / ratio
         val bitmap = Bitmap.createBitmap(bitmapWidth, bitmapHeight, Bitmap.Config.ARGB_8888)
 
         svg.renderToCanvas(Canvas(bitmap))
