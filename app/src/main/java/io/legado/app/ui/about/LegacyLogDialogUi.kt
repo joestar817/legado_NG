@@ -38,6 +38,7 @@ import io.legado.app.ui.design.theme.NgTheme
 internal fun LegacyLogDialogLayout(
     title: String,
     actions: List<NgPanelAction>,
+    showDocumentBackground: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     NgDialogPanel(
@@ -46,7 +47,11 @@ internal fun LegacyLogDialogLayout(
         actions = actions,
         scrollBody = false,
     ) {
-        NgDialogDocument(padding = PaddingValues(0.dp), content = content)
+        NgDialogDocument(
+            padding = PaddingValues(0.dp),
+            showBackground = showDocumentBackground,
+            content = content,
+        )
     }
 }
 

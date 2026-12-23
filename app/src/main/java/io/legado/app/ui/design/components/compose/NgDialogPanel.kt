@@ -102,16 +102,17 @@ internal fun NgDialogBody(
     )
 }
 
-/** 长文和日志需要稳定的正文底色，滚动、选择与编辑仍由原内容负责。 */
+/** 长文可保留稳定正文底色；已有独立卡片的日志列表可关闭底色，几何和滚动不变。 */
 @Composable
 internal fun NgDialogDocument(
     padding: PaddingValues = PaddingValues(10.dp),
+    showBackground: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(NgTheme.colors.surfaceContainerLow))
+            .then(if (showBackground) Modifier.background(Color(NgTheme.colors.surfaceContainerLow)) else Modifier)
             .padding(padding),
         content = content,
     )

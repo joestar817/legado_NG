@@ -100,6 +100,7 @@ private fun AppLogThrowableContent(
 ) {
     LegacyLogDialogLayout(
         title = "Log",
+        showDocumentBackground = true,
         actions = listOf(
             NgPanelAction(stringResource(R.string.edit_content), onFullscreen),
             NgPanelAction(stringResource(R.string.close), onClose, variant = NgButtonVariant.PRIMARY),

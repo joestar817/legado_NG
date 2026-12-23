@@ -128,6 +128,31 @@ class NgDialogPanelTest {
         compose.onNodeWithText("完成").assertIsDisplayed()
     }
 
+    @Test
+    fun logDocumentCanRemoveBackgroundWithoutChangingBodyGeometry() {
+        val showBackground = mutableStateOf(true)
+        display {
+            NgDialogPanel(
+                title = "日志",
+                actions = listOf(NgPanelAction("关闭", {})),
+                scrollBody = false,
+            ) {
+                NgDialogDocument(showBackground = showBackground.value) {
+                    LazyColumn(Modifier.testTag("document")) {
+                        items(100) { NgDialogBody("记录 $it") }
+                    }
+                }
+            }
+        }
+        val document = compose.onNodeWithTag("document")
+        val before = document.fetchSemanticsNode().boundsInRoot
+        compose.runOnIdle { showBackground.value = false }
+        assertEquals(before, document.fetchSemanticsNode().boundsInRoot)
+        document.performScrollToNode(hasText("记录 99"))
+        compose.onNodeWithText("记录 99").assertIsDisplayed()
+        compose.onNodeWithText("关闭").assertIsDisplayed()
+    }
+
     private fun display(content: @Composable () -> Unit) {
         compose.setContent {
             val context = LocalContext.current
