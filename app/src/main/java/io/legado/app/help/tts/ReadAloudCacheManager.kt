@@ -1,18 +1,46 @@
 package io.legado.app.help.tts
 
 import android.content.Context
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AiTtsStoryboardHelper
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.putPrefInt
 import splitties.init.appCtx
 import java.io.File
 
 object ReadAloudCacheManager {
 
     private const val TTS_CACHE_DIRECTORY = "httpTTS"
+    private val audioBudgetLock = Any()
+    val audioCacheLimitGiB: Int
+        get() = ReadAloudAudioCacheBudget.normalize(
+            appCtx.getPrefInt(PreferKey.readAloudAudioCacheLimitGiB, ReadAloudAudioCacheBudget.DEFAULT_GIB),
+        )
+    internal val audioRetention by lazy {
+        ReadAloudAudioCacheRetention(ReadAloudAudioCacheBudget.bytes(audioCacheLimitGiB))
+    }
+
+    fun setAudioCacheLimitGiB(gib: Int) = synchronized(audioBudgetLock) {
+        require(gib in ReadAloudAudioCacheBudget.MIN_GIB..ReadAloudAudioCacheBudget.MAX_GIB)
+        appCtx.putPrefInt(PreferKey.readAloudAudioCacheLimitGiB, gib)
+        audioRetention.updateBudget(ReadAloudAudioCacheBudget.bytes(gib))
+    }
+
+    /** Called on IO. Count exactly the generated files that participate in the budget. */
+    fun audioCacheUsageBytes(context: Context): Long =
+        audioRetention.usageBytes(ttsCacheRootDirectory(context))
+
+    internal fun trimAudioCacheIfIdle(root: File): ReadAloudAudioCacheRetention.TrimResult {
+        synchronized(audioBudgetLock) {
+            audioRetention.updateBudget(ReadAloudAudioCacheBudget.bytes(audioCacheLimitGiB))
+        }
+        return audioRetention.trimIfIdle(root)
+    }
 
     data class ClearResult(
         val storyboardChapterCount: Int,

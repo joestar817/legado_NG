@@ -3404,4 +3404,13 @@
     <string name="reader_scene_restore">Keep previous</string>
     <string name="reader_scene_regenerate">Regenerate</string>
     <string name="reader_scene_edit_options">Edit options</string>
+    <string name="read_aloud_audio_cache_limit">Audio cache limit</string>
+    <string name="read_aloud_audio_cache_summary">All books · %1$s / %2$d GiB</string>
+    <string name="read_aloud_audio_cache_loading">All books · limit %1$d GiB · measuring…</string>
+    <string name="read_aloud_audio_cache_custom">Custom</string>
+    <string name="read_aloud_audio_cache_custom_current">Custom · %1$d GiB</string>
+    <string name="read_aloud_audio_cache_custom_title">Custom cache limit (GiB)</string>
+    <string name="read_aloud_audio_cache_custom_range">Enter an integer from %1$d to %2$d GiB</string>
+    <string name="read_aloud_audio_cache_reduce_title">Reduce audio cache limit</string>
+    <string name="read_aloud_audio_cache_reduce_message">Set the shared limit to %1$d GiB? Audio above this limit is removed in least-recently-used order after listening stops. Storyboards are not affected.</string>
 </resources>

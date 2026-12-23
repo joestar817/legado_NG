@@ -165,6 +165,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onCreate() {
         super.onCreate()
+        ReadAloudCacheManager.audioRetention.beginSession()
         exoPlayer.addListener(this)
         applyPlaybackRate()
     }
@@ -177,9 +178,20 @@ class HttpReadAloudService : BaseReadAloudService(),
         nextAudioPreloadJob?.cancel()
         seamlessChapterQueueJob?.cancel()
         exoPlayer.release()
-        Coroutine.async {
-            removeCacheFile()
+        // lifecycleScope owns the current audio producers and the next-chapter
+        // preloads. Do not evict files until they have completed cancellation.
+        val root = ReadAloudCacheManager.ttsCacheRootDirectory(applicationContext)
+        val releaseCacheSession: () -> Unit = {
+            ReadAloudCacheManager.audioRetention.endSession()
+            Coroutine.async {
+                val result = ReadAloudCacheManager.trimAudioCacheIfIdle(root)
+                if (BuildConfig.DEBUG && !result.deferred) {
+                    Log.d("Legado", "AI听书 audio cache bytes=${result.beforeBytes}->${result.afterBytes} evicted=${result.removed}")
+                }
+            }
         }
+        lifecycleScope.coroutineContext[Job]?.invokeOnCompletion { releaseCacheSession() }
+            ?: releaseCacheSession()
     }
 
     override fun play() {
@@ -1127,6 +1139,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 file.isFile && file.length() > 0L
             }
             if (cachedFile == null) break
+            ReadAloudCacheManager.audioRetention.markUsed(cachedFile)
             val profileEngine = primaryRoute?.engine ?: engineV2 ?: break
             cachedItems += CachedSpeakItem(
                 item = item,
@@ -1182,7 +1195,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 getSpeakStream(engineV2, speakText, route, synthesisContext)
             }
         }
-        return getSpeakFileAsMd5(fileName)
+        return getSpeakFileAsMd5(fileName).also(ReadAloudCacheManager.audioRetention::markUsed)
     }
 
     private fun SpeakItem.synthesisText(): String {
@@ -1670,23 +1683,6 @@ class HttpReadAloudService : BaseReadAloudService(),
     private fun getSpeakFileAsMd5(name: String): File {
         return File("${ttsFolderPath}$name.mp3")
     }
-
-    /**
-     * 移除缓存文件
-     */
-    private fun removeCacheFile() {
-        val titleMd5 = MD5Utils.md5Encode16(textChapter?.title ?: "")
-        FileUtils.listDirsAndFiles(ttsFolderPath)?.forEach {
-            val isSilentSound = it.length() == SILENT_SOUND_FILE_SIZE
-            if ((!it.name.startsWith(titleMd5)
-                        && System.currentTimeMillis() - it.lastModified() > 600000)
-                || isSilentSound
-            ) {
-                FileUtils.delete(it.absolutePath)
-            }
-        }
-    }
-
 
     override fun pauseReadAloud(abandonFocus: Boolean) {
         runOnPlayerThread {

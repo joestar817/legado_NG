@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +75,7 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.BookTtsAutomationConfig
+import io.legado.app.help.tts.ReadAloudAudioCacheBudget
 import io.legado.app.help.tts.ReadAloudCacheManager
 import io.legado.app.help.tts.ReadAloudVoices
 import io.legado.app.ui.config.ReadAloudVoiceActions
@@ -336,6 +338,8 @@ private data class MoreDrawerState(
     val workerCount: Int,
     val engineName: String,
     val displaySettings: ReadAloudPlayerDisplaySettings,
+    val audioCacheLimitGiB: Int = ReadAloudAudioCacheBudget.DEFAULT_GIB,
+    val audioCacheUsageBytes: Long? = null,
 )
 
 private enum class MoreDrawerScreen {
@@ -351,10 +355,13 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
     private var requestedPackageId by mutableStateOf<String?>(null)
     private var showClearCacheConfirmation by mutableStateOf(false)
     private var clearingCache by mutableStateOf(false)
+    private var showAudioCacheSettings by mutableStateOf(false)
+    private var audioCacheUsageJob: kotlinx.coroutines.Job? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         state = loadState(engineName = "正在读取…")
+        refreshAudioCacheUsage()
         viewLifecycleOwner.lifecycleScope.launch {
             val engineName = withContext(IO) {
                 runCatching {
@@ -388,6 +395,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                             onOpenSystemTts = IntentHelp::openTTSSetting,
                             clearingCache = clearingCache,
                             onClearCache = { showClearCacheConfirmation = true },
+                            onAudioCacheLimitClick = { showAudioCacheSettings = true },
                             onStop = {
                                 val player = activity as? ReadAloudPlayerActivity
                                     ?: return@ReadAloudMoreSheetContent
@@ -415,6 +423,14 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                         onIntensityCommitted = ::commitMotionIntensity,
                     )
                 }
+                if (showAudioCacheSettings) state?.let { current ->
+                    ReadAloudAudioCacheLimitDialog(
+                        limitGiB = current.audioCacheLimitGiB,
+                        usageBytes = current.audioCacheUsageBytes,
+                        onDismiss = { showAudioCacheSettings = false },
+                        onChange = ::setAudioCacheLimit,
+                    )
+                }
                 if (showClearCacheConfirmation) {
                     NgConfirmationDialog(
                         title = stringResource(R.string.ng_clear_listening_title),
@@ -429,6 +445,27 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                 }
             }
         }
+    }
+
+    private fun refreshAudioCacheUsage(trim: Boolean = false) {
+        if (view == null || !isAdded) return
+        audioCacheUsageJob?.cancel()
+        val context = requireContext().applicationContext
+        audioCacheUsageJob = viewLifecycleOwner.lifecycleScope.launch {
+            val bytes = withContext(IO) {
+                if (trim) ReadAloudCacheManager.trimAudioCacheIfIdle(
+                    ReadAloudCacheManager.ttsCacheRootDirectory(context),
+                )
+                ReadAloudCacheManager.audioCacheUsageBytes(context)
+            }
+            state = state?.copy(audioCacheUsageBytes = bytes)
+        }
+    }
+
+    private fun setAudioCacheLimit(gib: Int) {
+        ReadAloudCacheManager.setAudioCacheLimitGiB(gib)
+        state = state?.copy(audioCacheLimitGiB = gib)
+        refreshAudioCacheUsage(trim = true)
     }
 
     private fun clearReadAloudCaches() {
@@ -469,6 +506,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                     )
                 }
                 clearingCache = false
+                refreshAudioCacheUsage()
             }
         }
     }
@@ -485,6 +523,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
             workerCount = AppConfig.readAloudWorkerCount.coerceIn(1, 5),
             engineName = engineName,
             displaySettings = ReadAloudPlayerDisplayConfig.current(),
+            audioCacheLimitGiB = ReadAloudCacheManager.audioCacheLimitGiB,
         )
     }
 
@@ -677,6 +716,7 @@ private fun ReadAloudMoreSheetContent(
     onOpenSystemTts: () -> Unit,
     clearingCache: Boolean,
     onClearCache: () -> Unit,
+    onAudioCacheLimitClick: () -> Unit,
     onStop: () -> Unit,
 ) {
     val drawerHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
@@ -848,6 +888,21 @@ private fun ReadAloudMoreSheetContent(
                         },
                         leadingIcon = Icons.Rounded.AutoAwesome,
                         onClick = onOpenMotion,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .ngDrawerImageContentCardShadow(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(actionBackgroundColor),
+                    )
+                }
+                item {
+                    ListeningActionRow(
+                        title = stringResource(R.string.read_aloud_audio_cache_limit),
+                        summary = state.audioCacheUsageBytes?.let {
+                            stringResource(R.string.read_aloud_audio_cache_summary, formatReadAloudAudioCacheSize(it), state.audioCacheLimitGiB)
+                        } ?: stringResource(R.string.read_aloud_audio_cache_loading, state.audioCacheLimitGiB),
+                        leadingIcon = ImageVector.vectorResource(R.drawable.ic_storage_black_24dp),
+                        onClick = onAudioCacheLimitClick,
                         modifier = Modifier
                             .fillMaxWidth()
                             .ngDrawerImageContentCardShadow(RoundedCornerShape(16.dp))

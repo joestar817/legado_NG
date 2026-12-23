@@ -296,6 +296,7 @@ object PreferKey {
     const val optimizeRender = "optimizeRender"
     const val updateToVariant = "updateToVariant"
     const val readAloudWorkerCount = "readAloudWorkerCount"
+    const val readAloudAudioCacheLimitGiB = "readAloudAudioCacheLimitGiB"
     const val pauseReadAloudWhilePhoneCalls = "pauseReadAloudWhilePhoneCalls"
     const val readAloudByMediaButton = "readAloudByMediaButton"
     const val showMangaUi = "showMangaUi"

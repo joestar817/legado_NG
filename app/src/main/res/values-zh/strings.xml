@@ -3301,4 +3301,13 @@
     <string name="paragraph_icon_import_action">导入</string>
     <string name="paragraph_icon_delete_confirm">删除「%1$s」？</string>
     <string name="paragraph_icon_restore_confirm">删除新建和导入的气泡，还原内置样式。</string>
+    <string name="read_aloud_audio_cache_limit">音频缓存容量</string>
+    <string name="read_aloud_audio_cache_summary">全书架 · %1$s / %2$d GiB</string>
+    <string name="read_aloud_audio_cache_loading">全书架 · 上限 %1$d GiB · 统计中…</string>
+    <string name="read_aloud_audio_cache_custom">自定义</string>
+    <string name="read_aloud_audio_cache_custom_current">自定义 · %1$d GiB</string>
+    <string name="read_aloud_audio_cache_custom_title">自定义缓存容量 (GiB)</string>
+    <string name="read_aloud_audio_cache_custom_range">请输入 %1$d 到 %2$d GiB 的整数</string>
+    <string name="read_aloud_audio_cache_reduce_title">降低音频缓存容量</string>
+    <string name="read_aloud_audio_cache_reduce_message">将全书架容量设为 %1$d GiB？超出的音频会在朗读停止后按最近使用顺序回收，不影响分镜缓存。</string>
 </resources>
