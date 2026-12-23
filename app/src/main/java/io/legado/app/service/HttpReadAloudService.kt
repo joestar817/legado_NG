@@ -60,8 +60,9 @@ import io.legado.app.help.tts.isReadAloudSynthesisTextSilent
 import io.legado.app.help.tts.prepareReadAloudAudioTasks
 import io.legado.app.help.tts.readAloudPlaylistAppendAction
 import io.legado.app.help.tts.readAloudPlaybackCompletionTarget
-import io.legado.app.help.tts.readParagraphs
+import io.legado.app.help.tts.ReadAloudParagraphProjection
 import io.legado.app.help.tts.readText
+import io.legado.app.help.tts.projectStoryboardForPlayback
 import io.legado.app.help.tts.normalizeStoryboardSynthesisText
 import io.legado.app.help.tts.parseReadAloudMediaItemIdentity
 import io.legado.app.help.tts.toTtsSynthesisContext
@@ -150,6 +151,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     private var speakItemIndex = 0
     private var playlistChapterIndex = -1
     private var playlistReadByPage = false
+    private var playlistParagraphs = emptyList<String>()
     private var pendingPlaylistSeek: PendingPlaylistSeek? = null
     private var preparedSeekInProgress = false
     private var progressGeneration = 0L
@@ -216,6 +218,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         speakItems = emptyList()
         speakItemIndex = 0
         playlistChapterIndex = -1
+        playlistParagraphs = emptyList()
         pendingPlaylistSeek = null
         preparedSeekInProgress = false
         clearSeamlessChapterQueue()
@@ -235,16 +238,16 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun tryReusePreparedPlayback(play: Boolean, forceRebuild: Boolean): Boolean {
-        if (playlistReadByPage != readAloudByPage) {
-            // Page splitting changes paragraph identities even within the same chapter.
-            // Retire old producers also when the new request remains paused.
+        if (playlistReadByPage != readAloudByPage ||
+            (playlistChapterIndex == ReadBook.durChapterIndex && playlistParagraphs != contentList)
+        ) {
+            // Pagination invalidates audio ranges, not the chapter's semantic storyboard/preloads.
             downloadTask?.cancel()
-            cancelBackgroundStoryboardPreload()
-            cancelNextStoryboardPreload()
             nextAudioPreloadJob?.cancel()
             nextChapterPlaybackPlan = null
             clearSeamlessChapterQueue()
             playlistProductionState.begin()
+            return false
         }
         if (!canReusePreparedReadAloudPlaylist(
                 forceRebuild = forceRebuild,
@@ -455,6 +458,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     private fun takeNextChapterPlaybackPlan(): NextChapterPlaybackPlan? {
         val plan = nextChapterPlaybackPlan?.takeIf { plan ->
             plan.target == storyboardPreloadTarget(ReadBook.durChapterIndex) &&
+                    plan.readByPage == readAloudByPage && plan.playbackParagraphs == contentList &&
                     nowSpeak == 0 && paragraphStartPos == 0
         }
         nextChapterPlaybackPlan = null
@@ -495,6 +499,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
         nextAudioPreloadJob?.cancel()
         playlistReadByPage = readAloudByPage
+        playlistParagraphs = contentList
         val productionToken = playlistProductionState.begin()
         val routeWarningTracker = RouteWarningTracker(productionToken)
         downloadTask = execute {
@@ -546,9 +551,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     }
                 }
                 val currentSpeakItems = speakItems
-                val paragraphStarts = textChapter?.let(::readAloudInput)?.readParagraphs(readAloudByPage)
-                    .orEmpty()
-                    .map { it.chapterPosition }
+                val paragraphStarts = playbackParagraphStarts
                 val cachedPrefix = findCachedSpeakPrefix(
                     engineV2 = engineV2,
                     items = currentSpeakItems,
@@ -691,7 +694,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         val readAloudText = textChapter.readAloudText
         if (!readAloudText.hasContent) return
         // items 必须覆盖整章；只有实际音频预下载仍限制为前 10 条。
-        val contentList = readAloudText.readText(readAloudByPage)
+        val readByPage = readAloudByPage
+        val contentList = readAloudText.readText(readByPage)
             .splitToSequence("\n")
             .filter { it.isNotEmpty() }
             .toList()
@@ -715,6 +719,8 @@ class HttpReadAloudService : BaseReadAloudService(),
             preparedAudios += audio
             nextChapterPlaybackPlan = NextChapterPlaybackPlan(
                 target = target,
+                readByPage = readByPage,
+                playbackParagraphs = contentList,
                 itemCount = allItems.size,
                 minimumPrefixCount = startupPrefixCount(allItems, textChapter),
                 preparedAudios = preparedAudios.toList()
@@ -778,8 +784,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                     textChapter = nextTextChapter,
                     readAloudInput = nextReadAloudText,
                     contentList = nextContentList,
-                    paragraphStarts = nextReadAloudText.readParagraphs(readAloudByPage)
-                        .map { it.chapterPosition },
+                    paragraphStarts = ReadAloudParagraphProjection(nextReadAloudText.text, nextContentList)
+                        .slices.map { it.chapterPosition },
                     router = nextRouter,
                     items = nextItems,
                     startupBuffer = ReadAloudStartupBuffer(startupPrefixCount(nextItems, nextTextChapter))
@@ -1286,7 +1292,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         if (!AppConfig.readAloudMultiRole) return null
         val book = ReadBook.book ?: return null
         val chapter = textChapter ?: return null
-        val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter, readAloudByPage)
+        val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter)
             .takeIf { it.isNotBlank() } ?: return null
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         return AiTtsStoryboardHelper.getOrGenerate(
@@ -1300,7 +1306,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun storyboardPreloadTarget(chapterIndex: Int): StoryboardPreloadTarget? =
-        ReadBook.book?.let { StoryboardPreloadTarget(it.bookUrl, chapterIndex, readAloudByPage) }
+        ReadBook.book?.let { StoryboardPreloadTarget(it.bookUrl, chapterIndex) }
 
     private fun cancelNextStoryboardPreload() {
         nextStoryboardPreload?.task?.cancel()
@@ -1365,7 +1371,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val chapter = loadStoryboardTextChapter(target.chapterIndex)
             ?.takeIf { it.chapter.bookUrl == target.bookUrl && it.chapter.index == target.chapterIndex }
             ?: return null
-        val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter, target.readByPage)
+        val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter)
             .takeIf { it.isNotBlank() } ?: return null
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val characters = appDb.bookCharacterDao.getCharacters(workKey)
@@ -1456,7 +1462,11 @@ class HttpReadAloudService : BaseReadAloudService(),
         startParagraphOffset: Int = 0
     ): List<SpeakItem> {
         val items = arrayListOf<SpeakItem>()
-        val sceneByParagraph = storyboard?.scenes
+        val playbackStoryboard = storyboard?.let {
+            val chapter = checkNotNull(sourceChapter) { "分镜播放缺少整章正文" }
+            projectStoryboardForPlayback(it, readAloudInput(chapter).text, paragraphs)
+        }
+        val sceneByParagraph = playbackStoryboard?.scenes
             .orEmpty()
             .flatMap { scene ->
                 scene.segments.map { segment -> segment.paragraphIndex to scene }
@@ -1477,7 +1487,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             val readableStart = readableStartOffset(originalText, readableText)
             if (readableStart >= originalText.length) return@forEachIndexed
             val paragraphSegments = AiTtsStoryboardHelper.segmentsForParagraph(
-                storyboard = storyboard,
+                storyboard = playbackStoryboard,
                 paragraphIndex = index,
                 fallbackText = originalText
             )
@@ -1834,6 +1844,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         speakItems = emptyList()
         speakItemIndex = 0
         playlistChapterIndex = -1
+        playlistParagraphs = emptyList()
         pendingPlaylistSeek = null
         preparedSeekInProgress = false
         updatePreparationStage(BaseReadAloudService.PREPARATION_CASTING)
@@ -1960,9 +1971,11 @@ class HttpReadAloudService : BaseReadAloudService(),
         textChapter = ReadBook.curTextChapter ?: plan.textChapter
         textChapter?.let { bindReadAloudInput(it, plan.readAloudInput) }
         contentList = plan.contentList
+        playbackParagraphStarts = plan.paragraphStarts
         speakItems = plan.items
         speakItemIndex = identity.itemIndex
         playlistChapterIndex = plan.chapterIndex
+        playlistParagraphs = plan.contentList
         pendingPlaylistSeek = null
         preparedSeekInProgress = false
         ttsRouter = plan.router
@@ -2090,6 +2103,8 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private data class NextChapterPlaybackPlan(
         val target: StoryboardPreloadTarget,
+        val readByPage: Boolean,
+        val playbackParagraphs: List<String>,
         val itemCount: Int,
         val minimumPrefixCount: Int,
         val preparedAudios: List<PreparedSpeakAudio>
@@ -2098,7 +2113,6 @@ class HttpReadAloudService : BaseReadAloudService(),
     private data class StoryboardPreloadTarget(
         val bookUrl: String,
         val chapterIndex: Int,
-        val readByPage: Boolean,
     )
 
     private data class StoryboardPreload(
@@ -2112,7 +2126,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val task: Job,
     ) {
         fun covers(target: StoryboardPreloadTarget): Boolean =
-            target.bookUrl == source.bookUrl && target.readByPage == source.readByPage &&
+            target.bookUrl == source.bookUrl &&
                 target.chapterIndex in source.chapterIndex..lastChapterIndex
     }
 

@@ -13,7 +13,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
-import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
@@ -25,6 +24,7 @@ import io.legado.app.help.tts.ReadAloudTtsRouter
 import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsCastingCoordinator
 import io.legado.app.help.tts.ReadAloudVoices
+import io.legado.app.help.tts.ReadAloudParagraphProjection
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineType
 import io.legado.app.help.tts.TtsPlaybackProfile
@@ -43,7 +43,6 @@ import io.legado.app.ui.design.components.compose.NgActionMenuHostBinding
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
-import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.CancellationException
@@ -953,10 +952,10 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     private fun currentParagraphIndex(chapterIndex: Int): Int? {
         if (chapterIndex != ReadBook.durChapterIndex) return null
         val chapter = ReadBook.curTextChapter?.takeIf { it.isCompleted } ?: return null
-        val pageSplit = appCtx.getPrefBoolean(PreferKey.readAloudByPage)
-        val paragraphs = chapter.getParagraphs(pageSplit).filter { it.text.isNotBlank() }
-        val position = ReadBook.durChapterPos
-        return paragraphs.indexOfFirst { position in it.chapterIndices }.takeIf { it >= 0 }
+        val text = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter)
+        val paragraphs = AiTtsStoryboardHelper.paragraphsFromContent(text)
+        return ReadAloudParagraphProjection(text, paragraphs).playbackIndexAt(ReadBook.durChapterPos)
+            .takeIf { it >= 0 }
     }
 
     private fun StoryboardSegment.virtualSpeakerName(): String {

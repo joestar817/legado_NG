@@ -38,8 +38,7 @@ import io.legado.app.help.MediaHelp
 import io.legado.app.help.bgm.BgmPlaybackController
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.ReadAloudBufferProgress
-import io.legado.app.help.tts.paragraphNumberAt
-import io.legado.app.help.tts.readParagraphs
+import io.legado.app.help.tts.ReadAloudParagraphProjection
 import io.legado.app.help.tts.readText
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.glide.ImageLoader
@@ -163,6 +162,7 @@ abstract class BaseReadAloudService : BaseService(),
         ReadAloudPhoneStateListener()
     }
     internal var contentList = emptyList<String>()
+    protected var playbackParagraphStarts = emptyList<Int>()
     internal var nowSpeak: Int = 0
     internal var readAloudNumber: Int = 0
     internal var textChapter: TextChapter? = null
@@ -362,32 +362,16 @@ abstract class BaseReadAloudService : BaseService(),
             val contents = readAloudText.readText(byPage)
                 .split("\n")
                 .filter { it.isNotEmpty() }
-            var pos = startPos
-            val page = chapter.getPage(pageIndex)!!
-            if (pos > 0) {
-                for (paragraph in page.paragraphs) {
-                    val tmp = pos - paragraph.length - 1
-                    if (tmp < 0) break
-                    pos = tmp
-                }
-            }
-            var speak = readAloudText.paragraphNumberAt(number + 1, byPage) - 1
-            if (!byPage && startPos == 0 && !fromLast) {
-                pos = page.chapterPosition -
-                        readAloudText.paragraphs[speak].chapterPosition
-            }
+            val projection = ReadAloudParagraphProjection(readAloudText.text, contents)
+            if (projection.slices.isEmpty()) return@execute
             if (fromLast) {
-                number = chapter.getLastParagraphPosition()
-                speak = contents.lastIndex
-                if (page.paragraphs.size == 1) {
-                    pos = page.chapterPosition -
-                            readAloudText.paragraphs[speak].chapterPosition
-                }
+                val lastStart = projection.slices.last().chapterPosition
+                number = if (byPage) lastStart else maxOf(lastStart, chapter.getLastParagraphPosition())
             }
-            if (contentPosition != null) {
-                val paragraph = readAloudText.readParagraphs(byPage).getOrNull(speak) ?: return@execute
-                pos = (number - paragraph.chapterPosition).coerceIn(0, paragraph.length)
-            }
+            val speak = projection.playbackIndexAt(number)
+            val start = projection.slices[speak].chapterPosition
+            val pos = (number - start).coerceIn(0, contents[speak].length)
+            number = start + pos
             val targetPage = readAloudText.pageText?.indexAt(number) ?: pageIndex
             // Publish the complete request and reposition the player in one UI turn.
             // Old media callbacks must never observe partially prepared positions.
@@ -400,6 +384,7 @@ abstract class BaseReadAloudService : BaseService(),
                 readAloudNumber = number
                 readAloudByPage = byPage
                 contentList = contents
+                playbackParagraphStarts = projection.slices.map { it.chapterPosition }
                 nowSpeak = speak
                 paragraphStartPos = pos
                 this@BaseReadAloudService.pageIndex = targetPage
@@ -454,30 +439,28 @@ abstract class BaseReadAloudService : BaseService(),
             nextChapter()
             return false
         }
-        readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
-        paragraphStartPos = 0
-        if (nowSpeak < contentList.lastIndex) {
-            nowSpeak++
-        } else {
+        if (nowSpeak >= contentList.lastIndex) {
             nextChapter()
             return false
         }
-        textChapter?.let {
-            if (readAloudByPage) {
-                val paragraphs = readAloudInput(it).readParagraphs(true)
-                if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) {
-                    readAloudNumber--
-                }
-            }
-            if (pageIndex + 1 < readAloudPageCount(it)
-                && readAloudNumber >= readAloudPageStart(it, pageIndex + 1)
-            ) {
-                pageIndex++
-                moveReadAloudPage(true)
+        nowSpeak++
+        moveToPlaybackParagraphStart()
+        return true
+    }
+
+    /** Exact chapter offsets replace +1/-1 guesses for inserted page boundaries or empty media pages. */
+    private fun moveToPlaybackParagraphStart() {
+        paragraphStartPos = 0
+        readAloudNumber = playbackParagraphStarts[nowSpeak]
+        textChapter?.let { chapter ->
+            val target = readAloudInput(chapter).pageText?.indexAt(readAloudNumber) ?: pageIndex
+            if (target != pageIndex) {
+                val next = target > pageIndex
+                pageIndex = target
+                moveReadAloudPage(next)
             }
         }
         upTtsProgress(readAloudNumber + 1)
-        return true
     }
 
     private fun removeLeadingChapterTitle(
@@ -712,20 +695,8 @@ abstract class BaseReadAloudService : BaseService(),
             playStop()
             do {
                 nowSpeak--
-                readAloudNumber -= contentList[nowSpeak].length + 1 + paragraphStartPos
-                paragraphStartPos = 0
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
-            textChapter?.let {
-                if (readAloudByPage) {
-                    val paragraphs = readAloudInput(it).readParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber++
-                }
-                if (readAloudNumber < readAloudPageStart(it, pageIndex)) {
-                    pageIndex--
-                    moveReadAloudPage(false)
-                }
-            }
-            upTtsProgress(readAloudNumber + 1)
+            } while (nowSpeak > 0 && contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+            moveToPlaybackParagraphStart()
             play()
         } else {
             toLast = true
@@ -736,22 +707,8 @@ abstract class BaseReadAloudService : BaseService(),
     private fun nextP() {
         if (nowSpeak < contentList.size - 1) {
             playStop()
-            readAloudNumber += contentList[nowSpeak].length.plus(1) - paragraphStartPos
-            paragraphStartPos = 0
             nowSpeak++
-            textChapter?.let {
-                if (readAloudByPage) {
-                    val paragraphs = readAloudInput(it).readParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber--
-                }
-                if (pageIndex + 1 < readAloudPageCount(it)
-                    && readAloudNumber >= readAloudPageStart(it, pageIndex + 1)
-                ) {
-                    pageIndex++
-                    moveReadAloudPage(true)
-                }
-            }
-            upTtsProgress(readAloudNumber + 1)
+            moveToPlaybackParagraphStart()
             play()
         } else {
             nextChapter()

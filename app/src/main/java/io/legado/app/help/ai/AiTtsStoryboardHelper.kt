@@ -5,7 +5,6 @@ import com.google.gson.annotations.SerializedName
 import io.legado.app.BuildConfig
 import io.legado.app.R
 import io.legado.app.constant.AppLog
-import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacter
@@ -21,7 +20,6 @@ import io.legado.app.help.tts.TtsEngineCapability
 import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsCastingCoordinator
 import io.legado.app.help.tts.BookTtsCastingCoordinator.isPinnedInRoster
-import io.legado.app.help.tts.readText
 import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.character.ChapterStoryboard
 import io.legado.app.ui.book.character.StoryboardScene
@@ -32,7 +30,6 @@ import io.legado.app.utils.GSON
 import io.legado.app.utils.ChineseUtils
 import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.fromJsonObject
-import io.legado.app.utils.getPrefBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -445,12 +442,8 @@ object AiTtsStoryboardHelper {
         return lines.ifEmpty { listOf(content).filter { it.isNotEmpty() } }
     }
 
-    fun readAloudContentFromChapter(
-        chapter: TextChapter,
-        pageSplit: Boolean = appCtx.getPrefBoolean(PreferKey.readAloudByPage)
-    ): String {
-        return chapter.readAloudText.readText(pageSplit)
-    }
+    /** One semantic input for generation, preview, diagnostics and preloading, regardless of pagination. */
+    fun readAloudContentFromChapter(chapter: TextChapter): String = chapter.readAloudText.text
 
     fun debugSnapshot(
         book: Book,
