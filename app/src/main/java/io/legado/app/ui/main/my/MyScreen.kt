@@ -37,6 +37,7 @@ internal enum class MyMenuAction {
     AI,
     READ_ALOUD,
     SERVICE,
+    SCHEDULED_TASKS,
     BACKUP,
     APPEARANCE,
     SETTINGS,
@@ -83,6 +84,12 @@ private val primaryItems = listOf(
         R.string.read_aloud_settings,
         R.string.read_aloud_settings_summary,
         R.drawable.ic_ai_capability_tts,
+    ),
+    MyMenuItem(
+        MyMenuAction.SCHEDULED_TASKS,
+        R.string.scheduled_tasks,
+        R.string.scheduled_tasks_summary,
+        R.drawable.ic_menu_tabler_clock,
     ),
     MyMenuItem(
         MyMenuAction.SERVICE,

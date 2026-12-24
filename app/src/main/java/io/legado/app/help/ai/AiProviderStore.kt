@@ -74,9 +74,15 @@ object AiProviderStore {
     }
 
     @Synchronized
-    internal fun selectWorkBuddyAccount(accountId: String?) {
+    internal fun selectWorkBuddyAccount(accountId: String?, refresh: Boolean = false) {
         val current = provider(AiDefaultProviders.WORK_BUDDY_ID) ?: return
-        if (current.workBuddyAccountId == accountId) return
+        if (current.workBuddyAccountId == accountId) {
+            if (refresh) {
+                saveProvider(current.copy(catalogRevision = UUID.randomUUID().toString(), catalogRefreshRequired = true))
+                io.legado.app.help.tasks.ScheduledTasks.refresh()
+            }
+            return
+        }
         saveProvider(current.copy(
             workBuddyAccountId = accountId,
             model = "",
@@ -86,6 +92,7 @@ object AiProviderStore {
             catalogLoaded = false,
             unlistedModelEdits = null,
         ))
+        io.legado.app.help.tasks.ScheduledTasks.refresh()
     }
 
     @Synchronized

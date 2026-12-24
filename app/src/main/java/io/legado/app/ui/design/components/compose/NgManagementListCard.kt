@@ -83,10 +83,13 @@ fun NgManagementListCard(
     size: NgManagementListCardSize = NgManagementListCardSize.STANDARD,
     summaryTag: NgStatusTagSpec? = null,
     titleFontWeight: FontWeight? = null,
+    detailCaption: String? = null,
     leading: @Composable () -> Unit
 ) {
     require(headerTags.size <= 2) { "Management card supports at most 2 header tags" }
     require(detailTags.size <= 3) { "Management card supports at most 3 detail tags" }
+    val isTask = variant == NgManagementListCardVariant.TASK_COMPACT
+    require(!isTask || (detailTags.size == 1 && summaryTag == null && headerTags.isEmpty()))
     val isCompactGrid = variant == NgManagementListCardVariant.COMPACT_GRID
     val isMultilineSummary = variant == NgManagementListCardVariant.MULTILINE_SUMMARY
     val isProviderTwoRow = variant == NgManagementListCardVariant.PROVIDER_TWO_ROW
@@ -94,7 +97,7 @@ fun NgManagementListCard(
     val compactLine = size == NgManagementListCardSize.COMPACT_SINGLE_LINE
     require(!compactLine || (summary.isNullOrEmpty() && headerTags.isEmpty() && detailTags.isEmpty() && summaryTag == null))
     val shape = RoundedCornerShape(
-        if (compactLine) 12.dp else if (isCompactGrid) NgTheme.shapes.smallDp.dp else NgTheme.shapes.largeDp.dp
+        if (compactLine || isTask) 12.dp else if (isCompactGrid) NgTheme.shapes.smallDp.dp else NgTheme.shapes.largeDp.dp
     )
     val resolvedContainerColor = containerColor ?: ngContentCardColor()
     val selectionWidth = when {
@@ -104,7 +107,7 @@ fun NgManagementListCard(
     }
     val leadingWidth = if (compactLine || isCompactGrid) 44.dp else 58.dp
     val trailingWidth = when {
-        trailingContent != null -> if (isCompactGrid) 30.dp else 36.dp
+        trailingContent != null -> if (isTask) 54.dp else if (isCompactGrid) 30.dp else 36.dp
         trailing != NgManagementTrailing.NONE && onTrailingClick != null -> 36.dp
         isCompactGrid -> 6.dp
         else -> 14.dp
@@ -112,7 +115,7 @@ fun NgManagementListCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = if (compactLine) 48.dp else if (isCompactGrid) 54.dp else 70.dp)
+            .heightIn(min = if (compactLine) 48.dp else if (isTask) 74.dp else if (isCompactGrid) 54.dp else 70.dp)
             .clip(shape)
             .ngListCardBackground(resolvedContainerColor)
             .then(
@@ -145,8 +148,8 @@ fun NgManagementListCard(
                 .padding(
                     start = selectionWidth + leadingWidth + if (isCompactGrid) 0.dp else 4.dp,
                     end = trailingWidth,
-                    top = if (compactLine || isCompactGrid) 6.dp else 10.dp,
-                    bottom = if (compactLine || isCompactGrid) 6.dp else 10.dp,
+                    top = if (compactLine || isCompactGrid || isTask) 6.dp else 10.dp,
+                    bottom = if (compactLine || isCompactGrid || isTask) 6.dp else 10.dp,
                 ),
             verticalArrangement = Arrangement.Center
         ) {
@@ -156,7 +159,7 @@ fun NgManagementListCard(
                     modifier = titleModifier,
                     color = titleColor ?: ngDrawerPrimaryTextColor(colorResource(R.color.ng_on_surface)),
                     fontFamily = titleFontFamily,
-                    fontSize = if (compactLine) 16.sp else if (isCompactGrid) {
+                    fontSize = if (compactLine || isTask) 16.sp else if (isCompactGrid) {
                         NgTheme.typography.denseItemTitleSp.sp
                     } else {
                         NgTheme.typography.itemTitleSp.sp
@@ -168,7 +171,26 @@ fun NgManagementListCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (detailTags.isNotEmpty()) {
+            if (isTask && !summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    color = ngDrawerSecondaryTextColor(colorResource(R.color.ng_on_surface_variant)),
+                    fontSize = 12.sp, lineHeight = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (isTask && detailTags.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NgStatusTag(detailTags.first())
+                    if (!detailCaption.isNullOrBlank()) {
+                        Text(detailCaption, fontSize = 11.sp, lineHeight = 15.sp,
+                            color = ngDrawerSecondaryTextColor(colorResource(R.color.ng_on_surface_variant)),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else if (detailTags.isNotEmpty()) {
                 Spacer(Modifier.height(if (isCompactGrid) 3.dp else 6.dp))
                 NgStatusTagRow(
                     tags = detailTags,
@@ -181,7 +203,7 @@ fun NgManagementListCard(
                 Spacer(Modifier.height(if (isProviderTwoRow) 6.dp else 4.dp))
                 NgStatusTag(spec = summaryTag)
             }
-            if (!summary.isNullOrBlank()) {
+            if (!isTask && !summary.isNullOrBlank()) {
                 Spacer(Modifier.height(if (isCompactGrid) 1.dp else 4.dp))
                 Text(
                     text = summary,

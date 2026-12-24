@@ -6,6 +6,7 @@
     <uses-sdk tools:overrideLibrary="com.dokar.quickjs" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -244,6 +245,11 @@
             android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <service
+            android:name=".help.tasks.ScheduledTaskJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+        <activity android:name=".ui.tasks.ScheduledTasksActivity" android:exported="false" />
         <!-- 配置界面 -->
         <activity
             android:name=".ui.config.ConfigActivity"

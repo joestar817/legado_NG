@@ -1125,6 +1125,7 @@
     <string name="ai_workbuddy_personal_credits_only">当前支持查询个人账号积分。</string>
     <string name="ai_workbuddy_session_expired">WorkBuddy 登录已失效，请重新登录。</string>
     <string name="ai_workbuddy_browser_unavailable">没有可打开 WorkBuddy 登录页的浏览器。</string>
+    <string name="ai_workbuddy_account_mismatch">登录的不是当前 WorkBuddy 账号，请使用原账号重新授权。</string>
     <string name="ai_workbuddy_storage_failed">无法在本机安全保存 WorkBuddy 账号。</string>
     <string name="ai_workbuddy_connection_failed">连接 WorkBuddy 失败，请重试。</string>
     <string name="ai_workbuddy_request_rejected">WorkBuddy 拒绝了请求</string>

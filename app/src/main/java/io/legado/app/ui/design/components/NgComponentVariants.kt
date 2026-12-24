@@ -71,6 +71,7 @@ enum class NgManagementListCardVariant {
     COMPACT_GRID,
     MULTILINE_SUMMARY,
     PROVIDER_TWO_ROW,
+    TASK_COMPACT,
 }
 
 enum class NgFilterChipGroupVariant {

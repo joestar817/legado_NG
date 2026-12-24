@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_tasks">定时任务</string>
+    <string name="scheduled_tasks_summary">管理自动执行任务</string>
+    <string name="scheduled_task_claim_credits">每日领取积分</string>
+    <string name="scheduled_task_ai">AI 提供商</string>
+    <string name="scheduled_task_tts">朗读引擎</string>
+    <string name="scheduled_task_source">书源</string>
+    <string name="scheduled_task_today">今日任务</string>
+    <string name="scheduled_task_summary_counts">已完成 %1$d / %2$d · 另有 %3$d 项未启用</string>
+    <string name="scheduled_task_run_all">全部执行</string>
+    <string name="scheduled_task_run_now">立即执行</string>
+    <string name="scheduled_task_history">执行记录</string>
+    <string name="scheduled_task_refresh">刷新</string>
+    <string name="scheduled_task_every_day">每天 %1$s</string>
+    <string name="scheduled_task_auto">自动执行</string>
+    <string name="scheduled_task_manual">手动执行</string>
+    <string name="scheduled_task_time">执行时间</string>
+    <string name="scheduled_task_catch_up">错过时补执行</string>
+    <string name="scheduled_task_owner">所属模块</string>
+    <string name="scheduled_task_last_run">最近执行</string>
+    <string name="scheduled_task_result">执行结果</string>
+    <string name="scheduled_task_never">暂无记录</string>
+    <string name="scheduled_task_close">关闭</string>
+    <string name="scheduled_task_disabled">未启用</string>
+    <string name="scheduled_task_pending">待执行</string>
+    <string name="scheduled_task_running">执行中</string>
+    <string name="scheduled_task_done">执行成功</string>
+
+    <string name="scheduled_task_requires_action">待授权</string>
+
+    <string name="scheduled_task_failed">执行失败</string>
+    <string name="scheduled_task_store_error">任务状态读取或调度失败，点击重试</string>
+    <string name="scheduled_task_empty">暂无注册任务</string>
+
+    <string name="ng_time_picker_hour">小时</string>
+    <string name="ng_time_picker_minute">分钟</string>
+    <string name="scheduled_task_trigger_system">后台定时</string>
+    <string name="scheduled_task_trigger_foreground">前台补执行</string>
+    <string name="scheduled_task_trigger_configuration">设置变更</string>
+    <string name="scheduled_task_background_title">后台运行设置</string>
+    <string name="scheduled_task_background_registration">系统调度</string>
+    <string name="scheduled_task_background_no_enabled">无已启用任务</string>
+    <string name="scheduled_task_background_registered">已注册</string>
+    <string name="scheduled_task_background_not_registered">未注册</string>
+    <string name="scheduled_task_background_checking">正在检查</string>
+    <string name="scheduled_task_background_battery">电池优化</string>
+    <string name="scheduled_task_background_exempted">已忽略</string>
+    <string name="scheduled_task_background_optimized">系统优化</string>
+    <string name="scheduled_task_background_unknown">无法检查</string>
+    <string name="scheduled_task_background_restriction">后台限制</string>
+    <string name="scheduled_task_background_restricted">受限</string>
+    <string name="scheduled_task_background_not_restricted">未检测到系统限制</string>
+    <string name="scheduled_task_background_zte_hint">红魔／中兴：应用信息 → 耗电详情 → 电池优化，允许自启动、关联启动与后台运行。厂商权限无法自动检测。</string>
+    <string name="scheduled_task_background_vendor_hint">此类手机可能另有自启动与后台运行限制。如自动任务未执行，请检查应用的耗电或启动管理设置。</string>
+    <string name="scheduled_task_background_default_hint">系统省电策略可能延迟执行。电池优化设置为可选项，不保证准点运行。</string>
+    <string name="scheduled_task_background_stop_hint">部分手机划掉最近任务等同强行停止，会取消定时任务。重新打开应用后恢复调度。</string>
+    <string name="scheduled_task_background_open_settings">应用设置</string>
+    <string name="scheduled_task_background_ignore_battery">忽略电池优化</string>
+    <string name="scheduled_task_background_settings_unavailable">当前设备无法打开对应设置。</string>
+    <string name="scheduled_task_retry_enabled">失败后重试</string>
+    <string name="scheduled_task_retry_count">最大重试次数</string>
+    <string name="scheduled_task_retry_range">请输入 %1$d–%2$d</string>
+    <string name="scheduled_task_retry_next">下次重试</string>
+    <string name="scheduled_task_retry_pending">等待重试</string>
+    <string name="scheduled_task_retry_attempt">第 %1$d 次重试</string>
+    <string name="scheduled_task_retry_interval_minutes_label">重试间隔（分钟）</string>
+</resources>

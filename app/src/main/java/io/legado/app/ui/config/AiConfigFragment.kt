@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import io.legado.app.R
@@ -103,6 +104,8 @@ import io.legado.app.help.ai.openAiCreditGrantsUrl
 import io.legado.app.help.ai.usesAccountLogin
 import io.legado.app.help.ai.withCatalogCapabilities
 import io.legado.app.help.ai.workBuddySessions
+import io.legado.app.help.ai.workBuddyAccountLabels
+import io.legado.app.help.ai.WorkBuddyScheduledTasks
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.ui.code.CodeEditActivity
 import io.legado.app.ui.design.components.NgStatusTagSpec
@@ -313,6 +316,21 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         initProviderDetailCompose()
         initSkillCompose()
         initFeatureSettingsCompose()
+        var observedCreditChange: WorkBuddyScheduledTasks.CreditChange? = null
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WorkBuddyScheduledTasks.creditChange.collect { change ->
+                    if (change != null && change != observedCreditChange &&
+                        visibleWorkBuddyProvider(change.accountId) != null
+                    ) {
+                        workBuddyCreditsJob?.join()
+                        // 旧请求可能在后台领取之前返回，故等待后再重查当前账号。
+                        refreshWorkBuddyCredits(change.accountId)
+                        observedCreditChange = change
+                    }
+                }
+            }
+        }
         val initialPage = arguments?.getString(ARG_INITIAL_PAGE)
             ?: activity?.intent?.getStringExtra(EXTRA_INITIAL_PAGE)
         entryPage = when (initialPage) {
@@ -1554,7 +1572,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         val workBuddy = currentProviderId == AiDefaultProviders.WORK_BUDDY_ID
         when (action) {
             is AiProviderDetailAction.ChatGptSignIn ->
-                if (workBuddy) runWorkBuddyAction(WorkBuddyAction.SIGN_IN) else signInToChatGpt(action.addAccount)
+                if (workBuddy) runWorkBuddyAction(WorkBuddyAction.SIGN_IN, action.addAccount) else signInToChatGpt(action.addAccount)
             AiProviderDetailAction.ChatGptCancelSignIn -> {
                 if (workBuddy && workBuddyAction == WorkBuddyAction.SIGN_IN) workBuddyJob?.cancel()
                 else if (chatGptSigningIn) chatGptJob?.cancel()
@@ -1578,6 +1596,17 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             is AiProviderDetailAction.ChatGptSelectAccount -> {
                 if (chatGptJob?.isActive == true) return
                 val provider = currentProviderId?.let(AiProviderStore::provider) ?: return
+                if (workBuddy) {
+                    if (workBuddyJob?.isActive == true || workBuddyClaimingCredits) return
+                    val selected = workBuddySessions.account(action.accountId) ?: return
+                    if (provider.workBuddyAccountId == selected.id) return
+                    clearWorkBuddyCredits()
+                    workBuddyNotice = null
+                    AiProviderStore.selectWorkBuddyAccount(selected.id)
+                    refreshCurrentDetail()
+                    if (!selected.reauthorizationRequired) AiProviderStore.provider(provider.id)?.let(::maybeAutoFetchModels)
+                    return
+                }
                 val account = provider.accountSessions()?.account(action.accountId) ?: return
                 if (account.tokens == null || account.needsReauthorization()) {
                     signInToChatGpt(addAccount = false, registeredAccountId = account.clientId)
@@ -1647,10 +1676,15 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         )
 
     private fun workBuddyUiState(provider: AiProviderSetting): AiChatGptProviderUiState {
-        val account = workBuddySessions.account(provider.workBuddyAccountId)
+        val registered = workBuddySessions.accounts()
+        val labels = workBuddyAccountLabels(registered, provider.name)
+        val options = registered.map { NgFormSelectOption(labels.getValue(it.id), it.id) }
+        val account = registered.firstOrNull { it.id == provider.workBuddyAccountId }
         val hasCreditsSnapshot = account != null && account.id == workBuddyCreditsAccountId
         return AiChatGptProviderUiState(
-            currentAccount = account?.let { NgFormSelectOption(it.nickname ?: provider.name, it.id) },
+            currentAccount = options.firstOrNull { it.value == account?.id },
+            accounts = options,
+            hasRegisteredAccounts = registered.isNotEmpty(),
             planAuthorized = account != null && !account.reauthorizationRequired,
             needsReauthorization = account?.reauthorizationRequired == true,
             signingIn = workBuddyAction == WorkBuddyAction.SIGN_IN,
@@ -1769,7 +1803,7 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
         workBuddyClaimingCredits = false
     }
 
-    private fun runWorkBuddyAction(action: WorkBuddyAction) {
+    private fun runWorkBuddyAction(action: WorkBuddyAction, addAccount: Boolean = false) {
         if (workBuddyJob?.isActive == true || workBuddyClaimingCredits) return
         val provider = currentProviderId?.let(AiProviderStore::provider)
             ?.takeIf { it.isWorkBuddyAccountProvider() } ?: return
@@ -1782,14 +1816,15 @@ class AiConfigFragment : BaseFragment(R.layout.fragment_ai_config), ConfigBackHa
             try {
                 when (action) {
                     WorkBuddyAction.SIGN_IN -> {
-                        val account = workBuddySessions.signIn { url ->
+                        val expectedId = provider.workBuddyAccountId.takeUnless { addAccount }
+                        val account = workBuddySessions.signIn(expectedAccountId = expectedId) { url ->
                             try {
                                 openChatGptBrowser(url)
                             } catch (_: AiChatGptException) {
                                 throw AiWorkBuddyException(R.string.ai_workbuddy_browser_unavailable)
                             }
                         }
-                        AiProviderStore.selectWorkBuddyAccount(account.id)
+                        AiProviderStore.selectWorkBuddyAccount(account.id, refresh = true)
                         fetch = true
                     }
                     WorkBuddyAction.SIGN_OUT -> {

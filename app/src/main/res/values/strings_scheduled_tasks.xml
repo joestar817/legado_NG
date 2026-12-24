@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scheduled_tasks">Scheduled tasks</string>
+    <string name="scheduled_tasks_summary">Manage automatic tasks</string>
+    <string name="scheduled_task_claim_credits">Claim daily credits</string>
+    <string name="scheduled_task_ai">AI providers</string>
+    <string name="scheduled_task_tts">Narration engines</string>
+    <string name="scheduled_task_source">Book sources</string>
+    <string name="scheduled_task_today">Today\'s tasks</string>
+    <string name="scheduled_task_summary_counts">Completed %1$d / %2$d · %3$d disabled</string>
+    <string name="scheduled_task_run_all">Run all</string>
+    <string name="scheduled_task_run_now">Run now</string>
+    <string name="scheduled_task_history">Run history</string>
+    <string name="scheduled_task_refresh">Refresh</string>
+    <string name="scheduled_task_every_day">Daily %1$s</string>
+    <string name="scheduled_task_auto">Auto run</string>
+    <string name="scheduled_task_manual">Manual</string>
+    <string name="scheduled_task_time">Run time</string>
+    <string name="scheduled_task_catch_up">Catch up if missed</string>
+    <string name="scheduled_task_owner">Provider / source</string>
+    <string name="scheduled_task_last_run">Last run</string>
+    <string name="scheduled_task_result">Result</string>
+    <string name="scheduled_task_never">No runs yet</string>
+    <string name="scheduled_task_close">Close</string>
+    <string name="scheduled_task_disabled">Disabled</string>
+    <string name="scheduled_task_pending">Pending</string>
+    <string name="scheduled_task_running">Running</string>
+    <string name="scheduled_task_done">Succeeded</string>
+
+    <string name="scheduled_task_requires_action">Sign-in required</string>
+
+    <string name="scheduled_task_failed">Failed</string>
+    <string name="scheduled_task_store_error">Task settings unavailable. Tap to retry.</string>
+    <string name="scheduled_task_empty">No registered tasks</string>
+
+    <string name="ng_time_picker_hour">Hour</string>
+    <string name="ng_time_picker_minute">Minute</string>
+    <string name="scheduled_task_trigger_system">System schedule</string>
+    <string name="scheduled_task_trigger_foreground">Foreground catch-up</string>
+    <string name="scheduled_task_trigger_configuration">Settings change</string>
+    <string name="scheduled_task_background_title">Background execution</string>
+    <string name="scheduled_task_background_registration">System scheduling</string>
+    <string name="scheduled_task_background_no_enabled">No active tasks</string>
+    <string name="scheduled_task_background_registered">Registered</string>
+    <string name="scheduled_task_background_not_registered">Not registered</string>
+    <string name="scheduled_task_background_checking">Checking</string>
+    <string name="scheduled_task_background_battery">Battery optimization</string>
+    <string name="scheduled_task_background_exempted">Exempted</string>
+    <string name="scheduled_task_background_optimized">Optimized</string>
+    <string name="scheduled_task_background_unknown">Unknown</string>
+    <string name="scheduled_task_background_restriction">Background restriction</string>
+    <string name="scheduled_task_background_restricted">Restricted</string>
+    <string name="scheduled_task_background_not_restricted">No standard restriction</string>
+    <string name="scheduled_task_background_zte_hint">In App info → Battery usage → Battery optimization, allow auto-start, associated start and background running. Manufacturer permissions cannot be checked automatically.</string>
+    <string name="scheduled_task_background_vendor_hint">Some devices also restrict auto-start and background running. Check the app’s battery or startup settings if automatic tasks are delayed.</string>
+    <string name="scheduled_task_background_default_hint">Android may delay background tasks for power saving. Battery optimization settings are optional; no exact execution time is guaranteed.</string>
+    <string name="scheduled_task_background_stop_hint">Force stopping the app, including clearing recent apps on some devices, can cancel scheduled tasks. Open the app again to restore scheduling.</string>
+    <string name="scheduled_task_background_open_settings">App settings</string>
+    <string name="scheduled_task_background_ignore_battery">Ignore battery optimization</string>
+    <string name="scheduled_task_background_settings_unavailable">Unable to open settings on this device.</string>
+    <string name="scheduled_task_retry_enabled">Retry on failure</string>
+    <string name="scheduled_task_retry_count">Maximum retries</string>
+    <string name="scheduled_task_retry_range">Enter a value from %1$d to %2$d</string>
+    <string name="scheduled_task_retry_next">Next retry</string>
+    <string name="scheduled_task_retry_pending">Waiting to retry</string>
+    <string name="scheduled_task_retry_attempt">Retry %1$d</string>
+    <string name="scheduled_task_retry_interval_minutes_label">Retry interval (min)</string>
+</resources>

@@ -3,7 +3,6 @@ package io.legado.app.help.ai
 import androidx.annotation.StringRes
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.google.gson.annotations.SerializedName
 import io.legado.app.R
 import io.legado.app.utils.GSON
 import kotlinx.coroutines.Dispatchers.IO
@@ -51,48 +50,42 @@ internal class AiWorkBuddyException(
         }
 }
 
-internal data class AiWorkBuddyAccount(
-    @SerializedName("id") val id: String,
-    @SerializedName("nickname") val nickname: String?,
-    @SerializedName("uid") val uid: String?,
-    @SerializedName("enterprise_id") val enterpriseId: String?,
-    @SerializedName("domain") val domain: String?,
-    @SerializedName("access_token") val accessToken: String,
-    @SerializedName("refresh_token") val refreshToken: String,
-    @SerializedName("expires_at") val expiresAt: Long?,
-    @SerializedName("reauthorization_required") val reauthorizationRequired: Boolean = false,
-) {
-    override fun toString() = "AiWorkBuddyAccount"
-}
-
 internal interface AiWorkBuddyAccountStorage {
-    fun read(): AiWorkBuddyAccount?
-    fun write(account: AiWorkBuddyAccount?)
+    fun read(): List<AiWorkBuddyAccount>
+    fun write(accounts: List<AiWorkBuddyAccount>)
 }
 
 private object EncryptedWorkBuddyAccountStorage : AiWorkBuddyAccountStorage {
     private val file = AiEncryptedAccountFile("legado.ai.workbuddy.account.v1", "workbuddy-account", "Reading NG WorkBuddy")
     private var loaded = false
-    private var cached: AiWorkBuddyAccount? = null
+    private var loadFailed = false
+    private var cached = emptyList<AiWorkBuddyAccount>()
 
     @Synchronized
-    override fun read(): AiWorkBuddyAccount? {
+    override fun read(): List<AiWorkBuddyAccount> {
         if (!loaded) {
-            cached = runCatching { file.read()?.let { GSON.fromJson(it, AiWorkBuddyAccount::class.java) } }.getOrNull()
+            try {
+                val payload = file.read()
+                check(payload != null || !file.exists())
+                cached = decodeWorkBuddyAccounts(payload, GSON)
+            } catch (_: Exception) {
+                loadFailed = true
+            }
             loaded = true
         }
         return cached
     }
 
     @Synchronized
-    override fun write(account: AiWorkBuddyAccount?) {
+    override fun write(accounts: List<AiWorkBuddyAccount>) {
+        read()
+        if (loadFailed) throw AiWorkBuddyException(R.string.ai_workbuddy_storage_failed)
         try {
-            file.write(GSON.toJson(account))
+            file.write(GSON.toJson(accounts))
         } catch (_: Exception) {
             throw AiWorkBuddyException(R.string.ai_workbuddy_storage_failed)
         }
-        cached = account
-        loaded = true
+        cached = accounts.toList()
     }
 }
 
@@ -107,12 +100,14 @@ internal class AiWorkBuddySessions(
     private val checkInLock = Mutex()
     private val authClient by lazy { workBuddyClient(clientForTimeout(WORK_BUDDY_AUTH_TIMEOUT_SECONDS)) }
 
+    fun accounts(): List<AiWorkBuddyAccount> = storage.read()
+
     fun account(id: String?): AiWorkBuddyAccount? =
-        id?.let { storage.read()?.takeIf { account -> account.id == id } }
+        id?.let { storage.read().firstOrNull { account -> account.id == id } }
 
     fun hasCredentials(id: String?): Boolean = account(id)?.reauthorizationRequired == false
 
-    suspend fun signIn(openBrowser: (String) -> Unit): AiWorkBuddyAccount {
+    suspend fun signIn(expectedAccountId: String? = null, openBrowser: (String) -> Unit): AiWorkBuddyAccount {
         val stateReply = authClient.readWorkBuddyJson(
             workBuddyRequest("/v2/plugin/auth/state?platform=CLI").post(jsonBody(JsonObject())).build(),
         ).workBuddyData()
@@ -149,15 +144,25 @@ internal class AiWorkBuddySessions(
                 refreshToken = refreshToken,
                 expiresAt = tokens.expiration(nowSeconds()),
             )
-            accountLock.withLock { withContext(IO) { storage.write(account) } }
-            return account
+            return accountLock.withLock {
+                withContext(IO) {
+                    val (accounts, updated) = mergeWorkBuddyAccount(storage.read(), account, expectedAccountId)
+                        ?: throw AiWorkBuddyException(R.string.ai_workbuddy_account_mismatch)
+                    storage.write(accounts)
+                    updated
+                }
+            }
         }
         throw AiWorkBuddyException(R.string.ai_chatgpt_sign_in_timeout)
     }
 
     suspend fun signOut(id: String?) {
-        accountLock.withLock {
-            if (account(id) != null) withContext(IO) { storage.write(null) }
+        checkInLock.withLock {
+            accountLock.withLock {
+                if (account(id) != null) withContext(IO) {
+                    storage.write(storage.read().filterNot { it.id == id })
+                }
+            }
         }
     }
 
@@ -235,6 +240,10 @@ internal class AiWorkBuddySessions(
         return account
     }
 
+    private fun replaceAccount(account: AiWorkBuddyAccount) {
+        storage.write(storage.read().map { if (it.id == account.id) account else it })
+    }
+
     private suspend fun refresh(account: AiWorkBuddyAccount): AiWorkBuddyAccount {
         currentCoroutineContext().ensureActive()
         // The service may rotate the token before the response reaches a cancelled caller.
@@ -248,7 +257,7 @@ internal class AiWorkBuddySessions(
                 authClient.readWorkBuddyJson(request).workBuddyData()
             } catch (error: AiWorkBuddyException) {
                 if (error.status != 401 && error.providerCode != WORK_BUDDY_INVALID_REFRESH_CODE) throw error
-                storage.write(account.copy(reauthorizationRequired = true))
+                replaceAccount(account.copy(reauthorizationRequired = true))
                 throw AiWorkBuddyException(R.string.ai_workbuddy_session_expired)
             }
             account.copy(
@@ -256,7 +265,7 @@ internal class AiWorkBuddySessions(
                 refreshToken = tokens.workBuddyHeaderValue("refreshToken") ?: account.refreshToken,
                 domain = tokens.workBuddyDomain() ?: account.domain,
                 expiresAt = tokens.expiration(nowSeconds()),
-            ).also(storage::write)
+            ).also(::replaceAccount)
         }
     }
 }

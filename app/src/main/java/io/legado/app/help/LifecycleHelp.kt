@@ -8,7 +8,9 @@ import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
+import io.legado.app.BuildConfig
 import io.legado.app.base.BaseService
+import io.legado.app.service.McpService
 import io.legado.app.model.ReadingRecordSource
 import io.legado.app.model.ReadingRecordTracker
 import io.legado.app.ui.book.manga.ReadMangaActivity
@@ -30,6 +32,8 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     private val activities: MutableList<WeakReference<Activity>> = arrayListOf()
     private val services: MutableList<WeakReference<BaseService>> = arrayListOf()
     private var appFinishedListener: (() -> Unit)? = null
+    private var debugMcpStartedFromUi = false
+    private var startedActivities = 0
     private val fragmentLifecycleCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
         override fun onFragmentViewCreated(
             fragmentManager: FragmentManager,
@@ -95,6 +99,12 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     override fun onActivityResumed(activity: Activity) {
         LogUtils.d(TAG, "${activity::class.simpleName} onResume")
         activity.applyAppNavigationBarVisibility()
+        // Debug 的 MCP 仍在首次交互式启动时自动开启；后台 JobService 冷启不能弹权限框。
+        if (BuildConfig.DEBUG && !debugMcpStartedFromUi) {
+            debugMcpStartedFromUi = true
+            if (!McpService.isRun) McpService.start(activity)
+        }
+        io.legado.app.help.tasks.ScheduledTasks.onForeground()
         readingRecordSource(activity)?.let { source ->
             val bookKey = when (activity) {
                 is ReadBookActivity -> activity.readingRecordBookKey
@@ -107,6 +117,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityStarted(activity: Activity) {
         LogUtils.d(TAG, "${activity::class.simpleName} onStart")
+        startedActivities++
     }
 
     override fun onActivityDestroyed(activity: Activity) {
@@ -133,6 +144,8 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
 
     override fun onActivityStopped(activity: Activity) {
         LogUtils.d(TAG, "${activity::class.simpleName} onStop")
+        startedActivities = (startedActivities - 1).coerceAtLeast(0)
+        if (startedActivities == 0) io.legado.app.help.tasks.ScheduledTasks.onBackground()
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {

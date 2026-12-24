@@ -97,6 +97,7 @@ class MyFragment() : Fragment(), MainFragmentInterface,
             MyMenuAction.READ_ALOUD -> startActivity<ConfigActivity> {
                 putExtra("configTag", ConfigTag.READ_ALOUD_CONFIG)
             }
+            MyMenuAction.SCHEDULED_TASKS -> startActivity<io.legado.app.ui.tasks.ScheduledTasksActivity>()
             MyMenuAction.SERVICE -> startActivity<ConfigActivity> {
                 putExtra("configTag", ConfigTag.SERVICE_CONFIG)
             }

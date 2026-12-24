@@ -1098,6 +1098,7 @@
     <string name="ai_workbuddy_personal_credits_only">Credit lookup is available for personal accounts.</string>
     <string name="ai_workbuddy_session_expired">Your WorkBuddy session has expired. Sign in again.</string>
     <string name="ai_workbuddy_browser_unavailable">No browser is available to open the WorkBuddy sign-in page.</string>
+    <string name="ai_workbuddy_account_mismatch">This is not the selected WorkBuddy account. Sign in with the original account.</string>
     <string name="ai_workbuddy_storage_failed">Unable to store your WorkBuddy account securely on this device.</string>
     <string name="ai_workbuddy_connection_failed">Could not connect to WorkBuddy. Try again.</string>
     <string name="ai_workbuddy_request_rejected">WorkBuddy rejected the request</string>

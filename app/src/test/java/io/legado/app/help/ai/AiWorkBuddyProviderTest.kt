@@ -96,8 +96,8 @@ class AiWorkBuddyProviderTest {
             deliver.countDown()
         }
         job.join()
-        assertEquals("access-2", storage.read()?.accessToken)
-        assertEquals("refresh-2", storage.read()?.refreshToken)
+        assertEquals("access-2", storage.read().singleOrNull()?.accessToken)
+        assertEquals("refresh-2", storage.read().singleOrNull()?.refreshToken)
     }
 
     @Test
@@ -354,16 +354,16 @@ class AiWorkBuddyProviderTest {
         }
         assertEquals("It is blue", second.content)
         assertEquals(listOf("It is ", "It is blue"), secondUpdates.map { it.content })
-        assertEquals("refresh-2", storage.read()?.refreshToken)
+        assertEquals("refresh-2", storage.read().singleOrNull()?.refreshToken)
         assertEquals(1, renewals)
         nowSeconds = 1545L
         assertEquals("access-3", sessions.withAccount(account.id) { it.accessToken })
-        assertEquals("refresh-3", storage.read()?.refreshToken)
-        assertEquals(account.id, storage.read()?.id)
+        assertEquals("refresh-3", storage.read().singleOrNull()?.refreshToken)
+        assertEquals(account.id, storage.read().singleOrNull()?.id)
         assertEquals(2, renewals)
         assertEquals(3, chatCalls)
         assertEquals(10, requests.size)
-        val saved = Gson().toJson(storage.read()).let(::json)
+        val saved = Gson().toJson(storage.read().single()).let(::json)
         assertEquals("refresh-3", saved.get("refresh_token").asString)
         sessions.signOut(account.id)
         assertFalse(sessions.hasCredentials(account.id))
@@ -394,8 +394,8 @@ class AiWorkBuddyProviderTest {
         assertEquals(403, (result.exceptionOrNull() as? AiWorkBuddyException)?.status)
         assertEquals(1, refreshCalls)
         assertEquals(1, modelCalls)
-        assertEquals(650L, storage.read()?.expiresAt)
-        assertEquals("refresh-2", storage.read()?.refreshToken)
+        assertEquals(650L, storage.read().singleOrNull()?.expiresAt)
+        assertEquals("refresh-2", storage.read().singleOrNull()?.refreshToken)
     }
 
     @Test
@@ -430,7 +430,7 @@ class AiWorkBuddyProviderTest {
         val sessions = AiWorkBuddySessions(storage, { http })
         val result = runCatching { sessions.signIn { error("Unexpected browser launch") } }
         assertEquals(R.string.ai_workbuddy_invalid_response, (result.exceptionOrNull() as? AiWorkBuddyException)?.messageRes)
-        assertNull(storage.read())
+        assertTrue(storage.read().isEmpty())
     }
 
     @Test
@@ -452,7 +452,7 @@ class AiWorkBuddyProviderTest {
         val result = runCatching { sessions.signIn {} }
         assertEquals(R.string.ai_workbuddy_request_rejected, (result.exceptionOrNull() as? AiWorkBuddyException)?.messageRes)
         assertEquals(1, polls)
-        assertNull(storage.read())
+        assertTrue(storage.read().isEmpty())
     }
 
     @Test
@@ -525,7 +525,7 @@ class AiWorkBuddyProviderTest {
         val sessions = AiWorkBuddySessions(storage, { http })
         val result = runCatching { sessions.queryCredits("fixture") }
         assertEquals(401, (result.exceptionOrNull() as? AiWorkBuddyException)?.status)
-        assertEquals("access-1", storage.read()?.accessToken)
+        assertEquals("access-1", storage.read().singleOrNull()?.accessToken)
         assertTrue(sessions.hasCredentials("fixture"))
     }
 
@@ -617,7 +617,7 @@ class AiWorkBuddyProviderTest {
         val result = runCatching { sessions.claimDailyCredits("fixture") }
         assertEquals(401, (result.exceptionOrNull() as? AiWorkBuddyException)?.status)
         assertEquals(listOf(WORK_BUDDY_CHECK_IN_STATUS_PATH, WORK_BUDDY_CHECK_IN_PATH), requests)
-        assertEquals("access-1", storage.read()?.accessToken)
+        assertEquals("access-1", storage.read().singleOrNull()?.accessToken)
         assertTrue(sessions.hasCredentials("fixture"))
     }
 
@@ -720,10 +720,11 @@ class AiWorkBuddyProviderTest {
 
     private data class Reply(val body: String, val status: Int = 200, val type: String = "application/json")
 
-    private class Storage(@Volatile private var value: AiWorkBuddyAccount? = null) : AiWorkBuddyAccountStorage {
+    private class Storage(account: AiWorkBuddyAccount? = null) : AiWorkBuddyAccountStorage {
+        @Volatile private var value = listOfNotNull(account)
         override fun read() = value
-        override fun write(account: AiWorkBuddyAccount?) {
-            value = account
+        override fun write(accounts: List<AiWorkBuddyAccount>) {
+            value = accounts.toList()
         }
     }
 

@@ -375,12 +375,6 @@ private fun WorkBuddyCheckInRow(
         horizontalArrangement = Arrangement.spacedBy(13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_workbuddy_gift_outline),
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-            tint = accent,
-        )
         Column(
             modifier = Modifier.weight(1f).padding(bottom = 3.dp),
             verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -483,7 +477,31 @@ private fun WorkBuddyAccountCard(
     NgFormControlGroup(
         contentPadding = PaddingValues(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 4.dp),
     ) {
-        WorkBuddyAccountOverview(account.label, amount, state.usageLoading, refresh)
+        if (state.canSwitchAccounts) {
+            NgFormSelectRow(
+                title = stringResource(R.string.ai_chatgpt_current_account),
+                selectedValue = account.value,
+                options = state.accounts,
+                onValueChange = { onAction(AiProviderDetailAction.ChatGptSelectAccount(it)) },
+                arrowIcon = painterResource(R.drawable.ic_ng_spinner_arrow_down),
+                enabled = !state.signingIn && !state.signingOut && !state.workBuddyClaimingCredits,
+                menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
+                contentStartPadding = 0.dp,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.ai_workbuddy_credits_balance),
+                    modifier = Modifier.weight(1f), color = Color(NgTheme.colors.onSurface),
+                    fontSize = 14.sp, lineHeight = 18.sp)
+                Text(amount, color = Color(NgTheme.colors.onSurface),
+                    fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                AccountUsageRefreshButton(state.usageLoading, refresh, compact = true)
+            }
+        } else {
+            WorkBuddyAccountOverview(account.label, amount, state.usageLoading, refresh)
+        }
         state.workBuddyCreditsError?.let { error ->
             AccountUsageLine(
                 if (balance != null) stringResource(R.string.ai_workbuddy_credits_stale) else error,
