@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
-import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
 import io.legado.app.ui.widget.code.CodeView
 
 internal enum class TtsEngineConfigRoute {
@@ -79,7 +78,6 @@ internal fun TtsEngineConfigScreen(
             isRefreshing = engineRefreshing,
             onRefresh = onRefreshEngines,
             modifier = modifier.fillMaxSize(),
-            indicatorVariant = NgPullRefreshIndicatorVariant.SINGLE_SPINNER,
         ) {
             engineListContent(engineListState)
         }
@@ -237,7 +235,6 @@ private fun ColumnScope.TtsEngineVoicesRoute(
                 .weight(1f)
                 .padding(top = 6.dp),
             enabled = refreshEnabled,
-            indicatorVariant = NgPullRefreshIndicatorVariant.SINGLE_SPINNER,
         ) {
             listContent(listState)
         }

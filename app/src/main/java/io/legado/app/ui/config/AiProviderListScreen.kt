@@ -38,7 +38,6 @@ import io.legado.app.ui.design.components.compose.NgListStateContent
 import io.legado.app.ui.design.components.compose.NgManagementTrailingIcon
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
-import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.components.compose.ngDraggedItem
 import io.legado.app.ui.design.components.compose.ngReorderHandle
@@ -121,7 +120,6 @@ internal fun AiProviderListScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            indicatorVariant = NgPullRefreshIndicatorVariant.SINGLE_SPINNER,
         ) {
             NgListStateContent(
                 state = state.listState,

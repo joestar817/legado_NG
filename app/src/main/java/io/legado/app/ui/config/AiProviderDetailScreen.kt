@@ -61,7 +61,6 @@ import io.legado.app.ui.design.components.compose.NgFloatingToolbarActionButton
 import io.legado.app.ui.design.components.compose.NgMenuSelectionStyle
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
-import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
 import io.legado.app.ui.design.components.compose.NgSwipeToDelete
 import io.legado.app.ui.design.components.compose.NgSwitchControl
 import io.legado.app.ui.design.components.compose.ngListCardBackground
@@ -354,7 +353,6 @@ private fun AiProviderModelsTab(
                 .padding(horizontal = 16.dp)
                 .padding(top = 6.dp),
             // 与朗读引擎一致：下拉到请求完成始终使用同一个刷新圆环。
-            indicatorVariant = NgPullRefreshIndicatorVariant.SINGLE_SPINNER,
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

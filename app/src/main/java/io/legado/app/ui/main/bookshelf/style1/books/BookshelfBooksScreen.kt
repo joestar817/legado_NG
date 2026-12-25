@@ -74,9 +74,8 @@ import io.legado.app.help.config.BookshelfCardAppearanceStore
 import io.legado.app.ui.design.components.compose.NgBookshelfCardSurface
 import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgBookshelfUnreadBadge
-import io.legado.app.ui.design.components.compose.NgBookshelfUpdateIndicator
+import io.legado.app.ui.design.components.compose.NgRefreshRing
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
-import io.legado.app.ui.design.components.compose.NgPullRefreshIndicatorVariant
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.main.bookshelf.BookshelfGridBackground
 import io.legado.app.ui.main.bookshelf.bookshelfAuthorText
@@ -129,7 +128,6 @@ internal fun BookshelfBooksScreen(
             modifier = Modifier.fillMaxSize(),
             enabled = refreshEnabled,
             showIndicator = refreshEnabled,
-            indicatorVariant = NgPullRefreshIndicatorVariant.SINGLE_SPINNER,
         ) {
             if (books.isEmpty()) {
                 Text(
@@ -797,7 +795,9 @@ private fun BookshelfCover(
 
 @Composable
 private fun BookshelfLoading(modifier: Modifier = Modifier) {
-    NgBookshelfUpdateIndicator(modifier = modifier)
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        NgRefreshRing(modifier = Modifier.size(20.dp))
+    }
 }
 
 @Composable
