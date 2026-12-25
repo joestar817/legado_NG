@@ -204,6 +204,7 @@ private fun AutoReadPanel(
         NgGlassSurface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
+            liquidCornerRadius = 18.dp,
             style = readFloatingGlassStyle().copy(shadowElevation = 0.dp),
         ) {
             Column(

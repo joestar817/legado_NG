@@ -428,6 +428,7 @@ private fun ChoicePanel(labels: List<String>, selectedIndex: Int, onSelected: (I
     NgGlassSurface(
         modifier = Modifier.width(width),
         shape = RoundedCornerShape(12.dp),
+        liquidCornerRadius = 12.dp,
         style = readFloatingGlassStyle(),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
@@ -488,6 +489,7 @@ private fun ThemeModePanel(
     NgGlassSurface(
         modifier = modifier.width(272.dp),
         shape = RoundedCornerShape(12.dp),
+        liquidCornerRadius = 12.dp,
         style = readFloatingGlassStyle(),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
     ) {
@@ -568,6 +570,7 @@ private fun BrightnessPanel(
     NgGlassSurface(
         modifier = Modifier.width(272.dp),
         shape = RoundedCornerShape(12.dp),
+        liquidCornerRadius = 12.dp,
         style = readFloatingGlassStyle(),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
     ) {

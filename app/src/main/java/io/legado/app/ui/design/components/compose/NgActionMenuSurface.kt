@@ -133,6 +133,7 @@ internal fun NgFloatingActionMenuSurface(
             shape = shape,
             style = style,
             role = role,
+            liquidCornerRadius = cornerRadius,
             contentPadding = contentPadding,
             content = content,
         )
