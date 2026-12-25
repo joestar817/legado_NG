@@ -234,6 +234,50 @@ internal fun BookshelfMenuHost(
     }
 }
 
+/** The traditional layout moves sorting and reading history into the existing NG menu. */
+@Composable
+internal fun BookshelfTraditionalMenuHost(
+    onOpenSortMenu: () -> List<NgExpandableActionMenuItem>,
+    onSortMenuItemClick: (Int) -> Unit,
+    onMenuItemClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    anchor: @Composable BoxScope.((() -> Unit)) -> Unit,
+) {
+    val menuState = remember { NgPopupToggleState() }
+    val includeAiManagement = rememberHasAssistantModelSelection()
+    var sortItems by remember { mutableStateOf(emptyList<NgExpandableActionMenuItem>()) }
+    val items = remember(includeAiManagement, sortItems) {
+        buildList {
+            add(NgExpandableActionMenuItem(R.id.menu_sort, R.string.sort, R.drawable.ic_swap_vert, children = sortItems))
+            addAll(bookshelfMenuItems(true, includeAiManagement).mapIndexed { index, item ->
+                if (index == 0) item.copy(dividerBefore = true) else item
+            })
+        }
+    }
+    Box(modifier = modifier) {
+        anchor {
+            sortItems = onOpenSortMenu()
+            menuState.onAnchorClick()
+        }
+        NgExpandableActionMenu(
+            expanded = menuState.expanded,
+            onDismissRequest = menuState::onDismissRequest,
+            items = items,
+            offset = BookshelfToolbarMenuOffset,
+            variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
+            minContentWidth = 136.dp,
+            widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+            onItemClick = { item ->
+                menuState.close()
+                when {
+                    sortItems.any { it.itemId == item.itemId } -> onSortMenuItemClick(item.itemId)
+                    else -> onMenuItemClick(item.itemId)
+                }
+            },
+        )
+    }
+}
+
 @Composable
 internal fun BookshelfToolbarMenuButton(
     onMenuItemClick: (Int) -> Unit,

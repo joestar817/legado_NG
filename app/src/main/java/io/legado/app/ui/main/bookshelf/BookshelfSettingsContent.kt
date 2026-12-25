@@ -59,11 +59,11 @@ internal fun BookshelfSettingsFields(
         1 -> {
             NgFormGroup(stringResource(R.string.bookshelf_top_bar_style)) {
                 SettingsChoiceRail(
-                    listOf(stringResource(R.string.bookshelf_top_bar_compact_toolbar), stringResource(R.string.bookshelf_top_bar_group_navigation)),
+                    listOf(stringResource(R.string.bookshelf_top_bar_compact_toolbar), stringResource(R.string.bookshelf_top_bar_group_navigation), stringResource(R.string.bookshelf_top_bar_traditional)),
                     draft.topStyle,
                 ) { onChange(draft.copy(topStyle = it)) }
             }
-            NgFormPanel {
+            if (BookshelfTopBarStyle.fromValue(draft.topStyle) != BookshelfTopBarStyle.TRADITIONAL) NgFormPanel {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,

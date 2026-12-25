@@ -280,6 +280,7 @@ private fun ThemeBarProfileEditor(
                     R.string.bookshelf_top_bar_compact_toolbar
                 BookshelfTopBarStyle.GROUP_NAVIGATION ->
                     R.string.bookshelf_top_bar_group_navigation
+                BookshelfTopBarStyle.TRADITIONAL -> R.string.bookshelf_top_bar_traditional
             }
         ),
         expanded = topBarExpanded,
@@ -294,6 +295,10 @@ private fun ThemeBarProfileEditor(
                 NgFloatingTabSpec(
                     text = stringResource(R.string.bookshelf_top_bar_group_navigation),
                     iconRes = R.drawable.ic_bookshelf_top_bar_floating
+                  ),
+                NgFloatingTabSpec(
+                    text = stringResource(R.string.bookshelf_top_bar_traditional),
+                    iconRes = R.drawable.ic_bookshelf_top_bar_classic
                 )
             ),
             selectedIndex = BookshelfTopBarStyle.entries.indexOf(topBarStyle),
@@ -315,7 +320,7 @@ private fun ThemeBarProfileEditor(
             },
             modifier = Modifier.fillMaxWidth()
         )
-        Column(
+        if (topBarStyle != BookshelfTopBarStyle.TRADITIONAL) Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

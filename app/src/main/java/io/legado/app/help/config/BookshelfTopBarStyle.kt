@@ -2,7 +2,8 @@ package io.legado.app.help.config
 
 enum class BookshelfTopBarStyle(val value: Int) {
     COMPACT_TOOLBAR(0),
-    GROUP_NAVIGATION(1);
+    GROUP_NAVIGATION(1),
+    TRADITIONAL(2);
 
     companion object {
         val DEFAULT = GROUP_NAVIGATION
@@ -15,7 +16,7 @@ enum class BookshelfTopBarStyle(val value: Int) {
             configuredStyle: BookshelfTopBarStyle,
             groupGridMode: Boolean,
         ): BookshelfTopBarStyle {
-            return if (groupGridMode) COMPACT_TOOLBAR else configuredStyle
+            return if (groupGridMode && configuredStyle == GROUP_NAVIGATION) COMPACT_TOOLBAR else configuredStyle
         }
     }
 }

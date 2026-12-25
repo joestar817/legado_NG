@@ -32,7 +32,7 @@ class BookshelfTopBarStyleTest {
     }
 
     @Test
-    fun groupGridAlwaysUsesCompactToolbar() {
+    fun legacyGroupGridModesStillUseCompactToolbar() {
         assertEquals(
             BookshelfTopBarStyle.COMPACT_TOOLBAR,
             BookshelfTopBarStyle.resolveForLayout(
@@ -46,6 +46,17 @@ class BookshelfTopBarStyleTest {
                 configuredStyle = BookshelfTopBarStyle.COMPACT_TOOLBAR,
                 groupGridMode = true,
             )
+        )
+    }
+
+    @Test
+    fun traditionalToolbarIsAlsoAvailableOnGroupGrid() {
+        assertEquals(
+            BookshelfTopBarStyle.TRADITIONAL,
+            BookshelfTopBarStyle.resolveForLayout(
+                configuredStyle = BookshelfTopBarStyle.TRADITIONAL,
+                groupGridMode = true,
+            ),
         )
     }
 

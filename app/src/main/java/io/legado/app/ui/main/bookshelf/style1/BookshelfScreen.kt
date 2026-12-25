@@ -30,6 +30,7 @@ import io.legado.app.ui.main.bookshelf.BookshelfContentToolbarActionButton
 import io.legado.app.ui.main.bookshelf.BookshelfContentToolbarMenuButton
 import io.legado.app.ui.main.bookshelf.BookshelfContentToolbarMenuOffset
 import io.legado.app.ui.main.bookshelf.BookshelfCompactToolbar
+import io.legado.app.ui.main.bookshelf.BookshelfTraditionalToolbar
 import io.legado.app.ui.main.bookshelf.BookshelfDockGroup
 import io.legado.app.ui.main.bookshelf.BookshelfFloatingDock
 import io.legado.app.ui.main.bookshelf.BookshelfSortMenuHost
@@ -96,9 +97,25 @@ internal fun BookshelfScreen(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = topInset),
+            .padding(top = if (resolvedTopBarStyle == BookshelfTopBarStyle.TRADITIONAL) 0.dp else topInset),
     ) {
-        if (resolvedTopBarStyle == BookshelfTopBarStyle.COMPACT_TOOLBAR) {
+        if (resolvedTopBarStyle == BookshelfTopBarStyle.TRADITIONAL) {
+            BookshelfTraditionalToolbar(
+                groups = dockGroups,
+                selectedIndex = selectedGroupIndex,
+                groupGridMode = groupGridMode,
+                topInset = topInset,
+                onSearchClick = onSearchClick,
+                onGroupClick = onGroupClick,
+                onGroupLongClick = onGroupLongClick,
+                onManageClick = onManageClick,
+                onOpenSortMenu = onOpenSortMenu,
+                onSortMenuItemClick = onSortMenuItemClick,
+                onMenuItemClick = onMenuItemClick,
+                backdropSource = backdropSource,
+                modifier = dockModifier,
+            )
+        } else if (resolvedTopBarStyle == BookshelfTopBarStyle.COMPACT_TOOLBAR) {
             BookshelfCompactToolbar(
                 groups = dockGroups,
                 selectedIndex = selectedGroupIndex,

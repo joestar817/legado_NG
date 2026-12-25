@@ -39,9 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,14 +65,18 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
+import io.legado.app.help.config.NgVisualSystem
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassStyle
+import io.legado.app.ui.design.components.compose.NgLiquidGlassViewBackdropProvider
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.components.compose.NgMenuSelectionStyle
+import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.NgVisualIconButton
 import io.legado.app.ui.design.components.compose.NgVisualSurface
 import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
 import io.legado.app.ui.design.theme.NgTheme
@@ -557,6 +559,115 @@ internal fun BookshelfCompactToolbar(
     }
 }
 
+/** Full-width, status-bar-aligned alternative to the two floating bookshelf layouts. */
+@Composable
+internal fun BookshelfTraditionalToolbar(
+    groups: List<BookshelfDockGroup>,
+    selectedIndex: Int,
+    groupGridMode: Boolean,
+    topInset: Dp,
+    onSearchClick: () -> Unit,
+    onGroupClick: (Int) -> Unit,
+    onGroupLongClick: (Int) -> Unit,
+    onManageClick: () -> Unit,
+    onOpenSortMenu: () -> List<NgExpandableActionMenuItem>,
+    onSortMenuItemClick: (Int) -> Unit,
+    onMenuItemClick: (Int) -> Unit,
+    backdropSource: View?,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = Color(NgTheme.snapshot.colors.onSurface)
+    val bookshelfLabel = stringResource(R.string.bookshelf)
+    val toolbar: @Composable () -> Unit = {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(52.dp + topInset)
+                .padding(top = topInset, start = 16.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!groupGridMode && groups.getOrNull(selectedIndex) != null) {
+                CompactToolbarGroupAction(
+                    groups = groups,
+                    selectedIndex = selectedIndex,
+                    contentColor = contentColor,
+                    onGroupClick = onGroupClick,
+                    onGroupLongClick = onGroupLongClick,
+                    modifier = Modifier.weight(1f),
+                    traditionalTitle = true,
+                )
+            } else {
+                Text(
+                    text = bookshelfLabel,
+                    modifier = Modifier.weight(1f),
+                    color = contentColor,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TraditionalToolbarAction(
+                iconRes = R.drawable.ic_search,
+                label = stringResource(R.string.search),
+                contentColor = contentColor,
+                onClick = onSearchClick,
+                iconSize = 20.dp,
+            )
+            TraditionalToolbarAction(
+                iconRes = R.drawable.ic_menu_tabler_settings,
+                label = stringResource(R.string.manage),
+                contentColor = contentColor,
+                onClick = onManageClick,
+            )
+            BookshelfTraditionalMenuHost(
+                onOpenSortMenu = onOpenSortMenu,
+                onSortMenuItemClick = onSortMenuItemClick,
+                onMenuItemClick = onMenuItemClick,
+                modifier = Modifier.width(48.dp).fillMaxHeight(),
+            ) { openMenu ->
+                TraditionalToolbarAction(
+                    iconRes = R.drawable.ic_grid_menu,
+                    label = stringResource(R.string.more),
+                    contentColor = contentColor,
+                    onClick = openMenu,
+                    modifier = Modifier.align(Alignment.Center),
+                    iconSize = 22.dp,
+                )
+            }
+        }
+    }
+    if (backdropSource != null) {
+        NgLiquidGlassViewBackdropProvider(backdropSource, content = toolbar)
+    } else {
+        toolbar()
+    }
+}
+
+@Composable
+private fun TraditionalToolbarAction(
+    @DrawableRes iconRes: Int,
+    label: String,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    // Match the actual drawing bounds and strokes of the existing 22dp grid asset.
+    iconSize: Dp = 19.dp,
+) {
+    NgVisualIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        surfaceSize = 36.dp,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
 @Composable
 private fun rememberBookshelfDockStyle(
     surfaceColor: Color,
@@ -588,12 +699,19 @@ private fun CompactToolbarGroupAction(
     contentColor: Color,
     onGroupClick: (Int) -> Unit,
     onGroupLongClick: (Int) -> Unit,
+    modifier: Modifier = Modifier.width(72.dp),
+    traditionalTitle: Boolean = false,
 ) {
     val selectedGroup = groups.getOrNull(selectedIndex) ?: return
-    val groupActionWidth = 72.dp
+    val title = if (traditionalTitle && selectedGroup.groupId == BookGroup.IdAll) {
+        stringResource(R.string.bookshelf)
+    } else selectedGroup.name
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    var expanded by remember { mutableStateOf(false) }
+    val actionContentColor = if (traditionalTitle && isPressed) {
+        contentColor.copy(alpha = contentColor.alpha * 0.8f)
+    } else contentColor
+    val menuState = remember { NgPopupToggleState() }
     val groupLabel = stringResource(R.string.group)
     val menuItems = remember(groups, selectedIndex) {
         groups.mapIndexed { index, group ->
@@ -611,26 +729,31 @@ private fun CompactToolbarGroupAction(
     val menuWidth = rememberNgExpandableActionMenuContentWidth(menuItems).coerceAtMost(196.dp)
 
     Box(
-        modifier = Modifier
-            .width(groupActionWidth)
-            .fillMaxHeight(),
+        modifier = modifier.fillMaxHeight(),
     ) {
+        // The weighted host keeps the right-hand actions aligned, but the
+        // traditional title only handles touches on its actual content.
+        val actionSize = if (traditionalTitle) {
+            Modifier.fillMaxHeight().widthIn(min = 48.dp)
+        } else {
+            Modifier.fillMaxSize()
+        }
         Row(
-            modifier = Modifier
-                .fillMaxSize()
+            modifier = actionSize
                 .padding(vertical = 4.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(
-                    if (isPressed) colorResource(R.color.ng_bookshelf_action_pressed)
-                    else Color.Transparent,
+                    if (isPressed && !traditionalTitle) {
+                        colorResource(R.color.ng_bookshelf_action_pressed)
+                    } else Color.Transparent,
                 )
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
-                    onClick = { expanded = true },
+                    onClick = menuState::onAnchorClick,
                     onLongClick = { onGroupLongClick(selectedIndex) },
                 )
-                .padding(horizontal = 3.dp)
+                .padding(horizontal = if (traditionalTitle) 0.dp else 3.dp)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$groupLabel: ${selectedGroup.name}"
                     role = Role.Button
@@ -638,31 +761,33 @@ private fun CompactToolbarGroupAction(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = selectedGroup.name,
-                color = contentColor,
-                fontSize = NgTheme.typography.compactItemTitleSp.sp,
-                lineHeight = (NgTheme.typography.compactItemTitleSp + 3).sp,
+                text = title,
+                color = actionContentColor,
+                fontWeight = if (traditionalTitle) FontWeight.Normal else null,
+                fontSize = if (traditionalTitle) 20.sp else NgTheme.typography.compactItemTitleSp.sp,
+                lineHeight = if (traditionalTitle) 24.sp else (NgTheme.typography.compactItemTitleSp + 3).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = !traditionalTitle),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_down),
                 contentDescription = null,
-                tint = contentColor,
+                tint = actionContentColor,
                 modifier = Modifier.size(16.dp),
             )
         }
         NgExpandableActionMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
+            expanded = menuState.expanded,
+            onDismissRequest = menuState::onDismissRequest,
             items = menuItems,
             width = menuWidth,
             offset = BookshelfToolbarMenuOffset,
-            variant = NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
+            variant = if (traditionalTitle) NgExpandableActionMenuVariant.DROPDOWN
+                else NgExpandableActionMenuVariant.END_ANCHORED_DROPDOWN,
             onItemClick = { item ->
-                expanded = false
+                menuState.close()
                 val index = item.itemId - COMPACT_GROUP_ITEM_ID_BASE
                 if (index in groups.indices) onGroupClick(index)
             },
@@ -727,6 +852,7 @@ private fun CompactToolbarAction(
     contentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconSize: Dp = 20.dp,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -753,7 +879,7 @@ private fun CompactToolbarAction(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
