@@ -2,11 +2,11 @@ package io.legado.app.ui.login
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,7 +25,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -55,11 +54,16 @@ import kotlin.math.roundToInt
 import io.legado.app.R
 import io.legado.app.data.entities.rule.RowUi
 import io.legado.app.lib.theme.accentColor
-import io.legado.app.lib.theme.primaryColor
+import io.legado.app.ui.design.components.NgButtonVariant
+import io.legado.app.ui.design.components.compose.NgActionDialogSurface
+import io.legado.app.ui.design.components.compose.NgActionDialogTitle
+import io.legado.app.ui.design.components.compose.NgDialogDivider
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgFormSelectOption
 import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.NgPanelAction
+import io.legado.app.ui.design.components.compose.NgPanelButtons
 import io.legado.app.ui.design.theme.NgTheme
 
 @Composable
@@ -74,6 +78,7 @@ internal fun SourceLoginScreen(
     enabledActions: Map<String, Boolean>,
     countdowns: Map<String, Int>,
     onConfirm: () -> Unit,
+    onCancel: () -> Unit,
     onShowLoginHeader: () -> Unit,
     onDeleteLoginHeader: () -> Unit,
     onAppLog: () -> Unit,
@@ -81,34 +86,26 @@ internal fun SourceLoginScreen(
     onValueChange: (RowUi, String) -> Unit,
     onButton: (RowUi, Boolean) -> Unit,
 ) {
-    BoxWithConstraints(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val bodyMaxHeight = (maxHeight - 56.dp).coerceAtLeast(120.dp)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(3.dp))
-                .background(colorResource(R.color.ng_legacy_card_surface)),
-        ) {
+        NgActionDialogSurface(modifier = Modifier.widthIn(max = 520.dp)) {
             SourceLoginTopBar(
                 title = title,
-                showConfirm = true,
-                onConfirm = onConfirm,
                 onShowLoginHeader = onShowLoginHeader,
                 onDeleteLoginHeader = onDeleteLoginHeader,
                 onAppLog = onAppLog,
                 onNetworkLog = onNetworkLog,
             )
+            Spacer(Modifier.height(16.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = bodyMaxHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(top = 8.dp),
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
             ) {
                 SourceLoginFlexLayout(
                     rows = rows,
@@ -134,6 +131,18 @@ internal fun SourceLoginScreen(
                     }
                 }
             }
+            NgDialogDivider(Modifier.padding(top = 10.dp))
+            NgPanelButtons(
+                actions = listOf(
+                    NgPanelAction(stringResource(R.string.cancel), onCancel),
+                    NgPanelAction(
+                        stringResource(R.string.ok),
+                        onConfirm,
+                        variant = NgButtonVariant.PRIMARY,
+                    ),
+                ),
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
         if (isLoading) {
             CircularProgressIndicator(
@@ -147,89 +156,65 @@ internal fun SourceLoginScreen(
 @Composable
 private fun SourceLoginTopBar(
     title: String,
-    showConfirm: Boolean,
-    onConfirm: () -> Unit,
     onShowLoginHeader: () -> Unit,
     onDeleteLoginHeader: () -> Unit,
     onAppLog: () -> Unit,
     onNetworkLog: () -> Unit,
 ) {
     val menuState = remember { NgPopupToggleState() }
-    val context = LocalContext.current
-    val toolbarColor = Color(context.primaryColor)
-    val toolbarContentColor = colorResource(R.color.primaryText)
-    Surface(
-        color = toolbarColor,
-        shadowElevation = 5.dp,
+    val toolbarContentColor = Color(NgTheme.colors.onSurface)
+    Box(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(start = 16.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                color = toolbarContentColor,
-                fontSize = 20.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showConfirm) {
-                IconButton(onClick = onConfirm) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_check),
-                        contentDescription = stringResource(R.string.ok),
-                        tint = toolbarContentColor,
-                    )
-                }
-            }
-            Box {
-                IconButton(onClick = menuState::onAnchorClick) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        modifier = Modifier.size(20.dp),
-                        contentDescription = stringResource(R.string.menu),
-                        tint = toolbarContentColor,
-                    )
-                }
-                NgExpandableActionMenu(
-                    expanded = menuState.expanded,
-                    onDismissRequest = menuState::onDismissRequest,
-                    items = listOf(
-                        NgExpandableActionMenuItem(
-                            R.id.menu_show_login_header,
-                            R.string.show_login_header,
-                            R.drawable.ic_menu_tabler_file_search,
-                        ),
-                        NgExpandableActionMenuItem(
-                            R.id.menu_del_login_header,
-                            R.string.del_login_header,
-                            R.drawable.ic_book_info_delete,
-                        ),
-                        NgExpandableActionMenuItem(R.id.menu_log, R.string.log, R.drawable.ic_menu_tabler_file_text),
-                        NgExpandableActionMenuItem(
-                            R.id.menu_network_log,
-                            R.string.network_request_log,
-                            R.drawable.ic_menu_tabler_activity,
-                        ),
-                    ),
-                    widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
-                    onItemClick = { item ->
-                        menuState.close()
-                        when (item.itemId) {
-                            R.id.menu_show_login_header -> onShowLoginHeader()
-                            R.id.menu_del_login_header -> onDeleteLoginHeader()
-                            R.id.menu_log -> onAppLog()
-                            R.id.menu_network_log -> onNetworkLog()
-                        }
-                    },
+        NgActionDialogTitle(
+            title = title,
+            modifier = Modifier.padding(horizontal = 36.dp),
+        )
+        Box(Modifier.align(Alignment.CenterEnd)) {
+            IconButton(
+                onClick = menuState::onAnchorClick,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more_vert),
+                    modifier = Modifier.size(20.dp),
+                    contentDescription = stringResource(R.string.menu),
+                    tint = toolbarContentColor,
                 )
             }
+            NgExpandableActionMenu(
+                expanded = menuState.expanded,
+                onDismissRequest = menuState::onDismissRequest,
+                items = listOf(
+                    NgExpandableActionMenuItem(
+                        R.id.menu_show_login_header,
+                        R.string.show_login_header,
+                        R.drawable.ic_menu_tabler_file_search,
+                    ),
+                    NgExpandableActionMenuItem(
+                        R.id.menu_del_login_header,
+                        R.string.del_login_header,
+                        R.drawable.ic_book_info_delete,
+                    ),
+                    NgExpandableActionMenuItem(R.id.menu_log, R.string.log, R.drawable.ic_menu_tabler_file_text),
+                    NgExpandableActionMenuItem(
+                        R.id.menu_network_log,
+                        R.string.network_request_log,
+                        R.drawable.ic_menu_tabler_activity,
+                    ),
+                ),
+                widthVariant = NgExpandableActionMenuWidthVariant.VISIBLE_CONTENT,
+                onItemClick = { item ->
+                    menuState.close()
+                    when (item.itemId) {
+                        R.id.menu_show_login_header -> onShowLoginHeader()
+                        R.id.menu_del_login_header -> onDeleteLoginHeader()
+                        R.id.menu_log -> onAppLog()
+                        R.id.menu_network_log -> onNetworkLog()
+                    }
+                },
+            )
         }
     }
 }
@@ -362,33 +347,39 @@ private fun SourceLoginChip(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val buttonColor = colorResource(R.color.btn_bg_press)
+    val colors = NgTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    val marked = text.trimStart().firstOrNull() in listOf('✓', '√', '✔', '☑')
+    val container = Color(colors.surfaceContainerLow).copy(
+        alpha = if (NgTheme.snapshot.isEInk) 1f else 0.48f,
+    )
+    val outline = Color(colors.outlineVariant).copy(
+        alpha = if (NgTheme.snapshot.isEInk) 1f else 0.48f,
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-                buttonColor.copy(
-                    alpha = buttonColor.alpha * if (enabled) 1f else 0.5f
-                )
-            )
+            .heightIn(min = 44.dp)
+            .clip(shape)
+            .background(container.copy(alpha = container.alpha * if (enabled) 1f else 0.5f))
+            .border(0.6.dp, outline, shape)
             .combinedClickable(
                 enabled = enabled,
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(16.dp),
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             modifier = Modifier.fillMaxWidth(),
-            color = colorResource(R.color.primaryText)
+            color = Color(if (marked) colors.primary else colors.onSurface)
                 .copy(alpha = if (enabled) 1f else 0.5f),
             fontSize = 14.sp,
             lineHeight = 20.sp,
             textAlign = textAlign,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

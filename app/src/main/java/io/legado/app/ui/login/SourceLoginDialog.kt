@@ -119,6 +119,7 @@ class SourceLoginDialog : DialogFragment(), SourceLoginJsExtensions.Callback {
                     enabledActions = enabledActions,
                     countdowns = countdowns,
                     onConfirm = ::confirm,
+                    onCancel = { dismiss() },
                     onShowLoginHeader = {
                         headerDialogText = source.getLoginHeader().orEmpty()
                     },
