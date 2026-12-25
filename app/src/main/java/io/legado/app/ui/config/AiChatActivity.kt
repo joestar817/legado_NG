@@ -66,12 +66,6 @@ import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -200,7 +194,6 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -406,9 +399,9 @@ class AiChatActivity : AppCompatActivity() {
         const val EXTRA_CONTEXT_ATTACHMENTS = "context_attachments"
         const val EXTRA_MODE_ENTRY_CONTEXT = "mode_entry_context"
         const val EXTRA_INITIAL_INPUT = "initial_input"
-        const val EXTRA_EXPAND_SUGGESTIONS = "expand_suggestions"
         internal const val EXTRA_TASK_SESSION_ID = "task_session_id"
         internal const val EXTRA_START_NEW_CHAT = "start_new_chat"
+        internal const val EXTRA_LAUNCHER_GREETING = "launcher_greeting"
         const val ENTRY_BOOKSHELF = "bookshelf"
         const val ENTRY_BOOK_DETAIL = "book_detail"
         const val ENTRY_BOOK_SCAN = "book_scan"
@@ -635,10 +628,9 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     val taskSessionId = remember {
         (context as? AiChatActivity)?.intent?.getStringExtra(AiChatActivity.EXTRA_TASK_SESSION_ID)
     }
-    val expandSuggestionsOnEntry = remember {
-        taskSessionId == null && (context as? AiChatActivity)
-            ?.intent
-            ?.getBooleanExtra(AiChatActivity.EXTRA_EXPAND_SUGGESTIONS, false) == true
+    val launcherGreeting = remember {
+        (context as? AiChatActivity)?.intent
+            ?.getBooleanExtra(AiChatActivity.EXTRA_LAUNCHER_GREETING, false) == true
     }
     val entryAttachments = remember(
         entrySource,
@@ -690,8 +682,16 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
     var modeEntryStarted by chatSession.modeStartedState
     var input by chatSession.inputState
     var bookSearchDraftEdited by chatSession.draftEditedState
-    var bookSearchGreetingPending by chatSession.greetingPendingState
+    var entryGreetingPending by chatSession.greetingPendingState
     val bookSearchHistoryRestored = sessionRestored
+    var initialGreetingConsumed by remember(initialSession.id) { mutableStateOf(false) }
+    val entryGreeting = resolveChatEntryGreeting(
+        entrySource = entrySource,
+        launcherGreeting = launcherGreeting,
+        freshInitialSession = sessionRestored && targetSessionId == null &&
+            selectedSession.value === initialSession && !initialGreetingConsumed && !modeEntryStarted,
+        hasMessages = chatSession.messages.isNotEmpty(),
+    )
     var contextStatusText by chatSession.contextStatusState
     val messages = chatSession.messages
     val uploadMessages = chatSession.uploadMessages
@@ -863,7 +863,6 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         .filter { it.type == AiChatInputAttachmentType.SKILL }
         .flatMap { it.suggestions }
         .distinct()
-    var suggestionsExpanded by remember { mutableStateOf(expandSuggestionsOnEntry) }
     val currentTitle = resolveConversationTitle(
         modeEntryTitle = activeModeEntryContext?.title,
         derivedTitle = messages.deriveChatTitle(),
@@ -1498,6 +1497,7 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
         if (imageAction && !ensureChatImageRoute(selection)) return
         if (bookSearchAvailability() != AiBookSearchAvailability.READY) return
         if (!imageAction && !ensureModelGenerationRoute()) return
+        if (chatSession === initialSession) initialGreetingConsumed = true
         val isBookSearch = activeAgentMode.id == AgentModeRegistry.BOOK_SEARCH_ID
         if (isBookSearch) chatSession.cancelBookSourceLookup()
         if (imageRetry == null) input = ""
@@ -2410,13 +2410,11 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                 onValueChange = {
                                     input = it
                                     if (imageAttachmentsAvailable) chatSession.saveImageDraft()
-                                    if (bookSearchMode) {
-                                        bookSearchDraftEdited = true
-                                        bookSearchGreetingPending = false
-                                    }
+                                    if (bookSearchMode) bookSearchDraftEdited = true
+                                    entryGreetingPending = false
                                 },
                                 onInputFocused = {
-                                    if (bookSearchMode) bookSearchGreetingPending = false
+                                    entryGreetingPending = false
                                 },
                                  backdrop = controlsBackdrop,
                                  messageInputEnabled = sessionRestored && !chatSession.runningHostAction && modeEntryConfirmation == null &&
@@ -2443,8 +2441,6 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                         || inputAttachments.any {
                                     it.type == AiChatInputAttachmentType.CONTEXT
                                 },
-                                suggestionAvailable = skillSuggestions.isNotEmpty(),
-                                suggestionExpanded = suggestionsExpanded,
                                 contextUsage = contextUsage,
                                 contextUsageWithTools = imageAttachmentsAvailable && sessionRestored,
                                 imageAssets = chatSession.imageDraftAssets,
@@ -2489,9 +2485,6 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                     if (activeAgentMode.allowsManualMcpCapabilities || bookSearchMode) {
                                         showInternalMcpSheet = true
                                     }
-                                },
-                                onSuggestionClick = {
-                                    suggestionsExpanded = !suggestionsExpanded
                                 },
                                 onContextUsageClick = {
                                     showContextUsageDialog = true
@@ -2597,8 +2590,8 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                             messageModelProviders = messageModelProviders,
                             entryInteraction = modeEntryConfirmation,
                             bookSearchMode = bookSearchMode,
-                            bookSearchGuide = if (
-                                bookSearchMode && bookSearchHistoryRestored && messages.isEmpty() && search == null
+                            entryGuide = if (
+                                search == null && (entryGreeting != null || modeEntryConfirmation != null)
                             ) {
                                 {
                                     AssistantMessageHeader(
@@ -2607,12 +2600,38 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                                         modelIconRes = selectedModelIconRes,
                                     )
                                     key(greetingSessionId) {
-                                        AiBookSearchGreetingText(bookSearchGreetingPending) {
-                                            if (activeSessionId == greetingSessionId) bookSearchGreetingPending = false
+                                        when (entryGreeting) {
+                                            ChatEntryGreeting.BOOK_SEARCH -> AiBookSearchGreetingText(entryGreetingPending) {
+                                                if (activeSessionId == greetingSessionId) entryGreetingPending = false
+                                            }
+                                            ChatEntryGreeting.GENERAL -> AiChatGreetingText(
+                                                message = stringResource(R.string.ai_chat_greeting_general),
+                                                playAnimation = entryGreetingPending,
+                                            ) {
+                                                if (activeSessionId == greetingSessionId) entryGreetingPending = false
+                                            }
+                                            ChatEntryGreeting.BOOKSHELF -> AiChatGreetingText(
+                                                message = stringResource(R.string.ai_chat_greeting_bookshelf) +
+                                                    if (skillSuggestions.isNotEmpty()) "\n" +
+                                                        stringResource(R.string.ai_chat_greeting_bookshelf_examples)
+                                                    else "",
+                                                playAnimation = false,
+                                                onAnimationFinished = {},
+                                            )
+                                            ChatEntryGreeting.BOOK_SCAN -> AiChatGreetingText(
+                                                message = stringResource(R.string.ai_chat_greeting_book_scan),
+                                                playAnimation = false,
+                                                onAnimationFinished = {},
+                                            )
+                                            null -> Unit
                                         }
                                     }
                                 }
                             } else null,
+                            entrySuggestions = if (entryGreeting == ChatEntryGreeting.BOOKSHELF && search == null) {
+                                skillSuggestions
+                            } else emptyList(),
+                            onEntrySuggestionSelect = { sendMessage(it) },
                             showBookSearchActions = bookSearchMode && !sending && !exportSelectionMode && search == null,
                             bookSearchMcpEnabled = internalMcpEnabled,
                             onBookSearchAction = ::handleBookSearchAction,
@@ -2652,20 +2671,6 @@ private fun AiChatRoute(onBack: () -> Unit, onOpenWebSettings: () -> Unit) {
                             onInteractionSubmit = ::submitInteraction,
                             onImagePreview = { file, generated -> imagePreview = file to generated },
                             onImageEdit = if (showImageActions) ::continueEditingImage else null,
-                        )
-                        if (search == null) FloatingSkillSuggestionPanel(
-                            suggestions = skillSuggestions,
-                            expanded = suggestionsExpanded,
-                            onSelect = { suggestion ->
-                                suggestionsExpanded = false
-                                sendMessage(suggestion)
-                            },
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(
-                                    end = 16.dp,
-                                    bottom = padding.calculateBottomPadding() + 8.dp
-                                )
                         )
                     }
                 }
@@ -4241,7 +4246,9 @@ private fun RikkaChatList(
     messageModelProviders: Map<String, AiProviderSetting>,
     entryInteraction: AiChatInteraction?,
     bookSearchMode: Boolean,
-    bookSearchGuide: (@Composable () -> Unit)?,
+    entryGuide: (@Composable () -> Unit)?,
+    entrySuggestions: List<String>,
+    onEntrySuggestionSelect: (String) -> Unit,
     showBookSearchActions: Boolean,
     bookSearchMcpEnabled: Boolean,
     onBookSearchAction: (String, AiBookSearchAction) -> Unit,
@@ -4302,21 +4309,41 @@ private fun RikkaChatList(
         contentPadding = listPadding,
         verticalArrangement = Arrangement.spacedBy(if (backdrop == null) 16.dp else 12.dp),
     ) {
-        if (bookSearchGuide != null) {
-            item(key = "book-search-guide") {
+        if (entryGuide != null) {
+            item(key = "chat-entry-guide") {
                 AiChatMessageSurface(isUser = false, backdrop = backdrop, actionsMenu = null) {
-                    bookSearchGuide()
+                    entryGuide()
+                    entryInteraction?.let { interaction ->
+                        ModeEntryInteractionContent(interaction, onEntryInteractionSubmit)
+                    }
+                    if (entrySuggestions.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalAlignment = Alignment.Start,
+                        ) {
+                            entrySuggestions.forEach { suggestion ->
+                                InteractionChip(
+                                    text = suggestion,
+                                    primary = false,
+                                    pill = true,
+                                    onClick = { onEntrySuggestionSelect(suggestion) },
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        }
-        entryInteraction?.let { interaction ->
-            item(key = "mode-entry-${interaction.id}") {
-                Box(Modifier.padding(start = selectionStartReduction)) {
-                    ChatInteractionBlock(
-                        interaction = interaction,
-                        resolvedLabel = null,
-                        onSubmit = onEntryInteractionSubmit
-                    )
+        } else {
+            entryInteraction?.let { interaction ->
+                item(key = "mode-entry-${interaction.id}") {
+                    Box(Modifier.padding(start = selectionStartReduction)) {
+                        ChatInteractionBlock(
+                            interaction = interaction,
+                            resolvedLabel = null,
+                            onSubmit = onEntryInteractionSubmit
+                        )
+                    }
                 }
             }
         }
@@ -4863,6 +4890,29 @@ internal fun aiChatContentCardColor(): Color = if (NgTheme.snapshot.isDark) {
     colorResource(R.color.ng_surface_card)
 }
 
+/** Entry confirmation is part of the assistant's message, not a nested opaque card. */
+@Composable
+private fun ModeEntryInteractionContent(
+    interaction: AiChatInteraction,
+    onSubmit: (AiChatInteractionAction) -> Unit,
+) {
+    if (interaction.description.isNotBlank()) {
+        Text(
+            text = interaction.description,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Normal,
+        )
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        when (interaction.type) {
+            AiChatInteractionType.ACTIONS -> InteractionActions(interaction, maxWidth, onSubmit)
+            AiChatInteractionType.CONFIRM -> InteractionConfirm(interaction, maxWidth, onSubmit)
+            else -> ChatInteractionBlock(interaction, resolvedLabel = null, onSubmit = onSubmit)
+        }
+    }
+}
+
 @Composable
 private fun ChatInteractionBlock(
     interaction: AiChatInteraction,
@@ -5407,6 +5457,7 @@ internal fun InteractionChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     compact: Boolean = false,
+    pill: Boolean = false,
     onClick: () -> Unit
 ) {
     val contentColor = if (primary) {
@@ -5416,6 +5467,8 @@ internal fun InteractionChip(
     }
     val containerColor = if (primary) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+    } else if (pill) {
+        MaterialTheme.colorScheme.surface.copy(alpha = if (NgTheme.snapshot.isEInk) 1f else 0.20f)
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
     }
@@ -5423,9 +5476,9 @@ internal fun InteractionChip(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = if (pill) RoundedCornerShape(50) else RoundedCornerShape(14.dp),
         color = containerColor.copy(alpha = if (enabled) containerColor.alpha else 0.35f),
-        border = BorderStroke(0.8.dp, contentColor.copy(alpha = 0.16f))
+        border = BorderStroke(0.8.dp, contentColor.copy(alpha = if (pill) 0.28f else 0.16f))
     ) {
         Text(
             text = text,
@@ -5434,12 +5487,14 @@ internal fun InteractionChip(
                 vertical = if (compact) 6.dp else 7.dp
             ),
             color = contentColor.copy(alpha = if (enabled) 1f else 0.45f),
-            style = if (compact) {
+            style = if (pill) {
+                MaterialTheme.typography.bodyLarge
+            } else if (compact) {
                 MaterialTheme.typography.bodyMedium
             } else {
                 MaterialTheme.typography.labelLarge
             },
-            maxLines = 1,
+            maxLines = if (pill) Int.MAX_VALUE else 1,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -7856,8 +7911,6 @@ private fun RikkaChatInput(
     mcpControlVisible: Boolean,
     skillControlVisible: Boolean,
     contextAvailable: Boolean,
-    suggestionAvailable: Boolean,
-    suggestionExpanded: Boolean,
     contextUsage: AiChatContextUsage,
     contextUsageWithTools: Boolean,
     imageAssets: List<String>,
@@ -7878,7 +7931,6 @@ private fun RikkaChatInput(
     onModelClick: () -> Unit,
     onReasoningClick: () -> Unit,
     onMcpClick: () -> Unit,
-    onSuggestionClick: () -> Unit,
     onContextUsageClick: () -> Unit,
     onSkillClick: () -> Unit,
     onContextClick: () -> Unit,
@@ -8014,13 +8066,6 @@ private fun RikkaChatInput(
                                     it.type == AiChatInputAttachmentType.CONTEXT
                                 },
                                 onClick = onContextClick
-                            )
-                        }
-                        if (suggestionAvailable) {
-                            InputDrawableIcon(
-                                iconRes = R.drawable.ic_ai_chat_suggestion,
-                                active = suggestionExpanded,
-                                onClick = onSuggestionClick
                             )
                         }
                         if (sending && hasInput && canSendDraft) {
@@ -8758,60 +8803,6 @@ private fun AiChatAttachmentSheetSection(
                             }
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingSkillSuggestionPanel(
-    suggestions: List<String>,
-    expanded: Boolean,
-    modifier: Modifier = Modifier,
-    onSelect: (String) -> Unit
-) {
-    AnimatedVisibility(
-        visible = expanded && suggestions.isNotEmpty(),
-        modifier = modifier,
-        enter = fadeIn(animationSpec = tween(140)) +
-                scaleIn(
-                    animationSpec = tween(180),
-                    transformOrigin = TransformOrigin(1f, 1f),
-                    initialScale = 0.92f
-                ) +
-                expandVertically(expandFrom = Alignment.Bottom),
-        exit = fadeOut(animationSpec = tween(120)) +
-                scaleOut(
-                    animationSpec = tween(140),
-                    transformOrigin = TransformOrigin(1f, 1f),
-                    targetScale = 0.92f
-                ) +
-                shrinkVertically(shrinkTowards = Alignment.Bottom)
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 280.dp)
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
-            horizontalAlignment = Alignment.End
-        ) {
-            suggestions.forEach { suggestion ->
-                Surface(
-                    onClick = { onSelect(suggestion) },
-                    shape = RoundedCornerShape(7.dp),
-                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
-                    shadowElevation = 2.dp
-                ) {
-                    Text(
-                        text = suggestion,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }

@@ -123,7 +123,6 @@ abstract class BaseBookshelfFragment(layoutId: Int) : VMBaseFragment<BookshelfVi
             R.id.menu_update_toc -> activityViewModel.upToc(books, onlyUpdateRead)
             R.id.menu_ai_assistant -> startActivity<AiChatActivity> {
                 putExtra(AiChatActivity.EXTRA_ENTRY, AiChatActivity.ENTRY_BOOKSHELF)
-                putExtra(AiChatActivity.EXTRA_EXPAND_SUGGESTIONS, true)
             }
             R.id.menu_bookshelf_layout -> configBookshelf()
             R.id.menu_bookshelf_settings -> BookshelfLayoutDialog.showSettings(childFragmentManager)

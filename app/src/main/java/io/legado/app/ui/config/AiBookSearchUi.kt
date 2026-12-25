@@ -61,6 +61,15 @@ internal fun AiBookSearchGreetingText(
 ) {
     val message = stringResource(R.string.ai_book_search_guide_greeting) + "\n" +
         stringResource(R.string.ai_book_search_guide_body)
+    AiChatGreetingText(message, playAnimation, onAnimationFinished)
+}
+
+@Composable
+internal fun AiChatGreetingText(
+    message: String,
+    playAnimation: Boolean,
+    onAnimationFinished: () -> Unit,
+) {
     val reveal = remember(message) { Animatable(0, Int.VectorConverter) }
     val animate = playAnimation && !NgTheme.snapshot.isEInk
     LaunchedEffect(message, playAnimation, animate) {

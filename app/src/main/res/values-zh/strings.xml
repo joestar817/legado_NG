@@ -624,6 +624,10 @@
     <string name="ai_memory_clear_confirm">清空助理记忆？聊天记录和业务数据保留。</string>
     <string name="ai_memory_cleared">记忆已清除</string>
     <string name="ai_chat">AI 聊天</string>
+    <string name="ai_chat_greeting_general">你好呀！我是你的AI小助理，有什么可以帮你的吗？</string>
+    <string name="ai_chat_greeting_bookshelf">你好呀！我是你的AI小助理，要不要一起整理一下你的书架？</string>
+    <string name="ai_chat_greeting_bookshelf_examples">比如：</string>
+    <string name="ai_chat_greeting_book_scan">你好呀！我是你的AI小助理，我们来看看这本书有没有你在意的雷点吧。</string>
     <string name="ai_chat_fab">聊天悬浮按钮</string>
     <string name="ai_chat_fab_summary_off">已关闭，首页不显示入口</string>
     <string name="ai_chat_fab_summary_on">已开启，首页显示入口</string>

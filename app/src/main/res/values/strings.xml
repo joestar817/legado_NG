@@ -595,6 +595,10 @@
     <string name="ai_memory_clear_confirm">Clear assistant memory? Chats and app data will stay.</string>
     <string name="ai_memory_cleared">Memory cleared</string>
     <string name="ai_chat">AI chat</string>
+    <string name="ai_chat_greeting_general">Hi! I’m your AI assistant. How can I help?</string>
+    <string name="ai_chat_greeting_bookshelf">Hi! I’m your AI assistant. Shall we organize your bookshelf together?</string>
+    <string name="ai_chat_greeting_bookshelf_examples">For example:</string>
+    <string name="ai_chat_greeting_book_scan">Hi! I’m your AI assistant. Let’s check whether this book has any pitfalls you care about.</string>
     <string name="ai_chat_fab">Chat floating button</string>
     <string name="ai_chat_fab_summary_off">Off. Home entry hidden.</string>
     <string name="ai_chat_fab_summary_on">On. Home entry visible.</string>

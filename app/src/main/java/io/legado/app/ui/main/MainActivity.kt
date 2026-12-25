@@ -578,6 +578,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         binding.aiChatPet.visibility = View.GONE
         startActivity<AiChatActivity> {
             if (sessionId != null) putExtra(AiChatActivity.EXTRA_TASK_SESSION_ID, sessionId)
+            else putExtra(AiChatActivity.EXTRA_LAUNCHER_GREETING, true)
             if (startNew) putExtra(AiChatActivity.EXTRA_START_NEW_CHAT, true)
         }
     }
