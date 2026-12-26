@@ -24,8 +24,8 @@ internal object BasicStoryboardSource {
     )
 
     private val resumesOralAccount = Regex(
-        """(?:^|[。；，！？,;!?」”])\s*([\p{IsHan}]{2,10}?)(?:[说說讲講]|[说說讲講问問]道|曰)[：:]\s*""" +
-            """[「“][^「」“”]{0,90}[」”]\s*[。；;]?\s*[\p{IsHan}]{1,10}?(?:[说說答问問](?:道)?|曰)[：:]\s*""" +
+        """(?:^|[。；，！？,;!?」”])\s*([\p{sc=Han}]{2,10}?)(?:[说說讲講]|[说說讲講问問]道|曰)[：:]\s*""" +
+            """[「“][^「」“”]{0,90}[」”]\s*[。；;]?\s*[\p{sc=Han}]{1,10}?(?:[说說答问問](?:道)?|曰)[：:]\s*""" +
             """[「“](?:願備聽|愿备听|[願愿][聽听]|[請请][講讲说說]|[願愿][聞闻]其[詳详]|洗耳恭[聽听]|[說说][來来][聽听][聽听])""" +
             """[。！!？?，,\s]*[」”]\s*[。；;]?\s*\1[：:]\s*$""",
     )
@@ -198,8 +198,8 @@ internal object BasicStoryboardSource {
 
     private val returnsFromMentalSpeech = Regex(
         """(?<=[。！？!?…])(?:(?:[他她])(?:想道|想到[这這][里裏裡儿兒]了?|想到了[这這][里裏裡儿兒]|于是|於是|[转轉]身|回[过過]神|[抬擡]起[头頭])|""" +
-            """(?:于是|於是)[\p{IsHan}]{2,9}(?:先生|女士|[总總]算|便|就|也|才)|""" +
-            """[\p{IsHan}]{2,9}(?:忽而(?:假[设設]|又[觉覺]得)|[将將]手[表錶]一看))""",
+            """(?:于是|於是)[\p{sc=Han}]{2,9}(?:先生|女士|[总總]算|便|就|也|才)|""" +
+            """[\p{sc=Han}]{2,9}(?:忽而(?:假[设設]|又[觉覺]得)|[将將]手[表錶]一看))""",
     )
 
     private const val returningSpeechReport = "(?:又|遂|便|接[着著])[说說问問答]道[：:]"
@@ -210,14 +210,14 @@ internal object BasicStoryboardSource {
     )
 
     private val seesTimeBeforeThinking = Regex(
-        """[他她\p{IsHan}]{1,8}(?:[将將]手[表錶]一看|看了看(?:手[表錶]|[钟鐘][表錶]))[，,](?=(?:啊[，,])?(?:[时時][间間]|[时時]候))""",
+        """[他她\p{sc=Han}]{1,8}(?:[将將]手[表錶]一看|看了看(?:手[表錶]|[钟鐘][表錶]))[，,](?=(?:啊[，,])?(?:[时時][间間]|[时時]候))""",
     )
 
     private val startsIndirectThought = Regex("""^(?:以[为為]|想到|[觉覺]得|想起|估[计計]|知道|[发發][现現])""")
 
     private val hasUpcomingThought = Regex("""^(?:啊[，,])?[^。！？!?]{0,10}(?:想[着著]了|想到[这里這裏裡])[:：]""")
 
-    private val indirectThoughtLead = Regex("""(?:^|[。！？!?])([\p{IsHan}]{2,9}?)(?:想[来來]想去|反[复覆]思量)[，,](?:以[为為]|[觉覺]得)""")
+    private val indirectThoughtLead = Regex("""(?:^|[。！？!?])([\p{sc=Han}]{2,9}?)(?:想[来來]想去|反[复覆]思量)[，,](?:以[为為]|[觉覺]得)""")
 
     private val turnsIntoOwnComplaint = Regex("""(?<=[。！？!?…])[^。！？!?…\s]{1,22}?(?:真是|实在|實在)(?:可恨|荒唐|可笑|气人|氣人|不该|不該)[！!](?=(?:倘若|假若|假如|若非|要是|要不是|如果))""")
 
@@ -356,7 +356,7 @@ internal object BasicStoryboardSource {
     private val privateReflectiveLead = Regex("""(?:私念|暗忖|心下暗想)\s*[：:]?\s*(?=我(?![的方军軍]))""")
 
     private val returnsToPhysicalAction = Regex(
-        """[，,](?:遂|於是|于是|隨即|随即|當下|当下)(?:止|[停站坐走跑退挪抬拾放取伸]|回[头頭]|[转轉]身)(?=[\p{IsHan}])""",
+        """[，,](?:遂|於是|于是|隨即|随即|當下|当下)(?:止|[停站坐走跑退挪抬拾放取伸]|回[头頭]|[转轉]身)(?=[\p{sc=Han}])""",
     )
 
     private fun unmarkedFirstPersonReflections(text: String, freeStart: Int): List<IntRange> = buildList {
@@ -379,7 +379,7 @@ internal object BasicStoryboardSource {
     )
 
     private val privateReflection = Regex(
-        """(?:想(?:[着著起])?(?:[他她]的|自己的)?心事|(?:獨独自|一[个人個人])[^\p{IsPunctuation}]{0,16}沉思|""" +
+        """(?:想(?:[着著起])?(?:[他她]的|自己的)?心事|(?:獨独自|一[个人個人])[^\p{P}]{0,16}沉思|""" +
             """[温溫][习習][着著][^。！？!?]{1,55}[话話][，,](?:[实實]在)?又?[忧憂愁喜])""",
     )
 
@@ -424,11 +424,11 @@ internal object BasicStoryboardSource {
     private fun introducesCountedCouplet(text: String): Boolean = countedCoupletIntro.containsMatchIn(text)
 
     private val quotedTurnBeforeVerse = Regex(
-        """[」”』]([\p{IsHan}·]{2,10}?)(?:[答問问笑][曰道]|曰|[说說问問答喊叫](?:道)?)[：:]\s*$""",
+        """[」”』]([\p{sc=Han}·]{2,10}?)(?:[答問问笑][曰道]|曰|[说說问問答喊叫](?:道)?)[：:]\s*$""",
     )
 
     private val reportedVerseReply = Regex(
-        """^[\p{IsHan}·]{2,10}?(?:[答問问笑][曰道]|曰|[说說问問答喊叫](?:道)?)[：:]\s*[「“『"]""",
+        """^[\p{sc=Han}·]{2,10}?(?:[答問问笑][曰道]|曰|[说說问問答喊叫](?:道)?)[：:]\s*[「“『"]""",
     )
 
     private val lamentIntro = Regex(
@@ -440,7 +440,7 @@ internal object BasicStoryboardSource {
     )
 
     private val stanzaLine = Regex(
-        """(?:[\p{IsHan}]{3,12}[，,、]){1,3}[\p{IsHan}]{3,12}[。！？.!?]""",
+        """(?:[\p{sc=Han}]{3,12}[，,、]){1,3}[\p{sc=Han}]{3,12}[。！？.!?]""",
     )
 
     private val citedVerseSource = Regex(
@@ -469,11 +469,11 @@ internal object BasicStoryboardSource {
         }
     }
 
-    private val verseFirstLine = Regex("""(\p{IsHan}{4,12})[，,、]""")
+    private val verseFirstLine = Regex("""(\p{sc=Han}{4,12})[，,、]""")
 
-    private val verseLastLine = Regex("""(\p{IsHan}{4,12})[。！？.!?]""")
+    private val verseLastLine = Regex("""(\p{sc=Han}{4,12})[。！？.!?]""")
 
-    private val performedVerseLine = Regex("""(\p{IsHan}{3,15})[，,、](\p{IsHan}{3,15})[。！？.!?；;]""")
+    private val performedVerseLine = Regex("""(\p{sc=Han}{3,15})[，,、](\p{sc=Han}{3,15})[。！？.!?；;]""")
 
     private val affectiveThought = Regex("""(?:心中|心里|心裏|心底)(?:仍|不禁|不由|不免|暗暗|一[阵陣]){0,2}(?:后怕|後怕|[庆慶]幸|懊悔|悔恨|一[惊驚]|暗喜)[，,]\s*(?=幸好|[还還]好|好在|糟了|不好|早知道|怎[么麼][会會])""")
 
@@ -542,7 +542,7 @@ internal object BasicStoryboardSource {
     private val seriesOfPersonalQuestions = Regex("""^(?:什[么麼]|甚[么麼]|怎[么麼]|何必|[难難]道)""")
 
     private val repeatedThoughtOrder = Regex(
-        """((?:快|[赶趕]快|[赶趕][紧緊]|[别別]|不要)[\p{IsHan}]{2,8})[，,]\1[。！？!?]""",
+        """((?:快|[赶趕]快|[赶趕][紧緊]|[别別]|不要)[\p{sc=Han}]{2,8})[，,]\1[。！？!?]""",
     )
 
     private val precedingMentalImage = Regex("""(?:[脑腦]中[回迴]旋|[脑腦]海(?:中|里|裡)?浮[现現]|幻想)""")
@@ -568,7 +568,7 @@ internal object BasicStoryboardSource {
     private val repeatedAnimalImitation = Regex("""^(([喵汪咩哞嗷哒噠吱咯])[…\.]{1,7}\2[…\.]{0,7})""")
 
     private val actuallyCalledByPeople = Regex(
-        """^[，,]?(?:[\p{IsHan}]{1,4}[叫鸣鳴][？?])?(?:不是|并非|並非)[\p{IsHan}]{1,5}[叫鸣鳴][，,][^。！？!?，,]{1,17}的人(?:们|們)?(?:在)?叫""",
+        """^[，,]?(?:[\p{sc=Han}]{1,4}[叫鸣鳴][？?])?(?:不是|并非|並非)[\p{sc=Han}]{1,5}[叫鸣鳴][，,][^。！？!?，,]{1,17}的人(?:们|們)?(?:在)?叫""",
     )
 
     private val supplementalThought = Regex("$think(?:了(?:一|半)句)?[：:]\\s*")
@@ -633,7 +633,7 @@ internal object BasicStoryboardSource {
 
     private val groupPhoneticRecital = Regex(
         """(?:全[体體](?:一[起同齐齊])?|一[起同齐齊]|[齐齊][声聲])(?:[练練](?:[习習])?拼音[,，、])?""" +
-            """(?:唱|念|[读讀]|拼[读讀])[：:]?\s*([\p{IsLatin}]{1,4}(?:[、,，]\s*[\p{IsLatin}]{1,4}){2,15})""" +
+            """(?:唱|念|[读讀]|拼[读讀])[：:]?\s*([\p{sc=Latin}]{1,4}(?:[、,，]\s*[\p{sc=Latin}]{1,4}){2,15})""" +
             """(?=[。.!！?？;；]|$)""",
     )
 

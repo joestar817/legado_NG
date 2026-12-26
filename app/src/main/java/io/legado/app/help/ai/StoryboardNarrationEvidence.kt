@@ -4,7 +4,7 @@ package io.legado.app.help.ai
 internal object StoryboardNarrationEvidence {
     private const val asidePattern =
         """〈(?:（[^〈〉]{1,1200}）|\([^〈〉]{1,1200}\))〉|""" +
-            """（[\p{IsHan}]{1,8}[：:](?:即|指|意[为為])[^（）]{1,88}(?:[后後]文|下文|文中|[编編]者)[^（）]{0,90}）"""
+            """（[\p{sc=Han}]{1,8}[：:](?:即|指|意[为為])[^（）]{1,88}(?:[后後]文|下文|文中|[编編]者)[^（）]{0,90}）"""
 
     private val editorialAside = Regex(asidePattern)
 

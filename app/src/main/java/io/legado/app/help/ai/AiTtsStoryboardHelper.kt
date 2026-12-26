@@ -76,7 +76,7 @@ object AiTtsStoryboardHelper {
         .associate { (open, close) -> close to open }
     private val sentencePunctuation = "。！？!?；;"
     private val opensLetterToRead = Regex(
-        """(?:^|[。！？!?])([\p{IsHan}·]{2,5})的(?:桌上|案上|手[边邊]|面前|[书書]桌上)[^。！？]{0,30}一封信[^。！？]{0,34}[他她](?:忙忙|连忙|連忙|随手|隨手|便|就)?(?:拆[开開]|[撕展打][开開]|[摊攤][开開])(?:信封|信纸|信紙|信)?(?:念|[读讀])道[：:]$""",
+        """(?:^|[。！？!?])([\p{sc=Han}·]{2,5})的(?:桌上|案上|手[边邊]|面前|[书書]桌上)[^。！？]{0,30}一封信[^。！？]{0,34}[他她](?:忙忙|连忙|連忙|随手|隨手|便|就)?(?:拆[开開]|[撕展打][开開]|[摊攤][开開])(?:信封|信纸|信紙|信)?(?:念|[读讀])道[：:]$""",
     )
     private val letterFarewell = Regex("""(?:再[见見]|此致|敬[礼禮]|保重|[顺順][祝颂頌][^。！？!?]{0,12})[。！？!?]?$""")
     private val directRecital = Regex(
@@ -88,7 +88,7 @@ object AiTtsStoryboardHelper {
     private val traditionalDirectReport = Regex(
         """^(?!(?:[書书]|信上|信中|文中|字幕|[標标]題|[條条]例|公告|[說说]明))(?!(?:那[時时]|[當当][時时])?人[說说]$)[^：:]{1,39}[說問講](?:道)?$""",
     )
-    private val reportsDirectSpeech = Regex("""(?!(?:書|书|書上|书上|信上|信中|文中|字幕|標題|标题|條例|条例|公告|說明|说明))[\p{IsHan}·]{1,13}(?:再|又|便)?[说說](?:道)?""")
+    private val reportsDirectSpeech = Regex("""(?!(?:書|书|書上|书上|信上|信中|文中|字幕|標題|标题|條例|条例|公告|說明|说明))[\p{sc=Han}·]{1,13}(?:再|又|便)?[说說](?:道)?""")
     private val explanatoryAside = Regex("""[（(][這这](?:是|指的是|是指)[^（）()。！？!?:：]{2,32}(?:器具|工具|物件|意思|称呼|稱呼|叫法)[^（）()]{0,100}[）)]""")
     private val firmSentenceEnd = Regex("""[。！？!?]+""")
     private val continuesFirstPersonThought = Regex(
@@ -1219,7 +1219,7 @@ object AiTtsStoryboardHelper {
 
     private val conversationStillInProgress = Regex("""^(?:正[说說][话話][间間]|正[谈談][话話][间間]|[说說][话話][间間]|正[说說][着著])""")
     private val embeddedRejoinder = Regex(
-        """(?<=[。！？!?])[\p{IsHan}·]{2,8}?(?:[答问問](?:道|曰)?|[说說](?:道)?|道)[，,](?=(?:如何|怎[么麼]能|哪[能里裡]|不行|不能|不成))""",
+        """(?<=[。！？!?])[\p{sc=Han}·]{2,8}?(?:[答问問](?:道|曰)?|[说說](?:道)?|道)[，,](?=(?:如何|怎[么麼]能|哪[能里裡]|不行|不能|不成))""",
     )
     private val requestsAnException = Regex(
         """(?:能不能|能否|可否|可能|可不可以|[还還]能)[^。！？!?]{0,15}(?:求|[请請]|通融|少|[减減])""",
@@ -1472,7 +1472,7 @@ object AiTtsStoryboardHelper {
     )
 
     private val immediateThoughtReport = Regex(
-        """(?:[他她]|[\p{IsHan}·]{2,12}?)(?:一[边邊])?(?:(?:在)?心[中里裏裡]|暗暗|暗自|默默)?""" +
+        """(?:[他她]|[\p{sc=Han}·]{2,12}?)(?:一[边邊])?(?:(?:在)?心[中里裏裡]|暗暗|暗自|默默)?""" +
             """(?:想(?:[着著道])?|暗[道忖]|思[忖索])[，,：:]\s*$""",
     )
     private val thirdPersonResumesAfterThought = Regex(
@@ -1480,7 +1480,7 @@ object AiTtsStoryboardHelper {
             """[他她](?:(?:又|便|就|才|却|卻|立刻|[马馬]上)){0,2}(?:把|[将將]|[转轉]身|[抬低]起?[头頭]|收起|站起|走到)""",
     )
     private val audibleAfterClosedQuote = Regex(
-        """^\s*(?:[他她]|[\p{IsHan}·]{2,10}?)(?:[对對向朝][\p{IsHan}·]{1,12}?)?""" +
+        """^\s*(?:[他她]|[\p{sc=Han}·]{2,10}?)(?:[对對向朝][\p{sc=Han}·]{1,12}?)?""" +
             """(?:[低轻輕高]声|[低輕高]聲)?(?:[说說问問答喊叫](?:道|了[一声聲]+)?|道)[，,。！？!?；;]""",
     )
 
@@ -1507,10 +1507,10 @@ object AiTtsStoryboardHelper {
         """(?<=[。！？!?])\s*(?:口(?:[里裏裡头頭])?(?:虽|雖)(?:如此|[这這]样)[说說]|[说說]完(?:[这這][句番][话話])?[,，]|[话話]音(?:一落|[刚剛]落)[,，])""",
     )
     private val nextSpeakerAfterMissingClose = Regex(
-        """(?<=[。！？!?])[ 　]*(?![我你您他她它])([\p{IsHan}·]{2,7}?)(?:又|便)?(?:[说說问問答]道|[笑叹嘆告问問答][曰云雲]|道)[：:]\s*$""",
+        """(?<=[。！？!?])[ 　]*(?![我你您他她它])([\p{sc=Han}·]{2,7}?)(?:又|便)?(?:[说說问問答]道|[笑叹嘆告问問答][曰云雲]|道)[：:]\s*$""",
     )
     private val narrativePerception = Regex(
-        """^\s*(?![我你您他她它])([\p{IsHan}·]{2,7}?)(?:[闻聞]得|[听聽][得到见見]|看[到见見]|[见見]到|望[见見])""",
+        """^\s*(?![我你您他她它])([\p{sc=Han}·]{2,7}?)(?:[闻聞]得|[听聽][得到见見]|看[到见見]|[见見]到|望[见見])""",
     )
     private val writtenSourceCitedInNarration = Regex(
         """(?:[书書]中|[书書]上|[圣聖]人|古人|俗[话話]|常言)(?:[说說讲講]|道)(?:得好)?$""",
@@ -1568,7 +1568,7 @@ object AiTtsStoryboardHelper {
     private val introducesQuotedTerm = Regex("""(?:所[称稱引]|所[谓謂]|[术術][语語]|借用|引用|[说說]到的)$""")
     private val quotedTermSentenceEnd = Regex("""^(?:的|之)(?:[意义義]|意思|[说說]法|[词詞][义義]|用法)[。！？!?]""")
     private val newSpeakerAfterTerm = Regex(
-        """^[\p{IsHan}·]{2,12}(?:[^。！？!?「」『』“”]{0,35})?(?:[问問答说說][道曰]|[发發][问問]|[回答应應]|[奏禀稟]道)[：:]$""",
+        """^[\p{sc=Han}·]{2,12}(?:[^。！？!?「」『』“”]{0,35})?(?:[问問答说說][道曰]|[发發][问問]|[回答应應]|[奏禀稟]道)[：:]$""",
     )
 
     private fun endAfterEmbeddedTerm(text: String, opening: Int, closer: Int, open: Char): Int? {
@@ -1713,7 +1713,7 @@ object AiTtsStoryboardHelper {
         text[index] in "‘’" && StoryboardEnglishQuotes.isApostrophe(text, index)
 
     private val anotherSpeechReport = Regex(
-        """[。！？!?]\s*[\p{IsHan}]{1,12}(?:[问問说說答]|[问問说說答]道|[开開]口道)$""",
+        """[。！？!?]\s*[\p{sc=Han}]{1,12}(?:[问問说說答]|[问問说說答]道|[开開]口道)$""",
     )
 
     private fun inlineQuotedLabelClose(text: String, start: Int, first: Int, open: Char): Int? {
@@ -1877,12 +1877,12 @@ object AiTtsStoryboardHelper {
     }
 
     private val classicalQuotedReport = Regex("""[曰云雲][：:]\s*[「『“]""")
-    private val classicalSpokenLead = Regex("""(?:^|[。！？!?；;，,」』”])\s*[\p{IsHan}·]{0,16}(?:曰|[云雲])$""")
+    private val classicalSpokenLead = Regex("""(?:^|[。！？!?；;，,」』”])\s*[\p{sc=Han}·]{0,16}(?:曰|[云雲])$""")
     private val classicalWrittenLead = Regex(
         """(?:題|题|添|批|榜|[铭銘]|名|注|署|書|书|詩|诗|經|经|篇|卷|序|傳|传|碑|史|諺|谚|俗|古[语語]|文中|信中|某[書书]|所謂|所谓|舊說|旧说)(?:[中亦又]?)?(?:曰|[云雲])$""",
     )
     private val writtenClassicalEpilogue = Regex(
-        """^[\p{IsHan}·]{2,13}(?:[敘叙述撰]而?[歎嘆叹]|[撰著]後[記记]|[评評]曰)[曰]?[：:](?=[^“「『])""",
+        """^[\p{sc=Han}·]{2,13}(?:[敘叙述撰]而?[歎嘆叹]|[撰著]後[記记]|[评評]曰)[曰]?[：:](?=[^“「『])""",
     )
     private val classicalSpeechContinuing = Regex("""^(?:若|苟|今|吾|予|汝|[尔爾]|君|卿|[况況]|且|但)""")
 
