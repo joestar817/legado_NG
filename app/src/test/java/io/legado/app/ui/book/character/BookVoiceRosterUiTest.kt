@@ -154,7 +154,7 @@ class BookVoiceRosterUiTest {
         )
         fun lines(staged: Boolean) = catalog.rosterVoiceLines(context, rows.roleVoiceSummaries(staged, "one", rows.map { io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage(it.targetId, it.slot) }.toSet())[1L])
         assertEquals(
-            listOf("儿童 · 青 · 云", "少年 · 待分配发音人", "青年 · 青 · 云", "中年 · 发音人暂不可用", "常规 · 青 · 云"),
+            listOf("童年 · 青 · 云", "少年 · 待分配发音人", "青年 · 青 · 云", "中年 · 发音人暂不可用", "原声 · 青 · 云"),
             lines(true),
         )
         assertEquals(listOf("发音人：青 · 云 · 引擎"), lines(false))

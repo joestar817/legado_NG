@@ -2,7 +2,7 @@
 id: tts_storyboard
 name: 听书分镜
 description: 完整正文统一分镜协议，按引擎能力动态启用演绎字段
-version: 13
+version: 14
 ---
 
 # 听书分镜
@@ -14,4 +14,4 @@ version: 13
 - 引擎声明 scene_context 时增加必需 S，performance_instruction 时追加实际发声演员指导；style_tags、emotion、emotion_intensity 按声明启用 E。基础引擎不填无关表演字段。
 - 必需结构无效最多一次整章修复；无效可选项单独忽略，不静默丢失正文。有效旧缓存仍可定位复用；必需候选或演绎缺失时按新协议重新生成。
 
-分阶段身体年龄事实通过统一分镜的可选 W 区段产生；本地原声锁定、真实成长和单句临时覆盖按坐标缓存，选音仍为独立流程。旧声龄协议仅作历史对照。旧版模型分镜协议与串行生成不再进入 APP；历史对照脚本所需冻结协议已移到 scripts/fixtures/tts_storyboard_legacy，不随 APK 打包。
+开启分阶段配音的书在主分镜归因确认后，独立使用 `modes/voice_stage.md` 分析完整正文的主线时间、真实发声身体成熟度及回忆。未开启时不额外请求。时间推进仅触发阶段复核；本地原声锁定、真实成长和单句临时覆盖按坐标缓存，选音仍为独立流程。旧 W 缓存可读取，但不再由主分镜生成。旧声龄协议仅作历史对照。旧版模型分镜协议与串行生成不再进入 APP；历史对照脚本所需冻结协议已移到 scripts/fixtures/tts_storyboard_legacy，不随 APK 打包。

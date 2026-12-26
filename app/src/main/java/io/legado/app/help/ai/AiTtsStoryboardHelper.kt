@@ -1,5 +1,6 @@
 package io.legado.app.help.ai
 
+import android.util.AtomicFile
 import android.util.Log
 import com.google.gson.annotations.SerializedName
 import io.legado.app.BuildConfig
@@ -36,6 +37,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import splitties.init.appCtx
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -220,9 +222,14 @@ object AiTtsStoryboardHelper {
             val started = System.nanoTime()
             val cached = cachedCache
             val stages = VoiceStageStore.snapshot(book, chapterIndex, request.identityCacheKey)
-            if (cached == null) onColdRequest()
+            val needsStageFacts = stages != null && request.selection != null &&
+                !stages.matchesMaturityFacts(cached?.voiceFactsJson)
+            if (cached == null || needsStageFacts) onColdRequest()
+            val previous = if (needsStageFacts || cached == null &&
+                BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)
+            ) readBasicPreviousTail(request) else ""
             val cache = cached ?: run {
-                val generated = generate(request, stages)
+                val generated = generate(request, previous)
                 val result = generated.cache
                 if (generated.cacheable) cacheMutex.withLock {
                     memoryCache[request.cacheKey] = MemoryCacheEntry(result, System.currentTimeMillis() + MEMORY_CACHE_TTL)
@@ -234,7 +241,40 @@ object AiTtsStoryboardHelper {
             }
             val linked = BookTtsCastingCoordinator.prepareRoles(book, cache.toChapterStoryboard())
             currentCoroutineContext().ensureActive()
-            val storyboard = stages?.resolve(linked, cache.voiceFactsJson) ?: linked
+            var factsJson = cache.voiceFactsJson
+            if (needsStageFacts) {
+                val facts = try {
+                    // 只在主分镜已确定真实发言身份后做独立身体阶段分析；失败不拦截正常听书。
+                    withTimeoutOrNull(12_000L) {
+                        requestMaturityFacts(request, cache, linked, stages, request.selection, previous)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    AppLog.put("AI听书阶段分析失败，沿用现有声音：${error.localizedMessage}")
+                    null
+                }
+                if (facts != null) {
+                    currentCoroutineContext().ensureActive()
+                    factsJson = stages.packMaturityFacts(facts)
+                    val upgraded = cache.copy(voiceFactsJson = factsJson)
+                    cacheMutex.withLock {
+                        memoryCache[request.cacheKey] = MemoryCacheEntry(upgraded, System.currentTimeMillis() + MEMORY_CACHE_TTL)
+                        trimMemoryCache()
+                        // 已有演员缓存只更新独立事实字段，原子替换避免失败毁掉可播放的旧缓存。
+                        runCatching {
+                            writeStageCacheAtomically(cacheFile, upgraded)
+                            val identityFile = identityCacheFile(request.identityCacheKey)
+                            val identity = readJson<StoryboardIdentityCache>(identityFile)
+                            if (identity?.storyboard?.generatedAt == cache.generatedAt) {
+                                writeStageCacheAtomically(identityFile,
+                                    identity.copy(storyboard = identity.storyboard.copy(voiceFactsJson = factsJson)))
+                            }
+                        }.onFailure { AppLog.put("AI听书阶段缓存保存失败，继续朗读：${it.localizedMessage}") }
+                    }
+                }
+            }
+            val storyboard = stages?.resolve(linked, factsJson) ?: linked
             if (BuildConfig.DEBUG) {
                 val elapsed = (System.nanoTime() - started) / 1_000_000
                 Log.d("Legado", "AI听书 storyboard chapter=$chapterIndex cache=${cached != null} elapsedMs=$elapsed")
@@ -557,11 +597,11 @@ object AiTtsStoryboardHelper {
 
     private suspend fun generate(
         request: StoryboardRequest,
-        stages: VoiceStageStore?,
+        previous: String,
     ): GenerateResult {
         // 分镜、声龄与缓存键必须使用同一次选择，生成期间可能切换模型。
         val selection = checkNotNull(request.selection) { appCtx.getString(R.string.ai_read_aloud_reasoning_select_model_first) }
-        val prepared = requestUnifiedRouting(request, selection, stages)
+        val prepared = requestUnifiedRouting(request, selection, previous)
         val preparedRequest = prepared.request
         val identityLinks = (identityLinksFromAssignments(
             assignments = prepared.assignments,
@@ -591,7 +631,6 @@ object AiTtsStoryboardHelper {
                 units = preparedRequest.units,
                 assignments = prepared.assignments,
                 identityLinks = identityLinks,
-                voiceFactsJson = prepared.voiceFactsJson,
             ),
             cacheable = true
         )
@@ -601,12 +640,9 @@ object AiTtsStoryboardHelper {
     private suspend fun requestUnifiedRouting(
         request: StoryboardRequest,
         selection: AiModelSelection,
-        stages: VoiceStageStore?,
+        previous: String,
     ): PreparedModelResult {
-        val previous = if (stages != null || BasicStoryboardProtocol.needsPreviousChapter(request.paragraphs, request.units)) {
-            readBasicPreviousTail(request)
-        } else ""
-        val (system, user) = unifiedPrompt(request, previous, stages)
+        val (system, user) = unifiedPrompt(request, previous)
         suspend fun generateAndDecode(retry: String? = null): UnifiedStoryboardMapped {
             val raw = selection.requestStoryboardText(
                 logSource = "AI听书 · 统一分镜",
@@ -626,10 +662,10 @@ object AiTtsStoryboardHelper {
         if (BuildConfig.DEBUG && mapped.optionalWarnings > 0) {
             Log.d("Legado", "AI听书 统一分镜忽略可选无效项：" + mapped.optionalWarnings)
         }
-        return PreparedModelResult(request.copy(units = mapped.units, scenes = mapped.scenes), mapped.assignments, mapped.identityLinks, mapped.voiceFactsJson)
+        return PreparedModelResult(request.copy(units = mapped.units, scenes = mapped.scenes), mapped.assignments, mapped.identityLinks)
     }
 
-    private fun unifiedPrompt(request: StoryboardRequest, previous: String, stages: VoiceStageStore? = null): Pair<String, String> {
+    private fun unifiedPrompt(request: StoryboardRequest, previous: String): Pair<String, String> {
         val roster = (
             request.characters.map { it.toKnownCharacter().let { card -> listOf(card.name, card.aliases) } } +
                 request.castRoles.map { it.toKnownCastRole().let { role -> listOf(role.name, role.aliases) } }
@@ -640,8 +676,52 @@ object AiTtsStoryboardHelper {
         val user = UnifiedStoryboardProtocol.userPrompt(
             request.book.name, request.chapterTitle, GSON.toJson(roster), request.paragraphs, request.units, previous,
         )
-        return if (stages == null) system to user else
-            (system + "\n" + VoiceStageProtocol.prompt) to (stages.promptContext() + "\n" + user)
+        return system to user
+    }
+
+    /** 第二路只消费统一分镜已经确认的真实说话人，不再做一次对白归因。 */
+    private suspend fun requestMaturityFacts(
+        request: StoryboardRequest,
+        cache: StoryboardCache,
+        linked: ChapterStoryboard,
+        stages: VoiceStageStore,
+        selection: AiModelSelection,
+        previous: String,
+    ): List<VoiceStageProtocol.Fact> {
+        val segments = linked.scenes.flatMap { it.segments }.filter { it.type != StoryboardSegmentType.NARRATION }
+            .associateBy { Triple(it.paragraphIndex, it.start, it.end) }
+        val speakerIds = segments.values.mapNotNull { it.castRoleId }.toSet()
+        // 已确认发言人和本章直接提到的角色足够构成阶段分析名册；全局跳时仍会复核未出场的成长中角色。
+        val roles = appDb.bookCharacterDao.getTtsCastRoles(request.book.voiceWorkKey).filter { role ->
+            role.isRoutableRole() && (role.id in speakerIds ||
+                (listOf(role.name) + role.toKnownCastRole().aliases).any { name ->
+                    name.isNotBlank() && cache.paragraphs.any { name in it.text }
+                })
+        }
+        val known = roles.associateBy { it.id }
+        val names = roles.map { it.name }.toSet()
+        val aliases = roles.associate { role -> role.name to role.toKnownCastRole().aliases }
+        val spoken = cache.units.mapIndexedNotNull { i, unit ->
+            val ids = unit.ranges.map { range ->
+                segments[Triple(range.paragraphIndex, range.start, range.end)]?.castRoleId
+            }.distinct()
+            val name = ids.singleOrNull()?.let(known::get)?.name ?: return@mapIndexedNotNull null
+            "D${i + 1}" to (name to unit.ranges)
+        }.toMap()
+        val speakers = spoken.mapValues { it.value.first }
+        val user = VoiceStageProtocol.userPrompt(
+            request.book.name, request.chapterTitle, stages.promptContext(names, speakers.values), aliases,
+            speakers, previous, cache.paragraphs, cache.units,
+        )
+        val raw = selection.requestStoryboardText(
+            logSource = "AI听书 · 身体阶段",
+            messages = listOf(
+                AiMessage(AiMessage.Role.SYSTEM, readAssetPrompt("skills/tts_storyboard/modes/voice_stage.md")),
+                AiMessage(AiMessage.Role.USER, user),
+            ),
+            params = AiConfig.readAloudStoryboardParams(cache.units.size, largeUnitOutput = false),
+        )
+        return VoiceStageProtocol.decodeMaturity(raw, cache.paragraphs, names, spoken)
     }
 
     internal suspend fun <T> requestUnifiedWithRepair(onRepair: (String) -> Unit = {}, request: suspend (String?) -> T): T =
@@ -2510,6 +2590,14 @@ object AiTtsStoryboardHelper {
             .forEach(File::delete)
     }
 
+    /** 旧阶段快照只存了跳时段号。按已有身份键单次读取，不搜索整本书或生成分镜。 */
+    internal fun readStageIdentity(key: String): StoryboardCache? {
+        if (!key.matches(Regex("[0-9a-fA-F]{32}"))) return null
+        return readIdentityCache(identityCacheFile(key))?.takeIf {
+            it.version == IDENTITY_CACHE_VERSION && it.key == key
+        }?.storyboard
+    }
+
     private fun readIdentityCache(file: File): StoryboardIdentityCache? = readJson(file)
 
     private fun readExpressiveCache(file: File): StoryboardExpressiveCache? = readJson(file)
@@ -2522,6 +2610,19 @@ object AiTtsStoryboardHelper {
     private fun writeJson(file: File, value: Any) {
         file.parentFile?.mkdirs()
         file.writeText(GSON.toJson(value), Charsets.UTF_8)
+    }
+
+    private fun writeStageCacheAtomically(file: File, value: Any) {
+        file.parentFile?.mkdirs()
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            stream.write(GSON.toJson(value).toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+        } catch (error: Throwable) {
+            atomic.failWrite(stream)
+            throw error
+        }
     }
 
     private fun loadCache(file: File, request: StoryboardRequest): StoryboardCache? {
@@ -2873,7 +2974,6 @@ object AiTtsStoryboardHelper {
         val request: StoryboardRequest,
         val assignments: List<ModelUnitResult>,
         val identityLinks: List<StoryboardIdentityLink> = emptyList(),
-        val voiceFactsJson: String? = null,
     )
 
     private data class GenerateResult(

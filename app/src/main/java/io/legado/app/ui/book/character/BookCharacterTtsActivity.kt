@@ -16,6 +16,7 @@ import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.BookTtsCastRole
+import io.legado.app.help.ai.VoiceStageStore
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsCastingCoordinator
@@ -161,8 +162,10 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
                 dao.flowTtsCastRoles(workKey),
                 dao.flowTtsBindings(workKey),
                 dao.flowActiveVoiceStages(workKey),
-            ) { characters, castRoles, bindings, stages ->
-                Snapshot(characters, castRoles, bindings, stages.toSet())
+                dao.flowOriginalVoiceMemos(workKey),
+            ) { characters, castRoles, bindings, stages, memos ->
+                Snapshot(characters, castRoles, bindings, stages.toSet(),
+                    originalBands = VoiceStageStore.originalReferenceBands(memos))
             }.catch {
                 toastOnUi(it.localizedMessage)
             }.flowOn(IO).collect { value ->
@@ -496,7 +499,7 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
     private fun Row.summaryLines(): List<String> = when (this) {
         Row.Narrator -> listOf(snapshot.voiceCatalog.narrator)
         is Row.Character -> listOfNotNull(character.displayIntro())
-        is Row.CastRole -> snapshot.voiceCatalog.rosterVoiceLines(this@BookCharacterTtsActivity, voices)
+        is Row.CastRole -> snapshot.voiceCatalog.rosterVoiceLines(this@BookCharacterTtsActivity, voices, snapshot.originalBands)
     }
 
     private fun Row.title(): String = when (this) {
@@ -555,6 +558,7 @@ open class BookCharacterTtsActivity : BaseActivity<NgActionMenuHostBinding>(),
         val castRoles: List<BookTtsCastRole> = emptyList(),
         val bindings: List<BookCharacterTtsBinding> = emptyList(),
         val activeStages: Set<ActiveVoiceStage> = emptySet(),
+        val originalBands: Map<Long, String> = emptyMap(),
         val voiceCatalog: BookCharacterVoiceCatalog = BookCharacterVoiceCatalog()
     )
 
