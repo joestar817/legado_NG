@@ -25,6 +25,8 @@ import io.legado.app.data.AppDatabase
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.BookTtsCastRole
+import io.legado.app.data.entities.BookTtsVoiceChapter
+import io.legado.app.data.entities.BookTtsVoiceEvent
 import io.legado.app.data.entities.TtsReadingProfile
 import io.legado.app.data.entities.VoiceRef
 import io.legado.app.help.tts.TtsEngineStore
@@ -198,14 +200,20 @@ class BookVoiceRosterUiTest {
         val archived = youth.copy(slot = "base", archived = "previous")
         val original = setOf(youth, child)
         (original + archived).forEach(dao::upsertTtsBinding)
+        // 自动阶段只展示当前时间线实际引用的槽。保留归档绑定，验证它不会混入列表。
+        dao.insertVoiceChapter(BookTtsVoiceChapter(key, "book", 0, "first", "facts2:fixture", 1L, "{}"))
+        dao.insertVoiceEvents(listOf(
+            BookTtsVoiceEvent("book", 0, role, 0, 0, null, null, child.slot),
+            BookTtsVoiceEvent("book", 0, role, 8, 0, null, null, youth.slot),
+        ))
         val intent = Intent(context, BookCharacterTtsActivity::class.java).apply {
             putExtra(BookCharacterActivity.EXTRA_WORK_KEY, key)
             putExtra(BookCharacterActivity.EXTRA_BOOK_NAME, "分阶段配音测试")
             putExtra(BookCharacterActivity.EXTRA_BOOK_AUTHOR, "作者")
         }
         ActivityScenario.launch<BookCharacterTtsActivity>(intent).use {
-            waitForText("儿童 · 开朗男孩")
-            val first = compose.onNodeWithText("儿童 · 开朗男孩", useUnmergedTree = true).assertIsDisplayed()
+            waitForText("童年 · 开朗男孩")
+            val first = compose.onNodeWithText("童年 · 开朗男孩", useUnmergedTree = true).assertIsDisplayed()
             val second = compose.onNodeWithText("青年 · 深沉公子", useUnmergedTree = true).assertIsDisplayed()
             check(first.fetchSemanticsNode().boundsInRoot.top < second.fetchSemanticsNode().boundsInRoot.top)
             compose.mainClock.autoAdvance = false
@@ -276,7 +284,7 @@ class BookVoiceRosterUiTest {
             assertEquals(child, restored.copy(updatedAt = child.updatedAt))
             assertEquals(setOf(youth, restored), dao.getTtsBindings(key).toSet())
             compose.mainClock.autoAdvance = true
-            waitForText("儿童 · 开朗男孩")
+            waitForText("童年 · 开朗男孩")
         }
     }
 

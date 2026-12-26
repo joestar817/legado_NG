@@ -54,3 +54,28 @@
 - 用本机 JDK 17、Kotlin 2.3.10、Compose 编译插件和已有依赖独立编译变更的生产文件、相关单测及角色列表界面测试源码。JUnit 合计 65 项通过，含本地整章和提示一致性检查。另用仓库 schema 128 建内存 SQLite 验证阶段查询、断档、书源隔离及回跳，检查中英文 XML 与 NG 界面规则。
 - RealStageReplayTest 沿用上文两个目录属性。旧章使用 tts-maturity-20261225/ch31-investigation 下的 ch27.json 至 ch34.json，新回包为 stage31-response.txt 和 stage32-response.txt。没有这些本地材料时跳过相应测试。真实正文、账号、完整提示和回包均不入库。
 - 本轮未运行 Gradle、Room 代码生成、Robolectric 界面测试或 MuMu。尚未在新 APK 上验证真实数据库升级、网络等待、声音合成、切章播放和实际听感。
+
+## 独立集成与 MuMu 验收 · 2026-12-26
+
+在专用工作树 codex/verify-storyboard-stage-20261226 上以 3a278966e 和 9b66c7074 合成临时验证提交 438ac948b。开发分支和 main 的提交历史未改写。Gradle 初始化脚本只为隔离包设置独立 ID、显示名、测试代码和测试素材目录，安装前先核对产物包名。主程序用 Windows Gradle 串行执行 :app:installAppDebug --no-parallel，首次构建用时 5 分 18 秒。KSP 生成了含新查询的 BookCharacterDao_Impl，Compose、资源、打包和流式安装通过。之后单独串行安装仪器测试包。未在设备上替换原应用。
+
+### 设备上的 7 个不同测试
+
+|验证路径|观察结果|
+|---|---|
+|Android 15，Room 两个旧版本升级|用 schema 126、127 分别创建专用测试库，填入原声、全书固定绑定、历史章节与阶段事件。通过实际迁移对象打开到 128 并验证原声、手选、按位置查找和原声参考。127 的旁白设置也留存。未拿用户数据库做迁移。|
+|整章生产解码和阶段回放，共 3 项|以留存的 5 个分镜案例、旧阶段记录及 31、32 章回包在 Android 运行同一套断言。兽吼 3/3、引用 37/37、对白 150/150、心声至少 4/5。没有新增模型调用或重新优化提示。|
+|实际 Room、回跳、角色页和手动选择|以第 27–34 章分镜和 4 个角色在测试库里重建旧版状态。27 章 P57 的跳时首段从身份缓存取回。28 章苏辰和娜儿换声，30 章的提及不结束复核，31、32 章分别是唐舞麟、慕曦。34→28→32→30→27→33→31→32 由生产预览入口和路由按章节查表。随后在 Compose 角色朗读页点选唐舞麟和固定样本，界面显示全书固定。Room 原声及少年档仍在，回跳 33、31 章时手选优先。|
+|前台朗读服务与播放器|取第 31 章标题和首段、对应发言人及完整章节已验证的阶段回包，按隔离书籍生成缓存键。经 getOrGenerate 命中已有分镜，ReadAloud.play 启动 HttpReadAloudService。本机回环测试引擎先后收到少年档、旁白请求，未收到原声请求。服务确认实际播放，ExoPlayer 进度一次采样由 0 增至 584 毫秒，暂停状态生效。|
+
+播放用两段历史试音 WAV 验证请求选择和播放进度，音频内容不对应本次正文。未验证真实供应商在线合成、音色适配或扬声器听感。乱序回跳走生产预览和配音路由，未连续播放八章。历史快照由测试重建，真实用户的设备数据未导入。首次打开时测试包的通知提示遮住列表，测试改为识别本包提示并点取消。调试包同机启动时还出现 EADDRINUSE 提示，符合调试 MCP 服务端口冲突的表现。未停止原应用服务。手选后固定标记和发音人可见，较长引擎名末尾按原界面省略。
+
+测试结束后仅卸载 io.legado.app.ng.debug.ssqa26.test 和 io.legado.app.ng.debug.ssqa26。原调试包仍为 17990，最后更新时间仍为 2026-12-26 06:01:36，原测试包和其他安装保留。未清理用户缓存、修改书源或更改原应用权限。
+
+### 本次补充的回归检查
+
+角色菜单回归原本仍查找“儿童”，并且只插入了自动绑定，没有设置让两个阶段生效的时间线。测试改为插入可信章节和两条坐标事件，检查“童年”标签、选择操作、原有阶段与恢复原声。未为此修改生产行为。
+
+完整 Gradle 单测源码集编译遇到本次范围外的 com.sun.net.httpserver.HttpServer 和 Compose 断言导入等错误。临时初始化脚本把单测源码限定为以下 6 个测试类及其测试 Application，逐文件比对与仓库内容一致。:app:testAppDebugUnitTest 串行运行，47 项通过，无跳过。包含 UnifiedStoryboardTest 11 项、VoiceStageProtocolTest 16 项、BookTtsBindingPolicyTest 2 项、ReadAloudTtsRouterTest 7 项、BookCharacterVoiceTest 6 项和 BookVoiceRosterUiTest 5 项。与前述 JVM 回放有重叠，不能相加作为独立用例总数。未通过全仓单测编译。
+
+本机集成验证工作树的 .agent/diagnostics/ss26 存放本轮初始化脚本、测试辅助代码、Gradle 与设备记录。选择前后的截图在 .agent/visual-drafts/storyboard-stage/2026-12/roster-before.png 和 roster-after.png。未将书籍正文、音频和设备数据提交到 Git。
