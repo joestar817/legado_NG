@@ -387,6 +387,12 @@ class BookshelfBookGroupSheet private constructor(
     }
 }
 
+// Android 10 之前不支持 IsHan，显式指定脚本以保留扩展区汉字。
+private val bookshelfGroupNamePattern = Regex("""[\p{sc=Han}A-Za-z0-9]+""")
+
+internal fun isValidBookshelfGroupName(name: String): Boolean =
+    name.length in 1..20 && bookshelfGroupNamePattern.matches(name)
+
 @Composable
 private fun BookshelfCreateGroupDialog(
     onDismiss: () -> Unit,
@@ -400,8 +406,7 @@ private fun BookshelfCreateGroupDialog(
         val normalizedName = groupName.trim()
         errorText = when {
             normalizedName.isBlank() -> groupNameEmpty
-            normalizedName.length > 20 -> groupNameHint
-            !normalizedName.matches(Regex("^[\\p{IsHan}A-Za-z0-9]+$")) -> groupNameHint
+            !isValidBookshelfGroupName(normalizedName) -> groupNameHint
             else -> null
         }
         if (errorText == null) {
