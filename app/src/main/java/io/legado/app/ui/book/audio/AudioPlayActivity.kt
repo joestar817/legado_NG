@@ -37,6 +37,7 @@ import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.about.NetworkLogDialog
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.bgm.BgmListeningDialog
+import io.legado.app.ui.book.group.TrialShelfPrompt
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.read.aloud.ReadAloudPlayerTheme
@@ -154,7 +155,7 @@ class AudioPlayActivity :
 
     private fun initializeFromIntent(targetIntent: Intent) {
         val autoStart = consumeAutoStartRequest(targetIntent)
-        uiState = uiState.copy(isLoading = autoStart)
+        uiState = uiState.copy(isLoading = autoStart, shelfPrompt = null)
         viewModel.initData(targetIntent, success = {
             refreshStaticState()
             refreshListeningTheme(force = true)
@@ -311,9 +312,9 @@ class AudioPlayActivity :
                 playButton(noLyricToggle = false)
             }
             AudioPlayerAction.ExitDialogDismiss -> {
-                uiState = uiState.copy(showExitConfirmation = false)
+                uiState = uiState.copy(shelfPrompt = null)
             }
-            AudioPlayerAction.AddToShelf -> addTemporaryBookToShelf()
+            is AudioPlayerAction.AddToShelf -> addTemporaryBookToShelf(action.groups)
             AudioPlayerAction.DiscardAndExit -> discardTemporaryBookAndExit()
         }
     }
@@ -450,25 +451,30 @@ class AudioPlayActivity :
             callBackBookEnd()
             viewModel.removeFromBookshelf { finishImmediately() }
         } else {
-            uiState = uiState.copy(showExitConfirmation = true)
+            if (uiState.shelfPrompt != null) return
+            uiState = uiState.copy(
+                shelfPrompt = TrialShelfPrompt(book) { AudioPlay.book.takeUnless { AudioPlay.inBookshelf } },
+            )
         }
     }
 
-    private fun addTemporaryBookToShelf() {
-        AudioPlay.book?.removeType(BookType.notShelf)
-        AudioPlay.book?.save()
+    private fun addTemporaryBookToShelf(groups: Long) {
+        val prompt = uiState.shelfPrompt ?: return
+        uiState = uiState.copy(shelfPrompt = null)
+        val saved = prompt.add(groups) ?: return
         SourceCallBack.callBackBook(
             SourceCallBack.ADD_BOOK_SHELF,
             AudioPlay.bookSource,
-            AudioPlay.book,
+            saved,
         )
         AudioPlay.inBookshelf = true
         setResult(RESULT_OK)
-        uiState = uiState.copy(showExitConfirmation = false)
     }
 
     private fun discardTemporaryBookAndExit() {
-        uiState = uiState.copy(showExitConfirmation = false)
+        val prompt = uiState.shelfPrompt ?: return
+        uiState = uiState.copy(shelfPrompt = null)
+        if (prompt.currentBook() == null) return
         callBackBookEnd()
         viewModel.removeFromBookshelf { finishImmediately() }
     }

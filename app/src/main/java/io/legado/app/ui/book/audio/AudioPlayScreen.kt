@@ -61,6 +61,8 @@ import io.legado.app.help.config.ListeningMotionEffect
 import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.model.AudioPlay
+import io.legado.app.ui.book.group.TrialShelfContent
+import io.legado.app.ui.book.group.TrialShelfPrompt
 import io.legado.app.ui.book.listen.ListeningCoverArtwork
 import io.legado.app.ui.book.listen.ListeningCoverTheme
 import io.legado.app.ui.book.read.aloud.ListeningBgmEntry
@@ -75,7 +77,6 @@ import io.legado.app.ui.book.read.aloud.ReadAloudProgressSlider
 import io.legado.app.ui.design.components.compose.NgActionDialogWindow
 import io.legado.app.ui.design.components.compose.NgContentTypography
 import io.legado.app.ui.design.components.compose.NgDialog
-import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.utils.isNightMode
@@ -106,7 +107,7 @@ internal data class AudioPlayerUiState(
     val playMode: AudioPlay.PlayMode = AudioPlay.PlayMode.LIST_END_STOP,
     val canPrevious: Boolean = false,
     val canNext: Boolean = false,
-    val showExitConfirmation: Boolean = false,
+    val shelfPrompt: TrialShelfPrompt? = null,
     val motionSettings: ListeningMotionSettings = ListeningMotionSettings(),
     val displaySettings: ReadAloudPlayerDisplaySettings = ReadAloudPlayerDisplaySettings(),
 )
@@ -131,7 +132,7 @@ internal sealed interface AudioPlayerAction {
     data object SeekFinished : AudioPlayerAction
     data class SeekFromLyric(val position: Int) : AudioPlayerAction
     data object ExitDialogDismiss : AudioPlayerAction
-    data object AddToShelf : AudioPlayerAction
+    data class AddToShelf(val groups: Long) : AudioPlayerAction
     data object DiscardAndExit : AudioPlayerAction
 }
 
@@ -180,11 +181,11 @@ internal fun AudioPlayScreen(
             onClose = { onAction(AudioPlayerAction.Close) },
             onOpenBgm = { onAction(AudioPlayerAction.BackgroundMusic) },
         )
-        if (state.showExitConfirmation) {
+        state.shelfPrompt?.let { prompt ->
             AudioExitConfirmationDialog(
-                bookName = state.bookName,
+                prompt = prompt,
                 onDismiss = { onAction(AudioPlayerAction.ExitDialogDismiss) },
-                onAddToShelf = { onAction(AudioPlayerAction.AddToShelf) },
+                onAddToShelf = { onAction(AudioPlayerAction.AddToShelf(it)) },
                 onDiscard = { onAction(AudioPlayerAction.DiscardAndExit) },
             )
         }
@@ -823,10 +824,10 @@ private fun AudioLyricView(
 }
 
 @Composable
-private fun AudioExitConfirmationDialog(
-    bookName: String,
+internal fun AudioExitConfirmationDialog(
+    prompt: TrialShelfPrompt,
     onDismiss: () -> Unit,
-    onAddToShelf: () -> Unit,
+    onAddToShelf: (Long) -> Unit,
     onDiscard: () -> Unit,
 ) {
     val playerSnapshot = NgTheme.snapshot
@@ -837,13 +838,10 @@ private fun AudioExitConfirmationDialog(
     }
     NgAppTheme(snapshot = dialogSnapshot, updateSystemBars = false) {
         NgActionDialogWindow(onDismiss = onDismiss) {
-            NgMessageContent(
-                title = stringResource(R.string.add_to_bookshelf),
-                message = stringResource(R.string.check_add_bookshelf, bookName),
-                confirmText = stringResource(R.string.ok),
-                onConfirm = onAddToShelf,
-                cancelText = stringResource(R.string.no),
-                onCancel = onDiscard,
+            TrialShelfContent(
+                prompt = prompt,
+                onAdd = onAddToShelf,
+                onDiscard = onDiscard,
             )
         }
     }
