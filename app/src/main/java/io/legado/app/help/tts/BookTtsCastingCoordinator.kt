@@ -1,10 +1,6 @@
 package io.legado.app.help.tts
 
 import android.util.Log
-import com.google.gson.GsonBuilder
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
-import com.google.gson.annotations.SerializedName
 import io.legado.app.BuildConfig
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
@@ -21,6 +17,7 @@ import io.legado.app.help.ai.AiConfig
 import io.legado.app.help.ai.resolveBuiltinTextModel
 import io.legado.app.help.ai.AiManager
 import io.legado.app.help.ai.AiMessage
+import io.legado.app.help.ai.assistantContextWindowLimit
 import io.legado.app.ui.book.character.ChapterStoryboard
 import io.legado.app.ui.book.character.StoryboardIdentityLink
 import io.legado.app.ui.book.character.StoryboardSegment
@@ -43,11 +40,7 @@ import java.util.concurrent.ConcurrentHashMap
 object BookTtsCastingCoordinator {
 
     private const val PROMPT_ASSET = "skills/tts_casting/SKILL.md"
-    private val castingJson = GsonBuilder().disableHtmlEscaping().create()
-    private val voiceProfileKeys = setOf(
-        "profile", "role_hints", "age_stage", "age_min", "age_max",
-        "description", "timbre", "accent", "personality", "gender"
-    )
+    private val failures = CastingFailures()
     // 协议占位符和无独立身份的代词不能作为全书唯一键。第一人称“我”由分镜明确指定。
     private val reservedNames = setOf(
         "旁白", "心声", "对白男", "对白女", "待确认说话人", "未具名发言", "默认对白", "男声", "女声",
@@ -119,14 +112,16 @@ object BookTtsCastingCoordinator {
     suspend fun assignMissingRolesForPlayback(
         workKey: String,
         storyboard: ChapterStoryboard,
+        retryFailed: Boolean = false,
         onAssignmentRequired: () -> Unit = {}
     ): Int = assignMissingVoices(
-        workKey, storyboard.scenes.asSequence().flatMap { it.segments }, onAssignmentRequired
+        workKey, storyboard.scenes.asSequence().flatMap { it.segments }, retryFailed, onAssignmentRequired
     )
 
     internal suspend fun assignMissingVoices(
         workKey: String,
         segments: Sequence<StoryboardSegment>,
+        retryFailed: Boolean = false,
         onAssignmentRequired: () -> Unit = {}
     ): Int {
         val groups = segments.filter {
@@ -137,7 +132,7 @@ object BookTtsCastingCoordinator {
                 ?: RoleVoiceKey(requireNotNull(segment.castRoleId), segment.voiceStage ?: Slot.BASE)
         }
         if (groups.isEmpty()) return 0
-        return assignTargets(workKey, groups, replaceAuto = false, onRequired = onAssignmentRequired)
+        return assignTargets(workKey, groups, replaceAuto = false, retryFailed = retryFailed, onRequired = onAssignmentRequired)
     }
 
     suspend fun reassignTemporaryRoles(workKey: String, roleId: Long? = null): Int =
@@ -864,8 +859,10 @@ object BookTtsCastingCoordinator {
         groups: Map<RoleVoiceKey, List<StoryboardSegment>>,
         replaceAuto: Boolean,
         roleId: Long? = null,
+        retryFailed: Boolean = replaceAuto,
         onRequired: () -> Unit = {}
     ): Int {
+        val ticket = if (retryFailed) failures.retryTicket() else null
         val dao = appDb.bookCharacterDao
         val engineId = ReadAloudVoices.settings(workKey).roleEngineId
         fun bindings() = dao.getTtsBindings(workKey).asSequence()
@@ -915,11 +912,26 @@ object BookTtsCastingCoordinator {
             if (ReadAloudVoices.settings(workKey).roleEngineId != engineId) return@withLock 0
             val voices = TtsEngineStore.engine(engineId)?.castingVoices().orEmpty()
             check(voices.isNotEmpty()) { "多人朗读引擎没有可用的发音人" }
-            val occupied = snapshot.filterKeys { it !in pending }.values
+            val selection = AiConfig.requireReadAloudStoryboardModel()
+            val scope = CastingFailures.Scope(workKey, engineId, selection)
+            val allowed = failures.allowed(scope, pending.keys, ticket)
+            val occupied = snapshot.filterKeys { it !in allowed }.values
                 .filterNot { it.pending }.mapNotNullTo(hashSetOf()) { it.voiceRef }
-            val selected = requestAssignments(voices, pending, occupied)
+            val selected = try {
+                requestAssignments(scope, voices, pending.filterKeys { it in allowed }, occupied)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (ReadAloudVoices.settings(workKey).roleEngineId == engineId) {
+                    failures.record(scope, allowed, ticket, error)
+                }
+                throw error
+            }
             currentCoroutineContext().ensureActive()
-            if (TtsEngineStore.engine(engineId)?.castingVoices() != voices) return@withLock 0
+            if (ReadAloudVoices.settings(workKey).roleEngineId != engineId ||
+                TtsEngineStore.engine(engineId)?.castingVoices() != voices
+            ) return@withLock 0
             // 每个短编号只对刚才的候选快照有效。晚到的结果不能覆盖手选、已忽略角色或新绑定。
             var saved = 0
             appDb.runInTransaction {
@@ -946,80 +958,40 @@ object BookTtsCastingCoordinator {
                     saved++
                 }
             }
+            failures.clear(scope, selected.keys)
+            // 包括模型主动弃选、漏行、重复编号和不适用的声音。有效的其它结果已独立保存。
+            failures.record(scope, allowed - selected.keys, ticket, null)
             saved
         }
     }
 
     private suspend fun requestAssignments(
+        scope: CastingFailures.Scope,
         voices: Map<VoiceRef, TtsVoice>,
         targets: Map<RoleVoiceKey, CastingTarget>,
         occupied: Set<VoiceRef>,
     ): Map<RoleVoiceKey, VoiceChoice> {
-        val selection = AiConfig.requireReadAloudStoryboardModel()
         val model = resolveBuiltinTextModel(
-            AiBuiltinFeature.READ_ALOUD, selection, requireReasoningOff = true
+            AiBuiltinFeature.READ_ALOUD, scope.model, requireReasoningOff = true
         ).requireModel()
-        val payload = CastingPayload(
-            voices = voices.values.mapIndexed { index, voice -> voiceRow(index + 1, voice) },
-            occupied = voices.keys.mapIndexedNotNull { index, ref -> (index + 1).takeIf { ref in occupied } },
-            targets = targets.values.mapIndexed { index, target -> target.copy(targetId = index + 1) }
-        )
+        val system = appCtx.assets.open(PROMPT_ASSET).bufferedReader().use { it.readText() }
+        val output = model.outputBudget((256 + 24 * targets.size).coerceAtMost(4096))
+        val window = model.provider.assistantContextWindowLimit(model.model)
+        val request = CastingRequest.create(voices, targets, occupied, system, window?.minus(output + 512))
+        currentCoroutineContext().ensureActive()
         val started = System.nanoTime()
         val result = AiManager.generateTextWithoutReasoning(
             model,
-            listOf(
-                AiMessage(AiMessage.Role.SYSTEM, appCtx.assets.open(PROMPT_ASSET).bufferedReader().use { it.readText() }),
-                AiMessage(AiMessage.Role.USER, castingJson.toJson(payload))
-            ),
+            listOf(AiMessage(AiMessage.Role.SYSTEM, system), AiMessage(AiMessage.Role.USER, request.json)),
             AiConfig.readAloudStoryboardParams(targets.size, largeUnitOutput = false)
-                .copy(disableThinking = true, networkLogSource = "AI听书 · 批量选音")
+                .copy(maxTokens = output, disableThinking = true, networkLogSource = "AI听书 · 批量选音")
         )
         if (BuildConfig.DEBUG) {
-            Log.d("Legado", "AI听书 casting targets=${targets.size} voices=${voices.size} elapsedMs=${(System.nanoTime() - started) / 1_000_000}")
+            val elapsed = (System.nanoTime() - started) / 1_000_000
+            Log.d("Legado", "AI听书 casting targets=${targets.size} voices=${request.voiceCount}/${voices.size} " +
+                "bytes=${request.json.toByteArray().size} inputTokens=${result.promptTokens} elapsedMs=$elapsed")
         }
-        return parseAssignments(result.content, targets.keys.toList(), voices.keys.toList())
-    }
-
-    // 所选引擎的候选一次传完。固定列省去重复字段名，不按本地性别或年龄删候选。
-    internal fun voiceRow(number: Int, voice: TtsVoice): List<Any?> {
-        val details = castingMetadata(voice.extra)
-        return listOf(
-            number, voice.name, voice.language, voice.gender, voice.style, voice.tags,
-            details?.remove("age_min"), details?.remove("age_max"), details?.remove("age_stage"),
-            details?.takeIf { it.size() > 0 }
-        )
-    }
-
-    // targetId 是本批次中的角色和声龄组合。voiceId 也只在本批次内有效。
-    internal fun parseAssignments(
-        content: String, targets: List<RoleVoiceKey>, voices: List<VoiceRef>
-    ): Map<RoleVoiceKey, VoiceChoice> {
-        val raw = content.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
-        val rows = JsonParser.parseString(raw).asJsonObject.getAsJsonArray("a")
-        val seen = hashSetOf<RoleVoiceKey>()
-        return buildMap {
-            for (entry in rows) {
-                if (!entry.isJsonArray) continue
-                val row = entry.asJsonArray
-                if (row.size() != 3 || !row[0].isJsonPrimitive) continue
-                val key = targets.getOrNull((row[0].asString.toIntOrNull() ?: continue) - 1) ?: continue
-                if (!seen.add(key)) {
-                    remove(key)
-                    continue
-                }
-                if (!row[1].isJsonPrimitive || !row[2].isJsonPrimitive) continue
-                val voice = voices.getOrNull((row[1].asString.toIntOrNull() ?: continue) - 1) ?: continue
-                val confidence = row[2].asString.toFloatOrNull()?.takeIf { it in 0f..1f } ?: continue
-                put(key, VoiceChoice(voice, confidence))
-            }
-        }
-    }
-
-    internal fun castingMetadata(extra: JsonObject?): JsonObject? {
-        if (extra == null) return null
-        val profile = JsonObject()
-        voiceProfileKeys.forEach { key -> extra.get(key)?.let { profile.add(key, it) } }
-        return profile.takeIf { it.size() > 0 }
+        return request.parse(result.content)
     }
 
     internal fun BookTtsCastRole.isPinnedInRoster(): Boolean =
@@ -1059,26 +1031,6 @@ object BookTtsCastingCoordinator {
             card.identity?.trim()?.take(48),
             (card.intro?.takeIf { it.isNotBlank() } ?: card.shortIntro)?.trim()?.take(160)
         ).filter(String::isNotBlank).distinct().joinToString(" · ").ifBlank { null }
-
-    private data class CastingPayload(
-        @SerializedName("voices") val voices: List<List<Any?>>,
-        @SerializedName("occupied") val occupied: List<Int>,
-        @SerializedName("targets") val targets: List<CastingTarget>
-    )
-
-    internal data class VoiceChoice(val ref: VoiceRef, val confidence: Float)
-
-    private data class CastingTarget(
-        @SerializedName("targetId") val targetId: Int = 0,
-        @SerializedName("name") val name: String,
-        @SerializedName("gender") val gender: String,
-        @SerializedName("summary") val summary: String? = null,
-        @SerializedName("occurrenceCount") val occurrenceCount: Int = 0,
-        @SerializedName("representativeTexts") val representativeTexts: List<String>,
-        @SerializedName("context") val context: List<String>,
-        @SerializedName("ageBand") val ageBand: String? = null,
-        @SerializedName("voiceGenderHint") val voiceGenderHint: String? = null
-    )
 
     private data class DiscoveredOccurrence(
         val name: String,

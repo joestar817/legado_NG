@@ -226,10 +226,11 @@ internal class VoiceStageStore private constructor(
         fun forPreview(book: Book, storyboard: ChapterStoryboard): ChapterStoryboard {
             val index = storyboard.sourceChapterIndex
             val workKey = BookCharacterProfile.workKey(book.name, book.author)
-            if (index < 0 || !BookTtsAutomationConfig.stagedVoicesEnabled(workKey)) return storyboard
+            // 缓存不保存客串令牌。即使关闭阶段配音，也要像播放一样恢复角色和客串身份。
+            val linked = BookTtsCastingCoordinator.relinkForPreview(workKey, storyboard)
+            if (index < 0 || !BookTtsAutomationConfig.stagedVoicesEnabled(workKey)) return linked
             val dao = appDb.bookCharacterDao
             val url = book.bookUrl
-            val linked = BookTtsCastingCoordinator.relinkForPreview(workKey, storyboard)
             val cached = dao.voiceChapter(url, index)
             val valid = cached != null && cached.sourceHash.startsWith(VoiceStageProtocol.VERSION_PREFIX) && cached.workKey == workKey &&
                 cached.revision == storyboard.sourceCacheRevision && cached.chapterUrl == appDb.bookChapterDao.getChapter(url, index)?.url.orEmpty()

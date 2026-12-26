@@ -48,6 +48,8 @@ import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,6 +62,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     private var bookName: String = ""
     private var bookAuthor: String = ""
     private var previewJob: Job? = null
+    private var previewSegment: StoryboardSegment? = null
     private var storyboardJob: Job? = null
     private var renderJob: Job? = null
     private var previewPlayer: ExoPlayer? = null
@@ -466,7 +469,16 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                             characters = characters
                         )
                     }
-                    BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, prepared)
+                    try {
+                        BookTtsCastingCoordinator.assignMissingRolesForPlayback(
+                            workKey, prepared, retryFailed = forceRegenerate
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // 有效的分镜仍然可以查看，避免把选音失败当作生成失败而反复重做整章。
+                        toastOnUi("分镜已生成，自动选音失败\n${e.localizedMessage}")
+                    }
                     prepared to characters
                 }
             }
@@ -480,7 +492,10 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                         }
                     }
                 }
-                .onFailure { renderEmpty("AI 分镜生成失败：${it.localizedMessage ?: "未知错误"}") }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    renderEmpty("AI 分镜生成失败：${it.localizedMessage ?: "未知错误"}")
+                }
             storyboardJob = null
         }
     }
@@ -909,6 +924,10 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     ): String {
         baseEngine ?: return "请检查朗读引擎和旁白"
         val route = router?.route(segment, baseEngine) ?: return "未选择本书配音"
+        return actualVoiceLabel(route)
+    }
+
+    private fun actualVoiceLabel(route: ReadAloudTtsRouter.Route): String {
         if (route.needsAssignment) return "待分配发音人"
         route.problem?.let { return it.substringBefore('，') }
         val engine = route.engine
@@ -985,23 +1004,58 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
         }
     }
 
+    private fun refreshVoiceLabels() {
+        val index = detailChapterIndex ?: return
+        renderJob?.cancel()
+        loadStoryboardRoutingState(index, detailChapterTitle, detailScenes.map { it.source })
+    }
+
+    private fun previewRoute(segment: StoryboardSegment): ReadAloudTtsRouter.Route {
+        val selection = ReadAloudVoices.playback(workKey, multi = true)
+        val narrator = selection.engine ?: error(selection.error ?: "未选择本书配音")
+        return ReadAloudTtsRouter.create(workKey).route(segment, narrator)
+    }
+
+    private suspend fun preparePreviewRoute(segment: StoryboardSegment): ReadAloudTtsRouter.Route {
+        val engineId = ReadAloudVoices.prepare(workKey, multi = true).roleEngineId
+        val current = previewRoute(segment)
+        if (!current.needsAssignment) return current
+
+        // 只补本次试听的角色和声龄。名字或人物卡命中的角色以实际路由为准，保留客串令牌。
+        BookTtsCastingCoordinator.assignMissingVoices(
+            workKey, sequenceOf(segment.copy(castRoleId = current.roleId)), retryFailed = true
+        ) { toastOnUi("正在分配发音人…") }
+        currentCoroutineContext().ensureActive()
+        check(ReadAloudVoices.settings(workKey).roleEngineId == engineId) {
+            "多人朗读引擎已切换，请重新试听"
+        }
+        val refreshed = previewRoute(segment)
+        check(!refreshed.needsAssignment) { "未选到发音人，请重试或在角色朗读中指定声音" }
+        return refreshed
+    }
+
     private fun previewStoryboardSegment(scene: StoryboardScene, segment: StoryboardSegment) {
+        if (previewJob?.isActive == true && previewSegment === segment) return
         stopPreview()
         val text = normalizeStoryboardSynthesisText(segment.text, segment.type)
         if (text.isBlank()) {
             toastOnUi("片段内容为空")
             return
         }
-        toastOnUi("正在合成片段试听...")
+        previewSegment = segment
         previewJob = lifecycleScope.launch {
             val result = runCatching {
+                val (route, voice) = withContext(IO) {
+                    val selected = preparePreviewRoute(segment)
+                    selected to actualVoiceLabel(selected)
+                }
+                // 播放或预加载也可能先完成选音。只刷新声音标签，保留展开状态和原文锚点。
+                val displayed = detailScenes.firstOrNull { it.source === scene }
+                    ?.segments?.firstOrNull { it.source === segment }?.voice
+                route.problem?.let { error(it) }
+                if (displayed != voice) refreshVoiceLabels()
+                toastOnUi("正在合成片段试听...")
                 val (file, profile, params) = withContext(IO) {
-                    val selection = ReadAloudVoices.playback(workKey, multi = true)
-                    val baseEngine = selection.engine ?: error(selection.error ?: "未选择本书配音")
-                    val router = ReadAloudTtsRouter.create(workKey)
-                    val route = router.route(segment, baseEngine)
-                    check(!route.needsAssignment) { "当前角色还没有发音人" }
-                    route.problem?.let { error(it) }
                     val engine = route.engine
                     val voiceId = route.voiceId
                     val synthesisContext = segment
@@ -1021,9 +1075,16 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                                 text = text,
                                 voiceId = voiceId,
                                 styleId = null,
-                                synthesisContext = synthesisContext
+                                synthesisContext = synthesisContext,
+                                coroutineContext = currentCoroutineContext()
                             )
                         }
+                    }
+                    currentCoroutineContext().ensureActive()
+                    // 合成可能晚于另一个页面的手选或引擎切换。此处只核对，不自动再选或再合成。
+                    if (previewRoute(segment) != route) {
+                        file.delete()
+                        error("发音人已变更，请重新试听")
                     }
                     val profile = TtsPlaybackProfile(
                         engine.id, voiceId, isThought = segment.type == StoryboardSegmentType.THOUGHT
@@ -1053,6 +1114,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
             }
             result.onFailure {
                 if (it !is CancellationException) {
+                    refreshVoiceLabels()
                     toastOnUi("片段试听失败：${it.localizedMessage ?: it.javaClass.simpleName}")
                 }
             }
@@ -1062,6 +1124,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     private fun stopPreview() {
         previewJob?.cancel()
         previewJob = null
+        previewSegment = null
         previewPlayer?.release()
         previewPlayer = null
     }

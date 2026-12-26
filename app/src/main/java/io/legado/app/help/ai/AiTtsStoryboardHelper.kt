@@ -18,6 +18,7 @@ import io.legado.app.help.tts.ReadAloudVoices
 import io.legado.app.help.tts.voiceWorkKey
 import io.legado.app.help.tts.TtsCapabilityRegistry
 import io.legado.app.help.tts.TtsEngineCapability
+import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.BookTtsAutomationConfig
 import io.legado.app.help.tts.BookTtsCastingCoordinator
 import io.legado.app.help.tts.BookTtsCastingCoordinator.isPinnedInRoster
@@ -174,53 +175,39 @@ object AiTtsStoryboardHelper {
         forceRegenerate: Boolean,
         onColdRequest: () -> Unit,
     ): ChapterStoryboard? {
-        val request = buildRequest(book, chapterIndex, chapterTitle, content, characters)
-        val cacheFile = cacheFile(request)
+        val requested = buildRequest(book, chapterIndex, chapterTitle, content, characters)
         var owner = false
         var retryForceRegenerate = false
-        var cachedCache: StoryboardCache? = null
+        var hit: Pair<StoryboardRequest, StoryboardCache>? = null
         val pending = cacheMutex.withLock {
-            val running = inFlightRequests[request.cacheKey]
+            val running = inFlightRequests[requested.cacheKey]
             if (running != null) {
                 retryForceRegenerate = forceRegenerate
                 return@withLock running
             }
             if (forceRegenerate) {
                 memoryCache.entries.removeAll { (key, entry) ->
-                    key == request.cacheKey || entry.cache.identityCacheKey == request.identityCacheKey
+                    key == requested.cacheKey || entry.cache.identityCacheKey == requested.identityCacheKey
                 }
-                deleteDerivedCombinedCaches(request)
-                deleteLayeredCaches(request.identityCacheKey)
+                deleteDerivedCombinedCaches(requested)
+                deleteLayeredCaches(requested.identityCacheKey)
             } else {
-                loadMemoryCache(request)?.let {
-                    cachedCache = it
-                }
-                if (cachedCache == null) {
-                    loadCache(cacheFile, request)?.let {
-                        cachedCache = persistRequestIdentity(it, request, cacheFile)
-                    }
-                    if (cachedCache == null) {
-                        loadCompatibleCache(request)?.let {
-                            cachedCache = persistRequestIdentity(it, request, cacheFile)
-                        }
-                    }
-                    if (cachedCache == null) {
-                        loadLayeredCache(request)?.let { cache ->
-                            cachedCache = persistRequestIdentity(cache, request, cacheFile)
-                        }
-                    }
-                }
+                hit = loadForPlayback(requested)
             }
-            inFlightRequests.start(request.cacheKey).also { owner = true }
+            // 换引擎复用旧分镜时，客串令牌、阶段事实和进行中的请求都属于原修订。
+            val key = hit?.first?.cacheKey ?: requested.cacheKey
+            inFlightRequests[key] ?: inFlightRequests.start(key).also { owner = true }
         }
         if (retryForceRegenerate) {
             pending.join()
             return null
         }
         if (!owner) return pending.await()
+        val request = hit?.first ?: requested
         try {
             val started = System.nanoTime()
-            val cached = cachedCache
+            val cached = hit?.second
+            val cacheFile = cacheFile(request)
             val stages = VoiceStageStore.snapshot(book, chapterIndex, request.identityCacheKey)
             val needsStageFacts = stages != null && request.selection != null &&
                 !stages.matchesMaturityFacts(cached?.voiceFactsJson)
@@ -942,6 +929,18 @@ object AiTtsStoryboardHelper {
     internal class StoryboardOutputTruncatedException(cause: Throwable? = null) :
         IllegalStateException("分镜输出达到模型上限", cause)
 
+    private fun routingRevision(storyboardCapabilities: List<String>, englishSource: Boolean): String? {
+        // Routing revisions below are legacy cache-key namespaces only. Generation is capability-driven.
+        val sourceRoutingRevision = when {
+            storyboardCapabilities.isEmpty() -> BASIC_ROUTING_REVISION
+            ReadAloudStoryboardRouting.legacyExplicitSourceCache(storyboardCapabilities) -> if (TtsEngineCapability.SCENE_CONTEXT in storyboardCapabilities) {
+                "$SCENE_ROUTING_REVISION:${storyboardCapabilities.joinToString(",")}"
+            } else EXPRESSIVE_ROUTING_REVISION
+            else -> null
+        }
+        return if (englishSource && sourceRoutingRevision != null) "$sourceRoutingRevision-english-v1" else sourceRoutingRevision
+    }
+
     private fun buildRequest(
         book: Book,
         chapterIndex: Int,
@@ -966,16 +965,8 @@ object AiTtsStoryboardHelper {
         }
         val enabledCharacters = characters.filter { it.enabled && it.name.isNotBlank() }
         val knownCastRoles = BookTtsCastingCoordinator.storyboardContextRoles(book, chapterIndex)
-        // Routing revisions below are legacy cache-key namespaces only. Generation is capability-driven.
         val englishSource = BasicStoryboardProtocol.isEnglishSource(paragraphs)
-        val sourceRoutingRevision = when {
-            mode == StoryboardMode.BASIC -> BASIC_ROUTING_REVISION
-            ReadAloudStoryboardRouting.legacyExplicitSourceCache(storyboardCapabilities) -> if (TtsEngineCapability.SCENE_CONTEXT in storyboardCapabilities) {
-                "$SCENE_ROUTING_REVISION:${storyboardCapabilities.joinToString(",")}"
-            } else EXPRESSIVE_ROUTING_REVISION
-            else -> null
-        }
-        val routingRevision = if (englishSource && sourceRoutingRevision != null) "$sourceRoutingRevision-english-v1" else sourceRoutingRevision
+        val routingRevision = routingRevision(storyboardCapabilities, englishSource)
         val selection = aiBuiltinModels.selection(AiBuiltinFeature.READ_ALOUD)
         val identityCacheKey = storyboardIdentityCacheKey(
             book = book,
@@ -2635,6 +2626,52 @@ object AiTtsStoryboardHelper {
         }
     }
 
+    private fun loadForPlayback(request: StoryboardRequest): Pair<StoryboardRequest, StoryboardCache>? {
+        loadMemoryCache(request)?.let { return request to it }
+        val file = cacheFile(request)
+        val cache = loadCache(file, request) ?: loadCompatibleCache(request) ?: loadLayeredCache(request)
+            ?: return loadPreviousEngineCache(request)
+        return request to persistRequestIdentity(cache, request, file)
+    }
+
+    /** 换引擎后只查本章已知能力组合的精确键。保留整份分镜，不拼接不同回包。 */
+    private fun loadPreviousEngineCache(request: StoryboardRequest): Pair<StoryboardRequest, StoryboardCache>? {
+        if (request.multiRoleEngineId.isBlank()) return null
+        return TtsEngineStore.engines().asSequence()
+            .filter { it.usesGeneratedAudio && it.id != request.multiRoleEngineId }
+            .map { resolveStoryboardSkillCapabilities(it.capabilities) }
+            .distinct()
+            .filter { it != request.storyboardCapabilities }
+            .mapNotNull { capabilities ->
+                val mode = if (capabilities.isEmpty()) StoryboardMode.BASIC else StoryboardMode.PERFORMANCE
+                val revision = routingRevision(capabilities, request.englishSource)
+                val key = storyboardCacheKey(
+                    request.book, request.chapterIndex, request.chapterTitle, request.contentHash,
+                    mode, capabilities, request.providerId, request.modelId, revision
+                )
+                val file = File(cacheDirectory(), "$key.json")
+                if (!file.isFile) return@mapNotNull null
+                val identity = storyboardIdentityCacheKey(
+                    request.book, request.chapterIndex, request.chapterTitle, request.contentHash,
+                    request.providerId, request.modelId, revision
+                )
+                val source = request.copy(
+                    cacheKey = key, identityCacheKey = identity,
+                    expressiveCacheKey = storyboardExpressiveCacheKey(identity, capabilities),
+                    mode = mode, storyboardCapabilities = capabilities, routingRevision = revision
+                )
+                val cache = loadMemoryCache(source) ?: loadCache(file, source) ?: return@mapNotNull null
+                if (cache.multiRoleEngineId.isNullOrBlank() || cache.multiRoleEngineId == request.multiRoleEngineId ||
+                    cache.bookUrl != request.book.bookUrl || cache.chapterIndex != request.chapterIndex ||
+                    cache.chapterTitle != request.chapterTitle || cache.paragraphs != request.paragraphs ||
+                    cache.providerId != request.providerId || cache.modelId != request.modelId ||
+                    cache.identityCacheKey != identity || cache.storyboardCapabilities != capabilities ||
+                    !request.acceptsSceneRanges(cache.scenes) || !request.acceptsUnifiedCache(cache)
+                ) return@mapNotNull null
+                source to cache
+            }.maxByOrNull { it.second.generatedAt }
+    }
+
     private fun loadCompatibleCache(request: StoryboardRequest): StoryboardCache? {
         val legacyKeys = cacheIdentityCandidates(
             book = request.book,
@@ -2691,10 +2728,12 @@ object AiTtsStoryboardHelper {
     }
 
     private fun readCache(file: File): StoryboardCache? {
-        if (!file.exists()) return null
-        return runCatching {
-            GSON.fromJson(file.readText(Charsets.UTF_8), StoryboardCache::class.java)
-        }.getOrNull()
+        // Gson 允许 JSON 的显式 null 覆盖非空字段。损坏的旧引擎缓存不能阻断当前章节。
+        fun validRows(rows: List<*>?) = rows != null && null !in rows
+        return readJson<StoryboardCache>(file)?.takeIf {
+            validRows(it.paragraphs) && validRows(it.scenes) && validRows(it.units) &&
+                validRows(it.assignments) && validRows(it.identityLinks)
+        }
     }
 
     private fun loadMemoryCache(request: StoryboardRequest): StoryboardCache? {

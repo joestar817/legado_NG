@@ -1,11 +1,8 @@
 package io.legado.app.help.tts
 
-import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.sun.net.httpserver.HttpServer
-import io.legado.app.constant.PreferKey
-import io.legado.app.data.AppDatabase
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookCharacter
 import io.legado.app.data.entities.BookCharacterProfile
@@ -13,55 +10,30 @@ import io.legado.app.data.entities.BookCharacterTtsBinding
 import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.help.ai.AiBuiltinFeature
 import io.legado.app.help.ai.AiConfig
-import io.legado.app.help.ai.AiModel
-import io.legado.app.help.ai.AiModelInfo
-import io.legado.app.help.ai.AiModelValue
-import io.legado.app.help.ai.AiProviderSetting
-import io.legado.app.help.ai.AiProviderStore
-import io.legado.app.help.ai.AiProviderType
 import io.legado.app.help.ai.AiTtsStoryboardHelper
-import io.legado.app.help.ai.modelConfigurationKey
-import io.legado.app.help.ai.withFetchedModels
+import io.legado.app.ui.book.character.ChapterStoryboard
+import io.legado.app.ui.book.character.StoryboardScene
 import io.legado.app.ui.book.character.StoryboardSegment
 import io.legado.app.ui.book.character.StoryboardSegmentType
 import io.legado.app.ui.book.read.CharacterNameMarks
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
-import io.legado.app.utils.getPrefString
-import io.legado.app.utils.putPrefString
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import splitties.init.appCtx
-import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = InterfaceFontTestApplication::class)
 class BookVoiceRosterIntegrationTest {
-    private fun withVoiceDatabase(test: (AppDatabase) -> Unit) {
-        val delegate = Class.forName("io.legado.app.data.AppDatabaseKt")
-            .getDeclaredField("appDb\$delegate").apply { isAccessible = true }.get(null)
-        val databaseValue = delegate.javaClass.getDeclaredField("_value").apply { isAccessible = true }
-        val previousDatabase = databaseValue.get(delegate)
-        val previousEngineConfig = appCtx.getPrefString(PreferKey.ttsEngineV2SettingsJson)
-        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
-            .allowMainThreadQueries().build()
-        databaseValue.set(delegate, db)
-        try {
-            test(db)
-        } finally {
-            TtsEngineStore.saveEngines(emptyList())
-            appCtx.putPrefString(PreferKey.ttsEngineV2SettingsJson, previousEngineConfig)
-            databaseValue.set(delegate, previousDatabase)
-            db.close()
-        }
-    }
-
     @Test
     fun firstSingleReadLoadsTheBundledCatalogWithoutCreatingAnOverride() = withVoiceDatabase { db ->
         TtsEngineStore.saveEngines(emptyList())
@@ -140,44 +112,241 @@ class BookVoiceRosterIntegrationTest {
         TtsEngineStore.saveEngines(emptyList())
         BookTtsAutomationConfig.setStagedVoices(book.voiceWorkKey, false)
         val requests = LinkedBlockingQueue<Pair<String, String?>>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/v1/chat/completions") { exchange ->
-            val body = JsonParser.parseString(exchange.requestBody.bufferedReader().use { it.readText() }).asJsonObject
-            val model = body.get("model").asString
-            requests.add(model to body.get("reasoning_effort")?.asString)
-            val scenes = """{"scenes":[{"sceneId":"s1","title":"雨后","startParagraphIndex":0,"endParagraphIndex":0}]}"""
-            val response = """{"model":"$model","choices":[{"finish_reason":"stop","message":
-                {"role":"assistant","content":${com.google.gson.JsonPrimitive(scenes)}}}]}""".toByteArray()
-            exchange.responseHeaders.set("Content-Type", "application/json")
-            exchange.sendResponseHeaders(200, response.size.toLong())
-            exchange.responseBody.use { it.write(response) }
-        }
-        server.start()
-        try {
-            val provider = AiProviderSetting(
-                id = "storyboard-fixture", name = "Fixture", type = AiProviderType.OPENAI,
-                builtIn = false, apiKey = "fixture", baseUrl = "http://127.0.0.1:${server.address.port}/v1",
-            )
-            val info = AiModelInfo(
-                provider.modelConfigurationKey(), reasoning = AiModelValue(true),
-                inputModalities = AiModelValue(listOf("text")), outputModalities = AiModelValue(listOf("text")),
-                effortLevels = AiModelValue(listOf("none", "high")),
-            )
-            AiProviderStore.saveProvider(provider.withFetchedModels(
-                listOf(AiModel("first", modelInfo = info), AiModel("second", modelInfo = info))
-            ))
-            AiConfig.saveReadAloudStoryboardModel(provider.id, "first")
+        withTestModel({ body ->
+            requests.add(body["model"].asString to body.get("reasoning_effort")?.asString)
+            200 to """
+                R []
+                A
+                S [["P1","雨后"]]
+                P []
+                T []
+                V []
+            """.trimIndent()
+        }) { provider ->
             AiBuiltinFeature.READ_ALOUD.reasoningChoice = "high"
             fun read(onCold: () -> Unit = {}) = runBlocking {
                 AiTtsStoryboardHelper.getOrGenerate(book, 0, "雨后", "雨停了。", emptyList(), onCold)
             }
-            read { AiConfig.saveReadAloudStoryboardModel(provider.id, "second") }
+            read { AiConfig.saveReadAloudStoryboardModel(provider, "second") }
             read()
-            AiConfig.saveReadAloudStoryboardModel(provider.id, "first")
+            AiConfig.saveReadAloudStoryboardModel(provider, "first")
             read { error("原模型的分镜应命中缓存") }
             assertEquals(listOf("first" to "none", "second" to "none"), requests.toList())
-        } finally {
-            server.stop(0)
+        }
+    }
+
+    @Test
+    fun castingFailureIsSharedByPreloadAndPlaybackUntilUserRetry() = withVoiceDatabase { db ->
+        val key = "casting-failure"
+        val dao = db.bookCharacterDao
+        dao.insertProfile(BookCharacterProfile(workKey = key))
+        val role = dao.upsertTtsCastRole(BookTtsCastRole(workKey = key, name = "林风", gender = "male"))
+        val other = dao.upsertTtsCastRole(BookTtsCastRole(workKey = key, name = "林雨", gender = "female"))
+        val line = StoryboardSegment(StoryboardSegmentType.DIALOGUE, 0, "你先回去。", "林风", "",
+            castRoleId = role, voiceStage = "teen", speakerGender = "male")
+        val old = line.copy(voiceStage = null)
+        val partner = line.copy(speakerName = "林雨", speakerGender = "female", castRoleId = other)
+        val chapter = ChapterStoryboard("归家", listOf(StoryboardScene(0, "", "", emptyList(), listOf(line, old, partner))))
+        val engine = testEngine(key)
+        val manual = BookCharacterTtsBinding.castRole(key, other).copy(engineId = engine.id, voiceId = "v3")
+        val original = BookCharacterTtsBinding.castRole(key, role).copy(engineId = engine.id, voiceId = "v1",
+            slot = "base", bindingMode = "auto")
+        dao.upsertTtsBinding(manual)
+        dao.upsertTtsBinding(original)
+        val requests = LinkedBlockingQueue<JsonObject>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        withTestModel({ body ->
+            requests.add(castingPayload(body))
+            entered.countDown()
+            if (requests.size == 1) {
+                release.await(5, TimeUnit.SECONDS)
+                400 to ""
+            } else 200 to """{"a":[[1,2,0.9]]}"""
+        }) {
+            runBlocking {
+                val preload = async(Dispatchers.IO) {
+                    runCatching { BookTtsCastingCoordinator.assignMissingRolesForPlayback(key, chapter) }
+                }
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                val foreground = async(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching { BookTtsCastingCoordinator.assignMissingVoices(key, sequenceOf(line, line)) }
+                }
+                release.countDown()
+                assertTrue(preload.await().isFailure)
+                assertTrue(foreground.await().isFailure)
+                repeat(3) {
+                    assertTrue(runCatching {
+                        BookTtsCastingCoordinator.assignMissingRolesForPlayback(key, chapter)
+                    }.isFailure)
+                }
+                assertEquals(1, requests.size)
+                assertEquals(1, BookTtsCastingCoordinator.assignMissingVoices(key, sequenceOf(line), retryFailed = true))
+                assertEquals(0, BookTtsCastingCoordinator.assignMissingRolesForPlayback(key, chapter))
+            }
+            assertEquals(2, requests.size)
+            for (request in requests) {
+                val target = request["targets"].asJsonArray.single().asJsonObject
+                assertEquals("林风", target["name"].asString)
+                assertEquals("teen", target["ageBand"].asString)
+                assertEquals("[1]", request["occupied"].toString())
+            }
+            val router = ReadAloudTtsRouter.create(key)
+            assertEquals("v2", router.route(line, engine).voiceId)
+            assertEquals("v1", router.route(old, engine).voiceId)
+            assertEquals("v3", router.route(partner, engine).voiceId)
+            assertTrue(dao.getTtsBindings(key).containsAll(listOf(original, manual)))
+        }
+    }
+
+    @Test
+    fun unifiedChapterStageAndVoiceCachesAreIndependentOnBacktracking() = withVoiceDatabase { db ->
+        val book = Book(bookUrl = "fixture:growth", name = "成长")
+        val key = book.voiceWorkKey
+        val engine = testEngine(key)
+        BookTtsAutomationConfig.setStagedVoices(key, true)
+        val dao = db.bookCharacterDao
+        dao.insertProfile(BookCharacterProfile(workKey = key))
+        val role = dao.upsertTtsCastRole(BookTtsCastRole(workKey = key, name = "林风", gender = "male", ageBand = "child"))
+        val calls = LinkedBlockingQueue<String>()
+        withTestModel({ body ->
+            val input = body["messages"].asJsonArray.last().asJsonObject["content"].asString
+            val reply = when {
+                input.startsWith("{") -> {
+                    val target = castingPayload(body)["targets"].asJsonArray.single().asJsonObject
+                    val stage = target["ageBand"]?.asString
+                    calls.add("casting:$stage")
+                    val number = if (stage == "teen") 2 else 1
+                    """{"a":[[1,$number,0.92]]}"""
+                }
+                "已知角色及当前声龄" in input -> {
+                    calls.add("stage")
+                    if ("五年之后" in input) {
+                        """{"j":[],"g":[["林风","growth","P1","P1","五年之后","t"]],"a":[],"u":[]}"""
+                    } else """{"j":[],"g":[],"a":[["林风","c","P1","八岁的林风"]],"u":[]}"""
+                }
+                else -> {
+                    calls.add("storyboard")
+                    val profile = if ("五年之后" in input) "[]" else """[["R1","m","c","~","八岁的林风"]]"""
+                    "R [[\"R1\",\"林风\"]]\nA\nD1|R1\nP $profile\nT []\nV []"
+                }
+            }
+            200 to reply
+        }) {
+            runBlocking {
+                suspend fun read(index: Int): StoryboardSegment {
+                    val text = if (index == 0) "八岁的林风说：“我会再来的。”" else "五年之后，林风说：“我回来了。”"
+                    val board = AiTtsStoryboardHelper.getOrGenerate(book, index, "归来$index", text, emptyList())
+                    BookTtsCastingCoordinator.assignMissingRolesForPlayback(key, board)
+                    return board.scenes.flatMap { it.segments }.single { it.type == StoryboardSegmentType.DIALOGUE }
+                }
+                for (index in listOf(0, 1, 0, 1)) {
+                    val segment = read(index)
+                    assertEquals(role, segment.castRoleId)
+                    assertEquals(if (index == 0) null else "teen", segment.voiceStage)
+                    assertEquals(if (index == 0) "v1" else "v2", ReadAloudTtsRouter.create(key).route(segment, engine).voiceId)
+                }
+                val fixed = BookCharacterTtsBinding.castRole(key, role).copy(engineId = engine.id, voiceId = "v3")
+                dao.upsertTtsBinding(fixed)
+                for (index in listOf(1, 0)) assertEquals("v3", ReadAloudTtsRouter.create(key).route(read(index), engine).voiceId)
+                assertEquals(setOf("base", "teen", "all"), dao.getTtsBindings(key).map { it.slot }.toSet())
+                assertEquals(listOf("storyboard", "stage", "casting:child", "storyboard", "stage", "casting:teen"), calls.toList())
+            }
+        }
+    }
+
+    @Test
+    fun partialReplyDoesNotRepeatBoundOrRefusedTargetsAcrossChapters() = withVoiceDatabase { db ->
+        val key = "casting-partial"
+        val engine = testEngine(key)
+        val dao = db.bookCharacterDao
+        dao.insertProfile(BookCharacterProfile(workKey = key))
+        fun role(name: String): StoryboardSegment {
+            val id = dao.upsertTtsCastRole(BookTtsCastRole(workKey = key, name = name, gender = "male"))
+            return StoryboardSegment(StoryboardSegmentType.DIALOGUE, 0, "你跟我走。", name, "", castRoleId = id)
+        }
+        val a = role("小风")
+        val b = role("小舟")
+        val c = role("小雨")
+        val asked = LinkedBlockingQueue<List<String>>()
+        withTestModel({ body ->
+            asked.add(castingPayload(body)["targets"].asJsonArray.map { it.asJsonObject["name"].asString })
+            200 to if (asked.size == 1) """{"a":[[1,1,0.8],[2,null,0.2]]}""" else """{"a":[[1,2,0.9]]}"""
+        }) {
+            runBlocking {
+                suspend fun read(vararg lines: StoryboardSegment) =
+                    BookTtsCastingCoordinator.assignMissingVoices(key, lines.asSequence())
+                assertEquals(1, read(a, a, b))
+                assertTrue(runCatching { read(a, b) }.isFailure)
+                assertEquals(1, read(a, b, c))
+                assertTrue(ReadAloudTtsRouter.create(key).route(b, engine).needsAssignment)
+                assertEquals(1, BookTtsCastingCoordinator.assignMissingVoices(key, sequenceOf(a, b, c), retryFailed = true))
+                assertEquals(0, read(a, b, c))
+            }
+            assertEquals(listOf(listOf("小风", "小舟"), listOf("小雨"), listOf("小舟")), asked.toList())
+            assertEquals("v1", ReadAloudTtsRouter.create(key).route(a, engine).voiceId)
+        }
+    }
+
+    @Test
+    fun cancellationEngineSwitchAndLateManualChoiceDiscardStaleAnswers() = withVoiceDatabase { db ->
+        val key = "casting-cancel"
+        val engine = testEngine(key)
+        val other = engine.copy(id = "another", voices = listOf(TtsVoice("new", "新男声", "zh-CN", "male")))
+        TtsEngineStore.saveEngines(listOf(engine, other))
+        val dao = db.bookCharacterDao
+        dao.insertProfile(BookCharacterProfile(workKey = key))
+        val id = dao.upsertTtsCastRole(BookTtsCastRole(workKey = key, name = "小舟", gender = "male"))
+        val line = StoryboardSegment(StoryboardSegmentType.DIALOGUE, 0, "你跟我走。", "小舟", "", castRoleId = id)
+        val calls = LinkedBlockingQueue<JsonObject>()
+        val waiting = LinkedBlockingQueue<CountDownLatch>()
+        withTestModel({ body ->
+            calls.add(castingPayload(body))
+            if (calls.size <= 3) {
+                val latch = CountDownLatch(1)
+                waiting.add(latch)
+                latch.await(10, TimeUnit.SECONDS)
+            }
+            200 to """{"a":[[1,1,0.9]]}"""
+        }) {
+            runBlocking {
+                fun start() = async(Dispatchers.IO) {
+                    BookTtsCastingCoordinator.assignMissingVoices(key, sequenceOf(line))
+                }
+                fun next() = checkNotNull(waiting.poll(8, TimeUnit.SECONDS))
+                val cancelled = start()
+                next().run {
+                    cancelled.cancel()
+                    countDown()
+                }
+                cancelled.join()
+                assertTrue(cancelled.isCancelled)
+                assertTrue(dao.getTtsBindings(key).isEmpty())
+                val stale = start()
+                next().run {
+                    ReadAloudVoices.chooseRoleEngine(key, other.id)
+                    countDown()
+                }
+                assertEquals(0, stale.await())
+                assertTrue(dao.getTtsBindings(key).isEmpty())
+                val manual = BookCharacterTtsBinding.castRole(key, id).copy(engineId = engine.id, voiceId = "v2")
+                val overridden = start()
+                next().run {
+                    dao.upsertTtsBinding(manual)
+                    countDown()
+                }
+                assertEquals(0, overridden.await())
+                assertEquals(0, start().await())
+                assertEquals(manual, dao.getTtsBindings(key).single())
+                assertEquals("v2", ReadAloudTtsRouter.create(key).route(line, other).voiceId)
+                dao.deleteTtsBindings(key, manual.targetType, id)
+                assertEquals(1, start().await())
+                assertEquals("new", ReadAloudTtsRouter.create(key).route(line, other).voiceId)
+                assertEquals(0, start().await())
+                assertEquals(4, calls.size)
+                assertTrue(calls.last().toString().contains("新男声"))
+                assertTrue(!calls.last().toString().contains("小男孩"))
+            }
         }
     }
 

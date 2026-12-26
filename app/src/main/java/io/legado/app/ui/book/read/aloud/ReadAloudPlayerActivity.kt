@@ -1063,7 +1063,8 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                     }
                 }
                 Status.PAUSE -> {
-                    if (pendingPlayState == true) {
+                    // 首句未出声时仍有播放意图。失败已结束本次操作，不能把暂停当成过期回调再发 resume。
+                    if (pendingPlayState == true && !BaseReadAloudService.isPausedAfterFailure()) {
                         pendingPlayCommandDispatched = false
                         dispatchPendingPlayCommandIfPossible()
                     } else {
