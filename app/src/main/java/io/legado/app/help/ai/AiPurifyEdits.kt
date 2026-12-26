@@ -57,7 +57,7 @@ private data class ReviewedEdit(
 
 /** Validates the specific occurrence in the model input, with whitespace and context left intact. */
 internal object AiPurifyEdits {
-    private const val HAN = """\p{IsHan}"""
+    private const val HAN = """\p{sc=Han}"""
     private const val DIGIT = """0-9０-９一二三四五六七八九十百千万两零〇壹贰叁肆伍陆柒捌玖"""
     private const val ENCLOSED = """\u2460-\u249b\u3220-\u3229"""
     private const val PINYIN_NUMBER = "(?:ling|lin|yi|er|san|si|wu|liu|qi|ba|jiu)"
@@ -109,7 +109,7 @@ internal object AiPurifyEdits {
     private val punOnCapturing = Regex("""腐乳""")
     private val accompaniedVerb = Regex("""^(?:端|拿|托|挑|抬|捧|举|提|拎)、?着[各这那一]""")
     private val quotedCrunch = Regex("""[“「『](?:咔[擦嚓]){2,}[”」』]""")
-    private val explicitFlavor = Regex("""\p{IsHan}(味)(?=薯片|饼干|糖果|爆米花|泡面|蛋糕|冰淇淋)""")
+    private val explicitFlavor = Regex("""\p{sc=Han}(味)(?=薯片|饼干|糖果|爆米花|泡面|蛋糕|冰淇淋)""")
     private val hyphenatedNames = Regex("""$HAN{2,10}[-－]$HAN{2,5}[-－]$HAN{2,5}(?=的(?:位置|顺序|组合|站位))""")
     private val spokenCorrection = Regex("""^[，,]咳[，,]""")
     private val repeatedAction = Regex("""($HAN{1,5}[着了])(又)\1""")
@@ -135,14 +135,14 @@ internal object AiPurifyEdits {
     private val euphemisticDeathComparison = Regex("""似[和与或][没沒未]似的?叠加态""")
     private val readableExpression = Regex(
         """以色娱人|不是吃醋的|姑凉|堂然(?=滚)|安心安意|人曹官|乐道(?=[:：]\s*[“「"])|""" +
-            """不回去|(?:有了|取得|有所)成就就(?=\p{IsHan})|够(?=过[一两][下次回把][\p{IsHan}]{0,6}瘾)|""" +
+            """不回去|(?:有了|取得|有所)成就就(?=\p{sc=Han})|够(?=过[一两][下次回把][\p{sc=Han}]{0,6}瘾)|""" +
             """少长云集|豁然开阔|让魔头疼|手眼交接(?=口耳相传)|口耳相传|熏衣(?=魔女)|(?:在|进|去|往|于)巴山|""" +
-            """大兵(?=[\p{IsHan}]{2,4}家(?:出发|走去|附近|里|[。！？]))|""" +
+            """大兵(?=[\p{sc=Han}]{2,4}家(?:出发|走去|附近|里|[。！？]))|""" +
             """(?:就|还|可|却)不(?=好(?:了|吧|的)|行(?:了|吧|的)|愿意|合适|喜欢)|""" +
-            """十八禁[？?][0-9０-９]{2,4}(?=的\p{IsHan})|H(?=的人(?:竟|居然|也|都|就|不是))|""" +
+            """十八禁[？?][0-9０-９]{2,4}(?=的\p{sc=Han})|H(?=的人(?:竟|居然|也|都|就|不是))|""" +
             """未褪去|缩进坛子里|低头下[去来]|(?:修行|专门|用来|意在|擅长)阴人|[我你他她]那(?=的(?:记载|历史|传说))|""" +
             """侠客立|巨汝(?=大小姐)|吚吚(?=[呜嗚唔]{2})|(?<=知)该(?=如何)|所以说|孤垂(?=海外)|""" +
-            """(?:这[么麼]|那[么麼]|如此)[大小深浅高低宽窄长短厚薄](?=的\p{IsHan})|吵吵(?=闹)|有(?=感觉到)|""" +
+            """(?:这[么麼]|那[么麼]|如此)[大小深浅高低宽窄长短厚薄](?=的\p{sc=Han})|吵吵(?=闹)|有(?=感觉到)|""" +
             """此(?=次都)|(?<=手)别(?=在(?:身|背)?后面)|依然如此|随随便便|收起来(?=纸笔|照片|信件|行李)|""" +
             """在(?=[抵压架顶悬挂搭搁置][在于][^，。！？；]{2,16}的[^，。！？；]{1,12}下[，,])""",
     )
@@ -182,8 +182,8 @@ internal object AiPurifyEdits {
     private val narrativeCodePrefix = Regex("""^(?:想到(?:这里|此处)|说到这里|见此|见状|回过神来)[，,]""")
     private val storySpell = Regex("""(?:只是|就是|方才用的|施展)([$HAN]{2,6}术)(?=的(?:基本|初步)运用)""")
     private val namedCreature = Regex("""^[$ENCLOSED$DIGIT]?([鹰狐豹狮鹿熊狼蛇龙]$HAN)(?=第[一二三四五六七八九]个(?:冒头|出声|开口|举手))""")
-    private val incorrectSpokenName = Regex("""[，,](\p{IsHan}{2,5}?)(?:小姐|先生|阁下)(?=[！!?？][”」』])""")
-    private val explicitNameCorrection = Regex("""^(?:——|[“「『])我(?:的名字是|叫)(\p{IsHan}{2,5}?)[啊呀][！!。]""")
+    private val incorrectSpokenName = Regex("""[，,](\p{sc=Han}{2,5}?)(?:小姐|先生|阁下)(?=[！!?？][”」』])""")
+    private val explicitNameCorrection = Regex("""^(?:——|[“「『])我(?:的名字是|叫)(\p{sc=Han}{2,5}?)[啊呀][！!。]""")
     private val interruptedPlaceClause = Regex("""[楼厅馆店屋院室][里内中]([$HAN])(?=[，,]乌烟瘴气)""")
     private val interruptedWatchTime = Regex("""[一二三四五]更时([一二三四五六七八九])(?=分[，,。！？])""")
     private val markedTimePassage = Regex("""^([一二三四五六七八九零〇])(?=时光流转[，,](?:悠悠|倏忽|转眼|转瞬))""")
@@ -201,8 +201,8 @@ internal object AiPurifyEdits {
     private val markedDialogueTail = Regex("""[|｜}{｛｝]{2,4}$""")
     private val voicedAttribution = Regex("""(?:[叹笑怒喊斥]道|(?:低声|轻声|高声|开口)道)$""")
     private val pairedNameBrackets = Regex("""《[^《》\r\n]{1,40}》""")
-    private val plainTitleWithNumber = Regex("""《[\p{IsHan}A-Za-z][\p{IsHan}A-Za-z0-9０-９]{1,39}》""")
-    private val codedName = Regex("""[A-ZＡ-Ｚ][\p{IsHan}]{1,3}(?:县|市|区|镇|村|山|岭|洞|岛|城|国|队)""")
+    private val plainTitleWithNumber = Regex("""《[\p{sc=Han}A-Za-z][\p{sc=Han}A-Za-z0-9０-９]{1,39}》""")
+    private val codedName = Regex("""[A-ZＡ-Ｚ][\p{sc=Han}]{1,3}(?:县|市|区|镇|村|山|岭|洞|岛|城|国|队)""")
     private val letterRole = Regex("""[A-ZＡ-Ｚ](小姐|先生|女士|同学)""")
     private val quotedRepeat = Regex("""(?<=[”」])[xX×][0-9０-９]{1,2}$""")
     private val ornamentedWord = Regex("""(?<=$HAN)([♂♀])$HAN\1(?=$HAN)""")
@@ -212,11 +212,11 @@ internal object AiPurifyEdits {
     private val repeatedInvocation = Regex("""叫(?:天天不应|地地不灵)""")
     private val referenceName = Regex("""[这那]($HAN{2,4}?)(?=如今|现在|近来|再说|的(?:修行|下落|踪迹|生死))""")
     private val nameAtDialogueOpening = Regex("""[：:][“「『]($HAN{2,3})(?=[，,])""")
-    private val shortInterjection = Regex("""^\p{IsHan}[！!？?…]{2,}[”」]?$""")
+    private val shortInterjection = Regex("""^\p{sc=Han}[！!？?…]{2,}[”」]?$""")
     private val rhetoricalEnding = Regex("""(?:又怎会|怎么会|岂会)[^，。！？]{1,10}$""")
     private val kickDestination = Regex("""^$HAN{1,5}(?:脚边|脚下|身边|面前)""")
     private val distributionLabel = Regex("""^(?:每日更新.{0,40}(?:小说群|QQ群)(?:[（(][^）)]{1,30}[）)])?|资源来自于?网络(?:[，,。！].*)?)$""")
-    private val spacedNumerals = Regex("""(?:[\p{IsHan}０-９0-9][ \t　]+){5,}[\p{IsHan}０-９0-9]""")
+    private val spacedNumerals = Regex("""(?:[\p{sc=Han}０-９0-9][ \t　]+){5,}[\p{sc=Han}０-９0-9]""")
     private val yearLabel = Regex("""^[A-ZＡ-Ｚ][0-9０-９]*(?:年|月|日)(?=[，,：:]|$)""")
     private val protectWordPairs = setOf("背板", "相临", "合口", "犹疑")
     private val instantAction = Regex("""(?:眼前|眼底|心头|脑中|面色)[一]?$""")
@@ -237,7 +237,7 @@ internal object AiPurifyEdits {
     private val strayPrefix = Regex("""^(?:[$ENCLOSED]|[0-9０-９A-Za-zＡ-Ｚａ-ｚ〇壹贰叁肆伍陆柒捌玖])(?=$HAN|[“「…—])""")
     private val romanFragment = Regex("""(?<=$HAN)[IVX]{2,5}(?=$HAN)""")
     private val pinyinNumber = Regex(PINYIN_NUMBER)
-    private val encodedNumberTail = Regex("""(?:$PINYIN_NUMBER|[$DIGIT$ENCLOSED])[^\p{IsHan}\p{IsLatin}\d\s]{1,4}""")
+    private val encodedNumberTail = Regex("""(?:$PINYIN_NUMBER|[$DIGIT$ENCLOSED])[^\p{sc=Han}\p{sc=Latin}\d\s]{1,4}""")
     private val embeddedPinyin = Regex("""(?<=$HAN)$PINYIN_NUMBER(?=$HAN)""")
     private val conventionalCode = Regex("""[A-Za-zＡ-Ｚａ-ｚ][型号级组班区座款队]""")
     private val nonWhite = Regex("""[^\s\p{Z}]+""")
@@ -282,17 +282,17 @@ internal object AiPurifyEdits {
     private val bracketedNumeral = Regex("""[（(][$DIGIT]+[）)]""")
     private val cohesiveWords = setOf("如果", "其实", "各自", "一样", "不是", "只是", "担心", "小心", "开心", "已经", "可是", "好看")
     private val optionalInsertions = "上下里内外前后边旁中给的地得了着过来去再就也起"
-    private val nominalizedPlace = Regex("""整(?:个|家|栋|座)\p{IsHan}{1,5}$""")
+    private val nominalizedPlace = Regex("""整(?:个|家|栋|座)\p{sc=Han}{1,5}$""")
     private val habitBeforeOutfit = Regex("""(?:全年|常年|平时|平日|四季|一年到头)(?:就|只)$""")
     private val outfitAtClauseEnd = Regex("""^(?:长袍|法袍|校服|制服|便服|运动服|工装|西装)(?:[，,。！？；”」]|$)""")
     private val completedActionTime = Regex("""(?:这次|这回|刚才|方才|之前|先前|已经|早已)[^，,。！？；“”]{1,22}$""")
     private val proposedActionTime = Regex("""(?:回头|待会儿?|改天|下次|以后|要不|不妨)[^，,。！？；“”]{1,22}$""")
-    private val jointFriendship = Regex("""^\p{IsHan}{2,8}?一起\p{IsHan}{1,8}?的(?:朋友|同伴|同学|校友)(?:[，,。！？；]|$)""")
+    private val jointFriendship = Regex("""^\p{sc=Han}{2,8}?一起\p{sc=Han}{1,8}?的(?:朋友|同伴|同学|校友)(?:[，,。！？；]|$)""")
     private val drinkingTea = Regex("""(?:茶杯|茶盏|茶碗|茶汤|茶水)[^，,。！？；“”]{0,12}$""")
-    private val comparedSchool = Regex("""(?:比|论)[^，,。！？]{1,12}的话[，,](?:当时|当年|以前|如今)的\p{IsHan}{2,6}$""")
+    private val comparedSchool = Regex("""(?:比|论)[^，,。！？]{1,12}的话[，,](?:当时|当年|以前|如今)的\p{sc=Han}{2,6}$""")
     private val schoolComparisonOutcome = Regex("""^(?:不会输|不见得会输|不输|不吃亏|不落下风)""")
     private val ageLowerBound = Regex("""(?:[0-9０-９]{1,9}|[一二两三四五六七八九十百千万]{1,8})岁[+＋](?:[，,。！？；…”」]|$)""")
-    private val depictionOfExpression = Regex("""^(?:\p{IsHan}{0,9}的)?(?:模样|样子)""")
+    private val depictionOfExpression = Regex("""^(?:\p{sc=Han}{0,9}的)?(?:模样|样子)""")
     private val explicitTimePreposition = Regex("""(?:而|但|偏偏)(在)(?=[这那]个[$DIGIT$ENCLOSED]?(?:时候|时刻|节点))""")
     private val intactSpokenQuestion = Regex("""开[$DIGIT$ENCLOSED]?口(问)(?=道[:：][“「『])""")
     private val establishedHorsePhrase = Regex("泯耳攒蹄")
@@ -334,7 +334,7 @@ internal object AiPurifyEdits {
     private val disguisedGroupChat = Regex("""[群峮羣囷裙帬裠][.．…、]*[聊撩]""")
     private val markedGroupBeforeContrast = Regex(
         """^[ \t　]*([群羣]([^，,。！？]{3,16}?)[A-Z]{2,6}&[A-Z]{2,6}([^，,。！？]{2,12}?))""" +
-            """(?=[ \t　]*(?:但是|不过|然而|只是)\p{IsHan})""",
+            """(?=[ \t　]*(?:但是|不过|然而|只是)\p{sc=Han})""",
     )
     private val groupInsideRate = Regex(
         """([查命匹出通正重])([〜～~（($ENCLOSED][^，,。！？；“”]{6,25}?[帬裠羣峮囷裙])([重中配勤过确复]率)""" +
@@ -366,9 +366,9 @@ internal object AiPurifyEdits {
     private val orphanPlus = Regex("""(?<=$HAN)\+$""")
     private val bareTime = Regex("""(?:日子|时日|时光|时候|日常|时辰)$""")
     private val lightBeforeFigure = Regex("""(?:黄昏|暮色|夜色|黎明|月光|余晖|日光|灯光)之$""")
-    private val pinyinFooter = Regex("""(?<=[。！？…])$PINYIN_NUMBER[^\p{IsHan}\p{IsLatin}\d\s—─━]{2,16}$""")
+    private val pinyinFooter = Regex("""(?<=[。！？…])$PINYIN_NUMBER[^\p{sc=Han}\p{sc=Latin}\d\s—─━]{2,16}$""")
     private val markedDigitWithBacktick = Regex("""(?<=[。！？])[0-9０-９][\x60｀]$""")
-    private val numberedQuoteFooter = Regex("""(?<=[”」])([0-9０-９][^\p{IsHan}\p{IsLatin}\s—─━“”「。！？]{8,28})$""")
+    private val numberedQuoteFooter = Regex("""(?<=[”」])([0-9０-９][^\p{sc=Han}\p{sc=Latin}\s—─━“”「。！？]{8,28})$""")
     private val quotedGroupBeforeInterjection = Regex("""^[“「]([^。！？“”「」\r\n]{7,27}?[qｑ][uｕ][nｎ])(?=[啊哦呀咦嗯欸][？?！!])""", RegexOption.IGNORE_CASE)
     private val codeInSilentDialogue = Regex("""^[“「『]([^。！？…“”「」『』\r\n]{8,26}[群帬裠峮羣])(?=…{1,3}[”」』]$)""")
     private val groupBeforeAdditionalClause = Regex(
@@ -389,21 +389,21 @@ internal object AiPurifyEdits {
     private val bareInstrument = Regex("""^(?:戒尺|拂尘|酒壶|玉佩|毛笔|竹尺|木剑|烟杆)(?:笑道|说道|[，,。！？])""")
     private val countingWords = "件个人把柄枚张根片条只匹本卷层串套队家箱种位趟式门组面对副支艘盏台具套套"
     private val encodedPromotion = Regex(
-        """(?:[qｑ][uＵｕ][nＮｎ]|嗖[^\p{IsHan}]{0,5}嗦|[中仲肿腫收搜蒐][^\p{IsHan}]{0,5}[转轉锁鎖索])[^\p{IsHan}]{0,6}[:：]""",
+        """(?:[qｑ][uＵｕ][nＮｎ]|嗖[^\p{sc=Han}]{0,5}嗦|[中仲肿腫收搜蒐][^\p{sc=Han}]{0,5}[转轉锁鎖索])[^\p{sc=Han}]{0,6}[:：]""",
         RegexOption.IGNORE_CASE,
     )
     private val codedPromotionOpening = Regex(
         """(?:[中仲肿腫](?:[ˇ〕〙〛]{0,3}[zｚ][hｈ][uｕ][aａ][nｎ])?[qｑ][uｕ][nｎ]|""" +
-            """刺[^\p{IsHan}\r\n]{0,2}[猬蝟][^\p{IsHan}\r\n]{0,8}[折摺]?[^\p{IsHan}\r\n]{0,8}代[购購])[^\p{IsHan}\r\n]{0,5}[:：]""",
+            """刺[^\p{sc=Han}\r\n]{0,2}[猬蝟][^\p{sc=Han}\r\n]{0,8}[折摺]?[^\p{sc=Han}\r\n]{0,8}代[购購])[^\p{sc=Han}\r\n]{0,5}[:：]""",
         RegexOption.IGNORE_CASE,
     )
     private val groupCodeAtEnd = Regex("""(?<=[。！？”」])([^。！？“”「」\r\n]{8,48}[qｑ][uＵｕ][nＮｎ])$""", RegexOption.IGNORE_CASE)
     private val disguisedChatCode = Regex("""(?<=\s)([群峮羣]撩[^。！？“”「」\r\n]{8,30})(?=[。！？]|$)""")
     private val punctuatedRelease = Regex(
-        """$HAN[^\p{IsHan}\s“”「」]{1,5}$HAN[^\p{IsHan}\s“”「」]{1,5}首[^\p{IsHan}\s“”「」]{1,5}发""",
+        """$HAN[^\p{sc=Han}\s“”「」]{1,5}$HAN[^\p{sc=Han}\s“”「」]{1,5}首[^\p{sc=Han}\s“”「」]{1,5}发""",
     )
     private val compactCodeWithPromotion = Regex(
-        """([$ENCLOSED$DIGIT](?:[$ENCLOSED$DIGIT]|[^$ENCLOSED$DIGIT\p{IsHan}\p{IsLatin}\p{Z}\s。！？“”「」]){5,32}+)${codedPromotionOpening.pattern}""",
+        """([$ENCLOSED$DIGIT](?:[$ENCLOSED$DIGIT]|[^$ENCLOSED$DIGIT\p{sc=Han}\p{sc=Latin}\p{Z}\s。！？“”「」]){5,32}+)${codedPromotionOpening.pattern}""",
         RegexOption.IGNORE_CASE,
     )
     private val encodedGroupTail = Regex("""(?<=[”」])[a-zA-Z]{2,4}$""")
@@ -415,7 +415,7 @@ internal object AiPurifyEdits {
     private val closingWatermark = Regex("""[。！？…][$ENCLOSED${DIGIT}]+[”」]""")
     private val incompleteCount = Regex("""(?:善了|好了|说完|办妥|盖好|完了|清楚了)$""")
     private val finishedNegatedAction = Regex("""(?:不再|不会再)(?:吃人|伤人|害人|作恶|生事|惹祸|喝酒|赌钱)$""")
-    private val loneNumberBeforeParticle = Regex("""^(?:只见|只是|只有|只能)(?:\p{IsHan}|[，,])""")
+    private val loneNumberBeforeParticle = Regex("""^(?:只见|只是|只有|只能)(?:\p{sc=Han}|[，,])""")
     private val pluralPronoun = Regex("""^(?:我等|你等|尔等|汝等|咱们|他们|她们)(?:这|都|会|可|就|也|却|在|已|再|一|同|上|下|自|本|[，,])""")
     private val interruptedDirection = Regex("""(?:去|回|走|跑|进|出|来|到|上|下|过|爬|逃|飞)不[$DIGIT](?=了(?:[，,。！？”]|$))""")
     private val interruptedBed = Regex("""(?:躺进|钻进|钻入|缩进|拱进|扑进)[$DIGIT](?=被窝(?:里|中|[，,。！？]|$))""")
@@ -423,7 +423,7 @@ internal object AiPurifyEdits {
         "龙王", "观音", "荡尽", "还俗", "想了想", "打了个", "看着", "不容易", "愣了一瞬", "拱手赞").flatMap { phrase ->
         (1 until phrase.length).map { i -> phrase.take(i) to phrase.drop(i) }
     }
-    private val numberedPlace = Regex("""^[一二三四五六七八九][\p{IsHan}]{1,3}(?:洞|楼|山|府|城|寺|镇|殿)""")
+    private val numberedPlace = Regex("""^[一二三四五六七八九][\p{sc=Han}]{1,3}(?:洞|楼|山|府|城|寺|镇|殿)""")
     private val groupBeforeDemonstrative = Regex("""(?:听到|听见|听完|闻听)([群峮羣])(?=(?:这|那)(?:番?话|段话|个消息|么一说))""")
     private val fixedWordBridges = cohesiveWords + setOf(
         "或许", "时候", "辅导", "连忙", "了解", "连接", "振动", "知道", "上次", "下次", "满脸", "都有", "房间", "沉眠", "意思",
@@ -435,9 +435,9 @@ internal object AiPurifyEdits {
     private val doorwayBeforeWatermark = Regex("""(?:大门|后门|房门|洞门|院门|城门|宫门|山门|营门|校门|寨门|庙门|殿门)$""")
     private val interruptedZeroClauses = listOf(
         Regex("""一大家子(〇)(?=不容易|不简单|很不容易)"""),
-        Regex("""[你他她][这那](〇)(?=\p{IsHan}{1,4}(?:可别|别再|千万别))"""),
+        Regex("""[你他她][这那](〇)(?=\p{sc=Han}{1,4}(?:可别|别再|千万别))"""),
     )
-    private val strayLetterBeforeRepeatedCount = Regex("""[，,](l)(?=一个又一个\p{IsHan})""")
+    private val strayLetterBeforeRepeatedCount = Regex("""[，,](l)(?=一个又一个\p{sc=Han})""")
     private val lexicalBridgePatterns = fixedWordBridges.flatMap { word ->
         (1 until word.length).map { split ->
             Regex("""(?<=${word.take(split)})(?=([^\r\n]{6,36}?)(?=${word.drop(split)}))""")
@@ -448,14 +448,14 @@ internal object AiPurifyEdits {
             Regex("""(?<=(?:感觉|觉得|显得))([^\r\n]{6,36}?)(?=(?:更加|格外|尤其))"""),
             Regex("""(?<=(?:这么|那么))([^\s，,。！？“”]{8,28}?)(?=(?:正式|客气|认真|郑重|着急|心急|麻烦|为难))"""),
         )
-    private val trailingGroupName = Regex("""(?<=[了过着])([\p{IsHan}\p{IsLatin}\d]{7,24}[群帬裠峮羣])(?=[。！？“”])""")
+    private val trailingGroupName = Regex("""(?<=[了过着])([\p{sc=Han}\p{sc=Latin}\d]{7,24}[群帬裠峮羣])(?=[。！？“”])""")
     private val inlineTaggedGroup = Regex(
         """(?<=[我你您他她它]的)([^\s\r\n，,。！？“”「」]{8,36}?[qｑ][uｕ][nｎ])(?=$HAN)""",
         RegexOption.IGNORE_CASE,
     )
     private val pinyinGroupBeforeLocation = Regex(
         """(?<=是)([qｑ][uｕ][nｎ]([^\s\r\n，,。！？“”「」]{8,30}?))""" +
-            """(?=(?:在|从)\p{IsHan}{1,12}?(?:买|购|取|领|捡|拿|带|订)\p{IsHan}{0,6}(?:[，,。！？“”」]|$))""",
+            """(?=(?:在|从)\p{sc=Han}{1,12}?(?:买|购|取|领|捡|拿|带|订)\p{sc=Han}{0,6}(?:[，,。！？“”」]|$))""",
         RegexOption.IGNORE_CASE,
     )
     private val romanDigits = Regex("""[IVX]{2,6}""")
@@ -463,7 +463,7 @@ internal object AiPurifyEdits {
     private val romanGroupDigits = setOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
     private val numericGroupLabel = Regex("""[帬裠峮羣囷麇逡裙](?:[聊撩])?""")
     private val groupBeforeChapterNumber = Regex(
-        """^第(${numericGroupLabel.pattern}([\p{IsHan}0-9０-９]{8,12}?))(?=[$DIGIT]{1,10}[章节卷回][：:])""",
+        """^第(${numericGroupLabel.pattern}([\p{sc=Han}0-9０-９]{8,12}?))(?=[$DIGIT]{1,10}[章节卷回][：:])""",
     )
     private val wholeCodedName = Regex("""(?:[玲灵靈泠凌磷领零][梦夢]|[群帬裠裙囷峮羣]$)""")
     private const val distributorNamePrefix = """[玲灵靈泠凌磷领零]["＂$＄·._!！\[（('#＃\\-]{0,2}"""
@@ -475,7 +475,7 @@ internal object AiPurifyEdits {
         """${distributorStamp.pattern}|(?:[玲灵靈泠凌磷领零][ 　\t]{1,2}|(?i:ling)[ 　\t]{0,2})[梦夢]""",
     )
     private val leadingDistributorStamp = Regex(
-        """^[ 　\t]*(${distributorCodeStamp.pattern}[^\r\n，,。！？“”]{8,30}?)(?=(?:不过|可是|但是|其实|原来|后来)[\p{IsHan}，,])""",
+        """^[ 　\t]*(${distributorCodeStamp.pattern}[^\r\n，,。！？“”]{8,30}?)(?=(?:不过|可是|但是|其实|原来|后来)[\p{sc=Han}，,])""",
     )
     private val leadingGroupNumber = Regex(
         """^[ 　\t]*([麇峮羣囷帬裠][^\s，,。！？“”]{8,12})[ 　\t]+(?=$HAN|[“「『])""",
@@ -507,7 +507,7 @@ internal object AiPurifyEdits {
     private val heldObjectBeforeCode = Regex("""(?:抓紧|握紧|握住|攥紧|拿起|举起|抓起|提起)$""")
     private val heldObjectAfterCode = Regex("""(?:魔杖|扫帚|宝剑|长剑|弓箭|匕首|武器|木剑|法杖)""")
     private val interruptedTimeClause = Regex(
-        """(?<=(?:化缘|赶路|走路|念经|说话|吃饭|出门|施法|施术|打听|听讲|回来|回去|过桥|行礼|读书)的)([^\r\n]{8,35}?)(?=时候[\p{IsHan}，,])""",
+        """(?<=(?:化缘|赶路|走路|念经|说话|吃饭|出门|施法|施术|打听|听讲|回来|回去|过桥|行礼|读书)的)([^\r\n]{8,35}?)(?=时候[\p{sc=Han}，,])""",
     )
     private val codeInsideKnownWord = listOf(
         Regex("""(?<=太)([^\r\n，,。！？“”]{8,34}[麇峮帬裠裙])(?=阳(?:从|打)西边(?:出来|升起))"""),
@@ -536,19 +536,19 @@ internal object AiPurifyEdits {
         Regex("""(?<=到)([^\r\n，,。！？“”]{8,35}?[qｑ][uｕ][nｎ])(?=现在为止[，,。！？])""", RegexOption.IGNORE_CASE),
     )
     private val groupCodeBeforeSpeechPause = Regex(
-        """(?<=\p{IsHan})([峮羣帬裠囷]${bracketedNumeral.pattern}[^\r\n，,。！？“”「」『』…]{7,32})(?=…{1,3}[”」』])""",
+        """(?<=\p{sc=Han})([峮羣帬裠囷]${bracketedNumeral.pattern}[^\r\n，,。！？“”「」『』…]{7,32})(?=…{1,3}[”」』])""",
     )
     private val groupCodeBeforeQuietSpeech = Regex(
         """(?:小声|低声|轻声|轻轻)([^\r\n，,。？；“”「」『』]{8,34}?[逡踆帬裠峮羣囷])""" +
             """(?=(?:嘀咕|咕哝|嘟囔|呢喃|自语))""",
     )
     private val groupCodeBeforeVisitActivity = Regex(
-        """(?<=(?:[我你他她]家|家里|住处))([qｑ][uｕ][nｎ]([\p{IsHan}\dOoＯｏ]{8,12}?))""" +
+        """(?<=(?:[我你他她]家|家里|住处))([qｑ][uｕ][nｎ]([\p{sc=Han}\dOoＯｏ]{8,12}?))""" +
             """(?=(?:补补?课|吃(?:顿|点)饭|喝(?:杯|点)茶|坐坐))""",
         RegexOption.IGNORE_CASE,
     )
     private val groupCodeAfterFinalParticle = Regex(
-        """(?<=[啊呀呢吧啦嘛])(\p{IsHan}[ \t　]+[A-Z][^\r\n，,。！？“”「『]{7,32}[箘逡峮羣帬裠])""" +
+        """(?<=[啊呀呢吧啦嘛])(\p{sc=Han}[ \t　]+[A-Z][^\r\n，,。！？“”「『]{7,32}[箘逡峮羣帬裠])""" +
             """(?=[。！？][”」』]?$)""",
     )
     private val splitPinyinGroupTail = Regex(
@@ -558,7 +558,7 @@ internal object AiPurifyEdits {
     private val splitNumberSyllable = Regex("""(?<![a-z])[a-z]{1,3}[ \t　][a-z]{1,3}(?![a-z])""")
     private val colloquialDegree = Regex("""忒(?:麻烦|费劲|困难|难受|吓人|贵|累|难)""")
     private val codeInsideActorName = Regex(
-        """^\s*\p{IsHan}([^\r\n，,。！？“”]{8,36}?宭)\p{IsHan}""" +
+        """^\s*\p{sc=Han}([^\r\n，,。！？“”]{8,36}?宭)\p{sc=Han}""" +
             """(?=(?:嘟起脸来|抿了抿嘴|撇了撇嘴|摇了摇头|点了点头|叹了口气))""",
     )
     private val groupInsideNegativeAbility = Regex(
@@ -579,7 +579,7 @@ internal object AiPurifyEdits {
         RegexOption.IGNORE_CASE,
     )
     private val searchCodeAfterUncertainty = Regex(
-        """(?<=不解|困惑|疑惑|纳闷)([艘搜嗖][嗦索][^\p{IsHan}\r\n，,。！？]{0,5}[:：][^\r\n，,。！？“”]{8,32}?)(?=[，,])""",
+        """(?<=不解|困惑|疑惑|纳闷)([艘搜嗖][嗦索][^\p{sc=Han}\r\n，,。！？]{0,5}[:：][^\r\n，,。！？“”]{8,32}?)(?=[，,])""",
     )
     private val searchCodeInPoliteProhibition = Regex(
         """勿([蒐搜嗖][索嗦][:：][^\r\n。；“”「」]{9,40}?)(?=要(?:再)?(?:行礼|多礼|拜谢)[，,。！？])""",
@@ -596,7 +596,7 @@ internal object AiPurifyEdits {
     )
     private val publisherCodeBeforeAskedPerson = Regex(
         """(?:找机会|试着|顺便|单独|专门)问((?:${distributorNumberStamp.pattern})[^\r\n，,。！？；“”]{8,33}?)""" +
-            """(?=了\p{IsHan}{2,6}关于)""",
+            """(?=了\p{sc=Han}{2,6}关于)""",
     )
     private val splitDistributorGroup = Regex(
         """[玲灵靈泠凌磷领零][ 　]+[A-ZＡ-Ｚ][梦夢猛孟][ 　]+($HAN{3})(?i:lin[0-9０-９]?g)($HAN{5})""",
@@ -617,14 +617,14 @@ internal object AiPurifyEdits {
     private val chapterReleaseStamp = Regex("""[灵靈][|/^*_]{1,4}[梦夢][\"|/^*_]{1,4}首[!！|/^*_]{1,4}[发發]$""")
     private const val releaseStampSeparator = """[\t 　\[\]{}^|\\_*=#＃@%％+!！.'\x60·/-]"""
     private val decoratedInlinePublisherRelease = Regex(
-        """(?<=\p{IsHan})[灵靈]${releaseStampSeparator}{1,4}[梦夢]${releaseStampSeparator}{1,4}""" +
-            """首${releaseStampSeparator}{1,4}[发發](?=\p{IsHan})""",
+        """(?<=\p{sc=Han})[灵靈]${releaseStampSeparator}{1,4}[梦夢]${releaseStampSeparator}{1,4}""" +
+            """首${releaseStampSeparator}{1,4}[发發](?=\p{sc=Han})""",
     )
-    private val euphemisticThreat = Regex("""找\p{IsHan}{1,5}有点(逝)(?=…|——)""")
+    private val euphemisticThreat = Regex("""找\p{sc=Han}{1,5}有点(逝)(?=…|——)""")
     private val rhymingClosingPronoun = Regex("""拳头(?:就|都)硬了(我)[。！？]$""")
-    private val foodNounBeforeAttribution = Regex("""(?:抢|讨|找|买|拿|偷|留)[吃喝](的的)(?=\p{IsHan}{0,4}(?:大人|孩子|小孩|女孩|男孩|家伙|哥哥|姐姐))""")
+    private val foodNounBeforeAttribution = Regex("""(?:抢|讨|找|买|拿|偷|留)[吃喝](的的)(?=\p{sc=Han}{0,4}(?:大人|孩子|小孩|女孩|男孩|家伙|哥哥|姐姐))""")
     private val comparesHairLength = Regex(
-        """^以([他她])的头发长度[，,][^，,。！？]{1,16}也会(?:扯到|压到)[，,]\p{IsHan}{2,9}(?:及腰|过肩|垂到腰间)的(?:长发|头发)""",
+        """^以([他她])的头发长度[，,][^，,。！？]{1,16}也会(?:扯到|压到)[，,]\p{sc=Han}{2,9}(?:及腰|过肩|垂到腰间)的(?:长发|头发)""",
     )
     private val distributorDigitVariants = "虾斯鳍巴紦鸥鷗笼师伊鸸侕疑霖无無崎易覇"
     private val groupNumberHomophones = "另亦邬私岜事"
@@ -634,7 +634,7 @@ internal object AiPurifyEdits {
         """(?:[这那哪]一?|[一二三四五六七八九两几])(群)(?=(?:人|老头|老人|老者|孩子|小孩|娃娃|少年|少女|青年|男女|学生|客人|朋友|同学|同事|店家|读者|观众|妖怪|妖王|仙人|修士|道士|和尚|僧人|弟子|长老|师父))""",
     )
     private val relativeClausePossessor = Regex(
-        """(?:凝视|盯着|看向|望向|注视|看着|打量)([他她])(?=[零一二两三四五六七八九十数多几0-9０-９]{1,5}年(?:没见|未见|不见)[\p{IsHan}“”「」]{0,16}的(?:老师|师父|师傅|同学|同事|朋友|家人|长辈|姐姐|妹妹|哥哥|弟弟))""",
+        """(?:凝视|盯着|看向|望向|注视|看着|打量)([他她])(?=[零一二两三四五六七八九十数多几0-9０-９]{1,5}年(?:没见|未见|不见)[\p{sc=Han}“”「」]{0,16}的(?:老师|师父|师傅|同学|同事|朋友|家人|长辈|姐姐|妹妹|哥哥|弟弟))""",
     )
     private val inferredRelative = Regex(
         """^\s*(?:那(?:就是|就有|说明|便是)|(?:这么|这样|如此)说来[，,]?)(?:有|是)?(?:个|一[个位])?""" +
@@ -663,19 +663,19 @@ internal object AiPurifyEdits {
     private val interruptedAspect = Regex("""(?:来|说|去|看)(?:[罢壹玖][IVX]{2,8}[、\s]*)?$""")
     private val romanAspectStamp = Regex("""(?<=(?:来|说|去|看))[罢壹玖][IVX]{2,8}[、\s]{1,4}[^。！？“”\n]{6,32}?(?=着[。！？!?])""")
     private val coordinatedSubject = Regex("""^与$HAN{1,7}(?:都|均|俱)""")
-    private val boundedGroupInvite = Regex("""[找搜蒐][^\p{IsHan}\r\n]{0,5}[书書][^\p{IsHan}\r\n]{0,5}[群峮羣][^\p{IsHan}\r\n]{0,5}[:：]""")
+    private val boundedGroupInvite = Regex("""[找搜蒐][^\p{sc=Han}\r\n]{0,5}[书書][^\p{sc=Han}\r\n]{0,5}[群峮羣][^\p{sc=Han}\r\n]{0,5}[:：]""")
     private val nameContinuation = "(?:却是|也是|哪里|闻言|听到|见状|抬手|转身|叹了|瞪大|笑道|开口|看了)"
     private val nameAtStart = Regex("""^([$surnames]$HAN{1,2})(?=$nameContinuation)""")
     private val nameAfterCodePrefix = Regex("""^($HAN)([$surnames]$HAN{1,2})(?=合上|关上|放下|抬手|转身)""")
     private val roomOwner = Regex("""(?:回到|来到|走进|赶到)([$surnames]$HAN{3})(?=的(?:房间|房里|房内|屋里|屋内|住处|洞府))""")
     private val refersBackToRoom = Regex("""(?:从|在|向|去)[他她其]的?(?:房里|房间|房内|屋里|屋内|住处|洞府)""")
-    private val addingContactRepeatedName = Regex("""(?:有|已|刚|要)(添加)(\p{IsHan}{2,4})[，,]\2""")
+    private val addingContactRepeatedName = Regex("""(?:有|已|刚|要)(添加)(\p{sc=Han}{2,4})[，,]\2""")
     private val placeAfterWatermark = Regex("""($HAN{1,5}?[洞山寺观殿阁谷楼])(?=[外内里中前后][，,。！？])""")
     private val personalPronouns = setOf("我", "你", "您", "他", "她", "它")
     private val onlineShoppingPlatform = Regex("""(?:在|从)$HAN{2,8}(上)(?=网购[，,。！？])""")
     private val supernaturalPhotography = Regex("""(念写)(?:了|出)?[一二三四五六七八九十两几0-9]{1,4}张[^。！？]{0,24}照片""")
     private val continuedDiscussion = Regex(
-        """(?:继续|回到|延续)(\p{IsHan}{2,6}?)(?=的(?:谈论|讨论|话题)(?:[呢吧啦呀])?(?:[，,。！？“”」]|$))""",
+        """(?:继续|回到|延续)(\p{sc=Han}{2,6}?)(?=的(?:谈论|讨论|话题)(?:[呢吧啦呀])?(?:[，,。！？“”」]|$))""",
     )
     private val discussionTimeReferences = setOf("刚才", "之前", "先前", "方才")
     private val preservedWording = mapOf(
@@ -686,11 +686,11 @@ internal object AiPurifyEdits {
         ("心肺" to "肺腑") to Regex("""[“「][^”」\n]*(心肺)(?=之言[^”」\n]*[”」])"""),
         ("满" to "蛮") to Regex(
             """[“「『][^”」』\r\n]*?(?<![充装填塞堆坐挤放写盛铺占灌添排])(满)""" +
-                """(?=\p{IsHan}{1,6}的(?:[，,。！？…；][^”」』\r\n]*[”」』]|[”」』]))""",
+                """(?=\p{sc=Han}{1,6}的(?:[，,。！？…；][^”」』\r\n]*[”」』]|[”」』]))""",
         ),
         ("怎" to "这") to Regex("""[“「](?:可|但)?话是(怎)(?=样说[啦嘛呢呀吧][^”」\n]*[”」])"""),
         ("歰" to "涩") to Regex("""[“「][^”」\n]*(歰)(?=情[^”」\n]*[”」])"""),
-        ("走" to "着") to Regex("""带(走)(?=\p{IsHan}{1,8}(?:去到|去了|去往|走向))"""),
+        ("走" to "着") to Regex("""带(走)(?=\p{sc=Han}{1,8}(?:去到|去了|去往|走向))"""),
         ("寄" to "期") to Regex("""未来可(寄)"""),
         ("漏" to "空") to Regex("""钻了?(漏)子"""),
         ("知" to "只") to Regex("""不(知)是[^。！？；\r\n]{1,36}[，,]还是"""),
@@ -701,7 +701,7 @@ internal object AiPurifyEdits {
         ("又" to "又被") to Regex("""(?i)^\s*P[.]?S[：:][^。！？\r\n]{0,48}猫[^。！？\r\n]{0,36}线(又)(?=咬了)"""),
         ("身" to "僧") to Regex("""老(身)(?=有一请|想问|有句话)"""),
         ("心" to "馨") to Regex("""温(心)(?=体贴[^。！？]{0,28}(?:心里暖|温水))"""),
-        ("是" to "这") to Regex("""^(是)(?=让\p{IsHan}{2,6}想到\p{IsHan}{1,4}的那种(?:认真|神情|语气))"""),
+        ("是" to "这") to Regex("""^(是)(?=让\p{sc=Han}{2,6}想到\p{sc=Han}{1,4}的那种(?:认真|神情|语气))"""),
         ("便" to "变") to Regex("""(便)(?=得寸进尺)"""),
         ("对" to "对那") to Regex("""(?:像|如同|等于)(对)(?=面黄肌瘦的人(?:说|讲|强调))"""),
         ("嗑" to "磕") to Regex("""(?:茶碗|茶杯|饭碗|酒杯)(?:往|朝)桌上一(嗑)(?=[，,。！？])"""),
@@ -741,11 +741,11 @@ internal object AiPurifyEdits {
         ("问" to "问说") to Regex("""(?:询|追|反|发|质)(问)(?=[，,:：]\s*[“「『])"""),
         ("问" to "问道") to Regex("""(?:询|追|反|发|质)(问)(?=[，,:：]\s*[“「『])"""),
         ("啊" to "了") to Regex("""(啊)(?=[！!?？…。]*[”」』])"""),
-        ("在" to "") to Regex("""(在)(?=(?:骑|乘|坐|走|跑)[^，,。！？]{1,12}(?:到|进|回)了\p{IsHan}{1,7}后[，,])"""),
+        ("在" to "") to Regex("""(在)(?=(?:骑|乘|坐|走|跑)[^，,。！？]{1,12}(?:到|进|回)了\p{sc=Han}{1,7}后[，,])"""),
         ("说" to "错") to Regex("""就不(说)了(?=[，,；]问题(?:在于|是))"""),
         ("弃" to "夷") to Regex("""鄙(弃)(?=的(?:目光|眼神|神色))"""),
         ("能" to "") to Regex("""(?:意味着|代表|表明)(能)(?=出(?:来|去)就(?:是|不是|算|不算))"""),
-        ("容" to "让") to Regex("""[，,](容)\p{IsHan}{2,5}飞过[，,]在[^。！？]{1,8}经过的刹那"""),
+        ("容" to "让") to Regex("""[，,](容)\p{sc=Han}{2,5}飞过[，,]在[^。！？]{1,8}经过的刹那"""),
         ("得" to "都") to Regex("""大把(得)有(?=[。！？，”」]|$)"""),
         ("能" to "她能") to Regex("""^\s*(能)(?=把握的(?:距离|尺度)[只仅]在)"""),
         ("能" to "他能") to Regex("""^\s*(能)(?=把握的(?:距离|尺度)[只仅]在)"""),
@@ -765,7 +765,7 @@ internal object AiPurifyEdits {
         ),
         ("经" to "经历") to Regex("""(经)(?=九九之难|百般磨难|千辛万苦)"""),
         ("经" to "历") to Regex("""(经)(?=九九之难|百般磨难|千辛万苦)"""),
-        ("的" to "做") to Regex("""或是陪着\p{IsHan}{1,12}(的)(?=(?:政治|外交|礼仪)任务)"""),
+        ("的" to "做") to Regex("""或是陪着\p{sc=Han}{1,12}(的)(?=(?:政治|外交|礼仪)任务)"""),
         ("麻瓜" to "发麻") to Regex("""(?:有些|显得|一脸)(麻瓜)(?=(?:的|地)?(?:挠|抓|望|瞪|摇))"""),
         ("瓜" to "爪") to Regex("""有[点些]麻(瓜)(?=[，,。！？]|$)"""),
         ("正" to "平") to Regex("""(?:抬手|双手|一手|把手)(正)(?=放在)"""),
@@ -787,7 +787,7 @@ internal object AiPurifyEdits {
         ("戴" to "髯") to Regex("""鹤发(戴)(?=须眉)"""),
         ("阿玛" to "亚马") to Regex("""(阿玛)(?=逊(?:上|网购|购物))"""),
         ("即" to "既") to Regex("""[：:][“「](即)(?=是天生地养)"""),
-        ("蛐蛐" to "区区") to Regex("""(蛐蛐)\p{IsHan}{2,5}(?=想(?:看到|知道|偷看).{0,6}纯属想多了)"""),
+        ("蛐蛐" to "区区") to Regex("""(蛐蛐)\p{sc=Han}{2,5}(?=想(?:看到|知道|偷看).{0,6}纯属想多了)"""),
         ("刻印" to "印记") to Regex("""铭刻(刻印)(?=的(?:绷带|阵法|符文))"""),
         ("了" to "吧") to Regex(
             """(?:(?:(?:开始|该)商量下|就不(?:好|行|妥))(?=了(?:[。！？][”」]|[，,][^。！？]{1,16}毕竟))|""" +
@@ -795,7 +795,7 @@ internal object AiPurifyEdits {
         ),
         ("夹心" to "邪神") to Regex("""(夹心)(?=酱飞踢)"""),
         ("似" to "死") to Regex("""安详(似)(?=了(?:[。！？，”」]|$))"""),
-        ("来" to "了") to Regex("""(?:摘|取|拿|放|垂)下(来)(?=(?:\p{IsHan}{0,3}(?:兜帽|围裙|帽子|面纱|手套)|(?:左|右|双)?手)[，,。！？])"""),
+        ("来" to "了") to Regex("""(?:摘|取|拿|放|垂)下(来)(?=(?:\p{sc=Han}{0,3}(?:兜帽|围裙|帽子|面纱|手套)|(?:左|右|双)?手)[，,。！？])"""),
         ("对" to "") to Regex("""(?:就像|好比|犹如|无异于)(对)(?=面黄肌瘦的(?:人|孩子|老人|病人)(?:说|讲|提|劝))"""),
         ("墙" to "窗") to Regex("""透过门(墙)(?=扫了眼|看了眼|瞧了眼|望向)"""),
         ("戴" to "霜") to Regex("""鹤发(戴)(?=须眉)"""),
@@ -846,7 +846,7 @@ internal object AiPurifyEdits {
     private val quantifiedNegation = Regex("""(?:许多|很多|不少)(?=[未没]能(?:付诸|实现|兑现|完成|做到))""")
     private val approximateDuration = Regex("""(?:将[$ENCLOSED]?近|接近|约|近)([$DIGIT]{1,6})(?=年|个月|天|周|小时)""")
     private val interruptedMannerIdiom = Regex("""个天翻[0-9０-９$ENCLOSED]?地覆""")
-    private val embeddedSearchLabel = Regex("""搜[索嗦][＊*>〉<〈]{1,4}[:：](?=\p{IsHan})""")
+    private val embeddedSearchLabel = Regex("""搜[索嗦][＊*>〉<〈]{1,4}[:：](?=\p{sc=Han})""")
 
     fun primary(
         inputs: List<AiPurifyInput>,

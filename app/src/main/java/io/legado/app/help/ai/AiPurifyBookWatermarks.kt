@@ -909,7 +909,7 @@ internal class AiPurifyBookWatermarks private constructor(
             RegexOption.IGNORE_CASE,
         )
         private val remarkedGroupDeclaration = Regex(
-            """(?:来自\p{IsHan}{1,8})?${groupDeclaration.pattern}\s*(?:【群内少广告】|（[发發]文件群）|\([发發]文件群\))""",
+            """(?:来自\p{sc=Han}{1,8})?${groupDeclaration.pattern}\s*(?:【群内少广告】|（[发發]文件群）|\([发發]文件群\))""",
             RegexOption.IGNORE_CASE,
         )
         private val hanDigits = listOf("零〇", "一壹伊", "二贰貳弍佴", "三叁參彡弎", "四肆驷", "五伍", "六陆陸", "七柒", "八捌", "九玖")
@@ -936,31 +936,31 @@ internal class AiPurifyBookWatermarks private constructor(
         private val distributedGroupLabel = Regex("(?:[提搜找][书書]|搜索[qQｑＱ])[裙群羣峮][:：]")
         private val distributedSuffixLabel = Regex("[曉晓搜嗖蒐][朔索嗦][qｑ][uｕ][nｎ][:：]", RegexOption.IGNORE_CASE)
         private val openingGroupLabel = Regex("[转轉][qｑ][uｕ][nｎ][:：]", RegexOption.IGNORE_CASE)
-        private val distributedGroupLabelPrefix = Regex("""^[昭招找提搜樹树書书裙群羣峮:：](?=[\p{IsHan}“「『])""")
+        private val distributedGroupLabelPrefix = Regex("""^[昭招找提搜樹树書书裙群羣峮:：](?=[\p{sc=Han}“「『])""")
         private val distributedPrefixLabel = Regex("[昭招找提搜][樹树書书][裙群羣峮][:：]")
         private val paragraphPrefix = Regex(
             "^(?:" + pinyin.joinToString("|") + "|lin|[0-9０-９①-⑨⑴-⑼⒈-⒐㈠-㈨㊀-㊈" +
                 hanDigits.joinToString("") + alternateHeaderDigits.joinToString("") + paragraphDigitAliases.keys.joinToString("") +
-                "])(?=[\\p{IsHan}“「『〖—…])",
+                "])(?=[\\p{sc=Han}“「『〖—…])",
         )
         private const val groupNumberOrnaments = "々ˇˉˊˋ"
         private const val labelSeparators = """(?:[$groupNumberOrnaments]|[^\p{L}\p{N}\r\n，,。！？；“”「」])"""
         private val freeGroupLabel = Regex("""[月玥越免]$labelSeparators{0,4}[費费]$labelSeparators{0,4}[群羣峮]$labelSeparators{0,4}[:：]""")
         private val dialogueAfterGroupPrefix = Regex("""[ \t　]+[“「『]""")
-        private val quotedGroupPrefix = Regex("""^[“「『]([^“”「」『』，,。！？；\r\n]{9,24}?)[帬裠](?=\p{IsHan})""")
+        private val quotedGroupPrefix = Regex("""^[“「『]([^“”「」『』，,。！？；\r\n]{9,24}?)[帬裠](?=\p{sc=Han})""")
         private const val pinyinGroupMarks = "+☆★【】≈↓↑\u0060№∈±×‖⊙＊_％%≡≠※◆·｜"
         private val exchangeGroupLabel = Regex("""[交焦][流榴][’'｀]{0,2}[「『]?[qｑ][uｕ][nｎ][:：]""", RegexOption.IGNORE_CASE)
         private val searchGroupLabel = Regex("""[sｓ][oｏ][uｕ][sｓ][uｕ][oｏ][:：]""", RegexOption.IGNORE_CASE)
         private val titleGroupLabel = Regex("""[群羣峮裙][_.·-]{0,2}[聊撩][:：]?""")
         private val delimitedTitle = Regex("""《([^《》\r\n]{4,112})》""")
-        private val plainTitle = Regex("""《(\p{IsHan}{4,48})》""")
+        private val plainTitle = Regex("""《(\p{sc=Han}{4,48})》""")
         private val decoratedGroupLabel = Regex(
             """(?:[找搜蒐]$labelSeparators{0,5}[书書]$labelSeparators{0,5}[群羣峮]$labelSeparators{0,5}[:：]|""" +
                 """${titleGroupLabel.pattern}|[羣峮](?=[ 　\t]{1,3}[\p{L}\p{N}])|""" +
                 """[群羣峮宭](?=[①-⑨⑴-⑼⒈-⒐㈠-㈨㊀-㊈]|[IVX]{1,4}(?![A-Za-z]))|""" +
                 """(?<=[①-⑨⑴-⑼⒈-⒐㈠-㈨㊀-㊈])(?:[群羣峮宭]|[帬裠](?=的|$))|""" +
                 """(?<=[0-9０-９])[帬裠]|[麇裙踆]|[帬裠](?=[（(])|""" +
-                """(?<=\p{IsHan})[羣峮宭]|""" +
+                """(?<=\p{sc=Han})[羣峮宭]|""" +
                 """${exchangeGroupLabel.pattern}|""" +
                 """[中仲肿腫]$labelSeparators{0,3}。$labelSeparators{0,2}[zｚ][hｈ][uｕ][aａ][nｎ][qｑ][uｕ][nｎ][:：]|""" +
                 """[中仲肿腫]$labelSeparators{0,3}[转轉]$labelSeparators{0,4}[qｑ][uｕ][nｎ][:：]?|""" +
@@ -1020,32 +1020,32 @@ internal class AiPurifyBookWatermarks private constructor(
         private const val placeNameCandidateLimit = 4096
         private val placeEndings = listOf("学院", "学园", "大学", "研究院", "公会", "商会")
         private val placeNameEnding = Regex(placeEndings.joinToString("|"))
-        private val placeNameTail = Regex("""\p{IsHan}{0,9}?(?:${placeNameEnding.pattern})""")
-        private val inlinePlaceGroupLabel = Regex("""(?<=\p{IsHan})[qｑ][uｕ][nｎ][:：]?""", RegexOption.IGNORE_CASE)
+        private val placeNameTail = Regex("""\p{sc=Han}{0,9}?(?:${placeNameEnding.pattern})""")
+        private val inlinePlaceGroupLabel = Regex("""(?<=\p{sc=Han})[qｑ][uｕ][nｎ][:：]?""", RegexOption.IGNORE_CASE)
         private val bracketedPlaceDigit = Regex("""[（(][零一二三四五六七八九0-9０-９][）)]""")
         private const val termOpenQuotes = "“‘「『"
         private val termIntroductionVerbs = listOf("称作", "称为", "叫作", "叫做", "简称", "俗称", "又称", "名为")
         private val termIntroductions = Regex(
             """(?:赛事|比赛|竞技|项目|法术|魔法|术式|咒语|招式|职业|仪式|药剂|武器|道具|称号|头衔)""" +
                 """[^。！？；;“”‘’「」『』]{0,16}?(?:${termIntroductionVerbs.joinToString("|")})[ 　]*""" +
-                """([“‘「『])([\p{IsHan}]{2,8})([”’」』])""",
+                """([“‘「『])([\p{sc=Han}]{2,8})([”’」』])""",
         )
         private val techniqueIntroductionVerbs = listOf("研发", "发明", "创造", "创制")
         private val inventedTechnique = Regex(
-            """(?:${techniqueIntroductionVerbs.joinToString("|")})(?:出了|了)([\p{IsHan}]{2,4})的(?:魔法|法术|术式)[，,。！？；”」]""",
+            """(?:${techniqueIntroductionVerbs.joinToString("|")})(?:出了|了)([\p{sc=Han}]{2,4})的(?:魔法|法术|术式)[，,。！？；”」]""",
         )
         private val techniqueNouns = listOf("魔法", "法术", "术式")
         private val friendshipCatchphrase = Regex(
-            """[“「『]?(?:好朋友|好友|好兄弟|好姐妹)[，,][ \t　]*(\p{IsHan}{3,8})[。！!?？][”」』]?""",
+            """[“「『]?(?:好朋友|好友|好兄弟|好姐妹)[，,][ \t　]*(\p{sc=Han}{3,8})[。！!?？][”」』]?""",
         )
         private val explainsFriendshipCatchphrase = Regex(
             """(?:朋友|好友|兄弟|姐妹)[^，,。！？]{0,12}[，,][^，,。！？]{0,12}""" +
-                """(?:好到|亲密到)(\p{IsHan}{3,8})的程度""",
+                """(?:好到|亲密到)(\p{sc=Han}{3,8})的程度""",
         )
         private const val shortIdentifierPattern = """(?<![A-Za-z0-9])[A-Z]{2,6}[0-9]{1,2}(?![A-Za-z0-9])"""
         private val shortIdentifier = Regex(shortIdentifierPattern)
         private val narrativeIdentifier = Regex(
-            """($shortIdentifierPattern)([里中内](?=\p{IsHan})|(?:回来|回去|离开|出现|出发|说完)后|""" +
+            """($shortIdentifierPattern)([里中内](?=\p{sc=Han})|(?:回来|回去|离开|出现|出发|说完)后|""" +
                 """的(?:成员|队员|队长|名字|代号)|(?:唯一|唯独)被)""",
         )
 
