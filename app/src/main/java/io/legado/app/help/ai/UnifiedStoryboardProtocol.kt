@@ -21,7 +21,7 @@ internal object UnifiedStoryboardProtocol {
     private val paragraphId = Regex("""P([1-9]\d*)""")
     private val literals = Regex("""⟦/?D[0-9]+⟧|【P[0-9]+】""")
     private val specialVoices = mapOf(
-        "N" to BasicStoryboardProtocol.NARRATOR, "U" to BasicStoryboardProtocol.DEFAULT_SPEAKER,
+        "N" to BasicStoryboardProtocol.NARRATOR, "X" to BasicStoryboardProtocol.NARRATOR, "U" to BasicStoryboardProtocol.DEFAULT_SPEAKER,
         "M" to BasicStoryboardProtocol.MALE_SPEAKER, "F" to BasicStoryboardProtocol.FEMALE_SPEAKER
     )
     private val ageBands = mapOf("c" to "child", "t" to "teen", "y" to "young_adult", "m" to "middle_aged", "o" to "older_adult")
@@ -35,6 +35,7 @@ internal object UnifiedStoryboardProtocol {
         val expressions: Map<Int, Expressive> = emptyMap(),
         val aliases: List<AliasHint> = emptyList(),
         val voiceFacts: List<VoiceStageProtocol.Fact>? = null,
+        val nonverbalUnits: Set<Int> = emptySet(),
     )
 
     data class AliasHint(val speaker: String, val alias: String, val evidence: String)
@@ -52,7 +53,7 @@ internal object UnifiedStoryboardProtocol {
         val expressions = style || emotion || intensity
     }
 
-    /** Match only fully balanced directional nesting; do not guess malformed or symmetric quotes. */
+    /** Match directional nesting, including an unambiguous reversed final delimiter. */
     internal fun nestedQuoteEnds(text: String): Map<Int, Int> {
         val openers = mapOf('“' to '”', '‘' to '’', '「' to '」', '『' to '』')
         data class Frame(val start: Int, val close: Char, var nested: Boolean = false)
@@ -72,6 +73,19 @@ internal object UnifiedStoryboardProtocol {
                 } else {
                     stack.clear()
                 }
+            }
+        }
+        // Some sources type a second opening mark at the end of a spoken sentence.
+        // Recover only a single open outer turn containing closed inner quotes. Never alter offsets.
+        if (stack.size == 2) {
+            val outer = stack.first()
+            val last = stack.last().start
+            val lead = text.take(outer.start).trimEnd().lastOrNull()
+            if (outer.nested && text[outer.start] == text[last] && text[last] in "“「『" &&
+                last == text.indexOfLast { !it.isWhitespace() } && text[last - 1] in "。！？!?…" &&
+                (lead == null || lead == '：' || lead == ':')
+            ) {
+                ends[outer.start] = last
             }
         }
         return ends
@@ -123,8 +137,8 @@ internal object UnifiedStoryboardProtocol {
     fun systemPrompt(base: String, capabilities: List<String>, english: Boolean = false): String = buildString {
         val r = Requirements(capabilities)
         appendLine(base.trim())
-        appendLine(if (r.actor) "A的每个实际发声或直接心声行必须为D编号|声源ID|演员指导；指导4–16汉字或4–40字符的简短英文。N仅两项。T、V每行第三项为相同指导。" else "A每行恰好D编号|声源ID，不生成演员指导。T、V每行仅前两项。")
-        appendLine(if (r.scene) "S为必需分场数组，每行[P编号,共享客观场景背景]，首场不得晚于首个实际发声段，起点递增；只在真实时空或独立事件转场处分场。背景10–30汉字或简短英文。无发声可S []。" else "不需要S场景，不输出S。")
+        appendLine(if (r.actor) "A的每个实际发声或直接心声行必须为D编号|声源ID|演员指导；指导4–16汉字或4–40字符的简短英文。N、X仅两项；X无需演员指导。T、V每行第三项为相同指导。" else "A每行恰好D编号|声源ID，不生成演员指导。T、V每行仅前两项。")
+        appendLine(if (r.scene) "S为必需分场数组，每行[P编号,共享客观场景背景]，首场从P1开始覆盖开头心声和对白，起点递增；只在真实时空或独立事件转场处分场。背景10–30汉字或简短英文。无发声可S []。" else "不需要S场景，不输出S。")
         if (r.expressions) {
             appendLine("E是可选稀疏演绎数组，每行[片段编号,[风格标签],情绪,强度]，片段编号为D编号，或T/V数组中的原始1起始行号如T1。仅明确语气有依据才填写，普通语气省略。不得改变声源。")
             appendLine(if (r.style) "风格为0–4个短标签，每个最多16字符。" else "风格固定[]。")
@@ -132,10 +146,10 @@ internal object UnifiedStoryboardProtocol {
             appendLine(if (r.intensity) "强度是有情绪且有依据时的0到1数值，否则null。" else "强度固定null。")
         } else appendLine("不需要E演绎标签，不输出E。")
         if (english) appendLine("正文是英语：角色正名、别称和临时称谓保留原文语言，不翻译名字；同一人物的全名、姓氏和称号统一，不重复角色。演员指导/场景若需要使用简短英文。")
-        appendLine("严格按下面的分区格式输出；示例的角色与文本不属于本章，不得照抄。R不允许包含N/U/M/F、旁白或默认声这样的特殊声源。")
+        appendLine("严格按下面的分区格式输出；示例的角色与文本不属于本章，不得照抄。R表只收R加数字的编号，N/X/U/M/F只能直接写在A的声源栏，禁止以任何名称登记到R表。")
         appendLine("R [[\"R1\",\"李四\"],[\"R2\",\"临时：店员\"]]")
         appendLine("A")
-        appendLine(if (r.actor) "D1|R1|低声催促\nD2|U|急切回答\nD3|N\nD4|H:R2|暗自疑惑" else "D1|R1\nD2|U\nD3|N\nD4|H:R2")
+        appendLine(if (r.actor) "D1|R1|低声催促\nD2|U|急切回答\nD3|N\nD4|H:R2|暗自疑惑\nD5|X" else "D1|R1\nD2|U\nD3|N\nD4|H:R2\nD5|X")
         if (r.scene) appendLine("S [[\"P1\",\"雨夜客栈，两人等候来客。\"]]")
         appendLine("P [[\"R1\",\"m\",\"y\",\"他抬头\",\"~\"]]")
         appendLine(if (r.actor) "T [[\"R2\",\"我该怎么办？\",\"暗自犹豫\"]]" else "T [[\"R2\",\"我该怎么办？\"]]")
@@ -204,7 +218,7 @@ internal object UnifiedStoryboardProtocol {
             val thought = code.startsWith("H:")
             val id = code.removePrefix("H:")
             val base = roles[id] ?: specialVoices[id]?.let { BasicStoryboardProtocol.Voice(it) } ?: return null
-            if (thought && id == "N") return null
+            if (thought && id in setOf("N", "X")) return null
             return base.copy(thought = thought)
         }
         fun sanitized(instruction: String, text: String) =
@@ -221,7 +235,7 @@ internal object UnifiedStoryboardProtocol {
             val code = fields[1]
             val speaker = voice(code) ?: throw Invalid("未知声源 $code")
             val instruction = fields.getOrNull(2).orEmpty()
-            val actor = if (code == "N" || !req.actor) {
+            val actor = if (code in setOf("N", "X") || !req.actor) {
                 if (instruction.isNotBlank()) warnings++
                 ""
             } else {
@@ -241,7 +255,7 @@ internal object UnifiedStoryboardProtocol {
             val isThought = section == "T"
             for ((index, entry) in optionalArray(section).withIndex()) {
                 val row = entry.strings(if (req.actor) 3 else 2)
-                if (row == null || row[0] == "N" || row[0].startsWith("H:") || row[1].isBlank()) { warnings++; continue }
+                if (row == null || row[0] in setOf("N", "X") || row[0].startsWith("H:") || row[1].isBlank()) { warnings++; continue }
                 val v = voice(row[0])
                 val words = row[1]
                 val matching = paragraphs.flatMap { p ->
@@ -354,6 +368,7 @@ internal object UnifiedStoryboardProtocol {
                 thoughtUnits = additional,
             ),
             ordered.mapIndexed { i, row -> i + 1 to row.instruction }.toMap(), scenes, warnings, expressions, aliases, facts,
+            nonverbalUnits = ordered.mapIndexedNotNull { i, row -> (i + 1).takeIf { row.role == "X" } }.toSet(),
         )
     }
 

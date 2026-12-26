@@ -678,12 +678,18 @@ object AiTtsStoryboardHelper {
         val resolved = attribution.resolve(decoded.reply, bindKnownGuestNames = true)
         val profiles = attribution.resolveProfiles(decoded.reply, resolved, includeGuestProfiles = true)
         val allUnits = assignSceneIds(units + decoded.reply.thoughtUnits, decoded.scenes)
+        val nonverbalUnitIds = decoded.nonverbalUnits.map { allUnits[it - 1].unitId }.toSet()
         val assignments = compactModelUnits(
             resolved, allUnits, capabilities,
             decoded.scenes, knownCharacters, knownCastRoles, profiles,
             actorInstructions = decoded.instructions,
             unifiedExpressions = decoded.expressions,
-        )
+        ).map { assignment ->
+            // Preserve the semantic distinction in the cached assignment while sound effects are unavailable.
+            // Narrator routing preserves exact text and cannot create a casting role.
+            if (assignment.unitId in nonverbalUnitIds) assignment.copy(evidence = "非语言发声")
+            else assignment
+        }
         val links = decoded.aliases.mapNotNull { hint ->
             val nameKey = BookTtsCastingCoordinator.normalizeIdentityName(hint.speaker)
             val aliasKey = BookTtsCastingCoordinator.normalizeIdentityName(hint.alias)
