@@ -744,6 +744,12 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             appCtx.putPrefBoolean(PreferKey.changeSourceSameTypeOnly, value)
         }
 
+    var changeSourceFollowCurrentGroup: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.changeSourceFollowCurrentGroup, false)
+        set(value) {
+            appCtx.putPrefBoolean(PreferKey.changeSourceFollowCurrentGroup, value)
+        }
+
     var changeSourceCheckAuthor: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.changeSourceCheckAuthor)
         set(value) {

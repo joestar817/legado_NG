@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.lifecycleScope
@@ -86,38 +87,6 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
     private var scoreRevision by mutableIntStateOf(0)
     private var currentSourceRevision by mutableIntStateOf(0)
 
-    private val searchFinishCallback: (isEmpty: Boolean) -> Unit = { isEmpty ->
-        if (isEmpty) {
-            val searchGroup = AppConfig.searchGroup
-            val sameTypeOnly = AppConfig.changeSourceSameTypeOnly
-            if (searchGroup.isNotEmpty() && !viewModel.selectedGroupUnavailable) {
-                lifecycleScope.launch {
-                    if (AppConfig.searchGroup != searchGroup ||
-                        AppConfig.changeSourceSameTypeOnly != sameTypeOnly ||
-                        viewModel.selectedGroupUnavailable
-                    ) return@launch
-                    showReadConfirmDialog(
-                        context = requireContext(),
-                        title = "搜索结果为空",
-                        message = "${searchGroup}分组搜索结果为空,是否切换到全部分组",
-                        confirmLabel = getString(R.string.yes),
-                        cancelLabel = getString(R.string.no),
-                        onConfirm = {
-                            if (AppConfig.searchGroup == searchGroup &&
-                                AppConfig.changeSourceSameTypeOnly == sameTypeOnly
-                            ) {
-                                AppConfig.searchGroup = ""
-                                updateGroups()
-                                viewModel.startSearch()
-                            }
-                        },
-                        themeSnapshot = themeSnapshot(),
-                    )
-                }
-            }
-        }
-    }
-
     override fun onStart() {
         super.onStart()
         applyPresentationWindow()
@@ -142,7 +111,17 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
         }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.initData(arguments, callBack?.oldBook, activity is ReadBookActivity)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.initData(arguments, callBack?.oldBook, activity is ReadBookActivity)
+            bindContent(view as ComposeView)
+        }
+    }
+
+    private fun bindContent(view: ComposeView) {
+        bindEmptySearchPrompt(viewModel, ::themeSnapshot) {
+            viewModel.selectGroup("", forceSearch = true)
+            updateGroups()
+        }
         blockSourceDialogs = requireContext().getPrefBoolean(PreferKey.searchBlockSourceDialogs)
         viewModel.setBlockSourceDialogs(blockSourceDialogs)
         progress = ChangeBookSourceProgressUi(
@@ -150,7 +129,7 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
             current = 0,
             total = 0,
         )
-        (view as ComposeView).apply {
+        view.apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -174,7 +153,7 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
                             loadWordCount = AppConfig.changeSourceLoadWordCount,
                             loadInfo = AppConfig.changeSourceLoadInfo,
                             loadToc = AppConfig.changeSourceLoadToc,
-                            selectedGroup = AppConfig.searchGroup,
+                            selectedGroup = viewModel.selectedGroup,
                             groups = groups,
                             sameTypeOnly = AppConfig.changeSourceSameTypeOnly,
                             selectedGroupUnavailable = viewModel.selectedGroupUnavailable,
@@ -200,28 +179,27 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
             }
         }
         initLiveData()
-        viewModel.searchFinishCallback = searchFinishCallback
     }
 
-    override fun onDestroy() {
-        viewModel.searchFinishCallback = null
-        super.onDestroy()
+    override fun onDestroyView() {
+        viewModel.onEmptySearch = null
+        super.onDestroyView()
     }
 
     private fun initLiveData() {
         viewModel.searchStateData.observe(viewLifecycleOwner) {
             searching = it
         }
-        lifecycleScope.launch {
-            lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
-            viewModel.searchDataFlow.conflate().collect {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
+            viewModel.searchDataFlow.collect {
                 searchBooks = it.toList()
                 resultsRevision++
                 delay(1000)
             }
         }
-        lifecycleScope.launch {
-            repeatOnLifecycle(STARTED) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(STARTED) {
                 viewModel.changeSourceProgress
                     .drop(1)
                     .collect { (count, name) ->
@@ -240,7 +218,7 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
                     }
             }
         }
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.bookSourceDao.flowEnabled().conflate().collect {
                 enabledSources = it
                 updateGroups()
@@ -256,6 +234,7 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
 
     private fun toggleSameTypeOnly() {
         AppConfig.changeSourceSameTypeOnly = !AppConfig.changeSourceSameTypeOnly
+        searchBooks = emptyList()
         viewModel.onSearchScopeChanged()
         updateGroups()
     }
@@ -292,9 +271,8 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
     }
 
     private fun selectGroup(group: String) {
-        if (AppConfig.searchGroup == group) return
-        AppConfig.searchGroup = group
-        viewModel.onSearchScopeChanged()
+        if (!viewModel.selectGroup(group)) return
+        searchBooks = emptyList()
         updateGroups()
     }
 
@@ -401,5 +379,31 @@ open class ChangeBookSourceDialog() : BaseComposeDialogFragment() {
     interface CallBack {
         val oldBook: Book?
         fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>)
+    }
+}
+
+/** 整书与单章换源都只允许当前轮次的空结果提示切换范围。 */
+internal fun Fragment.bindEmptySearchPrompt(
+    viewModel: ChangeBookSourceViewModel,
+    themeSnapshot: () -> NgThemeSnapshot? = { null },
+    onSearchAll: () -> Unit,
+) {
+    val scope = viewLifecycleOwner.lifecycleScope
+    viewModel.onEmptySearch = { request ->
+        val group = request.filter.group
+        if (group.isNotEmpty()) {
+            scope.launch {
+                if (!viewModel.isCurrent(request) || viewModel.selectedGroupUnavailable) return@launch
+                showReadConfirmDialog(
+                    context = requireContext(),
+                    title = getString(R.string.change_source_empty_title),
+                    message = getString(R.string.change_source_empty_group, group),
+                    confirmLabel = getString(R.string.yes),
+                    cancelLabel = getString(R.string.no),
+                    onConfirm = { if (viewModel.isCurrent(request)) onSearchAll() },
+                    themeSnapshot = themeSnapshot(),
+                )
+            }
+        }
     }
 }

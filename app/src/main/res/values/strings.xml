@@ -2724,6 +2724,9 @@
     <string name="change_source_same_type_only">Search same-type sources only</string>
     <string name="change_source_same_type_only_summary">Filter sources by the current resource type when searching</string>
     <string name="change_source_search_behavior">Search behavior</string>
+    <string name="change_source_default_group">Default group</string>
+    <string name="change_source_group_remember">Remember last choice</string>
+    <string name="change_source_group_follow">Use current source’s group</string>
     <string name="change_source_result_info">Result information</string>
     <string name="change_source_block_dialogs_summary">Block web and verification dialogs opened by sources</string>
     <string name="change_source_check_author_summary">Match the author to reduce same-title results</string>
@@ -2731,6 +2734,8 @@
     <string name="change_source_info_summary">Load book details and latest chapter information</string>
     <string name="change_source_toc_summary">Load the full catalog and chapter update information</string>
     <string name="change_source_all_groups">All groups</string>
+    <string name="change_source_empty_title">No results</string>
+    <string name="change_source_empty_group">No results in “%1$s”. Search all groups?</string>
     <string name="change_source_no_matching_group_hint">No matching sources in this group. Change the group in More.</string>
     <string name="export_wait">Waiting for export</string>
     <string name="keep_enable">Retain Enabled Status</string>

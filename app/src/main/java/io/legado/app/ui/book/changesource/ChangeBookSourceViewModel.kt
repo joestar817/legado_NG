@@ -26,7 +26,6 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.help.source.SourceInteractionPolicy
 import io.legado.app.model.webBook.WebBook
-import io.legado.app.utils.cnCompare
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.internString
 import io.legado.app.utils.mapParallel
@@ -46,6 +45,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -63,11 +65,15 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     private val threadCount = AppConfig.threadCount
     private var searchPool: ExecutorCoroutineDispatcher? = null
     val searchStateData = MutableLiveData<Boolean>()
-    var searchFinishCallback: ((isEmpty: Boolean) -> Unit)? = null
+    internal var onEmptySearch: ((ChangeSourceRequestGuard.Request) -> Unit)? = null
     var name: String = ""
     var author: String = ""
     private var fromReadBookActivity = false
     private var oldBook: Book? = null
+    private var initialized = false
+    @Volatile
+    var selectedGroup = ""
+        private set
     private var screenKey: String = ""
     private var bookSourceParts = arrayListOf<BookSourcePart>()
     val totalSourceCount: Int
@@ -117,7 +123,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         searchCallback = object : SourceCallback {
 
             override fun upAdapter() {
-                trySend(Unit)
+                trySend(requestGuard.snapshot(currentFilter()))
             }
 
         }
@@ -131,18 +137,22 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         awaitClose {
             searchCallback = null
         }
-    }.map {
-        kotlin.runCatching {
+    }.map { request ->
+        val books = synchronized(searchBooks) { searchBooks.toList() }
+        request to kotlin.runCatching {
             val comparator = if (AppConfig.changeSourceLoadWordCount) {
                 wordCountComparator
             } else {
                 defaultComparator
             }
-            synchronized(searchBooks) { searchBooks.toList() }.sortedWith(comparator)
+            books.sortedWith(comparator)
         }.onFailure {
             AppLog.put("换源排序出错\n${it.localizedMessage}", it)
-        }.getOrElse { synchronized(searchBooks) { searchBooks.toList() } }
-    }.flowOn(IO)
+        }.getOrDefault(books)
+    }.flowOn(IO).conflate()
+        // 排序或界面节流期间也可能切换分组，在主线程消费前最后核对一次。
+        .filter { isCurrent(it.first) }
+        .map { it.second }
 
     override fun onCleared() {
         stopSearch()
@@ -150,7 +160,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
 
     @CallSuper
-    open fun initData(arguments: Bundle?, book: Book?, fromReadBookActivity: Boolean) {
+    open suspend fun initData(arguments: Bundle?, book: Book?, fromReadBookActivity: Boolean) {
+        if (initialized) return
         arguments?.let { bundle ->
             bundle.getString("name")?.let {
                 name = it
@@ -161,6 +172,14 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             this.fromReadBookActivity = fromReadBookActivity
             oldBook = book
         }
+        // 先确定本窗口的范围，再订阅缓存和启动搜索。自动跟随不改写搜索页共用的历史选择。
+        val follow = AppConfig.changeSourceFollowCurrentGroup
+        val origin = book?.origin
+        val source = if (follow && !origin.isNullOrBlank()) {
+            withContext(IO) { appDb.bookSourceDao.getBookSourcePart(origin) }
+        } else null
+        selectedGroup = ChangeSourceFilter.initialGroup(follow, AppConfig.searchGroup, source)
+        initialized = true
     }
 
     private fun initSearchPool() {
@@ -169,7 +188,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     }
 
     private fun currentFilter() = ChangeSourceFilter(
-        currentSourceType, AppConfig.changeSourceSameTypeOnly, AppConfig.searchGroup
+        currentSourceType, AppConfig.changeSourceSameTypeOnly, selectedGroup
     )
 
     fun sourceFilterGroups(sources: List<BookSourcePart>): List<String> {
@@ -177,7 +196,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         updateGroupAvailability(sources, filter)
         return filter.visibleGroupOptions(
             sources.asSequence().filter { it.enabled }.map { it.bookSourceGroup }
-        ).sortedWith { a, b -> a.cnCompare(b) }
+        ).sortedWith(ChangeSourceFilter.groupOrder)
     }
 
     private fun updateGroupAvailability(sources: List<BookSourcePart>, filter: ChangeSourceFilter) {
@@ -200,13 +219,23 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         requestGuard.begin(currentFilter())
     }
 
-    private fun isCurrent(request: ChangeSourceRequestGuard.Request): Boolean =
+    internal fun isCurrent(request: ChangeSourceRequestGuard.Request): Boolean =
         requestGuard.isCurrent(request, currentFilter())
+
+    fun selectGroup(group: String, forceSearch: Boolean = false): Boolean {
+        // 显式点选自动跟随的分组（包括全部分组）也应更新上次选择。
+        AppConfig.searchGroup = group
+        if (selectedGroup == group) return false
+        selectedGroup = group
+        if (forceSearch) startSearch() else onSearchScopeChanged()
+        return true
+    }
 
     fun onSearchScopeChanged() {
         val request = beginRequest()
         synchronized(searchLock) {
             if (isCurrent(request)) {
+                searchBooks.clear()
                 bookSourceParts.clear()
                 _changeSourceProgress.value = 0 to ""
             }
@@ -328,7 +357,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 synchronized(searchLock) {
                     if (isCurrent(request)) {
                         searchStateData.postValue(false)
-                        searchFinishCallback?.invoke(searchBooks.isEmpty())
+                        if (searchBooks.isEmpty()) onEmptySearch?.invoke(request)
                     }
                 }
             }.catch {

@@ -27,7 +27,6 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
-import io.legado.app.ui.book.read.config.showReadConfirmDialog
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.design.theme.NgAppTheme
@@ -82,37 +81,6 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
         dismissAllowingStateLoss()
     }
 
-    private val searchFinishCallback: (isEmpty: Boolean) -> Unit = { isEmpty ->
-        if (isEmpty) {
-            val searchGroup = AppConfig.searchGroup
-            val sameTypeOnly = AppConfig.changeSourceSameTypeOnly
-            if (searchGroup.isNotEmpty() && !viewModel.selectedGroupUnavailable) {
-                lifecycleScope.launch {
-                    if (AppConfig.searchGroup != searchGroup ||
-                        AppConfig.changeSourceSameTypeOnly != sameTypeOnly ||
-                        viewModel.selectedGroupUnavailable
-                    ) return@launch
-                    showReadConfirmDialog(
-                        context = requireContext(),
-                        title = "搜索结果为空",
-                        message = "${searchGroup}分组搜索结果为空,是否切换到全部分组",
-                        confirmLabel = getString(R.string.yes),
-                        cancelLabel = getString(R.string.no),
-                        onConfirm = {
-                            if (AppConfig.searchGroup == searchGroup &&
-                                AppConfig.changeSourceSameTypeOnly == sameTypeOnly
-                            ) {
-                                AppConfig.searchGroup = ""
-                                updateGroups()
-                                viewModel.startSearch()
-                            }
-                        },
-                    )
-                }
-            }
-        }
-    }
-
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
@@ -123,10 +91,20 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        viewModel.initData(arguments, callBack?.oldBook, activity is ReadBookActivity)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.initData(arguments, callBack?.oldBook, activity is ReadBookActivity)
+            bindContent(view as ComposeView)
+        }
+    }
+
+    private fun bindContent(view: ComposeView) {
+        bindEmptySearchPrompt(viewModel) {
+            viewModel.selectGroup("", forceSearch = true)
+            updateGroups()
+        }
         blockSourceDialogs = requireContext().getPrefBoolean(PreferKey.searchBlockSourceDialogs)
         viewModel.setBlockSourceDialogs(blockSourceDialogs)
-        (view as ComposeView).apply {
+        view.apply {
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -152,7 +130,7 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
                             loadWordCount = AppConfig.changeSourceLoadWordCount,
                             loadInfo = AppConfig.changeSourceLoadInfo,
                             loadToc = AppConfig.changeSourceLoadToc,
-                            selectedGroup = AppConfig.searchGroup,
+                            selectedGroup = viewModel.selectedGroup,
                             groups = groups,
                             sameTypeOnly = AppConfig.changeSourceSameTypeOnly,
                             selectedGroupUnavailable = viewModel.selectedGroupUnavailable,
@@ -185,26 +163,25 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
         viewModel.searchStateData.observe(viewLifecycleOwner) {
             searching = it
         }
-        lifecycleScope.launch {
-            lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
-            viewModel.searchDataFlow.conflate().collect {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
+            viewModel.searchDataFlow.collect {
                 searchBooks = it
                 delay(1000)
             }
         }
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.bookSourceDao.flowEnabled().conflate().collect {
                 enabledSources = it
                 updateGroups()
                 viewModel.execute { viewModel.refresh() }
             }
         }
-        viewModel.searchFinishCallback = searchFinishCallback
     }
 
-    override fun onDestroy() {
-        viewModel.searchFinishCallback = null
-        super.onDestroy()
+    override fun onDestroyView() {
+        viewModel.onEmptySearch = null
+        super.onDestroyView()
     }
 
     private fun updateGroups() {
@@ -214,6 +191,7 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
 
     private fun toggleSameTypeOnly() {
         AppConfig.changeSourceSameTypeOnly = !AppConfig.changeSourceSameTypeOnly
+        searchBooks = emptyList()
         viewModel.onSearchScopeChanged()
         updateGroups()
     }
@@ -247,9 +225,8 @@ class ChangeChapterSourceDialog() : BaseComposeDialogFragment() {
     }
 
     private fun selectGroup(group: String) {
-        if (AppConfig.searchGroup == group) return
-        AppConfig.searchGroup = group
-        viewModel.onSearchScopeChanged()
+        if (!viewModel.selectGroup(group)) return
+        searchBooks = emptyList()
         updateGroups()
     }
 

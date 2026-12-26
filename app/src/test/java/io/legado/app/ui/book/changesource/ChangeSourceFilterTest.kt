@@ -2,6 +2,7 @@ package io.legado.app.ui.book.changesource
 
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
+import io.legado.app.data.entities.BookSourcePart
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,6 +13,42 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class ChangeSourceFilterTest {
     private val manga = ChangeSourceFilter(BookSourceType.image, true, "")
+
+    @Test
+    fun rememberModeKeepsTheExistingScopeEvenIfTheSourceOrGroupIsGone() {
+        val current = BookSourcePart(bookSourceGroup = "A")
+        assertEquals("B", ChangeSourceFilter.initialGroup(false, "B", current))
+        assertEquals("", ChangeSourceFilter.initialGroup(false, "", current))
+        assertEquals("搜索失效", ChangeSourceFilter.initialGroup(false, "搜索失效", null))
+    }
+
+    @Test
+    fun followModeUsesOnlyVisibleGroupsOfAnEnabledCurrentSource() {
+        val source = BookSourcePart(bookSourceGroup = "搜索失效； A，WebView; A")
+        assertEquals("A", ChangeSourceFilter.initialGroup(true, "B", source))
+        assertEquals("A", ChangeSourceFilter.initialGroup(true, "搜索失效", source))
+        assertEquals("", ChangeSourceFilter.initialGroup(true, "A", source.copy(enabled = false)))
+        assertEquals("", ChangeSourceFilter.initialGroup(true, "A", null))
+        listOf(null, " ; ，", "校验超时,发现目录失效；搜索正文失效;https://example.test").forEach {
+            assertEquals("", ChangeSourceFilter.initialGroup(true, "A", source.copy(bookSourceGroup = it)))
+        }
+    }
+
+    @Test
+    fun followModePrefersAnExactLastMatchThenMenuOrderRegardlessOfInputOrder() {
+        listOf("B,AB,搜索失效", " AB；搜索失效，B", "B;B;AB").forEach {
+            val source = BookSourcePart(bookSourceGroup = it)
+            assertEquals("B", ChangeSourceFilter.initialGroup(true, "B", source))
+            assertEquals("AB", ChangeSourceFilter.initialGroup(true, "A", source))
+            assertEquals("AB", ChangeSourceFilter.initialGroup(true, "", source))
+        }
+        val menu = manga.visibleGroupOptions(sequenceOf("紫,安,搜索失效"))
+            .sortedWith(ChangeSourceFilter.groupOrder)
+        assertEquals(
+            menu.first(),
+            ChangeSourceFilter.initialGroup(true, "C", BookSourcePart(bookSourceGroup = menu.reversed().joinToString())),
+        )
+    }
 
     @Test
     fun bookMediaFlagsMapToDeclaredSourceTypes() {
