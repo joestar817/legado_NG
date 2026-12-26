@@ -28,9 +28,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -401,12 +398,15 @@ private fun ChangeBookSourceTopBar(
             modifier = Modifier.size(48.dp),
         ) {
             Icon(
-                imageVector = if (searching) Icons.Rounded.Stop else Icons.Rounded.Refresh,
+                painter = painterResource(
+                    if (searching) R.drawable.ic_stop_black_24dp
+                    else R.drawable.ic_refresh_black_24dp
+                ),
                 contentDescription = stringResource(
                     if (searching) R.string.stop else R.string.refresh
                 ),
                 tint = contentColor,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(if (searching) 24.dp else 22.dp),
             )
         }
         ChangeSourceMoreMenu(

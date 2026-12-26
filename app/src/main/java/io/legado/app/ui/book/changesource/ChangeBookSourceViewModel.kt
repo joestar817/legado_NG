@@ -175,11 +175,9 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
     fun sourceFilterGroups(sources: List<BookSourcePart>): List<String> {
         val filter = currentFilter()
         updateGroupAvailability(sources, filter)
-        val groups = sources.asSequence().filter { it.enabled }
-            .flatMap { ChangeSourceFilter.splitGroups(it.bookSourceGroup).asSequence() }
-            .toMutableSet()
-        if (filter.group.isNotBlank()) groups.add(filter.group)
-        return groups.sortedWith { a, b -> a.cnCompare(b) }
+        return filter.visibleGroupOptions(
+            sources.asSequence().filter { it.enabled }.map { it.bookSourceGroup }
+        ).sortedWith { a, b -> a.cnCompare(b) }
     }
 
     private fun updateGroupAvailability(sources: List<BookSourcePart>, filter: ChangeSourceFilter) {

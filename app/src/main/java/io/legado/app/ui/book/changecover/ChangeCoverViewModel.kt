@@ -119,12 +119,9 @@ class ChangeCoverViewModel(application: Application) : BaseViewModel(application
     }
 
     private fun updateGroupsLocked() {
-        val groups = enabledSources.asSequence()
-            .filter { it.enabled }
-            .flatMap { ChangeSourceFilter.splitGroups(it.bookSourceGroup).asSequence() }
-            .toMutableSet()
-        if (filter.group.isNotBlank()) groups.add(filter.group)
-        _groups.value = groups.sortedWith { a, b -> a.cnCompare(b) }
+        _groups.value = filter.visibleGroupOptions(
+            enabledSources.asSequence().filter { it.enabled }.map { it.bookSourceGroup }
+        ).sortedWith { a, b -> a.cnCompare(b) }
     }
 
     fun setSameTypeOnly(value: Boolean) {

@@ -3,6 +3,7 @@ package io.legado.app.ui.book.changesource
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
+import io.legado.app.ui.book.search.SearchGroupVisibility
 
 /** 换源的书源范围；类型和分组始终取交集，不隐式扩大范围。 */
 internal data class ChangeSourceFilter(
@@ -13,6 +14,15 @@ internal data class ChangeSourceFilter(
     fun acceptsSource(type: Int, enabled: Boolean, groups: String?): Boolean =
         enabled && (!sameTypeOnly || type == sourceType) &&
             (group.isBlank() || group in splitGroups(groups))
+
+    /** 只过滤菜单选项，不删除书源分组，也不隐式扩大已经选定的换源范围。 */
+    fun visibleGroupOptions(sourceGroups: Sequence<String?>): List<String> {
+        val groups = sourceGroups
+            .flatMap { splitGroups(it).asSequence() }
+            .toMutableSet()
+        if (group.isNotBlank()) groups.add(group)
+        return SearchGroupVisibility.visibleGroups(groups.toList())
+    }
 
     companion object {
         fun sourceTypeForBook(type: Int, customType: Int? = null): Int {

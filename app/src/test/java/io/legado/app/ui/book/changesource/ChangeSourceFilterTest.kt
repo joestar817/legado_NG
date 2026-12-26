@@ -119,6 +119,32 @@ class ChangeSourceFilterTest {
     }
 
     @Test
+    fun pickerUsesSearchVisibilityAndKeepsOrdinaryGroups() {
+        val sourceGroups = sequenceOf(
+            "小说 书源,发现规则为空,发现目录失效,发现失效,发现正文失效",
+            "漫画 书源;搜索链接规则为空;搜索目录失效;搜索失效;搜索正文失效",
+            "小说 书源；网站失效；WebView；https://api.example.com",
+            "NGJS，已阻止弹窗", null
+        )
+        assertEquals(
+            listOf("小说 书源", "漫画 书源", "NGJS", "已阻止弹窗"),
+            manga.visibleGroupOptions(sourceGroups)
+        )
+    }
+
+    @Test
+    fun hiddenHistoricalGroupIsNotOfferedAndScopeIsNotSilentlyExpanded() {
+        val selected = manga.copy(group = "搜索失效")
+        assertEquals(listOf("漫画"), selected.visibleGroupOptions(sequenceOf("漫画,搜索失效")))
+        assertTrue(selected.acceptsSource(BookSourceType.image, true, "漫画,搜索失效"))
+        assertFalse(selected.acceptsSource(BookSourceType.image, true, "漫画"))
+        assertEquals(
+            listOf("漫画", "旧自定义分组"),
+            manga.copy(group = "旧自定义分组").visibleGroupOptions(sequenceOf("漫画"))
+        )
+    }
+
+    @Test
     fun stoppingInvalidatesCachedAndNetworkCallbacksFromSameScope() {
         val guard = ChangeSourceRequestGuard()
         val initialCache = guard.snapshot(manga)
