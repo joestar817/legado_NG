@@ -466,7 +466,16 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                             characters = characters
                         )
                     }
-                    BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, prepared)
+                    try {
+                        BookTtsCastingCoordinator.assignMissingRolesForPlayback(
+                            workKey, prepared, retryFailed = forceRegenerate
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // 有效的分镜仍然可以查看，避免把选音失败当作生成失败而反复重做整章。
+                        toastOnUi("分镜已生成，自动选音失败\n${e.localizedMessage}")
+                    }
                     prepared to characters
                 }
             }
@@ -480,7 +489,10 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
                         }
                     }
                 }
-                .onFailure { renderEmpty("AI 分镜生成失败：${it.localizedMessage ?: "未知错误"}") }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    renderEmpty("AI 分镜生成失败：${it.localizedMessage ?: "未知错误"}")
+                }
             storyboardJob = null
         }
     }

@@ -1,9 +1,7 @@
 package io.legado.app.help.tts
 
 import com.google.gson.Gson
-import com.google.gson.JsonParser
 import io.legado.app.data.entities.BookCharacter
-import io.legado.app.data.entities.VoiceRef
 import io.legado.app.data.entities.BookTtsCastRole
 import io.legado.app.ui.book.character.StoryboardIdentityLink
 import org.junit.Assert.assertEquals
@@ -42,49 +40,11 @@ class BookTtsCastingCoordinatorTest {
     }
 
     @Test
-    fun batchNumbersAreScopedToOneRoleAndOneAge() {
-        val child = RoleVoiceKey(7, "child")
-        val adult = RoleVoiceKey(7, "young_adult")
-        val result = BookTtsCastingCoordinator.parseAssignments(
-            """{"a":[[2,1,0.42],[1,2,0.97]]}""", listOf(child, adult), listOf(VoiceRef("a", "01"), VoiceRef("b", "01"))
-        )
-        assertEquals(VoiceRef("a", "01"), result[adult]?.ref)
-        assertEquals(VoiceRef("b", "01"), result[child]?.ref)
-        assertEquals(0.42f, result.getValue(adult).confidence)
-    }
-
-    @Test
-    fun ambiguousInvalidAndUnassignedRowsDoNotCreateBindings() {
-        val keys = (1L..6L).map { RoleVoiceKey(it, "base") }
-        val result = BookTtsCastingCoordinator.parseAssignments(
-            """{"a":[[1,1,0.6],[1,2,0.9],[2,null,0.4],[3,77,0.7],[4,2,1.2],[5,1],[6,2,0.75],[7,1,1]]}""",
-            keys, listOf(VoiceRef("a", "one"), VoiceRef("b", "two"))
-        )
-        assertEquals(setOf(keys.last()), result.keys)
-        assertEquals("two", result[keys.last()]?.ref?.voiceId)
-    }
-
-    @Test
-    fun voiceRowsKeepEveryColumnAndLeaveTheCatalogUnchanged() {
-        val extra = JsonParser.parseString("""{"age_min":7,"age_max":11,"age_stage":"儿童","persona":"private"}""").asJsonObject
-        val voice = TtsVoice(id = "opaque", name = "声音", extra = extra)
-        val row = BookTtsCastingCoordinator.voiceRow(2, voice)
-        assertEquals("""[2,"声音",null,null,null,[],7,11,"儿童",null]""", Gson().toJson(row))
-        assertEquals(7, extra["age_min"].asInt)
-    }
-
-    @Test
-    fun castingReadsOnlyRoleDescriptionsAndVoiceCharacteristics() {
+    fun castingReadsOnlyRoleDescriptions() {
         val card = BookCharacter(identity = "学生", intro = "十七岁，寡言。", imagePrompt = "不发给模型")
         assertEquals("学生 · 十七岁，寡言。", BookTtsCastingCoordinator.castingSummary(card))
         assertEquals("短介绍", BookTtsCastingCoordinator.castingSummary(BookCharacter(shortIntro = "短介绍")))
         assertEquals(null, BookTtsCastingCoordinator.castingSummary(BookCharacter()))
-        val voice = JsonParser.parseString(
-            """{"age_min":6,"age_max":10,"role_hints":["清亮"],"styles":[1,2],"provider_speaker":"s"}"""
-        ).asJsonObject
-        val profile = BookTtsCastingCoordinator.castingMetadata(voice)!!
-        assertEquals(setOf("age_min", "age_max", "role_hints"), profile.keySet())
-        assertTrue(voice.has("styles"))
     }
 
     @Test

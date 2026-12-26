@@ -215,12 +215,14 @@ class HttpReadAloudService : BaseReadAloudService(),
                 AppConfig.readAloudMultiRole -> BaseReadAloudService.PREPARATION_STORYBOARD
                 else -> BaseReadAloudService.PREPARATION_NONE
             }
+            val retryCasting = preparationFailed
+            preparationFailed = false
             updatePreparationStage(preparationStage)
             super.play()
             if (preparationStage != BaseReadAloudService.PREPARATION_NONE) {
                 postEvent(EventBus.ALOUD_STATE, Status.LOADING)
             }
-            downloadAndPlayAudios(prefetchedPlan)
+            downloadAndPlayAudios(prefetchedPlan, retryCasting)
         }
     }
 
@@ -252,6 +254,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun tryReusePreparedPlayback(play: Boolean, forceRebuild: Boolean): Boolean {
+        if (preparationFailed) return false
         if (playlistReadByPage != readAloudByPage ||
             (playlistChapterIndex == ReadBook.durChapterIndex && playlistParagraphs != contentList)
         ) {
@@ -487,7 +490,8 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun downloadAndPlayAudios(
-        prefetchedPlan: NextChapterPlaybackPlan? = takeNextChapterPlaybackPlan()
+        prefetchedPlan: NextChapterPlaybackPlan? = takeNextChapterPlaybackPlan(),
+        retryCasting: Boolean = false,
     ) {
         clearSeamlessChapterQueue()
         val seamlessHandoff = prefetchedPlan?.hasPlayablePrefix() == true
@@ -534,6 +538,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         }
                     }
                 } catch (error: Throwable) {
+                    if (error is CancellationException) throw error
                     currentCoroutineContext().ensureActive()
                     playlistProductionState.cancel(productionToken)
                     AppLog.put(
@@ -541,7 +546,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         error,
                         true
                     )
-                    pauseReadAloud()
+                    pauseAfterPreparationFailure(productionToken)
                     return@execute
                 }
                 // 预取音频仍按当前原文和实际绑定验证，防止旧路由穿过手选或分镜重建。
@@ -658,6 +663,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         engineV2 = engineV2,
                         items = currentSpeakItems.drop(cachedPrefix.size),
                         hasAudio = cachedPlayable,
+                        retryCasting = retryCasting,
                         head = head,
                         router = currentRouter,
                         routeWarningTracker = routeWarningTracker
@@ -703,17 +709,31 @@ class HttpReadAloudService : BaseReadAloudService(),
                     playlistProductionState.cancel(productionToken)
                     currentNextAudioPreloadJob?.cancel()
                     if (e !is CancellationException) {
-                        AppLog.put("朗读音频合成失败\n${e.localizedMessage}", e, true)
-                        pauseReadAloud()
+                        val step = if (e is CastingError) "自动选音" else "朗读音频合成"
+                        AppLog.put("${step}失败\n${e.localizedMessage}", e, true)
+                        pauseAfterPreparationFailure(productionToken)
                     }
                     return@execute
                 }
         }.onError {
-            if (!ownsPlaybackState() || !playlistProductionState.isCurrent(productionToken)) return@onError
+            if (it is CancellationException || !ownsPlaybackState() ||
+                !playlistProductionState.isCurrent(productionToken)
+            ) return@onError
             playlistProductionState.cancel(productionToken)
             AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
-            pauseReadAloud()
+            pauseAfterPreparationFailure(productionToken)
         }
+    }
+
+    private class CastingError(cause: Throwable) : Exception(cause.localizedMessage, cause)
+
+    private fun pauseAfterPreparationFailure(token: Long) = runOnPlayerThread {
+        if (!ownsPlaybackState() || !playlistProductionState.isCurrent(token)) return@runOnPlayerThread
+        preparationFailed = true
+        cancelBackgroundStoryboardPreload()
+        cancelNextStoryboardPreload()
+        nextAudioPreloadJob?.cancel()
+        pauseReadAloud()
     }
 
     private suspend fun preDownloadAudios(
@@ -1037,6 +1057,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         engineV2: TtsEngineSetting,
         items: List<SpeakItem>,
         hasAudio: Boolean,
+        retryCasting: Boolean,
         head: OfflineHead?,
         router: ReadAloudTtsRouter?,
         routeWarningTracker: RouteWarningTracker,
@@ -1062,7 +1083,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         val casting = async(IO) {
             runCatching {
                 BookTtsCastingCoordinator.assignMissingVoices(
-                    workKey, items.asSequence().mapNotNull { it.segment }
+                    workKey, items.asSequence().mapNotNull { it.segment }, retryFailed = retryCasting
                 ) {
                     if (waitingForFirst && !pause) {
                         updatePreparationStage(BaseReadAloudService.PREPARATION_CASTING)
@@ -1073,7 +1094,10 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
         }
         prepare(items.take(firstMissing), router)
-        val refreshed = casting.await().getOrThrow()
+        val refreshed = casting.await().getOrElse {
+            if (it is CancellationException) throw it
+            throw CastingError(it)
+        }
         ensureActive()
         if (!playlistProductionState.isCurrent(routeWarningTracker.productionToken)) return@coroutineScope
         if (waitingForFirst && !pause) updatePreparationStage(BaseReadAloudService.PREPARATION_AUDIO)
@@ -1401,7 +1425,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             for (chapterIndex in firstChapterIndex..maxChapterIndex) {
                 currentCoroutineContext().ensureActive()
                 if (ReadBook.book?.bookUrl != sourceTarget.bookUrl) break
-                preGenerateAiStoryboard(sourceTarget.copy(chapterIndex = chapterIndex))
+                preGenerateAiStoryboard(sourceTarget.copy(chapterIndex = chapterIndex)) ?: break
             }
         }
         backgroundStoryboardPreload = BackgroundStoryboardPreload(sourceTarget, maxChapterIndex, task)
@@ -1416,6 +1440,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             .takeIf { it.isNotBlank() } ?: return null
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
         val characters = appDb.bookCharacterDao.getCharacters(workKey)
+        var step = "分镜"
         return runCatching {
             AiTtsStoryboardHelper.getOrGenerate(
                 book = book,
@@ -1425,11 +1450,12 @@ class HttpReadAloudService : BaseReadAloudService(),
                 characters = characters
             ).also { storyboard ->
                 currentCoroutineContext().ensureActive()
+                step = "选音"
                 BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, storyboard)
             }
         }.onFailure {
             if (it is CancellationException) throw it
-            AppLog.put("AI听书分镜预处理失败，章节 ${target.chapterIndex}\n${it.localizedMessage}", it)
+            AppLog.put("AI听书${step}预处理失败，章节 ${target.chapterIndex}\n${it.localizedMessage}", it)
         }.getOrNull()
     }
 
@@ -1726,6 +1752,11 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun resumeReadAloudOnPlayerThread() {
+        // 失败时队列可能仅有开头几句；继续播放要重建未完成的部分，不能在前缀结束时误跳下一章。
+        if (preparationFailed) {
+            play()
+            return
+        }
         if (!pageChanged && exoPlayer.mediaItemCount == 0 && downloadTask?.isActive == true &&
             playlistChapterIndex == ReadBook.durChapterIndex && speakItems.isNotEmpty()) {
             // A paused opening prefix is still being prepared. Do not discard/restart that producer.
@@ -1838,6 +1869,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         playIndexJob?.cancel()
         downloadTask?.cancel()
         exoPlayer.stop()
+        // 失败暂停期间的设置变更只撤销旧队列，下一次用户播放才重新准备。
+        if (preparationFailed) return
         if (!pause) {
             postEvent(EventBus.ALOUD_STATE, Status.LOADING)
         }
@@ -1895,7 +1928,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
-        if (!ownsPlaybackState() || isPreparingReadAloud || playbackState != exoPlayer.playbackState) return
+        if (!ownsPlaybackState() || preparationFailed || isPreparingReadAloud || playbackState != exoPlayer.playbackState) return
         when (playbackState) {
             Player.STATE_IDLE -> {
                 // 空闲

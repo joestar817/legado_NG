@@ -130,6 +130,9 @@ abstract class BaseReadAloudService : BaseService(),
 
         fun isPreparing(): Boolean = isRun && preparationStage != PREPARATION_NONE
 
+        // 保留原 PAUSE 事件供阅读页和迷你播放器使用，完整播放器还需区分失败和普通暂停。
+        fun isPausedAfterFailure(): Boolean = pause && playbackStateOwner?.preparationFailed == true
+
         fun preparationMessage(): String = when (preparationStage) {
             PREPARATION_STORYBOARD -> "正在生成分镜…"
             PREPARATION_CASTING -> "正在分配发音人…"
@@ -145,6 +148,8 @@ abstract class BaseReadAloudService : BaseService(),
         private const val TAG = "BaseReadAloudService"
 
     }
+
+    protected var preparationFailed = false
 
     private val useWakeLock = appCtx.getPrefBoolean(PreferKey.readAloudWakeLock, false)
     private val wakeLock by lazy {
