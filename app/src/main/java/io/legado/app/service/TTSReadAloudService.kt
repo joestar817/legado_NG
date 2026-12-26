@@ -12,6 +12,8 @@ import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.MediaHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
+import io.legado.app.help.tts.ReadAloudCursor
+import io.legado.app.help.tts.readAloudCharacter
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineType
 import io.legado.app.model.ReadAloud
@@ -280,7 +282,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                         pageIndex++
                         moveReadAloudPage(true)
                     }
-                    upTtsProgress(readAloudNumber + 1)
+                    upTtsProgress(readAloudNumber + 1, ReadAloudCursor(readAloudNumber))
                 }
             }
         }
@@ -305,16 +307,21 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 val msg =
                     "onRangeStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId start:$start end:$end frame:$frame"
                 LogUtils.d(TAG, msg)
+                // 回调起点相对本次发音文本；续读保持在当前字首。
+                val original = contentList.getOrNull(nowSpeak) ?: return@withCurrentUtterance
+                val subtitle = readAloudCharacter(
+                    original, paragraphStartPos + start, readAloudNumber - paragraphStartPos,
+                )
                 textChapter?.let {
                     if (pageIndex + 1 < readAloudPageCount(it)
                         && readAloudNumber + start > readAloudPageStart(it, pageIndex + 1)
                     ) {
                         pageIndex++
                         moveReadAloudPage(true)
-                        upTtsProgress(readAloudNumber + start)
+                        upTtsProgress(readAloudNumber + start, subtitle)
                     }
-                    else if (needsLayoutProgress) upTtsProgress(readAloudNumber + start)
-                    else publishSubtitleProgress(readAloudNumber + start)
+                    else if (needsLayoutProgress) upTtsProgress(readAloudNumber + start, subtitle)
+                    else publishSubtitleProgress(subtitle)
                 }
             }
         }

@@ -1,6 +1,8 @@
 package io.legado.app.help.config
 
+import androidx.core.content.edit
 import io.legado.app.constant.PreferKey
+import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
 import splitties.init.appCtx
@@ -9,18 +11,25 @@ internal enum class ReadAloudPlayerBackground {
     SOFT_LIGHT, COVER_FILL, MOTION,
 }
 
+data class ReadAloudDialogueSettings(
+    val separateSides: Boolean = true,
+    val reveal: Boolean = false,
+    val avatarSize: Int = 40,
+    val fontSize: Int = 17,
+    val transparency: Int = 80,
+)
+
 data class ReadAloudPlayerDisplaySettings(
     val showPageIndicator: Boolean = true,
     val showCover: Boolean = true,
     val showBookName: Boolean = true,
     val showSubtitle: Boolean = true,
-    val immersive: Boolean = false,
-    val immersiveSubtitle: Boolean = true,
+    val autoHideControls: Boolean = false,
+    val simpleSubtitle: Boolean = false,
     val softLight: Boolean = true,
     val liquidDrawer: Boolean = true,
+    val dialogue: ReadAloudDialogueSettings? = null,
 ) {
-    val activeSubtitle: Boolean get() = if (immersive) immersiveSubtitle else showSubtitle
-
     internal fun background(motionEnabled: Boolean): ReadAloudPlayerBackground = when {
         motionEnabled -> ReadAloudPlayerBackground.MOTION
         softLight -> ReadAloudPlayerBackground.SOFT_LIGHT
@@ -30,13 +39,36 @@ data class ReadAloudPlayerDisplaySettings(
 
 object ReadAloudPlayerDisplayConfig {
 
-    var immersive: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerImmersive, false)
-        set(value) = appCtx.putPrefBoolean(PreferKey.readAloudPlayerImmersive, value)
+    internal fun saveDialogue(settings: ReadAloudDialogueSettings) {
+        appCtx.defaultSharedPreferences.edit {
+            putBoolean(PreferKey.readAloudDialogueSides, settings.separateSides)
+            putBoolean(PreferKey.readAloudDialogueReveal, settings.reveal)
+            putInt(PreferKey.readAloudDialogueAvatar, settings.avatarSize)
+            putInt(PreferKey.readAloudDialogueFont, settings.fontSize)
+            putInt(PreferKey.readAloudDialogueTransparency, settings.transparency)
+        }
+    }
 
-    var immersiveSubtitle: Boolean
-        get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerImmersiveSubtitle, true)
-        set(value) = appCtx.putPrefBoolean(PreferKey.readAloudPlayerImmersiveSubtitle, value)
+    private fun dialogueSettings(): ReadAloudDialogueSettings? {
+        if (!AppConfig.readAloudMultiRole) return null
+        val prefs = appCtx.defaultSharedPreferences
+        val defaults = ReadAloudDialogueSettings()
+        return ReadAloudDialogueSettings(
+            separateSides = prefs.getBoolean(PreferKey.readAloudDialogueSides, defaults.separateSides),
+            reveal = prefs.getBoolean(PreferKey.readAloudDialogueReveal, defaults.reveal),
+            avatarSize = prefs.getInt(PreferKey.readAloudDialogueAvatar, defaults.avatarSize).coerceIn(32, 52),
+            fontSize = prefs.getInt(PreferKey.readAloudDialogueFont, defaults.fontSize).coerceIn(14, 23),
+            transparency = prefs.getInt(PreferKey.readAloudDialogueTransparency, defaults.transparency).coerceIn(0, 100),
+        )
+    }
+
+    var autoHideControls: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerAutoHideControls, false)
+        set(value) = appCtx.putPrefBoolean(PreferKey.readAloudPlayerAutoHideControls, value)
+
+    var simpleSubtitle: Boolean
+        get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerSimpleSubtitle, false)
+        set(value) = appCtx.putPrefBoolean(PreferKey.readAloudPlayerSimpleSubtitle, value)
 
     var softLight: Boolean
         get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerSoftLight, true)
@@ -70,10 +102,11 @@ object ReadAloudPlayerDisplayConfig {
         get() = appCtx.getPrefBoolean(PreferKey.readAloudPlayerShowSubtitle, true)
         set(value) = appCtx.putPrefBoolean(PreferKey.readAloudPlayerShowSubtitle, value)
 
-    // 录制有声书沿用共享显示开关，独立的播放器样式只供文字朗读使用。
+    // 录制有声书只使用 current() 的共享显示开关。
     fun forReadAloud() = current().copy(
-        immersive = immersive,
-        immersiveSubtitle = immersiveSubtitle,
+        autoHideControls = autoHideControls,
+        simpleSubtitle = simpleSubtitle,
+        dialogue = dialogueSettings(),
         softLight = softLight,
         liquidDrawer = liquidDrawer,
     )

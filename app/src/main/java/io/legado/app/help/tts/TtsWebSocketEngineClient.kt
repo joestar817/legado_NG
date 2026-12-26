@@ -63,7 +63,8 @@ internal data class TtsWebSocketTextResult(
 )
 
 internal class TtsWebSocketProtocol(
-    private val config: TtsWebSocketConfig
+    private val config: TtsWebSocketConfig,
+    private val marks: TtsSpeechMarks? = null
 ) {
 
     fun openMessages(): List<String> = config.openMessages
@@ -75,6 +76,7 @@ internal class TtsWebSocketProtocol(
     fun onText(message: String): TtsWebSocketTextResult {
         val root = runCatching { JsonParser.parseString(message) }.getOrNull()
             ?: return TtsWebSocketTextResult()
+        marks?.accept(root)
         val sendMessages = mutableListOf<String>()
         val audioChunks = mutableListOf<ByteArray>()
         var finished = false
@@ -119,7 +121,8 @@ internal object TtsWebSocketEngineClient {
     suspend fun execute(
         engine: TtsEngineSetting,
         request: TtsScriptEngineClient.TtsScriptRequest,
-        coroutineContext: CoroutineContext
+        coroutineContext: CoroutineContext,
+        marks: TtsSpeechMarks? = null
     ): Response = withContext(coroutineContext) {
         ConcurrentRateLimiter(engine).getConcurrentRecord()
         val config = request.webSocketConfig
@@ -137,6 +140,7 @@ internal object TtsWebSocketEngineClient {
                     request = request,
                     config = config,
                     httpRequest = httpRequest,
+                    marks = marks,
                     onAudio = input::offer,
                     onWebSocket = webSocketRef::set
                 )
@@ -169,10 +173,11 @@ internal object TtsWebSocketEngineClient {
         request: TtsScriptEngineClient.TtsScriptRequest,
         config: TtsWebSocketConfig,
         httpRequest: Request,
+        marks: TtsSpeechMarks?,
         onAudio: (ByteArray) -> Unit,
         onWebSocket: (WebSocket) -> Unit = {}
     ) {
-        val protocol = TtsWebSocketProtocol(config)
+        val protocol = TtsWebSocketProtocol(config, marks)
         val client = createWebSocketClient(okHttpClient, config.connectTimeoutSeconds)
         val events = Channel<WebSocketEvent>(Channel.UNLIMITED)
         val listener = object : WebSocketListener() {

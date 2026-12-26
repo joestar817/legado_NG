@@ -274,13 +274,13 @@ fun NgBottomDrawerSurface(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val owner = LocalContext.current.findActivity() as? NgWindowDrawerOwner
-    val liquid = owner?.windowLiquidDrawer == true
+    val baseSnapshot = owner?.windowDrawerTheme ?: NgTheme.snapshot
+    val liquid = owner?.windowLiquidDrawer == true && !baseSnapshot.isEInk
     val profile = when {
         liquid -> liquidDrawerProfile
         owner != null -> null
         else -> themeProfile
     }
-    val baseSnapshot = owner?.windowDrawerTheme ?: NgTheme.snapshot
     val cardStyle = if (owner != null) NgDrawerContentCardStyle.ADAPTIVE else contentCardStyle
     val backgroundColor = remember(profile, baseSnapshot.isDark, baseSnapshot.isEInk) {
         profile?.takeIf { !baseSnapshot.isEInk && it.source == "custom_color" }
@@ -295,7 +295,8 @@ fun NgBottomDrawerSurface(
     } else {
         RoundedCornerShape(radius)
     }
-    val semanticSnapshot = remember(
+    // 听书窗口已经按实际玻璃明暗配好字色和选中项，不再按不透明卡片重复推导。
+    val semanticSnapshot = if (liquid) baseSnapshot else remember(
         baseSnapshot,
         normalized.primaryStrengthPercent,
         cardStyle,
@@ -326,20 +327,29 @@ fun NgBottomDrawerSurface(
         hasBackgroundImage = imageReady.value,
     ) {
         val nestedScrollInteropConnection = rememberNestedScrollInteropConnection()
+        val baseStyle = customGlassStyle ?: NgDrawerDefaults.style(normalized)
+        val style = if (liquid) remember(baseSnapshot, baseStyle) {
+            NgListeningDrawerGlass.style(baseSnapshot, baseStyle)
+        } else baseStyle
         NgDrawerBackgroundSurface(
             modifier = modifier
                 .padding(horizontal = normalized.horizontalMarginDp.dp)
                 .nestedScroll(nestedScrollInteropConnection),
             shape = shape,
             liquidCornerRadius = radius,
-            style = customGlassStyle ?: NgDrawerDefaults.style(normalized),
+            style = style,
+            liquidSpecOverride = if (liquid) NgListeningDrawerGlass.spec(baseSnapshot.isDark) else null,
             profile = profile,
             imageSource = imageSource,
             onImageReadyChanged = { imageReady.value = it },
             contentPadding = contentPadding,
         ) {
-            val cardAlpha = if (liquid) 0.52f else LocalNgDrawerContentCardAlpha.current
-            CompositionLocalProvider(LocalNgDrawerContentCardAlpha provides cardAlpha) {
+            val cardAlpha = if (liquid) NgListeningDrawerGlass.cardAlpha(baseSnapshot.isDark)
+                else LocalNgDrawerContentCardAlpha.current
+            CompositionLocalProvider(
+                LocalNgListeningDrawerGlass provides liquid,
+                LocalNgDrawerContentCardAlpha provides cardAlpha,
+            ) {
                 content()
             }
         }
@@ -475,6 +485,7 @@ private fun NgDrawerBackgroundSurface(
     role: NgMaterialRole = NgMaterialRole.SOFT_SURFACE,
     materialViewport: NgGlassMaterialViewport? = null,
     liquidCornerRadius: Dp = NgTheme.shapes.dialogDp.dp,
+    liquidSpecOverride: NgLiquidGlassSpec? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -500,6 +511,7 @@ private fun NgDrawerBackgroundSurface(
         contentPadding = contentPadding,
         liquidBackdrop = if (dialogBackdrop == null) currentNgLiquidGlassBackdrop() else null,
         viewBackdropSource = dialogBackdrop,
+        liquidSpecOverride = liquidSpecOverride,
         surfaceDecoration = imageSource?.let { source ->
             {
                 NgDrawerBackdrop(

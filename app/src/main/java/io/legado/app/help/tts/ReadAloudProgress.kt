@@ -1,7 +1,27 @@
 package io.legado.app.help.tts
 
-/** Fine subtitle-only cursor; not used for page navigation or persistence. */
-data class ReadAloudSubtitleProgress(val bookUrl: String, val chapterIndex: Int, val chapterPosition: Int)
+/** 章节原文坐标。查行、选句和续读用 start，只有染色用 endExclusive。空范围表示尚未发音。 */
+data class ReadAloudCursor(
+    val start: Int,
+    val endExclusive: Int = start,
+    val transitionMs: Int = 100,
+)
+
+data class ReadAloudSubtitleProgress(val bookUrl: String, val chapterIndex: Int, val cursor: ReadAloudCursor)
+
+internal fun String.readAloudCharStart(offset: Int): Int {
+    val index = offset.coerceIn(0, length)
+    return if (index in 1 until length && this[index].isLowSurrogate() && this[index - 1].isHighSurrogate()) {
+        index - 1
+    } else index
+}
+
+internal fun readAloudCharacter(text: String, offset: Int, base: Int, transitionMs: Int = 100): ReadAloudCursor {
+    val index = text.readAloudCharStart(offset)
+    val start = base + index
+    if (index == text.length) return ReadAloudCursor(start)
+    return ReadAloudCursor(start, start + Character.charCount(text.codePointAt(index)), transitionMs)
+}
 
 internal fun estimateReadAloudSpeechOffset(textLength: Int, positionMs: Long, durationMs: Long): Int {
     if (textLength <= 0 || durationMs <= 0L) return 0
@@ -56,10 +76,10 @@ internal fun parseReadAloudMediaItemIdentity(mediaId: String): ReadAloudMediaIte
     }
 }
 
-internal fun shouldHandleReadAloudProgress(
+internal fun <T> shouldHandleReadAloudProgress(
     paragraphSeeking: Boolean,
-    lastProgress: Int,
-    progress: Int,
+    lastProgress: T?,
+    progress: T,
     restoreSubtitle: Boolean
 ): Boolean = !paragraphSeeking && (restoreSubtitle || progress != lastProgress)
 

@@ -147,7 +147,8 @@ internal object TtsSseEngineClient {
 
     fun transform(
         response: Response,
-        request: TtsScriptEngineClient.TtsScriptRequest
+        request: TtsScriptEngineClient.TtsScriptRequest,
+        marks: TtsSpeechMarks? = null
     ): Response {
         val config = request.sseConfig
             ?: throw NoStackTraceException("SSE 合成请求缺少 stream 配置")
@@ -156,7 +157,7 @@ internal object TtsSseEngineClient {
         } else {
             request.audioContentType?.toMediaTypeOrNull()
         }
-        val input = TtsSseAudioInputStream(response.body.source(), config)
+        val input = TtsSseAudioInputStream(response.body.source(), config, marks)
         return response.newBuilder()
             .header("Content-Type", contentType?.toString() ?: "application/octet-stream")
             .body(TtsStreamingResponseBody(contentType, input))
@@ -166,11 +167,12 @@ internal object TtsSseEngineClient {
 
 internal class TtsSseAudioInputStream(
     private val source: BufferedSource,
-    private val config: TtsSseConfig
+    private val config: TtsSseConfig,
+    marks: TtsSpeechMarks? = null
 ) : InputStream() {
 
     private val protocol = TtsWebSocketProtocol(
-        TtsWebSocketConfig(textRules = config.textRules)
+        TtsWebSocketConfig(textRules = config.textRules), marks
     )
     private val chunks = ArrayDeque<ByteArray>()
     private var current = config.pcm?.wavHeader() ?: byteArrayOf()

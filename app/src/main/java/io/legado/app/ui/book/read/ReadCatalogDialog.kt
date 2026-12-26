@@ -124,6 +124,8 @@ import io.legado.app.ui.book.toc.TocViewModel
 import io.legado.app.ui.book.toc.rule.TxtTocRuleResult
 import io.legado.app.ui.design.components.compose.LocalNgPaneBounds
 import io.legado.app.ui.design.components.compose.LocalNgDrawerContentCardAlpha
+import io.legado.app.ui.design.components.compose.LocalNgListeningDrawerGlass
+import io.legado.app.ui.design.components.compose.ngDrawerContentCardColor
 import io.legado.app.ui.design.components.compose.NgWindowDrawerOwner
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgContentTypography
@@ -2619,10 +2621,10 @@ private fun catalogListBackgroundColor(mutedColor: Color): Color = when {
 }
 
 @Composable
-internal fun catalogCardColor(): Color = if (NgTheme.snapshot.isDark) {
-    Color(NgTheme.colors.cardContainer).copy(alpha = LocalNgDrawerContentCardAlpha.current)
-} else {
-    Color.White
+internal fun catalogCardColor(): Color = when {
+    LocalNgListeningDrawerGlass.current -> ngDrawerContentCardColor()
+    NgTheme.snapshot.isDark -> Color(NgTheme.colors.cardContainer).copy(alpha = LocalNgDrawerContentCardAlpha.current)
+    else -> Color.White
 }
 
 @Composable

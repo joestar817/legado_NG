@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -110,6 +109,15 @@ internal fun Modifier.playerGlass(
         shape,
     )
 
+/** 三页按同一套尺寸为控制区留位。 */
+internal object PlayerControlSizes {
+    val quickActions = 56.dp
+    val progress = 48.dp
+    fun gap(compact: Boolean) = if (compact) 5.dp else 13.dp
+    fun transport(compact: Boolean) = if (compact) 58.dp else 66.dp
+    fun total(compact: Boolean) = quickActions + progress + gap(compact) * 2 + transport(compact)
+}
+
 private data class QuickAction(
     @param:DrawableRes val iconRes: Int,
     val label: String,
@@ -131,7 +139,7 @@ internal fun PlayerQuickActions(
             QuickAction(R.drawable.ic_more_horiz, "更多", ReadAloudPlayerAction.More),
         )
     }
-    Row(modifier = modifier.fillMaxWidth().height(56.dp)) {
+    Row(modifier = modifier.fillMaxWidth().height(PlayerControlSizes.quickActions)) {
         actions.forEach { item ->
             PlayerLabeledAction(
                 iconRes = item.iconRes,
@@ -194,13 +202,10 @@ internal fun PlayerBottomControls(
     onAction: (ReadAloudPlayerAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val immersive = state.displaySettings.immersive
-    val gap = if (compact) 5.dp else 13.dp
+    val gap = PlayerControlSizes.gap(compact)
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!immersive) {
-            PlayerQuickActions(state, onAction)
-            Spacer(Modifier.height(gap))
-        }
+        PlayerQuickActions(state, onAction)
+        Spacer(Modifier.height(gap))
         ReadAloudProgressSlider(
             value = state.progress,
             bufferedValue = state.bufferedProgress,
@@ -208,16 +213,14 @@ internal fun PlayerBottomControls(
             enabled = state.progressMax > 0,
             onValueChange = { onAction(ReadAloudPlayerAction.SeekPreview(it)) },
             onValueChangeFinished = { onAction(ReadAloudPlayerAction.SeekFinished) },
-            style = if (immersive) ListeningSliderStyle.IMMERSIVE else ListeningSliderStyle.CLASSIC,
+            style = ListeningSliderStyle.CLASSIC,
+            chapterIndex = state.chapterIndex,
+            onValueChangeCancelled = { onAction(ReadAloudPlayerAction.SeekCancelled) },
         )
         Spacer(Modifier.height(gap))
-        val bounds = Modifier.fillMaxWidth().height(if (compact) 58.dp else 66.dp)
-        if (immersive) {
-            PlayerTransportRow(state, compact, onAction, bounds)
-        } else {
-            PlayerGlassSurface(PlayerGlassPanel.TRANSPORT, bounds) {
-                PlayerTransportRow(state, compact, onAction, Modifier.fillMaxSize())
-            }
+        val bounds = Modifier.fillMaxWidth().height(PlayerControlSizes.transport(compact))
+        PlayerGlassSurface(PlayerGlassPanel.TRANSPORT, bounds) {
+            PlayerTransportRow(state, compact, onAction, Modifier.fillMaxSize())
         }
     }
 }
@@ -229,7 +232,6 @@ private fun PlayerTransportRow(
     onAction: (ReadAloudPlayerAction) -> Unit,
     modifier: Modifier,
 ) {
-    val immersive = state.displaySettings.immersive
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -241,11 +243,11 @@ private fun PlayerTransportRow(
             onClick = { onAction(ReadAloudPlayerAction.Mode) },
         )
         PlayerSkipButton(
-            R.drawable.ic_skip_previous, "上一章", immersive, Modifier.weight(1f),
+            R.drawable.ic_skip_previous, "上一章", Modifier.weight(1f),
         ) { onAction(ReadAloudPlayerAction.PreviousChapter) }
         Box(
             modifier = Modifier.weight(1f).fillMaxHeight()
-                .playButtonSurface(immersive, compact)
+                .playButtonSurface(compact)
                 .clickable(role = Role.Button) { onAction(ReadAloudPlayerAction.TogglePlay) },
             contentAlignment = Alignment.Center,
         ) {
@@ -258,12 +260,12 @@ private fun PlayerTransportRow(
                     ),
                     contentDescription = if (state.isPlaying) "暂停" else "播放",
                     tint = ReadAloudPlayerColors.playIcon,
-                    modifier = Modifier.size(if (immersive) 34.dp else 29.dp),
+                    modifier = Modifier.size(29.dp),
                 )
             }
         }
         PlayerSkipButton(
-            R.drawable.ic_skip_next, "下一章", immersive, Modifier.weight(1f),
+            R.drawable.ic_skip_next, "下一章", Modifier.weight(1f),
         ) { onAction(ReadAloudPlayerAction.NextChapter) }
         PlayerLabeledAction(
             iconRes = R.drawable.ic_toc,
@@ -278,7 +280,6 @@ private fun PlayerTransportRow(
 private fun PlayerSkipButton(
     @DrawableRes iconRes: Int,
     label: String,
-    immersive: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
@@ -290,16 +291,13 @@ private fun PlayerSkipButton(
             painter = painterResource(iconRes),
             contentDescription = label,
             tint = ReadAloudPlayerColors.text,
-            modifier = Modifier.size(if (immersive) 35.dp else 32.dp),
+            modifier = Modifier.size(32.dp),
         )
     }
 }
 
-private fun Modifier.playButtonSurface(immersive: Boolean, compact: Boolean) = drawWithCache {
-    val diameter = when {
-        immersive -> if (compact) 53.dp else 60.dp
-        else -> if (compact) 43.dp else 48.dp
-    }
+private fun Modifier.playButtonSurface(compact: Boolean) = drawWithCache {
+    val diameter = if (compact) 43.dp else 48.dp
     val radius = minOf(size.minDimension, diameter.toPx()) / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
     val glow = Brush.radialGradient(
@@ -310,10 +308,8 @@ private fun Modifier.playButtonSurface(immersive: Boolean, compact: Boolean) = d
         listOf(Color.White, Color(0xFFDFF8FF), Color(0xFFAFE6FF)),
         center = center - Offset(radius * .25f, radius * .9f), radius = radius * 2f,
     )
-    val rim = Stroke(0.85.dp.toPx())
     onDrawBehind {
         drawCircle(glow, radius + 18.dp.toPx())
-        if (immersive) drawCircle(Color(0x64C2F0FF), radius + 2.5.dp.toPx(), style = rim)
         drawCircle(fill, radius)
     }
 }

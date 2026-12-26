@@ -24,6 +24,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.constant.Status
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacterProfile
+import io.legado.app.help.ai.AiTtsStoryboardHelper
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ListeningMotionConfig
@@ -31,6 +32,7 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.ReadAloudBufferProgress
+import io.legado.app.help.tts.ReadAloudCursor
 import io.legado.app.help.tts.ReadAloudSubtitleProgress
 import io.legado.app.help.tts.TtsSpeedPolicy
 import io.legado.app.help.tts.shouldHandleReadAloudProgress
@@ -42,6 +44,8 @@ import io.legado.app.ui.book.bgm.BgmListeningDialog
 import io.legado.app.ui.book.character.BookCharacterActivity
 import io.legado.app.ui.book.character.BookCharacterTtsActivity
 import io.legado.app.ui.book.character.BookStoryboardActivity
+import io.legado.app.ui.book.character.ChapterStoryboard
+import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
 import io.legado.app.ui.config.ConfigActivity
@@ -49,6 +53,7 @@ import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.TtsSheetLaunchDebouncer
 import io.legado.app.ui.design.components.compose.NgWindowDrawerOwner
 import io.legado.app.ui.design.theme.NgAppTheme
+import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.utils.Debounce
 import io.legado.app.utils.observeEvent
@@ -71,22 +76,31 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     override val binding by viewBinding(ComposeActivityBinding::inflate)
 
     private var uiState by mutableStateOf(ReadAloudPlayerUiState())
+    internal val showingDialogue by derivedStateOf { uiState.page == ReadAloudPlayerPage.DIALOGUE }
     private var windowEnvironment by mutableStateOf(ListeningWindowEnvironment())
     private var paneLayout by mutableStateOf<ListeningPaneLayout?>(null)
     private var paneDialogHost: ReadAloudPaneDialogHost? = null
     private var playerThemeSnapshot by mutableStateOf<NgThemeSnapshot?>(null)
     private var coverPalette by mutableStateOf(SoftLightPalette.neutral)
+    private var drawerAppTheme by mutableStateOf<NgThemeSnapshot?>(null)
     override val windowLiquidDrawer by derivedStateOf { uiState.displaySettings.liquidDrawer }
     override val windowDrawerTheme by derivedStateOf {
-        ReadAloudPlayerTheme.controlDrawerSnapshot(this, coverPalette, windowLiquidDrawer)
+        drawerAppTheme?.let { app ->
+            ReadAloudPlayerTheme.controlDrawerSnapshot(this, coverPalette, windowLiquidDrawer, app)
+        }
     }
     private var playerThemeJob: Job? = null
     private var playerThemeKey: String? = null
-    private var lastProgress = -1
+    private var lastProgress: ReadAloudCursor? = null
     private var cachedChapterIndex = -1
     private var cachedTextChapter: io.legado.app.ui.book.read.page.entities.TextChapter? = null
     private var cachedParagraphs = emptyList<ReadAloudParagraphUi>()
     private var lastParagraphIndex = -1
+    private var dialogueJob: Job? = null
+    private var dialogueSource: TextChapter? = null
+    private var dialogueStoryboard: ChapterStoryboard? = null
+    private var rightSpeaker: String? = null
+    private var dialogueWorkKey: String? = null
     private var paragraphSeeking = false
     private var pendingSeekParagraphIndex = -1
     private var pendingBufferProgress: ReadAloudBufferProgress? = null
@@ -139,6 +153,8 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         super.onResume()
         refreshListeningWindowEnvironment()
         ReadAloudMiniPlayer.detach(this)
+        // 从角色资料页回来时重新读取头像。
+        dialogueSource = null
         refreshStaticState()
         refreshPreparationState()
     }
@@ -216,12 +232,11 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (targetPage < 0) return
         val wasRun = BaseReadAloudService.isRun
         val wasPlaying = wantsPlayback()
-        paragraphSeeking = false
-        pendingSeekParagraphIndex = -1
+        clearParagraphSeek()
         ReadBook.durChapterPos = position
         ReadBook.saveRead(pageChanged = true)
-        lastProgress = -1
-        refreshProgress(position, restoreSubtitle = true)
+        lastProgress = null
+        refreshProgress(ReadAloudCursor(position), restoreSubtitle = true)
         if (wasRun) {
             ReadAloud.play(
                 context = this,
@@ -250,6 +265,8 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun refreshListeningWindowEnvironment(
         multiWindow: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode,
     ) {
+        // 播放器自身是深色。入场、返回和配置变化时，抽屉另取应用实际生效的日夜主题。
+        drawerAppTheme = NgThemeResolver.resolve(this)
         val maximumSize = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             windowManager.maximumWindowMetrics.bounds.let { Point(it.width(), it.height()) }
         } else Point().also { windowManager.defaultDisplay.getRealSize(it) }
@@ -340,8 +357,28 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             ReadAloudPlayerAction.PreviousChapter -> openAdjacentChapter(next = false)
             ReadAloudPlayerAction.NextChapter -> openAdjacentChapter(next = true)
             is ReadAloudPlayerAction.SelectPage -> showPage(action.page)
+            is ReadAloudPlayerAction.SelectParagraph -> {
+                if (!switchingChapter && !switchingVoice && !loadingChapterContent && !paragraphSeeking &&
+                    cachedTextChapter === ReadBook.curTextChapter &&
+                    cachedParagraphs.getOrNull(action.index) === action.paragraph
+                ) {
+                    seekToParagraph(action.index)
+                }
+            }
             is ReadAloudPlayerAction.SeekPreview -> previewSeekParagraph(action.paragraphIndex)
             ReadAloudPlayerAction.SeekFinished -> finishParagraphSeek()
+            ReadAloudPlayerAction.SeekCancelled -> cancelParagraphSeek()
+            is ReadAloudPlayerAction.PlayLine -> playDialogueLine(action.chapter, action.line)
+            is ReadAloudPlayerAction.SpeakerLines -> {
+                if (action.chapter === uiState.dialogueChapter) {
+                    showDrawer("dialogueLines") {
+                        DialogueLinesSheet().apply {
+                            dialogue = action.chapter
+                            speaker = action.speaker
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -373,7 +410,9 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         val book = ReadBook.book
         val chapter = ReadBook.curTextChapter
         val motionSettings = ListeningMotionConfig.current()
+        val display = ReadAloudPlayerDisplayConfig.forReadAloud()
         val nextState = uiState.copy(
+            page = if (uiState.bookUrl == book?.bookUrl) display.resolvePage(uiState.page) else ReadAloudPlayerPage.COVER,
             bookName = book?.name?.takeIf { it.isNotBlank() } ?: "阅读NG",
             bookAuthor = book?.getRealAuthor().orEmpty(),
             bookUrl = book?.bookUrl.orEmpty(),
@@ -385,11 +424,76 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 ?.let { "${it}分" }
                 ?: "定时",
             motionSettings = motionSettings,
-            displaySettings = ReadAloudPlayerDisplayConfig.forReadAloud(),
+            displaySettings = display,
         )
         if (nextState != uiState) uiState = nextState
+        refreshDialogue()
         refreshListeningTheme(settings = motionSettings)
         refreshPlayState()
+    }
+
+    private fun clearDialogue() {
+        dialogueJob?.cancel()
+        dialogueJob = null
+        dialogueSource = null
+        dialogueStoryboard = null
+        if (uiState.dialogueChapter != null) uiState = uiState.copy(dialogueChapter = null)
+    }
+
+    /** 分镜只在换章、服务给出新结果或重进播放器时取一次，不跟随逐字游标反复查库。 */
+    private fun refreshDialogue() {
+        val chapter = ReadBook.curTextChapter
+        val book = ReadBook.book
+        if (uiState.displaySettings.dialogue == null || chapter == null || book == null ||
+            !chapter.isCompleted || chapter.chapter.index != ReadBook.durChapterIndex ||
+            chapter.chapter.bookUrl != book.bookUrl
+        ) {
+            clearDialogue()
+            return
+        }
+        // 仅进入对白页时加载分镜。同章来回翻页保留已有解析结果。
+        if (!showingDialogue) {
+            if (dialogueSource !== chapter) clearDialogue()
+            return
+        }
+        val active = BaseReadAloudService.currentStoryboard(chapter)
+        if (dialogueSource === chapter && dialogueStoryboard === active) return
+        dialogueJob?.cancel()
+        if (dialogueSource !== chapter) {
+            uiState = uiState.copy(dialogueChapter = null)
+        }
+        dialogueSource = chapter
+        dialogueStoryboard = active
+        val workKey = BookCharacterProfile.workKey(book.name, book.author)
+        if (dialogueWorkKey != workKey) {
+            dialogueWorkKey = workKey
+            rightSpeaker = null
+        }
+        val previousRight = rightSpeaker
+        dialogueJob = lifecycleScope.launch {
+            val result = withContext(IO) {
+                val text = chapter.readAloudText.text
+                val dao = appDb.bookCharacterDao
+                val cards = dao.getCharacters(workKey)
+                val board = active ?: try {
+                    AiTtsStoryboardHelper.loadCachedOrMemory(
+                        book, chapter.chapter.index, chapter.title, text, cards,
+                    )
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // 分镜尚未生成或引擎不可用时仍显示正文，播放器不发起生成请求。
+                    null
+                }
+                readAloudDialogue(text, board, cards, dao.getTtsCastRoles(workKey), previousRight)
+            }
+            if (ReadBook.curTextChapter === chapter && ReadBook.book?.bookUrl == book.bookUrl &&
+                ReadBook.durChapterIndex == chapter.chapter.index && uiState.displaySettings.dialogue != null
+            ) {
+                rightSpeaker = result.rightSpeaker
+                uiState = uiState.copy(dialogueChapter = result)
+            }
+        }
     }
 
     private fun refreshPlayState() {
@@ -398,16 +502,21 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (uiState.isPlaying != playing) uiState = uiState.copy(isPlaying = playing)
     }
 
-    private fun currentSubtitlePosition(): Int = BaseReadAloudService.currentSubtitlePosition(
-        ReadBook.book?.bookUrl, ReadBook.durChapterIndex
-    ) ?: ReadBook.durChapterPos
+    private fun serviceProgress() = BaseReadAloudService.currentSubtitleProgress(
+        ReadBook.book?.bookUrl, ReadBook.durChapterIndex,
+    )
 
-    private fun refreshProgress(progress: Int, restoreSubtitle: Boolean = false) {
+    private fun currentSubtitlePosition() = serviceProgress()?.cursor ?: ReadAloudCursor(ReadBook.durChapterPos)
+
+    private fun refreshProgress(progress: ReadAloudCursor, restoreSubtitle: Boolean = false) {
+        // 连续播放换章时，即使手指仍在进度条上，旧章的预览也不能拦截新章的字幕。
+        val chapterChanged = cachedTextChapter !== ReadBook.curTextChapter
+        if (chapterChanged) clearParagraphSeek()
         if (!shouldHandleReadAloudProgress(
                 paragraphSeeking = paragraphSeeking,
                 lastProgress = lastProgress,
                 progress = progress,
-                restoreSubtitle = restoreSubtitle
+                restoreSubtitle = restoreSubtitle || chapterChanged
             )
         ) return
         lastProgress = progress
@@ -420,12 +529,14 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         }
     }
 
-    private fun refreshSubtitle(progress: Int) {
+    private fun refreshSubtitle(progress: ReadAloudCursor) {
         if (!ensureParagraphCache()) return
-        val index = currentParagraphIndex(progress)
+        if (showingDialogue) refreshDialogue()
+        val index = currentParagraphIndex(progress.start)
         val paragraph = cachedParagraphs.getOrNull(index)
         val subtitle = paragraph?.text ?: "正在准备朗读…"
-        val offset = paragraph?.displayOffset(progress) ?: 0
+        val offset = paragraph?.displayOffset(progress.start) ?: 0
+        val cursor = paragraph?.displayCursor(progress) ?: progress
         if (!shouldProjectReadAloudSubtitle(
                 lastParagraphIndex = lastParagraphIndex,
                 currentSubtitle = uiState.subtitle,
@@ -433,25 +544,29 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 nextSubtitle = subtitle
             )
         ) {
-            if (uiState.subtitleOffset != offset) uiState = uiState.copy(subtitleOffset = offset)
+            if (uiState.subtitleOffset != offset || uiState.subtitleCursor != cursor) {
+                uiState = uiState.copy(subtitleOffset = offset, subtitleCursor = cursor)
+            }
             return
         }
         lastParagraphIndex = index
         syncParagraphProgress(index)
         syncLyrics(index)
-        uiState = uiState.copy(subtitle = subtitle, subtitleOffset = offset)
+        uiState = uiState.copy(subtitle = subtitle, subtitleOffset = offset, subtitleCursor = cursor)
     }
 
     private fun ensureParagraphCache(): Boolean {
         val chapterIndex = ReadBook.durChapterIndex
         val chapter = ReadBook.curTextChapter?.takeIf { it.isCompleted } ?: return false
         if (chapterIndex == cachedChapterIndex && cachedTextChapter === chapter && cachedParagraphs.isNotEmpty()) return true
+        clearParagraphSeek()
         cachedChapterIndex = chapterIndex
         cachedTextChapter = chapter
         lastParagraphIndex = -1
         cachedParagraphs = readAloudSubtitleParagraphs(chapter.readAloudText.text)
         uiState = uiState.copy(
             paragraphs = cachedParagraphs,
+            chapterIndex = chapterIndex,
             progressMax = (cachedParagraphs.size - 1).coerceAtLeast(0),
             progress = 0,
             bufferedProgress = 0,
@@ -511,7 +626,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     private fun previewSeekParagraph(index: Int) {
-        if (!ensureParagraphCache()) return
+        if (cachedTextChapter !== ReadBook.curTextChapter || !ensureParagraphCache()) return
         paragraphSeeking = true
         val safeIndex = index.coerceIn(0, cachedParagraphs.lastIndex)
         val maxIndex = cachedParagraphs.lastIndex.coerceAtLeast(0)
@@ -523,17 +638,31 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             bufferedProgress = maxOf(uiState.bufferedProgress, safeIndex),
             currentParagraphIndex = safeIndex,
             subtitle = cachedParagraphs[safeIndex].text,
+            subtitleCursor = ReadAloudCursor(cachedParagraphs[safeIndex].displayStart),
+            dialogueSeek = uiState.dialogueSeek + 1,
             subtitleOffset = 0,
         )
+    }
+
+    private fun clearParagraphSeek() {
+        paragraphSeeking = false
+        pendingSeekParagraphIndex = -1
+    }
+
+    private fun cancelParagraphSeek() {
+        if (!paragraphSeeking) return
+        clearParagraphSeek()
+        refreshProgress(currentSubtitlePosition(), restoreSubtitle = true)
     }
 
     private fun finishParagraphSeek() {
         if (!paragraphSeeking) return
         val targetIndex = pendingSeekParagraphIndex
-        paragraphSeeking = false
-        pendingSeekParagraphIndex = -1
-        if (targetIndex == currentParagraphIndex(ReadBook.durChapterPos)) {
-            refreshProgress(currentSubtitlePosition())
+        clearParagraphSeek()
+        if (cachedTextChapter !== ReadBook.curTextChapter ||
+            targetIndex == currentParagraphIndex(currentSubtitlePosition().start)
+        ) {
+            refreshProgress(currentSubtitlePosition(), restoreSubtitle = true)
         } else {
             seekToParagraph(targetIndex)
         }
@@ -550,14 +679,40 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         val wasRun = BaseReadAloudService.isRun
         val wasPlaying = wantsPlayback()
         ReadBook.durChapterPos = targetPos
-        lastProgress = -1
-        refreshProgress(targetPos)
+        lastProgress = null
+        refreshProgress(ReadAloudCursor(targetPos))
         if (wasRun) {
             ReadAloud.play(
                 context = this,
                 play = wasPlaying,
                 pageIndex = targetPage,
                 startPos = pageStartPos,
+                engineVerified = true,
+            )
+        }
+    }
+
+    internal fun playDialogueLine(dialogue: DialogueChapter, line: DialogueLine) {
+        val chapter = dialogueSource ?: return
+        if (dialogue !== uiState.dialogueChapter || ReadBook.curTextChapter !== chapter ||
+            ReadBook.book?.bookUrl != chapter.chapter.bookUrl || ReadBook.durChapterIndex != chapter.chapter.index ||
+            loadingChapterContent || switchingChapter || switchingVoice || paragraphSeeking
+        ) return
+        val position = line.start
+        val page = chapter.getPageIndexByCharIndex(position).coerceAtLeast(0)
+        ReadBook.durChapterPos = position
+        refreshProgress(ReadAloudCursor(position), restoreSubtitle = true)
+        uiState = uiState.copy(dialogueSeek = uiState.dialogueSeek + 1)
+        if (!BaseReadAloudService.isRun) {
+            startReadAloudAfterContentReady()
+        } else {
+            clearPendingPlayRequest()
+            ReadAloud.play(
+                context = this,
+                play = true,
+                pageIndex = page,
+                startPos = (position - chapter.getReadLength(page)).coerceAtLeast(0),
+                contentPosition = position,
                 engineVerified = true,
             )
         }
@@ -756,6 +911,9 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (AppConfig.readAloudMultiRole == enabled) return
         val wasRun = BaseReadAloudService.isRun
         val startPos = currentPageStartPos()
+        val subtitleChapter = ReadBook.curTextChapter?.takeIf { it.isCompleted }
+        val resumePosition = subtitleChapter?.let { currentSubtitlePosition().start }
+        val playAfterSwitch = wantsPlayback()
         AppConfig.readAloudScenarioMode = if (enabled) 1 else 0
         refreshStaticState()
         if (wasRun) {
@@ -771,11 +929,26 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                         toastOnUi(issue)
                         return@launch
                     }
-                    ReadBook.readAloud(
-                        play = wantsPlayback(),
-                        startPos = startPos,
-                        engineVerified = true,
-                    )
+                    if (subtitleChapter != null && resumePosition != null) {
+                        if (subtitleChapter !== ReadBook.curTextChapter) {
+                            switchingVoice = false
+                            refreshPreparationState()
+                            return@launch
+                        }
+                        ReadAloud.play(
+                            context = this@ReadAloudPlayerActivity,
+                            play = pendingPlayState ?: playAfterSwitch,
+                            pageIndex = subtitleChapter.getPageIndexByCharIndex(resumePosition).coerceAtLeast(0),
+                            contentPosition = resumePosition,
+                            engineVerified = true,
+                        )
+                    } else {
+                        ReadBook.readAloud(
+                            play = wantsPlayback(),
+                            startPos = startPos,
+                            engineVerified = true,
+                        )
+                    }
                     binding.root.postDelayed({
                         switchingVoice = false
                         if (!wantsPlayback()) setPlayButtonLoading(false)
@@ -787,8 +960,10 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     private fun showPage(page: ReadAloudPlayerPage) {
-        if (uiState.page == page) return
-        uiState = uiState.copy(page = page)
+        val target = uiState.displaySettings.resolvePage(page)
+        if (uiState.page == target) return
+        uiState = uiState.copy(page = target)
+        if (showingDialogue) refreshDialogue()
     }
 
     /** 播放器已不内嵌分镜调试列表，保留入口以兼容共享试听控制调用。 */
@@ -838,7 +1013,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 ) return@launch
                 loadingChapterContent = false
                 refreshStaticState()
-                refreshProgress(0)
+                refreshProgress(ReadAloudCursor(0))
                 val play = wantsPlayback()
                 if (!play && !wasRun && autoPlay) {
                     finishChapterSwitch()
@@ -1038,7 +1213,14 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     fun previewDisplaySettings(settings: ReadAloudPlayerDisplaySettings) {
-        uiState = uiState.copy(displaySettings = settings)
+        uiState = uiState.copy(displaySettings = settings, page = settings.resolvePage(uiState.page))
+        refreshDialogue()
+    }
+
+    internal fun previewDialogueHeight(height: Int) {
+        if (uiState.dialoguePreviewHeight != height) {
+            uiState = uiState.copy(dialoguePreviewHeight = height)
+        }
     }
 
     private fun showMoreSheet() {
@@ -1109,13 +1291,14 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             ) {
                 settlePlayState(true)
             }
-            refreshProgress(if (preparing) it else currentSubtitlePosition(), restoreSubtitle = !preparing)
+            refreshProgress(if (preparing) ReadAloudCursor(it) else currentSubtitlePosition(), restoreSubtitle = !preparing)
         }
-        observeEvent<ReadAloudSubtitleProgress>(EventBus.TTS_SUBTITLE_PROGRESS) { cursor ->
-            if (cursor.bookUrl == ReadBook.book?.bookUrl && cursor.chapterIndex == ReadBook.durChapterIndex &&
-                !switchingChapter && !switchingVoice && !loadingChapterContent && !BaseReadAloudService.isPreparing()
+        observeEvent<ReadAloudSubtitleProgress>(EventBus.TTS_SUBTITLE_PROGRESS) { event ->
+            // 保留切换期间的 STOP 防护。新音频一旦实际起播，立即接受当前服务最新的逐字事件。
+            if (event === serviceProgress() && !loadingChapterContent && !BaseReadAloudService.isPreparing() &&
+                ((!switchingChapter && !switchingVoice) || BaseReadAloudService.isActualPlaybackConfirmed())
             ) {
-                refreshProgress(currentSubtitlePosition())
+                refreshProgress(event.cursor)
             }
         }
         observeEvent<ReadAloudBufferProgress>(EventBus.TTS_BUFFER_PROGRESS) {
@@ -1135,18 +1318,18 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     private fun resetParagraphCache() {
+        clearParagraphSeek()
+        clearDialogue()
         clearPendingBufferProgress()
         cachedChapterIndex = -1
         cachedTextChapter = null
         cachedParagraphs = emptyList()
         lastParagraphIndex = -1
-        lastProgress = -1
+        lastProgress = null
     }
 
     private fun resetChapterUi(message: String) {
         resetParagraphCache()
-        paragraphSeeking = false
-        pendingSeekParagraphIndex = -1
         uiState = uiState.copy(
             chapterTitle = message,
             subtitle = message,
@@ -1173,6 +1356,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         paneDialogHost?.dispose()
         paneDialogHost = null
         playerThemeJob?.cancel()
+        dialogueJob?.cancel()
         clearPendingBufferProgress()
         clearPendingPlayRequest()
         super.onDestroy()

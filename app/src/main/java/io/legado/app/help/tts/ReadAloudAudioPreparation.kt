@@ -242,6 +242,7 @@ internal suspend fun writeReadAloudAudioAtomically(
             return target
         }
         check(part.renameTo(target)) { "朗读音频缓存发布失败：${target.name}" }
+        if (input is TtsMarkedAudioStream) input.publish(target)
         return target
     } catch (e: Throwable) {
         part.delete()

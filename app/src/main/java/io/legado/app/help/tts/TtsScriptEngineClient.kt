@@ -167,7 +167,8 @@ object TtsScriptEngineClient {
         pitch: Int,
         synthesisContext: TtsSynthesisContext?,
         coroutineContext: CoroutineContext,
-        aggregateResponse: Boolean
+        aggregateResponse: Boolean,
+        marks: TtsSpeechMarks? = null
     ): SynthesisExecution {
         val prepared = prepareSynthesisRequest(
             engine = engine,
@@ -191,7 +192,8 @@ object TtsScriptEngineClient {
                 voiceId = prepared.voiceId,
                 voiceName = prepared.voiceName,
                 coroutineContext = coroutineContext,
-                aggregateResponse = aggregateResponse
+                aggregateResponse = aggregateResponse,
+                marks = marks
             ),
             audioContentType = request.audioContentType ?: engine.contentType
         )
@@ -273,14 +275,17 @@ object TtsScriptEngineClient {
         voiceId: String?,
         voiceName: String?,
         coroutineContext: CoroutineContext,
-        aggregateResponse: Boolean
+        aggregateResponse: Boolean,
+        marks: TtsSpeechMarks?
     ): Response {
         val attempts = request.retry.coerceIn(0, 3) + 1
         var lastError: Throwable? = null
         repeat(attempts) {
             try {
+                marks?.reset()
                 val response = executeRequest(
                     request = request,
+                    marks = marks,
                     engine = engine,
                     text = text,
                     speed = speed,
@@ -317,11 +322,13 @@ object TtsScriptEngineClient {
         pitch: Int,
         voiceId: String?,
         voiceName: String?,
-        coroutineContext: CoroutineContext
+        coroutineContext: CoroutineContext,
+        marks: TtsSpeechMarks?
     ): Response {
         if (request.isWebSocket) {
             return TtsWebSocketEngineClient.execute(
                 engine = engine,
+                marks = marks,
                 request = request,
                 coroutineContext = coroutineContext
             )
@@ -340,11 +347,12 @@ object TtsScriptEngineClient {
         )
         val response = analyzeUrl.getResponseAwait()
         if (request.isSse && response.isSuccessful) {
-            return TtsSseEngineClient.transform(response, request)
+            return TtsSseEngineClient.transform(response, request, marks)
         }
         return if (request.isJsonResponse) {
             response.toAudioResponse(
                 request,
+                marks,
                 engine,
                 text,
                 speed,
@@ -368,8 +376,10 @@ object TtsScriptEngineClient {
         volume: Int = engine.effectiveVolume(),
         pitch: Int = engine.effectivePitch(),
         synthesisContext: TtsSynthesisContext? = null,
-        coroutineContext: CoroutineContext = EmptyCoroutineContext
+        coroutineContext: CoroutineContext = EmptyCoroutineContext,
+        captureTiming: Boolean = false
     ): InputStream {
+        val marks = if (captureTiming) TtsSpeechMarks(text) else null
         val execution = executeSynthesis(
             engine = engine,
             text = text,
@@ -380,9 +390,11 @@ object TtsScriptEngineClient {
             pitch = pitch,
             synthesisContext = synthesisContext,
             coroutineContext = coroutineContext,
-            aggregateResponse = false
+            aggregateResponse = false,
+            marks = marks
         )
-        return execution.response.requireAudioStream(execution.audioContentType)
+        val audio = execution.response.requireAudioStream(execution.audioContentType)
+        return if (marks == null) audio else TtsMarkedAudioStream(audio, marks)
     }
 
     private fun Response.requireAudioStream(expectedAudioContentType: String?): InputStream {
@@ -654,6 +666,7 @@ object TtsScriptEngineClient {
 
     private suspend fun Response.toAudioResponse(
         request: TtsScriptRequest,
+        marks: TtsSpeechMarks?,
         engine: TtsEngineSetting,
         text: String,
         speed: Int,
@@ -664,7 +677,7 @@ object TtsScriptEngineClient {
         coroutineContext: CoroutineContext
     ): Response {
         val bodyText = body.string()
-        val audioValue = extractAudioValue(bodyText, request.audioExtract)
+        val audioValue = extractAudioValue(bodyText, request.audioExtract, marks)
             ?: throw NoStackTraceException("脚本合成响应未找到音频字段: ${request.audioExtract.orEmpty()}")
         return when (request.normalizedAudioEncoding) {
             "url" -> {
@@ -679,6 +692,7 @@ object TtsScriptEngineClient {
                 )
                 executeRequest(
                     request = followRequest,
+                    marks = marks,
                     engine = engine,
                     text = text,
                     speed = speed,
@@ -707,8 +721,9 @@ object TtsScriptEngineClient {
         }
     }
 
-    internal fun extractAudioValue(body: String, path: String?): String? {
+    internal fun extractAudioValue(body: String, path: String?, marks: TtsSpeechMarks? = null): String? {
         val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return null
+        marks?.accept(root)
         path?.takeIf { it.isNotBlank() }?.let { explicitPath ->
             return root.extractByPath(explicitPath)
         }

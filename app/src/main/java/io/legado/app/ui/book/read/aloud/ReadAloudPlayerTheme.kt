@@ -10,7 +10,7 @@ import io.legado.app.help.config.NgListeningEffectLibraryStore
 import io.legado.app.help.config.NgManagedTheme
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.ui.book.listen.ListeningCoverTheme
-import io.legado.app.ui.design.theme.NgColorMath
+import io.legado.app.ui.design.components.compose.NgListeningDrawerGlass
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 
 /** 在书籍封面与已选动效包之间选择播放器取色源。 */
@@ -70,15 +70,11 @@ internal object ReadAloudPlayerTheme {
         context: Context,
         palette: SoftLightPalette,
         liquid: Boolean,
+        app: NgThemeSnapshot,
     ): NgThemeSnapshot {
         val accent = palette.primary.toArgb()
-        val cover = ListeningCoverTheme.seedSnapshot(context, accent)
-        if (!liquid) return ListeningCoverTheme.drawerSnapshot(cover)
-        // 透过玻璃的亮部会移动，用柔光的亮色突出选项和分组标题。
-        return cover.copy(colors = cover.colors.copy(
-            primary = accent,
-            onPrimary = NgColorMath.contentColorFor(accent),
-        ))
+        if (liquid) return NgListeningDrawerGlass.snapshot(app, accent)
+        return ListeningCoverTheme.drawerSnapshot(ListeningCoverTheme.seedSnapshot(context, accent))
     }
 
     fun initialDrawerSnapshot(

@@ -14,7 +14,9 @@ internal class ReadAloudAudioCacheRetention(
     init { require(maxBytes >= 0L) }
 
     data class TrimResult(val beforeBytes: Long, val afterBytes: Long, val removed: Int, val deferred: Boolean)
-    private data class Entry(val file: File, val bytes: Long, val lastUsed: Long)
+    private data class Entry(val file: File, val audioBytes: Long, val lastUsed: Long) {
+        val bytes = audioBytes + file.speechMarksFile().length()
+    }
 
     private val gate = Any()
     private val maintenance = Any()
@@ -83,10 +85,12 @@ internal class ReadAloudAudioCacheRetention(
                 }
                 if (!entry.file.exists()) {
                     remaining -= entry.bytes
-                } else if (entry.file.length() == entry.bytes &&
+                } else if (entry.file.length() == entry.audioBytes &&
                     entry.file.lastModified() == entry.lastUsed && entry.file.delete()
                 ) {
-                    remaining -= entry.bytes
+                    val marks = entry.file.speechMarksFile()
+                    if (marks.exists()) marks.delete()
+                    remaining -= entry.bytes - marks.length()
                     removed++
                 }
             }

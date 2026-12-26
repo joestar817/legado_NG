@@ -72,7 +72,7 @@ fun NgSwitchControl(
     // Only immediate visual/gesture state, like the old CompoundButton. The caller still
     // owns the value; applying it never generates an onCheckedChange callback.
     val state = remember { NgSwitchGestureState(checked) }
-    val primary = NgTheme.colors.primary
+    val primary = if (LocalNgListeningDrawerGlass.current) NgTheme.colors.surfaceTint else NgTheme.colors.primary
     val isDark = NgTheme.snapshot.isDark
     SideEffect {
         state.checked = checked

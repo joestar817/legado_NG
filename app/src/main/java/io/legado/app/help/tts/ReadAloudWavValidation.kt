@@ -32,7 +32,7 @@ internal suspend fun writeReadAloudAudioWithWavRetry(
         if (detectAbruptWavTruncation(cached, text) == null) {
             return cached
         }
-        cached.delete()
+        if (cached.delete()) cached.speechMarksFile().delete()
     }
 
     var lastIssue: AbruptWavTruncation? = null
@@ -44,7 +44,7 @@ internal suspend fun writeReadAloudAudioWithWavRetry(
             return target
         }
         lastIssue = issue
-        target.delete()
+        if (target.delete()) target.speechMarksFile().delete()
         if (attempt < WAV_VALIDATION_ATTEMPTS - 1) {
             onRejected(issue, attempt + 2)
         }

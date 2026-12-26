@@ -22,19 +22,19 @@ class ReadAloudSoftLightTest {
     @Test
     fun defaultsToSoftLightAndRetainsCoverFillAcrossLayoutChanges() {
         val config = ReadAloudPlayerDisplayConfig
-        val previous = config.immersive
+        val previous = config.simpleSubtitle
         appCtx.removePref(PreferKey.readAloudPlayerSoftLight)
         try {
             assertTrue(config.forReadAloud().softLight)
             config.softLight = false
-            config.immersive = !previous
+            config.simpleSubtitle = !previous
             assertFalse(config.forReadAloud().softLight)
-            config.immersive = previous
+            config.simpleSubtitle = previous
             assertFalse(config.forReadAloud().softLight)
             config.softLight = true
             assertTrue(config.forReadAloud().softLight)
         } finally {
-            config.immersive = previous
+            config.simpleSubtitle = previous
             appCtx.removePref(PreferKey.readAloudPlayerSoftLight)
         }
     }

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.aloud
 
+import io.legado.app.help.tts.ReadAloudCursor
+import io.legado.app.help.tts.readAloudCharStart
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -12,10 +14,12 @@ internal data class ReadAloudParagraphUi(
     fun displayOffset(chapterPosition: Int): Int {
         if (text.isEmpty()) return 0
         val offset = (chapterPosition - displayStart).coerceIn(0, text.lastIndex)
-        return if (offset > 0 && text[offset].isLowSurrogate() && text[offset - 1].isHighSurrogate()) {
-            offset - 1
-        } else offset
+        return text.readAloudCharStart(offset)
     }
+
+    // 原文段首可能是缩进，定位时选中本段第一条可见台词，不提前染色。
+    fun displayCursor(cursor: ReadAloudCursor): ReadAloudCursor =
+        if (cursor.start < displayStart) ReadAloudCursor(displayStart) else cursor
 }
 
 /** The spoken source has already mapped images and comment icons to equal-length spaces.
