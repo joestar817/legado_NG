@@ -1,6 +1,9 @@
 package io.legado.app.ui.book.character
 
+import io.legado.app.R
 import io.legado.app.data.entities.BookCharacterTtsBinding
+import io.legado.app.help.ai.VoiceStageStore
+import io.legado.app.ui.config.TtsVoiceCategory
 import io.legado.app.data.dao.BookCharacterDao.ActiveVoiceStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -8,6 +11,28 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BookCharacterVoiceTest {
+    @Test
+    fun baseStageUsesOriginalAgeThenExistingVoiceCategoryThenOriginalVoice() {
+        assertEquals(RoleVoiceStageLabel(R.string.character_tts_stage_child, 0),
+            roleVoiceStageLabel("base", "child", TtsVoiceCategory.YOUNG_MALE))
+        assertEquals(RoleVoiceStageLabel(R.string.character_tts_stage_teen, 1),
+            roleVoiceStageLabel("teen", "child", TtsVoiceCategory.BOY))
+        assertEquals(RoleVoiceStageLabel(R.string.tts_group_boy, 0),
+            roleVoiceStageLabel("base", null, TtsVoiceCategory.BOY))
+        assertEquals(RoleVoiceStageLabel(R.string.tts_group_system, 5),
+            roleVoiceStageLabel("base", null, TtsVoiceCategory.SYSTEM))
+        assertEquals(RoleVoiceStageLabel(R.string.character_tts_stage_base, 6),
+            roleVoiceStageLabel("base", null, TtsVoiceCategory.UNSPECIFIED))
+    }
+
+    @Test
+    fun originalStageReferencesIgnoreUnknownAndConflictingSources() {
+        val first = """{"references":{"7":"child","8":"young_adult","9":""},"pending":[]}"""
+        val second = """{"references":{"7":"child","8":"middle_aged","9":"teen"},"pending":[]}"""
+        assertEquals(mapOf(7L to "child", 9L to "teen"),
+            VoiceStageStore.originalReferenceBands(listOf(first, second)))
+    }
+
     @Test
     fun rosterDoesNotPickOneAgeAsTheWholeBookVoice() {
         val role = BookCharacterTtsBinding.castRole("book", 7).copy(

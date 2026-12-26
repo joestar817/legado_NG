@@ -52,6 +52,149 @@ class UnifiedStoryboardTest {
         assertTrue(sceneOnly.assignments.all { it.performanceContext.isNotEmpty() && it.performanceInstruction.isEmpty() })
     }
 
+    @Test fun reversedOuterCloseKeepsNestedTermsAndSourceCoordinates() {
+        val source = listOf(
+            ContextParagraph(0, "　甲说：“你叫“阿甲”，也用过“小西”、“老方”这些名字吧？“　"),
+            ContextParagraph(1, "“没有！”她想了想，“我的名字是“青禾”。”"),
+            ContextParagraph(2, "他想：“莫非……”他又问：“你听见了吗？”"),
+        )
+        val candidates = AiTtsStoryboardHelper.buildUnifiedCandidateUnits(source)
+        assertEquals(listOf("“你叫“阿甲”，也用过“小西”、“老方”这些名字吧？“", "“没有！”", "“我的名字是“青禾”。”",
+            "“莫非……”", "“你听见了吗？”"), candidates.map { it.textPreview })
+        val raw = """
+            R [["R1","甲"],["R2","乙"]]
+            A
+            D1|R1
+            D2|R2
+            D3|R2
+            D4|H:R1
+            D5|R1
+        """.trimIndent()
+        val out = AiTtsStoryboardHelper.decodeUnifiedResponse(raw, source, candidates, capabilities = emptyList())
+        assertEquals(listOf("character", "character", "character", "thought", "character"), out.assignments.map { it.roleType })
+        assertEquals(candidates.map { it.unitId }, out.assignments.map { it.unitId })
+        candidates.forEach { unit ->
+            val r = unit.ranges.single()
+            assertEquals(unit.textPreview, source[r.paragraphIndex].text.substring(r.start, r.end))
+        }
+        val corner = "「这叫『青灯』吗？「"
+        assertEquals(corner.lastIndex, UnifiedStoryboardProtocol.nestedQuoteEnds(corner)[0])
+        assertTrue(UnifiedStoryboardProtocol.nestedQuoteEnds("“甲。”“乙。”“").isEmpty())
+        assertTrue(UnifiedStoryboardProtocol.nestedQuoteEnds("“他说“名字”，又说：“接着说").isEmpty())
+    }
+
+    @Test fun nonverbalAnimalCallsNeverCreateVoicesAndKeepOriginalText() {
+        val source = listOf(
+            ContextParagraph(0, "巨熊痛得仰天咆哮：“吼——！！！”"),
+            ContextParagraph(1, "巨熊突然开口：“你是谁？”"),
+            ContextParagraph(2, "少年说：“快走！”"),
+            ContextParagraph(3, "旁边响起犬吠：“汪汪！”"),
+        )
+        val candidates = AiTtsStoryboardHelper.buildUnifiedCandidateUnits(source)
+        assertEquals(4, candidates.size)
+        val raw = """
+            R [["R1","巨熊"],["R2","少年"]]
+            A
+            D1|X
+            D2|R1|沉声询问
+            D3|R2|急促催促
+            D4|X
+            S [["P1","森林里少年遇见会说话的巨熊。"]]
+            E [["D1",["愤怒"],"angry",0.8]]
+        """.trimIndent()
+        val out = AiTtsStoryboardHelper.decodeUnifiedResponse(raw, source, candidates, capabilities = actor + expressions)
+        assertEquals(listOf("narrator", "character", "character", "narrator"), out.assignments.map { it.roleType })
+        assertEquals(listOf("巨熊", "少年"), out.assignments.filter { it.roleType == "character" }.map { it.characterName })
+        listOf(out.assignments[0], out.assignments[3]).forEach {
+            assertEquals("非语言发声", it.evidence)
+            assertEquals("", it.characterName)
+            assertEquals("", it.performanceInstruction)
+            assertNull(it.emotion)
+            assertEquals(0L, it.castRoleId)
+        }
+        val cache = StoryboardCache(paragraphs = source, units = out.units, assignments = out.assignments, scenes = out.scenes)
+        val segments = with(AiTtsStoryboardHelper) { cache.toChapterStoryboard() }.scenes.flatMap { it.segments }
+        assertEquals(source.joinToString("") { it.text }, segments.joinToString("") { it.text })
+        assertEquals(setOf("巨熊", "少年"), segments.filter { it.type == StoryboardSegmentType.DIALOGUE }.mapNotNull { it.speakerName }.toSet())
+        assertTrue(segments.filter { it.paragraphIndex in setOf(0, 3) }.all { it.type == StoryboardSegmentType.NARRATION })
+        val basic = raw.replace("|沉声询问", "").replace("|急促催促", "")
+        assertEquals(out.assignments.map { it.roleType }, AiTtsStoryboardHelper.decodeUnifiedResponse(basic, source, candidates, capabilities = emptyList()).assignments.map { it.roleType })
+    }
+
+    @Test fun realNonverbalChapterReplay() {
+        val dir = System.getProperty("nonverbalChapterFixture")?.let(::File)
+        assumeTrue("Real nonverbal chapter not configured", dir?.isDirectory == true)
+        val cache = Gson().fromJson(File(dir, "chapter19-cache.json").readText(), StoryboardCache::class.java)
+        val raw = File(dir, "chapter19-response.txt").readText()
+        val candidates = AiTtsStoryboardHelper.buildUnifiedCandidateUnits(cache.paragraphs, cache.chapterTitle)
+        assertEquals(13, candidates.size)
+        assertEquals(cache.units.map { it.ranges }, candidates.map { it.ranges })
+        val out = AiTtsStoryboardHelper.decodeUnifiedResponse(raw, cache.paragraphs, candidates, capabilities = actor)
+        val old = cache.assignments.associateBy { it.unitId }
+        val updated = out.assignments.associateBy { it.unitId }
+        val formerBear = candidates.filter { old[it.unitId]?.characterName == "暗金恐爪熊" }
+        assertEquals(3, formerBear.size)
+        assertTrue(formerBear.all { updated[it.unitId]?.roleType == "narrator" && updated[it.unitId]?.evidence == "非语言发声" })
+        val formerSpeech = candidates.filter { old[it.unitId]?.roleType == "character" && it !in formerBear }
+        assertEquals(4, formerSpeech.size)
+        assertTrue(formerSpeech.all { updated[it.unitId]?.characterName == old[it.unitId]?.characterName })
+        val result = cache.copy(units = out.units, assignments = out.assignments, scenes = out.scenes)
+        assertTrue(AiTtsStoryboardHelper.hasCompleteUnifiedCache(result, candidates, actor))
+        val segments = with(AiTtsStoryboardHelper) { result.toChapterStoryboard() }.scenes.flatMap { it.segments }.groupBy { it.paragraphIndex }
+        cache.paragraphs.forEach { paragraph ->
+            assertEquals(paragraph.text.filterNot(Char::isWhitespace), segments[paragraph.paragraphIndex].orEmpty().joinToString("") { it.text }.filterNot(Char::isWhitespace))
+        }
+    }
+
+    @Test fun nonverbalCannotBecomeThoughtOrUnquotedSpeechRole() {
+        val source = listOf(ContextParagraph(0, "“吼！” 巨兽咆哮。"))
+        val candidates = AiTtsStoryboardHelper.buildUnifiedCandidateUnits(source)
+        val raw = "R []\nA\nD1|X\nV [[\"X\",\"巨兽咆哮\"]]"
+        val out = UnifiedStoryboardProtocol.decode(raw, source, candidates, emptyList())
+        assertEquals(setOf(1), out.nonverbalUnits)
+        assertTrue(out.reply.thoughtUnits.isEmpty())
+        assertTrue(out.optionalWarnings > 0)
+        try {
+            UnifiedStoryboardProtocol.decode(raw.replace("D1|X", "D1|H:X"), source, candidates, emptyList())
+            fail("nonverbal cannot be a thought actor")
+        } catch (_: UnifiedStoryboardProtocol.Invalid) {}
+    }
+
+    @Test fun textualReferencesMergeWithNarrationWithoutSwallowingRealSpeech() {
+        val source = listOf(
+            ContextParagraph(0, "少年在纸上写下“青灯”两字。"),
+            ContextParagraph(1, "他想到了“青灯”这个计划。"),
+            ContextParagraph(2, "“青灯？”少年低声问。"),
+            ContextParagraph(3, "“我能成功吗？”少年暗想。"),
+            ContextParagraph(4, "少年说：“我拿到“青灯”了。”"),
+        )
+        val units = AiTtsStoryboardHelper.buildUnifiedCandidateUnits(source)
+        assertEquals(5, units.size)
+        val raw = """
+            R [["R1","少年"]]
+            A
+            D1|N
+            D2|N
+            D3|R1|低声询问
+            D4|H:R1|暗自犹豫
+            D5|R1|欣喜告知
+            S [["P1","少年思索计划并与同伴交流。"]]
+        """.trimIndent()
+        val out = AiTtsStoryboardHelper.decodeUnifiedResponse(raw, source, units, capabilities = actor)
+        assertEquals(listOf("narrator", "narrator", "character", "thought", "character"), out.assignments.map { it.roleType })
+        val cache = StoryboardCache(paragraphs = source, units = out.units, assignments = out.assignments, scenes = out.scenes)
+        val segments = with(AiTtsStoryboardHelper) { cache.toChapterStoryboard() }.scenes.flatMap { it.segments }.groupBy { it.paragraphIndex }
+        for (p in source.take(2)) {
+            val segment = segments.getValue(p.paragraphIndex).single()
+            assertEquals(p.text, segment.text)
+            assertEquals(StoryboardSegmentType.NARRATION, segment.type)
+            assertNull(segment.speakerName)
+        }
+        assertTrue(segments.getValue(2).any { it.type == StoryboardSegmentType.DIALOGUE })
+        assertTrue(segments.getValue(3).any { it.type == StoryboardSegmentType.THOUGHT })
+        assertTrue(segments.getValue(4).any { it.type == StoryboardSegmentType.DIALOGUE && it.text == units.last().textPreview })
+    }
+
     @Test fun optionalBadSpansAndExpressionsDoNotCorruptNumbers() {
         val response = plain.replace("V [[\"R1\",\"别怕，快跑！\"]]", "V [[\"R2\",\"规则\"],[\"R1\",\"别怕，快跑！\"]]") + "\nE [[\"V1\",[],\"fear\",0.2],[\"V2\",[\"紧张\"],\"fear\",0.8]]"
         val out = AiTtsStoryboardHelper.decodeUnifiedResponse(response.replace("[\"R1\",\"甲\"]", "[\"R1\",\"甲\",\"额外别称提示\"]"), rows, units, capabilities = expressions)

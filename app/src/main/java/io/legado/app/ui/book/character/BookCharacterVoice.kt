@@ -28,6 +28,8 @@ import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.config.TtsVoiceSelectionSheet
 import io.legado.app.ui.config.VoiceSettingsState
 import io.legado.app.ui.config.TtsVoiceMenuAction
+import io.legado.app.ui.config.TtsVoiceCategory
+import io.legado.app.ui.config.voiceCategory
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.launch
@@ -195,21 +197,58 @@ internal fun List<BookCharacterTtsBinding>.roleVoiceSummaries(
             RoleVoiceSummary(choices.singleOrNull(), choices.size, rows)
         }
 
+/** 基础槽只是原声绑定，不等于年龄未知。分组兜底只用于展示。 */
+internal data class RoleVoiceStageLabel(val title: Int, val order: Int)
+
+internal fun roleVoiceStageLabel(
+    slot: String,
+    originalBand: String?,
+    category: TtsVoiceCategory?,
+): RoleVoiceStageLabel {
+    val band = if (slot == Slot.BASE) originalBand else slot
+    when (band) {
+        "child" -> return RoleVoiceStageLabel(R.string.character_tts_stage_child, 0)
+        "teen" -> return RoleVoiceStageLabel(R.string.character_tts_stage_teen, 1)
+        "young_adult" -> return RoleVoiceStageLabel(R.string.character_tts_stage_young_adult, 2)
+        "middle_aged" -> return RoleVoiceStageLabel(R.string.character_tts_stage_middle_aged, 3)
+        "older_adult" -> return RoleVoiceStageLabel(R.string.character_tts_stage_older_adult, 4)
+    }
+    if (slot == Slot.BASE && category != null && category != TtsVoiceCategory.UNSPECIFIED) {
+        val order = when (category) {
+            TtsVoiceCategory.BOY, TtsVoiceCategory.GIRL -> 0
+            TtsVoiceCategory.TEEN_MALE, TtsVoiceCategory.TEEN_FEMALE -> 1
+            TtsVoiceCategory.YOUNG_MALE, TtsVoiceCategory.YOUNG_FEMALE -> 2
+            TtsVoiceCategory.MIDDLE_MALE, TtsVoiceCategory.MIDDLE_FEMALE -> 3
+            TtsVoiceCategory.OLDER_MALE, TtsVoiceCategory.OLDER_FEMALE -> 4
+            else -> 5
+        }
+        return RoleVoiceStageLabel(category.title, order)
+    }
+    return RoleVoiceStageLabel(R.string.character_tts_stage_base, 6)
+}
+
 internal data class BookCharacterVoiceCatalog(
     val loaded: Boolean = false,
     val narrator: String = "",
     val roleEngineId: String? = null,
     val names: Map<VoiceRef, String> = emptyMap(),
     val engineNames: Map<String, String> = emptyMap(),
-    val enabled: Map<String, Set<String>> = emptyMap()
+    val enabled: Map<String, Set<String>> = emptyMap(),
+    val categories: Map<VoiceRef, TtsVoiceCategory> = emptyMap(),
 ) {
-    fun rosterVoiceLines(context: Context, summary: RoleVoiceSummary?): List<String> {
+    fun rosterVoiceLines(
+        context: Context,
+        summary: RoleVoiceSummary?,
+        originalBands: Map<Long, String> = emptyMap(),
+    ): List<String> {
         if (!loaded || summary == null || summary.choices.size <= 1) {
             return listOf(context.getString(R.string.character_tts_speaker_summary, roleVoiceName(context, summary)))
         }
-        // 按年龄展示实际分配，保留共用同一发音人的阶段，单独标明未指定年龄的对白。
-        return summary.choices.sortedBy { stageLabels.keys.indexOf(it.slot) }.map { row ->
-            val stage = context.getString(stageLabels[row.slot] ?: R.string.character_tts_stage_base)
+        // 按成长阶段排列，基准年龄未知时只读发音人既有分组；不改变真实绑定槽。
+        return summary.choices.map { row ->
+            row to roleVoiceStageLabel(row.slot, originalBands[row.targetId], categories[row.voiceRef])
+        }.sortedWith(compareBy({ it.second.order }, { it.first.slot != Slot.BASE })).map { (row, label) ->
+            val stage = context.getString(label.title)
             val voice = voiceLabel(context, row, includeEngine = false)
             "$stage · $voice"
         }
@@ -237,33 +276,27 @@ internal data class BookCharacterVoiceCatalog(
         val name = if (includeEngine) engineNames[row.engineId]?.let { "$voice · $it" } ?: voice else voice
         return when (BookTtsBindingPolicy.autoState(row, enabled[row.engineId].orEmpty())) {
             BookTtsBindingPolicy.AutoState.PENDING -> context.getString(R.string.character_tts_pending_generic)
-            BookTtsBindingPolicy.AutoState.PROVISIONAL -> context.getString(R.string.character_tts_provisional_voice, name)
+            BookTtsBindingPolicy.AutoState.PROVISIONAL,
             BookTtsBindingPolicy.AutoState.STABLE -> name
             BookTtsBindingPolicy.AutoState.PROTECTED -> "全书固定 · $name"
         }
     }
 
     companion object {
-        private val stageLabels = mapOf(
-            "child" to R.string.character_tts_stage_child,
-            "teen" to R.string.character_tts_stage_teen,
-            "young_adult" to R.string.character_tts_stage_young_adult,
-            "middle_aged" to R.string.character_tts_stage_middle_aged,
-            "older_adult" to R.string.character_tts_stage_older_adult,
-            Slot.BASE to R.string.character_tts_stage_base,
-        )
-
         suspend fun load(key: String): BookCharacterVoiceCatalog {
             val settings = ReadAloudVoices.prepare(key, multi = true)
             val engines = TtsEngineStore.engines()
             val labels = VoiceSettingsState.from(settings, engines)
             val names = mutableMapOf<VoiceRef, String>()
+            val categories = mutableMapOf<VoiceRef, TtsVoiceCategory>()
             val enabled = mutableMapOf<String, Set<String>>()
             engines.filter { it.isSelectable && it.usesGeneratedAudio }.forEach { engine ->
                 val voices = engine.enabledVoices()
                 enabled[engine.id] = voices.mapTo(hashSetOf()) { it.id }
                 voices.forEach { voice ->
-                    names[VoiceRef(engine.id, voice.id)] = voice.name
+                    val ref = VoiceRef(engine.id, voice.id)
+                    names[ref] = voice.name
+                    categories[ref] = voice.voiceCategory()
                 }
             }
             return BookCharacterVoiceCatalog(
@@ -272,7 +305,8 @@ internal data class BookCharacterVoiceCatalog(
                 roleEngineId = settings.roleEngineId,
                 names = names,
                 engineNames = engines.associate { it.id to it.name },
-                enabled = enabled
+                enabled = enabled,
+                categories = categories,
             )
         }
     }

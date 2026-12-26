@@ -1,16 +1,25 @@
 package io.legado.app.help.ai
 
+import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
+import com.google.gson.JsonParser
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import com.google.gson.annotations.SerializedName
 import io.legado.app.data.entities.BookTtsVoiceEvent
 import io.legado.app.ui.book.character.ChapterStoryboard
 import io.legado.app.ui.book.character.StoryboardSegmentType
+import java.io.StringReader
 
 /** 年龄事实与音色绑定分离。模型只报告年龄及真实时间变化，本地决定是否需要新槽。 */
 internal object VoiceStageProtocol {
     const val VERSION_PREFIX = "facts2:"
     const val BASE = "base"
+    const val MATURITY_PREFIX = "maturity2:"
+    const val LEGACY_MATURITY_PREFIX = "maturity1:"
+    val maturityCodes = mapOf("c" to "child", "t" to "teen", "y" to "young_adult", "m" to "middle_aged", "o" to "older_adult")
     val labels = mapOf("child" to "0-11", "teen" to "12-17", "young_adult" to "18-35", "middle_aged" to "36-59", "older_adult" to "60+")
     private fun band(age: Int) = when (age) {
         in 0..11 -> "child"
@@ -37,11 +46,13 @@ internal object VoiceStageProtocol {
         @SerializedName("paragraph") val paragraph: Int,
         @SerializedName("start") val start: Int = 0,
         @SerializedName("end") val end: Int? = null,
+        @SerializedName("jumpText") val jumpText: String? = null,
     )
     data class State(
         // 空字符串为已登记但未知的原声年龄；后续只可首次确认，不重新选原声。
         @SerializedName("references") val references: Map<Long, String> = emptyMap(),
         @SerializedName("pending") val pending: Set<Long> = emptySet(),
+        @SerializedName("jumpText") val jumpText: String? = null,
     )
     data class Resolution(val state: State, val events: List<BookTtsVoiceEvent>)
 
@@ -94,6 +105,113 @@ internal object VoiceStageProtocol {
         })
     }
 
+    private val gson = GsonBuilder().serializeNulls().create()
+
+    fun reviewContext(
+        knownNames: Set<String>,
+        current: Map<String, String?>,
+        pending: List<String>,
+        jumpText: String?,
+        speakers: Collection<String> = emptyList(),
+    ): String = buildString {
+        val waiting = pending.filter { it in knownNames }
+        append("已知角色及当前声龄（null未知） ").append(gson.toJson(knownNames.associateWith { current[it] }))
+        append("\n主线变化待确认人物 ").append(gson.toJson(waiting))
+        if (waiting.isNotEmpty() && !jumpText.isNullOrBlank()) {
+            append("\n此前主线时间证据（不属于本章） ").append(gson.toJson(jumpText))
+        }
+        val growing = waiting.filter { it in speakers && (current[it] == "c" || current[it] == "t") }
+        if (growing.isNotEmpty()) {
+            append("\n本章重新发言的成长中人物，a必须逐人列出本期声龄和本人证据，不能返回空数组，不足填null：")
+            append(gson.toJson(growing))
+        }
+    }
+
+    fun userPrompt(
+        book: String,
+        chapter: String,
+        reviewContext: String,
+        aliases: Map<String, List<String>>,
+        spoken: Map<String, String>,
+        previous: String,
+        paragraphs: List<AiTtsStoryboardHelper.ContextParagraph>,
+        units: List<AiTtsStoryboardHelper.CandidateUnit>,
+    ): String = buildString {
+        appendLine("作品 $book")
+        appendLine("章节 $chapter")
+        appendLine(reviewContext)
+        appendLine("已知别名 " + gson.toJson(aliases))
+        appendLine("由另一层已得到的说话人归属（不要改动） " + gson.toJson(spoken))
+        appendLine("前章结尾（不属于本章，不得为其编号）")
+        appendLine(previous)
+        appendLine("本章完整正文")
+        append(UnifiedStoryboardProtocol.chapterSource(paragraphs, units))
+    }
+
+    /** 独立时间/身体阶段协议，只接受实名、原文锚点及主分镜已确认的发言范围。 */
+    fun decodeMaturity(
+        raw: String,
+        paragraphs: List<AiTtsStoryboardHelper.ContextParagraph>,
+        knownNames: Set<String>,
+        spoken: Map<String, Pair<String, List<AiTtsStoryboardHelper.TextRange>>>,
+    ): List<Fact> {
+        val text = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val root = JsonReader(StringReader(text)).use { reader ->
+            reader.strictness = Strictness.STRICT
+            val parsed = JsonParser.parseReader(reader)
+            require(parsed.isJsonObject && reader.peek() == JsonToken.END_DOCUMENT)
+            parsed.asJsonObject
+        }
+        val sections = listOf("j", "g", "a", "u").associateWith { key ->
+            requireNotNull(root.get(key)?.takeIf { it.isJsonArray }?.asJsonArray) { "声龄事实缺少区段 $key" }
+        }
+        fun anchor(p: Int?, quote: String?): Int? {
+            if (p == null || quote.isNullOrBlank() || quote.length > 80) return null
+            fun exact(row: AiTtsStoryboardHelper.ContextParagraph) =
+                quote in row.text && row.text.indexOf(quote) == row.text.lastIndexOf(quote)
+            paragraphs.firstOrNull { it.paragraphIndex == p && exact(it) }?.let { return it.paragraphIndex }
+            return paragraphs.filter { exact(it) }.singleOrNull()?.paragraphIndex
+        }
+        fun start(value: JsonElement) = value.paragraph()?.takeIf { p -> paragraphs.any { it.paragraphIndex == p } }
+        val candidates = mutableListOf<Fact>()
+        for ((kind, array) in sections) for (element in array) {
+            val row = element.takeIf { it.isJsonArray }?.asJsonArray ?: continue
+            if (kind == "j") {
+                if (row.size() != 3) continue
+                val p = start(row[0]) ?: continue
+                if (anchor(row[1].paragraph(), row[2].string()) == null) continue
+                candidates.add(Fact("j", "", null, p, jumpText = row[2].string()))
+                continue
+            }
+            if (row.size() < 3) continue
+            val name = row[0].string()?.takeIf { it in knownNames } ?: continue
+            when (kind) {
+                "a" -> if (row.size() == 4) {
+                    val band = row[1].string()?.let(maturityCodes::get) ?: continue
+                    val p = anchor(row[2].paragraph(), row[3].string()) ?: continue
+                    candidates.add(Fact(kind, name, band, p))
+                }
+                "g" -> if (row.size() == 6) {
+                    if (row[1].string() !in setOf("birth", "growth", "transform")) continue
+                    val p = start(row[2]) ?: continue
+                    if (anchor(row[3].paragraph(), row[4].string()) == null) continue
+                    val band = if (row[5].isJsonNull) null else row[5].string()?.let(maturityCodes::get) ?: continue
+                    candidates.add(Fact(kind, name, band, p))
+                }
+                "u" -> if (row.size() == 3 && row[2].isJsonArray) {
+                    val band = row[1].string()?.let(maturityCodes::get) ?: continue
+                    for (unit in row[2].asJsonArray) {
+                        val match = unit.string()?.let(spoken::get) ?: continue
+                        if (match.first != name) continue
+                        for (range in match.second) candidates.add(Fact(kind, name, band, range.paragraphIndex, range.start, range.end))
+                    }
+                }
+            }
+        }
+        return candidates.groupBy { listOf(it.kind, it.speaker, it.paragraph, it.start, it.end) }
+            .values.mapNotNull { rows -> rows.distinct().singleOrNull() }
+    }
+
     /** 纯状态机：先认定基准事实、再认定永久事件，最后逐句应用临时覆盖。 */
     fun resolve(
         bookUrl: String, chapterIndex: Int, facts: List<Fact>, state: State,
@@ -104,44 +222,58 @@ internal object VoiceStageProtocol {
         val refs = state.references.toMutableMap()
         val pending = if (contiguous) state.pending.toMutableSet() else mutableSetOf()
         val events = mutableListOf<BookTtsVoiceEvent>()
-        val byRole = facts.mapNotNull { row -> roleId(row.speaker)?.let { it to row } }.groupBy({ it.first }, { it.second })
-        for (id in (byRole.keys + pending).distinct()) {
+        val jumps = facts.filter { it.kind == "j" }.distinctBy { it.paragraph }.sortedBy { it.paragraph }
+        val byRole = facts.filter { it.kind != "j" }.mapNotNull { row -> roleId(row.speaker)?.let { it to row } }
+            .groupBy({ it.first }, { it.second })
+        // 跳时只启动复核。按各个时期分开处理，同章可以有多次跳时，未在场的人也不能漏掉。
+        val jumpStarts = jumps.mapTo(hashSetOf()) { it.paragraph }
+        val review = if (jumps.isEmpty()) emptySet() else refs.keys.toSet()
+        for (id in byRole.keys + pending + review) {
             val rows = byRole[id].orEmpty()
             val observations = rows.filter { it.kind == "a" && it.band in labels }
             val rawChanges = rows.filter { it.kind == "g" && (it.band == null || it.band in labels) }
-            // 同一角色、同一个目标档却出现不同起点，拒绝整组。主线与当章过去事实冲突也拒绝。
-            val changes = rawChanges.groupBy { it.band }.values.mapNotNull { group ->
-                group.distinctBy { it.paragraph }.singleOrNull()
-            }.groupBy { it.paragraph }.values.mapNotNull { it.singleOrNull() }.sortedBy { it.paragraph }
+            // 连续报出同一目标的不同起点时拒绝歧义；中间明确换过身体则允许再次回到该阶段。
+            val ordered = rawChanges.groupBy { it.paragraph }.values
+                .mapNotNull { it.distinctBy(Fact::band).singleOrNull() }.sortedBy { it.paragraph }
+            val bodyChanges = ordered.filterIndexed { i, row ->
+                (i == 0 || ordered[i - 1].band != row.band) &&
+                    (i == ordered.lastIndex || ordered[i + 1].band != row.band)
+            }
+            val changes = (bodyChanges + jumps.filter { jump ->
+                id in review && bodyChanges.none { it.paragraph == jump.paragraph }
+            }).sortedBy { it.paragraph }
             val firstChange = changes.firstOrNull()?.paragraph ?: Int.MAX_VALUE
             if (refs[id].isNullOrBlank()) {
                 observations.filter { it.paragraph < firstChange }.mapNotNull { it.band }.distinct().singleOrNull()?.let { refs[id] = it }
             }
             fun currentBand(): String? = (events.lastOrNull { it.roleId == id && it.endParagraph == null }?.band ?: opening[id])
                 .takeUnless { it == BASE } ?: refs[id]?.takeIf { it in labels }
-            fun accept(start: Int, target: String?) {
+            fun accept(start: Int, end: Int, target: String?) {
                 if (target == null) { pending.add(id); return }
                 if (target !in labels) return
                 // 过去同档发言若与主线变化冲突，宁可保留主线原音。
-                if (rows.any { it.kind == "u" && it.band == target && it.paragraph >= start }) return
-                pending.remove(id)
+                if (rows.any { it.kind == "u" && it.band == target && it.paragraph in start until end && actualSpeaker(it, id) }) return
                 val old = currentBand()
-                if (old == null) { refs[id] = target; return } // 首次年龄发现不创建新槽
+                // 提及、年级或一次同档观察不能提前结束复核。重现时仍可采纳更明确的身体证据。
                 if (old == target) return
+                pending.remove(id)
+                if (old == null) { refs[id] = target; return } // 首次年龄发现不创建新槽
                 val slot = if (target == refs[id]) BASE else target
                 events.add(BookTtsVoiceEvent(bookUrl, chapterIndex, id, start, 0, null, null, slot))
             }
             if (id in pending) {
                 val target = observations.filter { it.paragraph < firstChange }.mapNotNull { it.band }.distinct().singleOrNull()
-                // 未知年龄只等待相邻下一章，不能让旧跳年无限跨章传播。
-                pending.remove(id)
-                if (target != null) accept(0, target)
+                // 连续主线中，尚未出场的角色保留待确认；非相邻章节已在入口清除。
+                if (target != null) accept(0, firstChange, target)
             }
             changes.forEachIndexed { i, row ->
+                // 同段既报全局跳时又报个人变化时，只有可信的跨档变化能结束复核。
+                if (row.paragraph in jumpStarts && id in review) pending.add(id)
+                if (row.kind == "j" && rawChanges.any { it.paragraph == row.paragraph }) return@forEachIndexed
                 val end = changes.getOrNull(i + 1)?.paragraph ?: Int.MAX_VALUE
                 val inferred = observations.filter { it.paragraph in row.paragraph until end }.mapNotNull { it.band }.distinct()
                 if (row.band != null && inferred.any { it != row.band }) return@forEachIndexed
-                accept(row.paragraph, row.band ?: inferred.singleOrNull())
+                accept(row.paragraph, end, row.band ?: inferred.singleOrNull())
             }
             if (id !in refs) refs[id] = ""
         }
@@ -161,7 +293,9 @@ internal object VoiceStageProtocol {
                     if (row.band == reference) BASE else requireNotNull(row.band)))
             }
         }
-        return Resolution(State(refs, pending), events.sortedWith(compareBy({ it.paragraph }, { it.startOffset })))
+        val jumpText = if (jumps.isNotEmpty()) jumps.last().jumpText else state.jumpText.takeIf { contiguous }
+        return Resolution(State(refs, pending, jumpText.takeIf { pending.isNotEmpty() }),
+            events.sortedWith(compareBy({ it.paragraph }, { it.startOffset })))
     }
 
     val prompt = """

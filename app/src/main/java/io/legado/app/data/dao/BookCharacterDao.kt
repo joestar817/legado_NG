@@ -70,6 +70,28 @@ interface BookCharacterDao {
     @Query("SELECT * FROM bookTtsVoiceEvents WHERE bookUrl = :bookUrl AND chapterIndex = :index ORDER BY paragraph, startOffset")
     fun voiceEvents(bookUrl: String, index: Int): List<BookTtsVoiceEvent>
 
+    // 只在新旧阶段协议交界处恢复旧版提前关闭的复核，不跨书源、章节替换或断档。
+    @Query("""
+        SELECT c.* FROM bookTtsVoiceChapters c
+        JOIN chapters b ON b.bookUrl = c.bookUrl AND b.url = c.chapterUrl AND b.[index] = c.chapterIndex
+        WHERE c.bookUrl = :bookUrl AND c.workKey = :workKey AND c.chapterIndex < :before
+          AND c.sourceHash LIKE 'facts2:maturity1:%'
+        ORDER BY c.chapterIndex DESC
+    """)
+    fun legacyVoiceReviews(bookUrl: String, workKey: String, before: Int): List<BookTtsVoiceChapter>
+
+    // 每个书源只取得最新可信的原声参考快照，不读取整本书所有阶段时间线。
+    @Query("""
+        SELECT c.memo FROM bookTtsVoiceChapters c
+        JOIN (
+            SELECT bookUrl, MAX(chapterIndex) AS latestIndex FROM bookTtsVoiceChapters
+            WHERE workKey = :workKey AND sourceHash LIKE 'facts2:%'
+            GROUP BY bookUrl
+        ) latest ON latest.bookUrl = c.bookUrl AND latest.latestIndex = c.chapterIndex
+        WHERE c.workKey = :workKey AND c.sourceHash LIKE 'facts2:%'
+    """)
+    fun flowOriginalVoiceMemos(workKey: String): Flow<List<String>>
+
     data class ActiveVoiceStage(val roleId: Long, val band: String)
 
     // Only stages referenced by the current trustworthy timeline are active. Legacy binding rows remain for reuse.
