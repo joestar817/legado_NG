@@ -921,6 +921,8 @@ class ReadView(context: Context, attrs: AttributeSet) :
         curPage.upTipVisibility(readerOverlayVisible)
         prevPage.upTipVisibility(readerOverlayVisible)
         nextPage.upTipVisibility(readerOverlayVisible)
+        // EPUB 的页眉页脚由本层 dispatchDraw 手动绘制，只刷新子控件会留下浮层期间的旧画面。
+        if (epubLayout?.active == true) invalidate()
     }
 
     /**

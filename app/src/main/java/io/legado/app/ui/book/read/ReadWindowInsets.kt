@@ -39,10 +39,12 @@ internal fun applyReadSystemBarVisibility(
 }
 
 /** Temporary bar visibility changes must not resize the text viewport and restart speech. */
+internal val WindowInsetsCompat.readStatusBarHeight: Int
+    get() = getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top
+
 internal fun View.applyReadStatusBarPadding() {
     setOnApplyWindowInsetsListenerCompat { _, insets ->
-        val top = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars()).top
-        setPadding(paddingLeft, top, paddingRight, paddingBottom)
+        setPadding(paddingLeft, insets.readStatusBarHeight, paddingRight, paddingBottom)
         insets
     }
 }
