@@ -608,6 +608,34 @@ object ReadBookConfig {
             config.setCurPageAnim(value)
         }
 
+    /** 翻页特效序号，见 PageEffects.all */
+    var pageEffect: Int
+        get() = config.pageEffect
+        set(value) {
+            config.pageEffect = value
+        }
+
+    /** 翻页特效的着色（边界处的墨色/雾色）。 */
+    var pageEffectColor: Int
+        get() = config.pageEffectColor
+        set(value) {
+            config.pageEffectColor = value
+        }
+
+    /** 是否手动指定翻页特效时长 */
+    var pageEffectCustomDuration: Boolean
+        get() = config.pageEffectCustomDuration
+        set(value) {
+            config.pageEffectCustomDuration = value
+        }
+
+    /** 翻页特效时长倍率，1.0 为标准时长 */
+    var pageEffectDuration: Float
+        get() = config.pageEffectDuration
+        set(value) {
+            config.pageEffectDuration = value
+        }
+
     var textFont: String
         get() = config.textFont
         set(value) {
@@ -1090,6 +1118,10 @@ object ReadBookConfig {
         private var textAccentColorEInk: String = "#000000",
         private var pageAnim: Int = PageAnim.simulationPageAnim,//翻页动画
         private var pageAnimEInk: Int = 4,
+        var pageEffect: Int = 4,//翻页特效序号
+        var pageEffectColor: Int = 0xFFB4402C.toInt(),//翻页特效应色
+        var pageEffectCustomDuration: Boolean = false,//翻页特效时长手动调节开关
+        var pageEffectDuration: Float = 1.1f,//翻页特效时长倍率
         var textFont: String = "",//字体
         @SerializedName("titleFont") var titleFont: String = "",//标题字体
         @SerializedName("headerFont") var headerFont: String = "",//页眉字体

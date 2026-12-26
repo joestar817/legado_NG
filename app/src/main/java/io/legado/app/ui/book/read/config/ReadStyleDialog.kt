@@ -803,7 +803,7 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
                 left = ReadBookConfig.paddingLeft,
                 right = ReadBookConfig.paddingRight,
             ),
-            pageAnim = ReadBook.pageAnim().coerceIn(0, 4),
+            pageAnim = ReadBook.pageAnim().coerceIn(0, 5),
             highlightRules = rules,
             builtInHighlightRuleIds = DefaultData.readHighlightRules.mapTo(hashSetOf(), ReadHighlightRule::id),
             highlightSelectionMode = highlightSelectionMode,

@@ -266,6 +266,10 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
         onValueChanged = ::changeValue,
         onAction = ::handleAction,
         onPageAnimChanged = ::changePageAnim,
+        onPageEffectChanged = ::changePageEffect,
+        onPageEffectColorChanged = ::changePageEffectColor,
+        onPageEffectCustomDurationChanged = ::changePageEffectCustomDuration,
+        onPageEffectDurationChanged = ::changePageEffectDuration,
         onThresholdChanged = ::changeThreshold,
         onPageKeysChanged = ::savePageKeys,
         pageKeyCapture = pageKeyCapture,
@@ -273,6 +277,35 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
 
     private fun savePageKeys(prevKeys: String, nextKeys: String) {
         requireContext().savePageKeyBindings(PageKeyBindings(prevKeys, nextKeys))
+        refreshUi()
+    }
+
+    private fun changePageEffectColor(value: Int) {
+        ReadBookConfig.pageEffectColor = value
+        ReadBookConfig.save()
+        readActivity?.refreshPageEffect()
+        refreshUi()
+    }
+
+    private fun changePageEffectCustomDuration(value: Boolean) {
+        ReadBookConfig.pageEffectCustomDuration = value
+        ReadBookConfig.save()
+        readActivity?.refreshPageEffect()
+        refreshUi()
+    }
+
+    private fun changePageEffectDuration(value: Float) {
+        ReadBookConfig.pageEffectDuration = value
+        ReadBookConfig.save()
+        readActivity?.refreshPageEffect()
+        refreshUi()
+    }
+
+    private fun changePageEffect(index: Int) {
+        ReadBookConfig.pageEffect = index
+        ReadBookConfig.save()
+        readActivity?.refreshPageEffect()
+        readActivity?.upPageAnim()
         refreshUi()
     }
 
@@ -435,7 +468,11 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
                 PreferKey.pageTouchSlop to AppConfig.pageTouchSlop,
                 PreferKey.pageTouchClick to AppConfig.pageTouchClick,
             ),
-            pageAnim = ReadBook.pageAnim().coerceIn(0, 4),
+            pageAnim = ReadBook.pageAnim().coerceIn(0, 5),
+            pageEffect = ReadBookConfig.pageEffect,
+            pageEffectColor = ReadBookConfig.pageEffectColor,
+            pageEffectCustomDuration = ReadBookConfig.pageEffectCustomDuration,
+            pageEffectDuration = ReadBookConfig.pageEffectDuration,
         )
     }
 

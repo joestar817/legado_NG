@@ -1664,6 +1664,14 @@
     <string name="page_anim_simulation">仿真</string>
     <string name="page_anim_scroll">滚动</string>
     <string name="page_anim_none">无动画</string>
+    <string name="page_anim_effect">特效</string>
+    <string name="page_effect">翻页特效</string>
+    <string name="page_effect_color">特效颜色</string>
+    <string name="page_effect_custom_duration">自由调节时长</string>
+    <string name="page_effect_duration_now">当前 %.1f 倍，拖滑块调节</string>
+    <string name="page_effect_duration_off">关：每种特效用它自己的节奏</string>
+    <string name="page_effect_duration_fast">0.3× 更快</string>
+    <string name="page_effect_duration_slow">2.5× 更慢</string>
     <string name="disable_manga_page_anim">禁用翻页动画</string>
     <string name="up_change_source_last_chapter_t">后台更新换源最新章节</string>
     <string name="up_change_source_last_chapter_s">开启则会在软件打开 1 分钟后开始更新</string>

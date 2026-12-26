@@ -47,6 +47,7 @@ import io.legado.app.ui.book.read.page.api.illustrationSelection
 import io.legado.app.ui.book.read.page.api.SelectionEdgeHold
 import io.legado.app.ui.book.read.page.api.readerWordBoundary
 import io.legado.app.ui.book.read.page.delegate.CoverPageDelegate
+import io.legado.app.ui.book.read.page.delegate.EffectPageDelegate
 import io.legado.app.ui.book.read.page.delegate.HorizontalPageDelegate
 import io.legado.app.ui.book.read.page.delegate.NoAnimPageDelegate
 import io.legado.app.ui.book.read.page.delegate.PageDelegate
@@ -1207,6 +1208,13 @@ class ReadView(context: Context, attrs: AttributeSet) :
         epubLayout?.restyle()
     }
 
+
+    /** 切换翻页特效后立即生效，不受 upPageAnim 的守卫条件影响。 */
+    fun refreshPageEffect() {
+        (pageDelegate as? EffectPageDelegate)?.refreshEffect()
+        invalidate()
+    }
+
     private fun applyPageAnim(@PageAnim.Anim pageAnim: Int, upRecorder: Boolean = false) {
         if (appliedPageAnim != pageAnim) finishLayoutFrames()
         appliedPageAnim = pageAnim
@@ -1228,6 +1236,12 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
             PageAnim.simulationPageAnim -> if (pageDelegate !is SimulationPageDelegate) {
                 pageDelegate = SimulationPageDelegate(this)
+            }
+
+            PageAnim.effectPageAnim -> if (pageDelegate !is EffectPageDelegate) {
+                pageDelegate = EffectPageDelegate(this)
+            } else {
+                (pageDelegate as EffectPageDelegate).refreshEffect()
             }
 
             PageAnim.scrollPageAnim -> if (pageDelegate !is ScrollPageDelegate) {
