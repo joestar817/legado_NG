@@ -29,13 +29,14 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.help.book.isImage
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
-import io.legado.app.help.book.removeType
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.getSourceType
 import io.legado.app.help.storage.Backup
 import io.legado.app.model.ReadManga
 import io.legado.app.receiver.NetworkChangedListener
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
+import io.legado.app.ui.book.group.TrialShelfPrompt
+import io.legado.app.ui.book.group.showReadTrialShelfDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.manga.config.MangaFooterConfig
 import io.legado.app.ui.book.manga.config.withContent
@@ -167,6 +168,7 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        confirmation?.dismiss()
         setIntent(intent)
         setPanel(MangaPanel.NONE)
         ui.autoMode = MangaAutoMode.OFF
@@ -513,14 +515,31 @@ class ReadMangaActivity : VMBaseActivity<ComposeActivityBinding, ReadMangaViewMo
     override fun finish() {
         val book = ReadManga.book ?: return super.finish()
         if (ReadManga.inBookshelf) return super.finish()
-        if (!AppConfig.showAddToShelfAlert) viewModel.removeFromBookshelf { super.finish() }
-        else showConfirmation(getString(R.string.add_to_bookshelf), getString(R.string.check_add_bookshelf, book.name),
-            getString(R.string.yes), getString(R.string.no), {
-                ReadManga.book?.removeType(BookType.notShelf)
-                ReadManga.book?.save()
+        if (!AppConfig.showAddToShelfAlert) {
+            viewModel.removeFromBookshelf { super.finish() }
+            return
+        }
+        if (confirmation?.isShowing == true) return
+        confirmationVisible = true
+        updateModalState()
+        confirmation = showReadTrialShelfDialog(
+            context = this,
+            prompt = TrialShelfPrompt(book) { ReadManga.book.takeUnless { ReadManga.inBookshelf } },
+            confirmLabel = getString(R.string.yes),
+            themeSnapshot = NgThemeResolver.resolve(this),
+            onAdded = {
                 ReadManga.inBookshelf = true
                 setResult(RESULT_OK)
-            }, { viewModel.removeFromBookshelf { super.finish() } })
+            },
+            onDiscard = { viewModel.removeFromBookshelf { super.finish() } },
+            onDismiss = {
+                if (confirmation?.isShowing != true) {
+                    confirmation = null
+                    confirmationVisible = false
+                    if (!isDestroyed) updateModalState()
+                }
+            },
+        )
     }
     override fun onResume() {
         super.onResume()

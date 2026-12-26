@@ -457,6 +457,11 @@
     <string name="book_name">书名</string>
     <string name="lasted_show">最新：%s</string>
     <string name="check_add_bookshelf">是否将《%s》放入书架？</string>
+    <string name="shelf_select_groups">选择分组</string>
+    <string name="shelf_select_multiple">可多选</string>
+    <string name="shelf_groups_selected">已选 %1$d 组</string>
+    <string name="shelf_ungrouped_hidden">未分组已隐藏</string>
+    <string name="shelf_hidden_group">%1$s（已隐藏）</string>
     <string name="video_shelf_decline">不加入</string>
     <string name="import_books_count">共 %s 个文本文件</string>
     <string name="is_loading">加载中…</string>

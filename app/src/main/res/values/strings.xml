@@ -463,6 +463,11 @@
     <string name="book_name">Title</string>
     <string name="lasted_show">Latest: %s</string>
     <string name="check_add_bookshelf">Would you like to add %s to your Bookshelf?</string>
+    <string name="shelf_select_groups">Choose groups</string>
+    <string name="shelf_select_multiple">Select multiple</string>
+    <string name="shelf_groups_selected">Selected: %1$d</string>
+    <string name="shelf_ungrouped_hidden">Ungrouped is hidden</string>
+    <string name="shelf_hidden_group">%1$s (hidden)</string>
     <string name="video_shelf_decline">Don’t add</string>
     <string name="import_books_count">%s text file(s) in total</string>
     <string name="is_loading">Loading…</string>

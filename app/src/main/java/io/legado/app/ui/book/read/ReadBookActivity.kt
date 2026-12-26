@@ -96,6 +96,8 @@ import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.changesource.ChangeBookSourceDialog
 import io.legado.app.ui.book.changesource.ChangeChapterSourceDialog
+import io.legado.app.ui.book.group.TrialShelfPrompt
+import io.legado.app.ui.book.group.showReadTrialShelfDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.read.aloud.ReadAloudLauncher
 import io.legado.app.ui.book.read.aloud.ReadAloudMiniPlayer
@@ -313,6 +315,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         NetworkChangedListener(this)
     }
     private var justInitData: Boolean = false
+    private var shelfDialog: Dialog? = null
     private var syncDialog: Dialog? = null
     @Volatile
     internal var epubOpeningPreparation: io.legado.app.ui.book.read.epub.EpubOpeningPreparation? = null
@@ -369,6 +372,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        shelfDialog?.dismiss()
         // 「原文」复用阅读页时直接使用播放器的实时位置，不重新加载书籍或等待下一段。
         val followReadAloud = isReadAloudReturn(intent)
         if (followReadAloud) setIntent(intent)
@@ -2782,20 +2786,17 @@ class ReadBookActivity : BaseReadBookActivity(),
             callBackBookEnd()
             viewModel.removeFromBookshelf { super.finish() }
         } else {
-            showReadConfirmDialog(
+            if (shelfDialog?.isShowing == true) return
+            shelfDialog = showReadTrialShelfDialog(
                 context = this,
-                title = getString(R.string.add_to_bookshelf),
-                message = getString(R.string.check_add_bookshelf, book.name),
-                confirmLabel = getString(R.string.ok),
-                cancelLabel = getString(R.string.no),
-                onConfirm = {
-                    ReadBook.book?.removeType(BookType.notShelf)
-                    ReadBook.book?.save()
-                    SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, ReadBook.bookSource, ReadBook.book)
+                prompt = TrialShelfPrompt(book) { ReadBook.book.takeUnless { ReadBook.inBookshelf } },
+                onDismiss = { if (shelfDialog?.isShowing != true) shelfDialog = null },
+                onAdded = { saved ->
+                    SourceCallBack.callBackBook(SourceCallBack.ADD_BOOK_SHELF, ReadBook.bookSource, saved)
                     ReadBook.inBookshelf = true
                     setResult(RESULT_OK)
                 },
-                onCancel = {
+                onDiscard = {
                     callBackBookEnd()
                     viewModel.removeFromBookshelf { super.finish() }
                 },
@@ -2808,6 +2809,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onDestroy() {
+        shelfDialog?.dismiss()
         aiPurifySession?.cancel()
         sceneIllustrationSession?.dispose()
         sceneIllustrationSession = null
