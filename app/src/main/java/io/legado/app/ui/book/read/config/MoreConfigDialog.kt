@@ -23,7 +23,6 @@ import io.legado.app.help.config.savePageKeyBindings
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadBottomTool
 import io.legado.app.help.config.ReadBottomToolbarSettings
-import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadCatalogDialog
@@ -286,10 +285,6 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
 
     private fun changeBoolean(key: String, value: Boolean) {
         val context = requireContext()
-        if (key == PreferKey.hideStatusBar && !value && ReadTipConfig.headerMode == 1) {
-            ReadTipConfig.headerMode = 2
-            ReadBookConfig.save()
-        }
         val exclusiveKey = if (value) {
             when (key) {
                 PreferKey.readBodyToLh -> PreferKey.paddingDisplayCutouts

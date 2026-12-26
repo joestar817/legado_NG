@@ -35,6 +35,7 @@ import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextPage
 import io.legado.app.ui.book.read.page.entities.TextPos
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
+import io.legado.app.ui.book.read.readStatusBarHeight
 import io.legado.app.ui.widget.BatteryView
 import io.legado.app.utils.activity
 import io.legado.app.utils.applyNavigationBarPadding
@@ -83,13 +84,8 @@ class PageView(context: Context) : FrameLayout(context) {
         }
     }
 
-    val headerHeight: Int
-        get() {
-            val h1 = if (binding.vwStatusBar.isGone) 0 else binding.vwStatusBar.height
-            val h2 = if (binding.llHeader.isGone) 0 else binding.llHeader.height
-            val imageHeight = if (binding.ivHeaderImage.isGone) 0 else binding.ivHeaderImage.height
-            return h1 + h2 + imageHeight + binding.vwRoot.paddingTop
-        }
+    // 选字、点击与正文共用实际起点，包含安全区、状态栏、页眉图、信息栏和分隔线。
+    val headerHeight: Int get() = binding.contentTextView.top
     val imgBgPaddingStart: Int
         get() {
             return binding.vwRoot.paddingStart
@@ -194,7 +190,6 @@ class PageView(context: Context) : FrameLayout(context) {
             vwBottomDivider.backgroundColor = tipDividerColor
             upStatusBar()
             upNavigationBar()
-            upPaddingDisplayCutouts()
             llHeader.setPadding(
                 it.headerPaddingLeft.dpToPx(),
                 it.headerPaddingTop.dpToPx(),
@@ -214,19 +209,16 @@ class PageView(context: Context) : FrameLayout(context) {
         upBattery(battery)
     }
 
-    /**
-     * 显示状态栏时隐藏header
-     */
-    fun upStatusBar() = with(binding.vwStatusBar) {
-//        setPadding(paddingLeft, context.statusBarHeight, paddingRight, paddingBottom)
-        isGone = ReadBookConfig.hideStatusBar || readBookActivity?.isInMultiWindow == true
+    fun upStatusBar() {
+        binding.vwStatusBar.isGone = ReadBookConfig.hideStatusBar || readBookActivity?.isInMultiWindow == true
+        upPaddingDisplayCutouts()
     }
 
     fun upNavigationBar() {
         binding.vwNavigationBar.isGone = AppConfig.hideSystemNavigationBar
     }
 
-    fun upPaddingDisplayCutouts() {
+    private fun upPaddingDisplayCutouts() {
         if (ReadBookConfig.isNineBgImg) {
             ViewCompat.setOnApplyWindowInsetsListener(binding.vwRoot, null)
             return
@@ -234,14 +226,17 @@ class PageView(context: Context) : FrameLayout(context) {
         if (AppConfig.paddingDisplayCutouts) {
             binding.vwRoot.setOnApplyWindowInsetsListenerCompat { _, windowInsets ->
                 val insets = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                val reservedTop = if (binding.vwStatusBar.isGone) 0 else windowInsets.readStatusBarHeight
                 binding.vwRoot.setPadding(
                     insets.left,
-                    if (binding.vwStatusBar.isGone) insets.top else 0,
+                    (insets.top - reservedTop).coerceAtLeast(0),
                     insets.right,
                     insets.bottom
                 )
                 windowInsets
             }
+            // 菜单展开时切换设置，系统栏本身可能没变，仍需重新分配顶部避让。
+            ViewCompat.requestApplyInsets(binding.vwRoot)
         } else {
             ViewCompat.setOnApplyWindowInsetsListener(binding.vwRoot, null)
             binding.vwRoot.setPadding(0, 0, 0, 0)
@@ -365,10 +360,10 @@ class PageView(context: Context) : FrameLayout(context) {
 
     fun upTipVisibility(readerOverlayVisible: Boolean = this.readerOverlayVisible) {
         this.readerOverlayVisible = readerOverlayVisible
-        val headerEnabled = ReadTipConfig.headerMode == 1 && ReadBookConfig.hideStatusBar
-        binding.llHeader.isGone = !headerEnabled
-        if (headerEnabled) {
-            binding.llHeader.isInvisible = readerOverlayVisible
+        binding.llHeader.visibility = when {
+            ReadTipConfig.headerMode != 1 -> GONE
+            readerOverlayVisible -> INVISIBLE // 菜单临时覆盖时保留页眉高度，避免正文重新分页。
+            else -> VISIBLE
         }
     }
 

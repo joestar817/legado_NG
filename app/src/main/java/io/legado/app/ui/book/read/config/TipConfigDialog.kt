@@ -44,7 +44,6 @@ import androidx.lifecycle.Lifecycle
 import io.legado.app.R
 import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.EventBus
-import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.model.ReadBook
@@ -58,7 +57,6 @@ import io.legado.app.ui.font.FontSelectDialog
 import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.putPrefBoolean
 
 class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
 
@@ -301,18 +299,11 @@ class TipConfigDialog : BaseComposeDialogFragment(), FontSelectDialog.CallBack {
                                 if (isHeader) {
                                     headerEnabled = enabled
                                     ReadTipConfig.headerMode = if (enabled) 1 else 2
-                                    if (enabled && !ReadBookConfig.hideStatusBar) {
-                                        ReadBookConfig.hideStatusBar = true
-                                        putPrefBoolean(PreferKey.hideStatusBar, true)
-                                        postEvent(EventBus.UP_CONFIG, arrayListOf(0, 2))
-                                    } else {
-                                        postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-                                    }
                                 } else {
                                     footerEnabled = enabled
                                     ReadTipConfig.footerMode = if (enabled) 0 else 1
-                                    postEvent(EventBus.UP_CONFIG, arrayListOf(2))
                                 }
+                                postEvent(EventBus.UP_CONFIG, arrayListOf(2))
                             },
                             position = if (isHeader) headerPosition else footerPosition,
                             onPositionChanged = {
