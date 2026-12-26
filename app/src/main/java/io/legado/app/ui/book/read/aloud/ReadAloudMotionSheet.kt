@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.aloud
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,10 +59,13 @@ import io.legado.app.help.config.listeningIntensity
 import io.legado.app.ui.config.NgInlineColorPicker
 import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
+import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
+import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
 import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
+import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -67,7 +73,7 @@ import kotlin.math.roundToInt
 internal fun ReadAloudMotionSheetContent(
     state: ListeningMotionSettings,
     onBack: () -> Unit,
-    onEnabledChange: (Boolean) -> Unit,
+    onEnabledChange: ((Boolean) -> Unit)?,
     onEffectChange: (ListeningMotionEffect) -> Unit,
     onFireStyleChange: (ListeningFireStyle) -> Unit,
     onFluidTypeChange: (ListeningFluidType) -> Unit,
@@ -93,11 +99,24 @@ internal fun ReadAloudMotionSheetContent(
         }
     }
     val displayedEffect = if (browsingPackages) ListeningMotionEffect.PACKAGE else state.effect
-    val packageId = state.packageId.takeIf { state.effect == ListeningMotionEffect.PACKAGE }
+    // 文字朗读在上一级切换背景。有声书仍由本页开关控制。
+    val managedByBackground = onEnabledChange == null
+    val canChooseEffect = state.enabled || managedByBackground
+    val packageId = state.packageId.takeIf {
+        state.effect == ListeningMotionEffect.PACKAGE && (state.enabled || !managedByBackground)
+    }
     val hasIntensity = displayedEffect != ListeningMotionEffect.PACKAGE ||
         library.savedThemes.firstOrNull { it.id == packageId }?.listeningIntensity() != null
     NgBottomDrawerSurface(modifier = Modifier.fillMaxWidth()) {
         if (editingCustomColor) {
+            if (managedByBackground) {
+                ReadAloudMotionColorPicker(
+                    color = state.customColor,
+                    onBack = { editingCustomColor = false },
+                    onColorChanged = onCustomColorChange,
+                )
+                return@NgBottomDrawerSurface
+            }
             NgInlineColorPicker(
                 title = stringResource(R.string.listening_motion_custom_color),
                 initialColor = state.customColor,
@@ -116,7 +135,10 @@ internal fun ReadAloudMotionSheetContent(
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
             NgLongDrawerHeader(
-                title = stringResource(R.string.listening_motion_title),
+                title = stringResource(
+                    if (managedByBackground) R.string.read_aloud_player_motion_settings
+                    else R.string.listening_motion_title
+                ),
                 centerTitle = true,
                 navigationContent = {
                     NgThemeSheetActionButton(
@@ -129,20 +151,22 @@ internal fun ReadAloudMotionSheetContent(
                             painter = painterResource(R.drawable.ic_chevron_left_search),
                             contentDescription = null,
                             modifier = Modifier.size(22.dp),
-                            tint = Color(NgTheme.colors.onSurfaceVariant),
+                            tint = ngDrawerPrimaryTextColor(Color(NgTheme.colors.onSurfaceVariant)),
                         )
                     }
                 },
             )
-            NgFormSwitchSettingRow(
-                title = stringResource(R.string.listening_motion_enable),
-                checked = state.enabled,
-                onCheckedChange = onEnabledChange,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            if (onEnabledChange != null) {
+                NgFormSwitchSettingRow(
+                    title = stringResource(R.string.listening_motion_enable),
+                    checked = state.enabled,
+                    onCheckedChange = onEnabledChange,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             MotionEffectRail(
                 selected = displayedEffect,
-                enabled = state.enabled,
+                enabled = canChooseEffect,
                 onEffectChange = {
                     browsingPackages = it == ListeningMotionEffect.PACKAGE
                     if (!browsingPackages) onEffectChange(it)
@@ -169,7 +193,7 @@ internal fun ReadAloudMotionSheetContent(
                     selectedId = packageId.takeIf { state.enabled },
                     requestedId = requestedPackageId,
                     onRequestConsumed = onPackageRequestConsumed,
-                    enabled = state.enabled,
+                    enabled = canChooseEffect,
                     onSelect = onPackageSelected,
                     onLibraryChanged = onPackageLibraryChanged,
                 )
@@ -281,6 +305,41 @@ internal fun ReadAloudMotionSheetContent(
                     .padding(top = 2.dp),
             )
         }
+    }
+}
+
+/** 与阅读浮窗共用紧凑取色控件，吸管仍采样当前播放器。 */
+@Composable
+internal fun ReadAloudMotionColorPicker(
+    color: Int,
+    onBack: () -> Unit,
+    onColorChanged: (Int) -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    val limit = LocalConfiguration.current.screenHeightDp.dp * .86f
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .heightIn(max = limit)
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    ) {
+        NgDrawerDragHandle(
+            modifier = Modifier.padding(top = 6.dp),
+            variant = NgDrawerDragHandleVariant.COMPACT,
+        )
+        NgInlineColorPicker(
+            title = stringResource(R.string.listening_motion_custom_color),
+            initialColor = color,
+            onBack = onBack,
+            onColorChanged = onColorChanged,
+            onReset = { onColorChanged(ListeningMotionConfig.DEFAULT_CUSTOM_COLOR) },
+            // 火焰着色器只接收 RGB，透明度由亮度和动效强度计算。
+            showAlphaSlider = false,
+            forceOpaque = true,
+            resetInContent = true,
+            compactResetAction = true,
+            headerContentSpacing = 8.dp,
+            heightLimit = limit,
+        )
     }
 }
 
@@ -561,11 +620,11 @@ internal fun ListeningMotionEffect.label(): String = stringResource(
 )
 
 @Composable
-internal fun ListeningMotionSettings.effectPackageSummary(): String {
+internal fun ListeningMotionSettings.effectPackageSummary(includeType: Boolean = true): String {
     val library by NgListeningEffectLibraryStore.observe(LocalContext.current).collectAsState()
     val pack = library.savedThemes.firstOrNull { it.id == packageId }
-    return if (pack == null) stringResource(R.string.listening_effect_packages)
-    else stringResource(R.string.listening_effect_summary, pack.name)
+    val name = pack?.name?.takeIf { it.isNotBlank() } ?: return stringResource(R.string.listening_effect_packages)
+    return if (includeType) stringResource(R.string.listening_effect_summary, name) else name
 }
 
 @Composable

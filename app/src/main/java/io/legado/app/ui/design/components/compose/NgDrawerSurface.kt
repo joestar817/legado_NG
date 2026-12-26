@@ -56,6 +56,14 @@ import io.legado.app.ui.design.theme.findActivity
 import io.legado.app.ui.design.theme.findNgWindowVisualSystemOwner
 import io.legado.app.utils.isNightMode
 
+/** 只接管本窗口的底部抽屉，不覆盖页面材质或全局抽屉设置。 */
+interface NgWindowDrawerOwner {
+    val windowDrawerTheme: NgThemeSnapshot?
+    val windowLiquidDrawer: Boolean
+}
+
+private val liquidDrawerProfile = NgThemeDrawerProfile(source = NgThemeDrawerProfile.LIQUID_GLASS)
+
 enum class NgDrawerDragHandleVariant {
     STANDARD,
     COMPACT,
@@ -142,7 +150,7 @@ internal fun ngDrawerPrimaryContentColor(): Color = if (LocalNgDrawerHasThemePro
 
 @Composable
 internal fun ngDrawerThemedActionContainerColor(fallback: Color): Color =
-    if (LocalNgDrawerHasThemeProfile.current) Color(NgTheme.colors.cardContainer) else fallback
+    if (LocalNgDrawerHasThemeProfile.current) ngDrawerContentCardColor() else fallback
 
 /** Explicit fallbacks preserve established colors outside theme-owned drawers. */
 @Composable
@@ -265,12 +273,20 @@ fun NgBottomDrawerSurface(
     themeProfile: NgThemeDrawerProfile? = rememberNgDrawerThemeProfile(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val baseSnapshot = NgTheme.snapshot
-    val backgroundColor = remember(themeProfile, baseSnapshot.isDark, baseSnapshot.isEInk) {
-        themeProfile?.takeIf { !baseSnapshot.isEInk && it.source == "custom_color" }
+    val owner = LocalContext.current.findActivity() as? NgWindowDrawerOwner
+    val liquid = owner?.windowLiquidDrawer == true
+    val profile = when {
+        liquid -> liquidDrawerProfile
+        owner != null -> null
+        else -> themeProfile
+    }
+    val baseSnapshot = owner?.windowDrawerTheme ?: NgTheme.snapshot
+    val cardStyle = if (owner != null) NgDrawerContentCardStyle.ADAPTIVE else contentCardStyle
+    val backgroundColor = remember(profile, baseSnapshot.isDark, baseSnapshot.isEInk) {
+        profile?.takeIf { !baseSnapshot.isEInk && it.source == "custom_color" }
             ?.forNight(baseSnapshot.isDark)?.backgroundColor
     }
-    val imageSource = rememberNgDrawerImageSource(themeProfile)
+    val imageSource = rememberNgDrawerImageSource(profile)
     val imageReady = remember(imageSource) { mutableStateOf(false) }
     val normalized = remember(appearance) { appearance.normalized() }
     val radius = normalized.cornerRadiusDp.dp
@@ -282,10 +298,10 @@ fun NgBottomDrawerSurface(
     val semanticSnapshot = remember(
         baseSnapshot,
         normalized.primaryStrengthPercent,
-        contentCardStyle,
+        cardStyle,
         backgroundColor,
     ) {
-        when (contentCardStyle) {
+        when (cardStyle) {
             NgDrawerContentCardStyle.LEGACY -> NgDrawerPalette.applySemanticRoles(
                 snapshot = baseSnapshot,
                 primaryStrengthPercent = normalized.primaryStrengthPercent,
@@ -304,8 +320,9 @@ fun NgBottomDrawerSurface(
     val customGlassStyle = backgroundColor?.let { NgDrawerDefaults.style(normalized, it) }
     NgDrawerThemeProvider(
         snapshot = semanticSnapshot,
-        contentCardStyle = contentCardStyle,
-        hasThemeProfile = backgroundColor != null,
+        contentCardStyle = cardStyle,
+        // 窗口自带的色板也要交给子页的返回键、搜索栏和选中项。
+        hasThemeProfile = owner != null || backgroundColor != null,
         hasBackgroundImage = imageReady.value,
     ) {
         val nestedScrollInteropConnection = rememberNestedScrollInteropConnection()
@@ -316,12 +333,16 @@ fun NgBottomDrawerSurface(
             shape = shape,
             liquidCornerRadius = radius,
             style = customGlassStyle ?: NgDrawerDefaults.style(normalized),
-            profile = themeProfile,
+            profile = profile,
             imageSource = imageSource,
             onImageReadyChanged = { imageReady.value = it },
             contentPadding = contentPadding,
-            content = content,
-        )
+        ) {
+            val cardAlpha = if (liquid) 0.52f else LocalNgDrawerContentCardAlpha.current
+            CompositionLocalProvider(LocalNgDrawerContentCardAlpha provides cardAlpha) {
+                content()
+            }
+        }
     }
 }
 

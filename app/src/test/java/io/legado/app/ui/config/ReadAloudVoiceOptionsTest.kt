@@ -102,15 +102,18 @@ class ReadAloudVoiceOptionsTest {
     }
 
     @Test
-    fun modeDrawerKeepsTheBooksEngineAndExistingControlsOnlyInMultiRoleMode() {
+    fun modeDrawerAddsOneVoiceEntryForTheActiveModeAndKeepsMultiRoleOptions() {
         val actions = mutableListOf<String>()
-        val state = mutableStateOf(ModeDrawerState(multiRole = false, roleEngine = voices.roleEngine))
+        val state = mutableStateOf(
+            ModeDrawerState(multiRole = false, roleEngine = voices.roleEngine, singleVoice = "云希")
+        )
         compose.setContent {
             NgAppTheme(snapshot = snapshot, updateSystemBars = false) {
                 Column {
                     ModeMainContent(
                         state = state.value, onDismiss = {},
                         onModeChange = { state.value = state.value.copy(multiRole = it) },
+                        onChooseVoice = { actions += if (state.value.multiRole) "roles" else "single" },
                         onChooseRoleEngine = { actions += "engine" },
                         onStagedVoiceChange = { actions += "stage" },
                         onThoughtEffectChange = { actions += "thought" },
@@ -119,17 +122,25 @@ class ReadAloudVoiceOptionsTest {
                 }
             }
         }
-        val multiOnly = listOf("多人朗读", "朗读引擎", "分阶段配音", "心声音效", "分镜结果")
-        val removed = listOf("单人朗读", "发音人", "旁白", "本书旁白", "角色配音")
-        (multiOnly + removed).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        val multiOnly = listOf("多人朗读", "朗读引擎", "角色音色", "分阶段配音", "心声音效", "分镜结果")
+        val absent = listOf("单人朗读", "旁白", "本书旁白", "角色配音")
+        (multiOnly + absent).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("声音").assertIsDisplayed()
+        compose.onNodeWithText("朗读模式").assertDoesNotExist()
+        compose.onNodeWithText("云希").assertIsDisplayed()
+        compose.onNodeWithText("发音人").performClick()
         compose.onNodeWithText("多人模式").performClick()
-        removed.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("声音").assertIsDisplayed()
+        (absent + listOf("发音人", "云希")).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("多人朗读").assertIsDisplayed()
         compose.onNodeWithText(voices.roleEngine).assertIsDisplayed()
-        multiOnly.drop(1).forEach { compose.onNodeWithText(it).assertIsDisplayed().performClick() }
-        compose.onNodeWithText("单人模式").performClick()
-        (multiOnly + removed).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
-        compose.runOnIdle { assertEquals(listOf("engine", "stage", "thought", "storyboard"), actions) }
+        multiOnly.drop(1).forEach { compose.onNodeWithText(it).performScrollTo().assertIsDisplayed().performClick() }
+        compose.onNodeWithText("单人模式").performScrollTo().performClick()
+        (multiOnly + absent).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        compose.onNodeWithText("发音人").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(listOf("single", "engine", "roles", "stage", "thought", "storyboard"), actions)
+        }
     }
 
     @Test

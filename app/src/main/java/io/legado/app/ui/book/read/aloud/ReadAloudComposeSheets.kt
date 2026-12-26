@@ -65,7 +65,6 @@ internal abstract class ReadAloudComposeBottomSheet : BottomSheetDialogFragment(
     private var listeningThemeSnapshot by mutableStateOf<NgThemeSnapshot?>(null)
     private var listeningThemeJob: Job? = null
 
-    protected open val usePlayerPalette: Boolean = false
     protected open val useMusicPane: Boolean = false
 
     protected open fun listeningBook() = ReadBook.book
@@ -93,23 +92,21 @@ internal abstract class ReadAloudComposeBottomSheet : BottomSheetDialogFragment(
         settings: ListeningMotionSettings = ListeningMotionConfig.current(),
     ) {
         val safeContext = context ?: return
+        listeningThemeJob?.cancel()
+        if (activity is ReadAloudPlayerActivity) return
+        // 有声书播放器继续根据封面或动效包取色。
         val book = listeningBook()
         val sourceOrigin = listeningSourceOrigin()
-        listeningThemeJob?.cancel()
-        listeningThemeSnapshot = if (usePlayerPalette) {
-            ReadAloudPlayerTheme.initialSnapshot(safeContext, book, sourceOrigin, settings)
-        } else ReadAloudPlayerTheme.initialDrawerSnapshot(safeContext, book, sourceOrigin, settings)
+        listeningThemeSnapshot = ReadAloudPlayerTheme.initialDrawerSnapshot(safeContext, book, sourceOrigin, settings)
         listeningThemeJob = viewLifecycleOwner.lifecycleScope.launch {
-            listeningThemeSnapshot = if (usePlayerPalette) {
-                ReadAloudPlayerTheme.resolveSnapshot(safeContext, book, sourceOrigin, settings)
-            } else ReadAloudPlayerTheme.resolveDrawerSnapshot(safeContext, book, sourceOrigin, settings)
+            listeningThemeSnapshot = ReadAloudPlayerTheme.resolveDrawerSnapshot(safeContext, book, sourceOrigin, settings)
         }
     }
 
     @Composable
     protected fun ListeningSheetTheme(content: @Composable () -> Unit) {
         NgAppTheme(
-            snapshot = listeningThemeSnapshot,
+            snapshot = (activity as? ReadAloudPlayerActivity)?.windowDrawerTheme ?: listeningThemeSnapshot,
             updateSystemBars = false,
         ) {
             CompositionLocalProvider(

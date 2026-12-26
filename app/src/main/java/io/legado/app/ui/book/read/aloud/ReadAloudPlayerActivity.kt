@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.annotation.RequiresApi
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,10 +32,6 @@ import io.legado.app.help.config.ReadAloudPlayerDisplayConfig
 import io.legado.app.help.config.ReadAloudPlayerDisplaySettings
 import io.legado.app.help.tts.ReadAloudBufferProgress
 import io.legado.app.help.tts.ReadAloudSubtitleProgress
-import io.legado.app.help.tts.ReadAloudVoices
-import io.legado.app.help.tts.VoiceUse
-import io.legado.app.help.tts.voiceWorkKey
-import io.legado.app.ui.config.ReadAloudVoiceActions
 import io.legado.app.help.tts.TtsSpeedPolicy
 import io.legado.app.help.tts.shouldHandleReadAloudProgress
 import io.legado.app.help.tts.shouldProjectReadAloudSubtitle
@@ -50,6 +47,7 @@ import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.ui.config.TtsSheetLaunchDebouncer
+import io.legado.app.ui.design.components.compose.NgWindowDrawerOwner
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.utils.Debounce
@@ -68,7 +66,7 @@ import kotlinx.coroutines.withContext
 class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     imageBg = false,
     showOpenMenuIcon = false,
-) {
+), NgWindowDrawerOwner {
 
     override val binding by viewBinding(ComposeActivityBinding::inflate)
 
@@ -77,6 +75,11 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private var paneLayout by mutableStateOf<ListeningPaneLayout?>(null)
     private var paneDialogHost: ReadAloudPaneDialogHost? = null
     private var playerThemeSnapshot by mutableStateOf<NgThemeSnapshot?>(null)
+    private var coverPalette by mutableStateOf(SoftLightPalette.neutral)
+    override val windowLiquidDrawer by derivedStateOf { uiState.displaySettings.liquidDrawer }
+    override val windowDrawerTheme by derivedStateOf {
+        ReadAloudPlayerTheme.controlDrawerSnapshot(this, coverPalette, windowLiquidDrawer)
+    }
     private var playerThemeJob: Job? = null
     private var playerThemeKey: String? = null
     private var lastProgress = -1
@@ -96,9 +99,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private var playButtonLoading = false
     private var pendingPlayState: Boolean? = null
     private var pendingPlayCommandDispatched = false
-    private var voiceLabelDirty = true
-    private var voiceLabelRevision = 0L
-    private var voiceLabelJob: Job? = null
     private val drawerLaunchDebouncer = TtsSheetLaunchDebouncer()
     private val previousVolumePageDebounce by lazy {
         Debounce(wait = 600L, leading = true, trailing = false) { turnPageByVolume(next = false) }
@@ -119,7 +119,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         refreshListeningTheme(force = true)
         initContent()
         refreshStaticState()
-        refreshVoiceLabelIfDirty()
         refreshPreparationState()
         refreshProgress(currentSubtitlePosition())
         consumeAutoStart(intent)
@@ -131,7 +130,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (intent.hasExtra(LISTENING_EFFECT_REQUEST)) return
         refreshListeningTheme(force = true)
         refreshStaticState()
-        refreshVoiceLabelIfDirty()
         refreshPreparationState()
         refreshProgress(currentSubtitlePosition())
         consumeAutoStart(intent)
@@ -142,7 +140,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         refreshListeningWindowEnvironment()
         ReadAloudMiniPlayer.detach(this)
         refreshStaticState()
-        invalidateVoiceLabel()
         refreshPreparationState()
     }
 
@@ -279,6 +276,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                     state = uiState,
                     windowEnvironment = windowEnvironment,
                     onPaneLayoutChanged = ::updatePaneLayout,
+                    onCoverPaletteChanged = { coverPalette = it },
                     onAction = ::handleAction,
                 )
             }
@@ -338,7 +336,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                 showDrawer("readAloudMode", ::ReadAloudModeDialog)
             }
             ReadAloudPlayerAction.Catalog -> openChapterList()
-            ReadAloudPlayerAction.Voice -> openVoiceOrRoleBindings()
             ReadAloudPlayerAction.TogglePlay -> togglePlay()
             ReadAloudPlayerAction.PreviousChapter -> openAdjacentChapter(next = false)
             ReadAloudPlayerAction.NextChapter -> openAdjacentChapter(next = true)
@@ -375,7 +372,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     private fun refreshStaticState() {
         val book = ReadBook.book
         val chapter = ReadBook.curTextChapter
-        val multiRole = AppConfig.readAloudMultiRole
         val motionSettings = ListeningMotionConfig.current()
         val nextState = uiState.copy(
             bookName = book?.name?.takeIf { it.isNotBlank() } ?: "阅读NG",
@@ -384,58 +380,16 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
             chapterTitle = chapter?.title ?: "正在准备朗读",
             coverPath = book?.getDisplayCover(),
             sourceOrigin = ReadBook.bookSource?.bookSourceUrl,
-            engineLabel = if (multiRole) MULTI_ROLE_ENGINE_LABEL else uiState.engineLabel,
             speedLabel = speedLabel(),
             timerLabel = BaseReadAloudService.timeMinute.takeIf { it > 0 }
                 ?.let { "${it}分" }
                 ?: "定时",
             motionSettings = motionSettings,
-            displaySettings = ReadAloudPlayerDisplayConfig.current(),
+            displaySettings = ReadAloudPlayerDisplayConfig.forReadAloud(),
         )
         if (nextState != uiState) uiState = nextState
         refreshListeningTheme(settings = motionSettings)
         refreshPlayState()
-    }
-
-    private fun refreshVoiceLabelIfDirty() {
-        if (AppConfig.readAloudMultiRole) {
-            voiceLabelJob?.cancel()
-            if (uiState.engineLabel != MULTI_ROLE_ENGINE_LABEL) {
-                uiState = uiState.copy(engineLabel = MULTI_ROLE_ENGINE_LABEL)
-            }
-            return
-        }
-        if (!voiceLabelDirty || voiceLabelJob?.isActive == true) return
-        val revision = voiceLabelRevision
-        voiceLabelJob = lifecycleScope.launch {
-            val label = withContext(IO) {
-                val key = ReadBook.book?.voiceWorkKey.orEmpty()
-                ReadAloudVoices.prepare(key, multi = false)
-                val engine = ReadAloudVoices.playback(key, false).engine
-                val voice = runCatching { engine?.activeVoice()?.name }.getOrNull()
-                val resolvedLabel = when {
-                    engine == null || !engine.enabled -> "选择发音人"
-                    voice.isNullOrBlank() -> "发音人 · ${engine.name}"
-                    else -> "发音人 · $voice"
-                }
-                resolvedLabel
-            }
-            if (revision != voiceLabelRevision || AppConfig.readAloudMultiRole) return@launch
-            voiceLabelDirty = false
-            voiceLabelJob = null
-            if (uiState.engineLabel != label) uiState = uiState.copy(engineLabel = label)
-        }
-    }
-
-    fun invalidateVoiceLabel(refreshNow: Boolean = true) {
-        voiceLabelDirty = true
-        voiceLabelRevision += 1
-        voiceLabelJob?.cancel()
-        voiceLabelJob = null
-        if (!AppConfig.readAloudMultiRole && uiState.engineLabel == MULTI_ROLE_ENGINE_LABEL) {
-            uiState = uiState.copy(engineLabel = "选择发音人")
-        }
-        if (refreshNow) refreshVoiceLabelIfDirty()
     }
 
     private fun refreshPlayState() {
@@ -804,7 +758,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         val startPos = currentPageStartPos()
         AppConfig.readAloudScenarioMode = if (enabled) 1 else 0
         refreshStaticState()
-        if (!enabled) invalidateVoiceLabel()
         if (wasRun) {
             switchingVoice = true
             setPlayButtonLoading(true)
@@ -830,15 +783,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
                     }, 1200L)
                 }
             }, 180L)
-        }
-    }
-
-    private fun openVoiceOrRoleBindings() {
-        if (AppConfig.readAloudMultiRole) {
-            openCharacterTtsBindings()
-        } else {
-            val key = ReadBook.book?.voiceWorkKey ?: return
-            ReadAloudVoiceActions(this) { invalidateVoiceLabel() }.choose(key, VoiceUse.SINGLE)
         }
     }
 
@@ -1049,7 +993,7 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         if (uiState.subtitle != subtitle) uiState = uiState.copy(subtitle = subtitle)
     }
 
-    private fun openCharacterTtsBindings() {
+    internal fun openCharacterTtsBindings() {
         ReadBook.book?.let {
             startActivity<BookCharacterTtsActivity> {
                 ReadAloudLauncher.markPlayerDerived(this)
@@ -1081,7 +1025,6 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
     }
 
     fun openEngineConfig() {
-        invalidateVoiceLabel(refreshNow = false)
         startActivity<ConfigActivity> {
             ReadAloudLauncher.markPlayerDerived(this)
             putExtra("configTag", ConfigTag.TTS_ENGINE_CONFIG)
@@ -1229,13 +1172,8 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         paneDialogHost?.dispose()
         paneDialogHost = null
         playerThemeJob?.cancel()
-        voiceLabelJob?.cancel()
         clearPendingBufferProgress()
         clearPendingPlayRequest()
         super.onDestroy()
-    }
-
-    private companion object {
-        const val MULTI_ROLE_ENGINE_LABEL = "多人朗读 · 角色音色"
     }
 }
