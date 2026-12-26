@@ -35,7 +35,7 @@ object TtsPlayerFactory {
     )
 
     fun create(context: Context, allowFormatChanges: Boolean = false): ExoPlayer {
-        val multiRoleChain = if (allowFormatChanges) TtsMedia3AudioProcessorChain() else null
+        val multiRoleChain = if (allowFormatChanges) TtsMedia3AudioProcessorChain(loudnessProtection = true) else null
         val profileController = multiRoleChain?.let(::TtsProfilePlaybackController)
         val processorChain = multiRoleChain ?: TtsSoundTouchAudioProcessorChain()
         val renderersFactory = TtsRenderersFactory(

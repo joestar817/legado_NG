@@ -168,16 +168,20 @@ internal class TtsSoundTouchAudioProcessorChain : TtsAdjustableAudioProcessorCha
  * Keeps multi-role playlists on Media3's format-change-safe Sonic processor while applying
  * voice-specific volume after time stretching.
  */
-internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
+internal class TtsMedia3AudioProcessorChain(
+    loudnessProtection: Boolean = false,
+) : TtsAdjustableAudioProcessorChain {
 
     private val sonicProcessor = SonicAudioProcessor()
-    private val gainProcessor = TtsPcmGainAudioProcessor()
+    private val gainProcessor = TtsPcmGainAudioProcessor(loudnessProtection)
     private val processors = arrayOf<AudioProcessor>(sonicProcessor, gainProcessor)
     private var playbackParameters = PlaybackParameters.DEFAULT
     private var volumeGain = 1f
     @Volatile
     private var pendingVolumeGain = 1f
     private var pendingThought = false
+    @Volatile
+    private var pendingLoudnessGain = 1f
 
     override fun getAudioProcessors(): Array<AudioProcessor> = processors
 
@@ -185,6 +189,7 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
         this.playbackParameters = playbackParameters
         volumeGain = pendingVolumeGain
         gainProcessor.setVolumeGain(volumeGain)
+        gainProcessor.setLoudnessGain(pendingLoudnessGain)
         gainProcessor.thoughtSpeed = playbackParameters.speed.takeIf { pendingThought }
         sonicProcessor.setSpeed(playbackParameters.speed)
         sonicProcessor.setPitch(playbackParameters.pitch)
@@ -209,6 +214,7 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
     fun queueOutputParams(params: TtsEffectivePlaybackParams) {
         pendingVolumeGain = params.volumeGain.coerceIn(0.1f, 2f)
         pendingThought = params.isThought
+        pendingLoudnessGain = params.loudnessGain
     }
 
     fun setThoughtEffectEnabled(enabled: Boolean) {
@@ -232,7 +238,17 @@ internal class TtsMedia3AudioProcessorChain : TtsAdjustableAudioProcessorChain {
         abs(volumeGain - 1f) >= CLOSE_THRESHOLD
 }
 
-internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
+internal class TtsPcmGainAudioProcessor(
+    private val loudnessProtection: Boolean = false,
+) : BaseAudioProcessor() {
+
+    @Volatile
+    private var loudnessGain = 1f
+    private var dynamics: TtsLoudnessDynamics? = null
+
+    fun setLoudnessGain(gain: Float) {
+        loudnessGain = gain.coerceIn(0.31622776f, 1f)
+    }
 
     @Volatile
     var thoughtEffectEnabled = true
@@ -259,10 +275,26 @@ internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
     override fun isActive(): Boolean = true
 
     override fun queueInput(inputBuffer: ByteBuffer) {
+        // Media3 supplies complete PCM frames. A malformed tail must neither stall the sink
+        // nor pass half a stereo frame into the linked limiter or the thought effect.
+        if (loudnessProtection && inputBuffer.hasRemaining()) {
+            val tailBytes = inputBuffer.remaining() % inputAudioFormat.bytesPerFrame
+            if (tailBytes != 0) {
+                val frames = inputBuffer.duplicate().order(inputBuffer.order())
+                frames.limit(inputBuffer.limit() - tailBytes)
+                processFrames(frames)
+                inputBuffer.position(inputBuffer.limit())
+                return
+            }
+        }
+        processFrames(inputBuffer)
+    }
+
+    private fun processFrames(inputBuffer: ByteBuffer) {
         val sampleCount = inputBuffer.remaining() / BYTES_PER_SAMPLE
         if (sampleCount == 0) return
 
-        val gain = volumeGain
+        val gain = volumeGain * if (loudnessProtection) loudnessGain else 1f
         val speed = thoughtSpeed
         if (speed != null && thoughtEffectEnabled) {
             val effect = thoughtEffect ?: TtsThoughtEffect(
@@ -270,6 +302,7 @@ internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
             ).also { thoughtEffect = it }
             val output = replaceOutputBuffer(inputBuffer.remaining())
             effect.process(inputBuffer, output, gain)
+            protectOutput(output)
             output.flip()
             return
         }
@@ -279,7 +312,20 @@ internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
         val output = replaceOutputBuffer(inputBuffer.remaining() + (tail?.pendingBytes ?: 0))
         tail?.finish(output, gain)
         thoughtEffect = null
-        if (abs(gain - 1f) < CLOSE_THRESHOLD) {
+        if (loudnessProtection) {
+            protectOutput(output)
+            val processor = dynamics ?: TtsLoudnessDynamics(inputAudioFormat.sampleRate).also { dynamics = it }
+            val channels = inputAudioFormat.channelCount
+            repeat(sampleCount / channels) {
+                val offset = inputBuffer.position()
+                var peak = 0f
+                repeat(channels) { ch ->
+                    peak = maxOf(peak, abs(inputBuffer.getShort(offset + ch * 2) / 32768f * gain))
+                }
+                val attenuation = processor.frameGain(peak)
+                repeat(channels) { output.putShort(processor.pcm(inputBuffer.short / 32768f * gain, attenuation)) }
+            }
+        } else if (abs(gain - 1f) < CLOSE_THRESHOLD) {
             output.put(inputBuffer)
         } else {
             repeat(sampleCount) { output.putShort(applyTtsPcm16Gain(inputBuffer.short, gain)) }
@@ -295,21 +341,42 @@ internal class TtsPcmGainAudioProcessor : BaseAudioProcessor() {
         val tail = thoughtEffect
         if (tail != null && super.isEnded()) {
             val output = replaceOutputBuffer(tail.pendingBytes)
-            tail.finish(output, volumeGain)
+            tail.finish(output, volumeGain * if (loudnessProtection) loudnessGain else 1f)
+            protectOutput(output)
             output.flip()
             thoughtEffect = null
         }
         return super.getOutput()
     }
 
+    private fun protectOutput(output: ByteBuffer) {
+        if (!loudnessProtection || output.position() == 0) return
+        val processor = dynamics ?: TtsLoudnessDynamics(inputAudioFormat.sampleRate).also { dynamics = it }
+        val channels = inputAudioFormat.channelCount
+        var offset = 0
+        while (offset + channels * 2 <= output.position()) {
+            var peak = 0f
+            repeat(channels) { ch -> peak = maxOf(peak, abs(output.getShort(offset + ch * 2) / 32768f)) }
+            val attenuation = processor.frameGain(peak)
+            repeat(channels) { ch ->
+                val pos = offset + ch * 2
+                output.putShort(pos, processor.pcm(output.getShort(pos) / 32768f, attenuation))
+            }
+            offset += channels * 2
+        }
+    }
+
     override fun onFlush() {
         thoughtEffect = null
+        dynamics = null
     }
 
     override fun onReset() {
         thoughtEffect = null
         thoughtSpeed = null
         volumeGain = 1f
+        loudnessGain = 1f
+        dynamics = null
     }
 }
 

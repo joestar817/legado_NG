@@ -6,6 +6,7 @@ internal data class TtsPlaybackProfile(
     val engineId: String,
     val voiceId: String?,
     val isThought: Boolean = false,
+    val sourceLufs: Double? = null,
 )
 
 internal data class TtsEffectivePlaybackParams(
@@ -13,6 +14,7 @@ internal data class TtsEffectivePlaybackParams(
     val pitch: Float,
     val volumeGain: Float,
     val isThought: Boolean = false,
+    val loudnessGain: Float = 1f,
 ) {
     val playbackParameters: PlaybackParameters
         get() = PlaybackParameters(speed, pitch)
@@ -24,6 +26,7 @@ internal object TtsPlaybackAdjustmentPolicy {
         baseRate: Float,
         voiceParams: TtsVoicePlaybackParams,
         isThought: Boolean = false,
+        sourceLufs: Double? = null,
     ): TtsEffectivePlaybackParams {
         val normalized = voiceParams.normalized()
         return TtsEffectivePlaybackParams(
@@ -31,6 +34,7 @@ internal object TtsPlaybackAdjustmentPolicy {
             pitch = normalized.pitchRatio,
             volumeGain = normalized.volumeGain,
             isThought = isThought,
+            loudnessGain = TtsLoudnessPolicy.gain(sourceLufs),
         )
     }
 }

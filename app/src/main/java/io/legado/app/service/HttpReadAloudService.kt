@@ -49,6 +49,7 @@ import io.legado.app.help.tts.shouldSyncReadAloudMediaItemTransition
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineStore
 import io.legado.app.help.tts.TtsPlaybackProfile
+import io.legado.app.help.tts.TtsLoudnessAnalyzer
 import io.legado.app.help.tts.TtsPlayerFactory
 import io.legado.app.help.tts.TtsSynthesisContext
 import io.legado.app.help.tts.TtsSpeedPolicy
@@ -626,8 +627,30 @@ class HttpReadAloudService : BaseReadAloudService(),
                         preloadAfterFirstAudio()
                     }
                 }
-                if (cachedPrefix.isNotEmpty()) withContext(Main) {
-                    appendPreparedAudio(cachedPrefix.map { PreparedSpeakAudio(it.file, it.profile) })
+                if (cachedPrefix.isNotEmpty()) {
+                    if (AppConfig.readAloudMultiRole) {
+                        // Release the title + first body prefix before scanning later cached audio.
+                        // Never change the synthesized bytes or wait for the entire chapter.
+                        var offset = 0
+                        while (offset < cachedPrefix.size) {
+                            ensureActive()
+                            val count = if (offset == 0) minimumPrefixCount.coerceAtLeast(1) else 8
+                            val end = minOf(cachedPrefix.size, offset + count)
+                            val batch = withContext(IO) {
+                                cachedPrefix.subList(offset, end).map { cached ->
+                                    ensureActive()
+                                    PreparedSpeakAudio(
+                                        cached.file,
+                                        cached.profile.copy(sourceLufs = TtsLoudnessAnalyzer.measure(cached.file)),
+                                    )
+                                }
+                            }
+                            withContext(Main) { appendPreparedAudio(batch) }
+                            offset = end
+                        }
+                    } else withContext(Main) {
+                        appendPreparedAudio(cachedPrefix.map { PreparedSpeakAudio(it.file, it.profile) })
+                    }
                 }
                 var currentNextAudioPreloadJob: Job? = null
                 try {
@@ -1094,7 +1117,11 @@ class HttpReadAloudService : BaseReadAloudService(),
                         route?.problem?.let { throw NoStackTraceException("“$role”$it") }
                         val file = prepareSpeakFile(engineV2, item, route, fileName, synthesisContext, synthesisText)
                         if (route?.roleId != null) routeWarningTracker.roleEngineSucceeded.set(true)
-                        PreparedSpeakAudio(file = file, profile = playbackProfile(routedEngine, route, item))
+                        val profile = playbackProfile(routedEngine, route, item)
+                        val lufs = if (AppConfig.readAloudMultiRole) withContext(IO) {
+                            TtsLoudnessAnalyzer.measure(file)
+                        } else null
+                        PreparedSpeakAudio(file = file, profile = profile.copy(sourceLufs = lufs))
                     } catch (error: Throwable) {
                         if (error !is CancellationException && cacheChapter == null && route?.roleId != null &&
                             playlistProductionState.isCurrent(routeWarningTracker.productionToken)

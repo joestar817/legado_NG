@@ -77,7 +77,7 @@ internal class TtsProfilePlaybackController(
     private var activeParams = TtsEffectivePlaybackParams(1f, 1f, 1f)
 
     fun register(profile: TtsPlaybackProfile, params: TtsVoicePlaybackParams) {
-        voiceParams[profile] = params.normalized()
+        voiceParams[profile.copy(sourceLufs = null)] = params.normalized()
     }
 
     @Synchronized
@@ -111,8 +111,9 @@ internal class TtsProfilePlaybackController(
     private fun resolveActiveParams(): TtsEffectivePlaybackParams {
         return TtsPlaybackAdjustmentPolicy.resolve(
             baseRate = baseRate,
-            voiceParams = activeProfile?.let(voiceParams::get) ?: TtsVoicePlaybackParams(),
+            voiceParams = activeProfile?.copy(sourceLufs = null)?.let(voiceParams::get) ?: TtsVoicePlaybackParams(),
             isThought = activeProfile?.isThought == true,
+            sourceLufs = activeProfile?.sourceLufs,
         ).also { activeParams = it }
     }
 }
