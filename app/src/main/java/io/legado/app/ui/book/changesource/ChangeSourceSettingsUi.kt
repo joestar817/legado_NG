@@ -28,12 +28,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
+import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
 import io.legado.app.ui.design.components.compose.NgExpandableActionMenuVariant
 import io.legado.app.ui.design.components.compose.NgFormGroup
 import io.legado.app.ui.design.components.compose.NgFormGroupDivider
+import io.legado.app.ui.design.components.compose.NgFormSelectMenuVariant
+import io.legado.app.ui.design.components.compose.NgFormSelectOption
+import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRowVariant
 import io.legado.app.ui.design.components.compose.NgDrawerContentCardStyle
@@ -99,6 +103,10 @@ internal fun ChangeSourceSettingsContent(
             ) {
                 item(key = "search_behavior") {
                     NgFormGroup(title = stringResource(R.string.change_source_search_behavior)) {
+                        if (showAdditionalSettings) {
+                            ChangeSourceDefaultGroupRow()
+                            NgFormGroupDivider()
+                        }
                         ChangeSourceSwitchRow(
                             titleRes = R.string.change_source_same_type_only,
                             summaryRes = R.string.change_source_same_type_only_summary,
@@ -152,6 +160,26 @@ internal fun ChangeSourceSettingsContent(
             }
         }
     }
+}
+
+@Composable
+private fun ChangeSourceDefaultGroupRow() {
+    // 只修改下次打开时的默认策略，不覆盖本次窗口已选的分组。
+    var followCurrent by remember { mutableStateOf(AppConfig.changeSourceFollowCurrentGroup) }
+    NgFormSelectRow(
+        title = stringResource(R.string.change_source_default_group),
+        selectedValue = if (followCurrent) "follow" else "remember",
+        options = listOf(
+            NgFormSelectOption(stringResource(R.string.change_source_group_remember), "remember"),
+            NgFormSelectOption(stringResource(R.string.change_source_group_follow), "follow"),
+        ),
+        onValueChange = {
+            followCurrent = it == "follow"
+            AppConfig.changeSourceFollowCurrentGroup = followCurrent
+        },
+        arrowIcon = painterResource(R.drawable.ic_expand_more),
+        menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
+    )
 }
 
 @Composable

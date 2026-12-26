@@ -4,8 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -85,6 +83,7 @@ class ChangeCoverSettingsContentTest {
         }
         composeRule.onNodeWithText(context.getString(R.string.change_source_same_type_only)).assertExists().performClick()
         composeRule.onNodeWithText(context.getString(R.string.block_source_dialogs)).assertExists().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.change_source_default_group)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.checkAuthor)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.load_info)).assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(true to true, sameType to blocked) }

@@ -3,7 +3,9 @@ package io.legado.app.ui.book.changesource
 import io.legado.app.constant.AppPattern
 import io.legado.app.constant.BookSourceType
 import io.legado.app.constant.BookType
+import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.ui.book.search.SearchGroupVisibility
+import io.legado.app.utils.cnCompare
 
 /** 换源的书源范围；类型和分组始终取交集，不隐式扩大范围。 */
 internal data class ChangeSourceFilter(
@@ -25,6 +27,20 @@ internal data class ChangeSourceFilter(
     }
 
     companion object {
+        // 与换源菜单共用顺序。中文排序等价的不同名称也要有确定的先后。
+        val groupOrder = Comparator<String> { a, b -> a.cnCompare(b) }.thenBy { it }
+
+        fun initialGroup(
+            followCurrentGroup: Boolean,
+            lastGroup: String,
+            currentSource: BookSourcePart?,
+        ): String {
+            if (!followCurrentGroup) return lastGroup
+            if (currentSource == null || !currentSource.enabled) return ""
+            val groups = SearchGroupVisibility.visibleGroups(splitGroups(currentSource.bookSourceGroup))
+            return if (lastGroup in groups) lastGroup else groups.minWithOrNull(groupOrder).orEmpty()
+        }
+
         fun sourceTypeForBook(type: Int, customType: Int? = null): Int {
             val effectiveType = when (customType) {
                 BookType.text, BookType.audio, BookType.image, BookType.video -> customType

@@ -183,6 +183,7 @@ object PreferKey {
     const val exportPlainText = "exportPlainText"
     const val exportFilterInteractiveImages = "exportFilterInteractiveImages"
     const val changeSourceSameTypeOnly = "changeSourceSameTypeOnly"
+    const val changeSourceFollowCurrentGroup = "changeSourceFollowCurrentGroup"
     const val changeCoverSameTypeOnly = "changeCoverSameTypeOnly"
     const val changeCoverBlockSourceDialogs = "changeCoverBlockSourceDialogs"
     const val changeCoverSourceGroup = "changeCoverSourceGroup"
