@@ -76,8 +76,8 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val EXTRA_BOOK_INFO_SEARCH_RESULT = "book_info_search_result"
 
 class BookInfoViewModel(application: Application) : BaseViewModel(application) {
-    private val mutableBookInfo = MutableLiveData<BookInfoSnapshot>()
-    internal val bookInfo: LiveData<BookInfoSnapshot> = mutableBookInfo
+    private val mutableBookInfo = MutableLiveData<BookInfoSnapshot?>()
+    internal val bookInfo: LiveData<BookInfoSnapshot?> = mutableBookInfo
     val otherWorksData = MutableLiveData<OtherWorksState>(OtherWorksState.Idle)
     val otherWorksLoadingData = MutableLiveData(false)
     val bookshelfChanged = MutableLiveData<Unit>()
@@ -113,9 +113,9 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         viewModelScope.launch(Dispatchers.Main.immediate) { update() }
     }
 
-    private fun beginBookRequest(): BookRequest {
+    private fun beginBookRequest(keepBook: Boolean = false): BookRequest {
         val previous = bookRequests.current
-        val request = newBookRequest(previous)
+        val request = newBookRequest(previous.takeIf { keepBook })
         bookRequests.begin(request)
         previous.scope.cancel()
         return request
@@ -199,24 +199,43 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         val source: BookSource?,
     )
 
-    fun initData(intent: Intent) {
+    // 优先使用选中的书源。只有原来在架的书换源后才按书名和作者找回来。
+    private fun findVisitedBook(url: String, name: String, author: String, wasOnShelf: Boolean): Book? =
+        appDb.bookDao.getBook(url) ?: if (wasOnShelf) appDb.bookDao.getBook(name, author) else null
+
+    internal fun initData(intent: Intent, visit: BookInfoVisit? = null) {
         val request = beginBookRequest()
+        // 解析目标期间不能再对上一页的书执行阅读、入架或换源操作。
+        mutableBookInfo.value = null
+        otherWorksBookKey = null
+        cancelOtherWorksCacheLoad()
+        cancelOtherWorksSearch()
+        otherWorksData.value = OtherWorksState.Idle
+        lastManualOtherWorksSearchAt = 0L
         execute(request.scope) {
-            val name = intent.getStringExtra("name") ?: ""
-            val author = intent.getStringExtra("author") ?: ""
-            val bookUrl = intent.getStringExtra("bookUrl") ?: ""
+            val name = visit?.name ?: intent.getStringExtra("name").orEmpty()
+            val author = visit?.author ?: intent.getStringExtra("author").orEmpty()
+            val bookUrl = visit?.bookUrl ?: intent.getStringExtra("bookUrl").orEmpty()
             val selection = IntentCompat.getParcelableExtra(intent, EXTRA_BOOK_INFO_SEARCH_RESULT, SearchBook::class.java)
-            val saved = if (selection != null) {
-                appDb.bookDao.getBook(selection.bookUrl)?.takeIf {
+                ?.takeIf { visit == null || it.bookUrl == bookUrl }
+            val saved = when {
+                visit != null -> findVisitedBook(bookUrl, name, author, visit.wasOnShelf)
+                selection != null -> appDb.bookDao.getBook(selection.bookUrl)?.takeIf {
                     it.isSameNameAuthor(selection) && selection.sameBookTypeLocal(it.type)
                 }
-            } else {
-                appDb.bookDao.getBook(name, author)
+                else -> appDb.bookDao.getBook(name, author)
                     ?: bookUrl.takeIf(String::isNotBlank)?.let { appDb.bookDao.getBook(it) }
             }
             val book = saved
                 ?: selection?.toBook()
                 ?: bookUrl.takeIf(String::isNotBlank)?.let { appDb.searchBookDao.getSearchBook(it)?.toBook() }
+                ?: visit?.let {
+                    // 进程重建时搜索缓存可能已过期，仍按原书源重新加载。
+                    Book(
+                        bookUrl = bookUrl, name = name, author = author,
+                        origin = it.origin, originName = it.originName, type = it.type,
+                    )
+                }
                 ?: appDb.searchBookDao.getFirstByNameAuthor(name, author)?.toBook()
                 ?: throw NoStackTraceException("未找到书籍")
             val source = if (book.isLocal) null else appDb.bookSourceDao.getBookSource(book.origin)
@@ -230,12 +249,12 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun upBook(intent: Intent) {
+    fun upBook() {
+        val current = getBook(false) ?: return
         val request = bookRequests.current
         execute(request.scope) {
-            val name = intent.getStringExtra("name") ?: ""
-            val author = intent.getStringExtra("author") ?: ""
-            appDb.bookDao.getBook(name, author)?.let { book ->
+            val latest = findVisitedBook(current.bookUrl, current.name, current.author, request.inBookshelf)
+            latest?.let { book ->
                 val source = if (book.isLocal) null else appDb.bookSourceDao.getBookSource(book.origin)
                 ResolvedBook(book, request.inBookshelf, source)
             }
@@ -871,7 +890,7 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
 
     fun changeTo(source: BookSource, book: Book, toc: List<BookChapter>) {
         changeSourceCoroutine?.cancel()
-        val request = beginBookRequest()
+        val request = beginBookRequest(keepBook = true)
         val previousBook = getBook(false)
         changeSourceCoroutine = execute {
             if (!bookRequests.isCurrent(request)) return@execute

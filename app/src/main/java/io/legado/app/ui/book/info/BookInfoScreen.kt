@@ -173,6 +173,7 @@ internal data class BookInfoUiState(
     val otherWorksLoading: Boolean = false,
     val otherWorksState: BookInfoOtherWorksState = BookInfoOtherWorksState.Idle,
     val otherWorks: List<BookInfoOtherWorkUiItem> = emptyList(),
+    val otherWorksOffset: Int? = null,
     val scrollResetToken: Int = 0,
     val deleteDialogVisible: Boolean = false,
     val deleteOriginal: Boolean = false,
@@ -274,6 +275,7 @@ internal sealed interface BookInfoUiEvent {
     data object OpenCharacters : BookInfoUiEvent
     data class OpenCharacterDetail(val characterId: Long) : BookInfoUiEvent
     data object RefreshOtherWorks : BookInfoUiEvent
+    data object OtherWorksScrollRestored : BookInfoUiEvent
     data class OpenOtherWork(val book: SearchBook) : BookInfoUiEvent
     data class ExpandOtherWork(val book: SearchBook) : BookInfoUiEvent
     data object Shelf : BookInfoUiEvent
@@ -296,6 +298,7 @@ internal fun BookInfoScreen(
     state: BookInfoUiState,
     introView: View,
     layoutPreview: BookInfoLayout?,
+    detailList: LazyListState = rememberLazyListState(),
     onEvent: (BookInfoUiEvent) -> Unit,
 ) {
     val prefs = LocalContext.current.defaultSharedPreferences
@@ -321,13 +324,31 @@ internal fun BookInfoScreen(
     }
     val layout = layoutPreview ?: savedLayout
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    LaunchedEffect(state.scrollResetToken) {
+        if (state.otherWorksOffset == null) detailList.scrollToItem(0)
+    }
+    state.otherWorksOffset?.let { offset ->
+        LaunchedEffect(offset) {
+            val sections = layout.visibleSections(state.charactersVisible, state.otherWorksVisible)
+            val index = sections.indexOf(BookInfoSection.OTHER_WORKS)
+            if (index >= 0) {
+                val header = when {
+                    !isLandscape -> 1
+                    sections.firstOrNull() == BookInfoSection.METADATA -> -1
+                    else -> 0
+                }
+                detailList.scrollToItem(index + header, -offset)
+            }
+            onEvent(BookInfoUiEvent.OtherWorksScrollRestored)
+        }
+    }
     NgWindowLiquidGlassBackdropHost(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (isLandscape) {
-            BookInfoLandscape(state, introView, layout, carouselPreferences, onEvent)
+            BookInfoLandscape(state, introView, layout, carouselPreferences, detailList, onEvent)
         } else {
-            BookInfoPortrait(state, introView, layout, carouselPreferences, onEvent)
+            BookInfoPortrait(state, introView, layout, carouselPreferences, detailList, onEvent)
         }
     }
     if (state.deleteDialogVisible) {
@@ -344,12 +365,9 @@ private fun BookInfoPortrait(
     introView: View,
     layout: BookInfoLayout,
     carouselPreferences: BookInfoCarouselPreferences,
+    listState: LazyListState,
     onEvent: (BookInfoUiEvent) -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.scrollResetToken) {
-        listState.scrollToItem(0)
-    }
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(
             state = state,
@@ -399,13 +417,12 @@ private fun BookInfoLandscape(
     introView: View,
     layout: BookInfoLayout,
     carouselPreferences: BookInfoCarouselPreferences,
+    rightState: LazyListState,
     onEvent: (BookInfoUiEvent) -> Unit,
 ) {
     val leftState = rememberLazyListState()
-    val rightState = rememberLazyListState()
     LaunchedEffect(state.scrollResetToken) {
         leftState.scrollToItem(0)
-        rightState.scrollToItem(0)
     }
     val sections = layout.visibleSections(state.charactersVisible, state.otherWorksVisible)
     // Keep the default two-pane summary, while a later metadata card follows the chosen order.

@@ -17,13 +17,16 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.os.BundleCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
@@ -180,7 +183,6 @@ class BookInfoActivity :
     private val readBookResult = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        viewModel.upBook(intent)
         when (it.resultCode) {
             RESULT_OK -> {
                 viewModel.inBookshelf = true
@@ -188,10 +190,11 @@ class BookInfoActivity :
             }
 
             RESULT_DELETED -> {
-                setResult(RESULT_OK)
-                finish()
+                finishDeletedBook()
+                return@registerForActivityResult
             }
         }
+        viewModel.upBook()
     }
     private val infoEditResult = registerForActivityResult(
         StartActivityContract(BookInfoEditActivity::class.java)
@@ -223,6 +226,9 @@ class BookInfoActivity :
     private var otherWorksGroupCounts = emptyMap<String, Int>()
     private var otherWorksGroupPrimaryBookUrls = emptyMap<String, String>()
     private val expandedOtherWorksKeys = linkedSetOf<String>()
+    private val detailList = LazyListState()
+    private var navigation = BookInfoNavigation()
+    private var restoringVisit: BookInfoVisit? = null
     private val book get() = viewModel.getBook(false)
 
     override val binding by viewBinding(NgActionMenuHostBinding::inflate)
@@ -296,6 +302,15 @@ class BookInfoActivity :
 
     @SuppressLint("PrivateResource")
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        savedInstanceState?.let {
+            val visits = BundleCompat.getParcelableArrayList(it, STATE_VISITS, BookInfoVisit::class.java)
+            navigation = BookInfoNavigation(visits.orEmpty())
+            restoringVisit = navigation.current
+            chapterChanged = restoringVisit?.chapterChanged == true
+        }
+        onBackPressedDispatcher.addCallback(this) {
+            if (!returnToPreviousBook()) finish()
+        }
         uiState = uiState.copy(
             tocText = getString(R.string.toc_s, getString(R.string.loading)),
         )
@@ -306,6 +321,7 @@ class BookInfoActivity :
             NgAppTheme {
                 BookInfoScreen(
                     state = uiState,
+                    detailList = detailList,
                     introView = introContainer,
                     layoutPreview = layoutPreview?.takeIf { it.first == uiState.book?.bookUrl }?.second,
                     onEvent = ::handleUiEvent,
@@ -314,6 +330,18 @@ class BookInfoActivity :
         }
         var displayedBook: Book? = null
         viewModel.bookInfo.observe(this) { snapshot ->
+            if (snapshot == null) {
+                displayedBook = null
+                characterPreviewJob?.cancel()
+                cacheProgressJob?.cancel()
+                uiState = BookInfoUiState(
+                    tocText = getString(R.string.toc_s, getString(R.string.loading)),
+                    autoLoadOtherWorks = uiState.autoLoadOtherWorks,
+                    scrollResetToken = uiState.scrollResetToken + 1,
+                    deleteAlertEnabled = LocalConfig.bookInfoDeleteAlert,
+                )
+                return@observe
+            }
             if (displayedBook !== snapshot.book) {
                 displayedBook = snapshot.book
                 showBook(snapshot.book)
@@ -333,7 +361,13 @@ class BookInfoActivity :
             updateOtherWorksUiItems()
         }
         viewModel.waitDialogData.observe(this) { upWaitDialogStatus(it) }
-        viewModel.initData(intent)
+        if (viewModel.bookInfo.value == null) viewModel.initData(intent, navigation.current)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        currentVisit()?.let(navigation::updateCurrent)
+        outState.putParcelableArrayList(STATE_VISITS, navigation.savedState())
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -349,7 +383,9 @@ class BookInfoActivity :
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        uiState = uiState.copy(scrollResetToken = uiState.scrollResetToken + 1)
+        navigation = BookInfoNavigation()
+        restoringVisit = null
+        chapterChanged = false
         viewModel.initData(intent)
     }
 
@@ -389,11 +425,10 @@ class BookInfoActivity :
                 }
             }
             BookInfoUiEvent.RefreshOtherWorks -> viewModel.searchOtherWorks()
-            is BookInfoUiEvent.OpenOtherWork -> showBookInfo(
-                event.book.name,
-                event.book.author,
-                event.book.bookUrl,
-            )
+            is BookInfoUiEvent.OpenOtherWork -> openOtherWork(event.book)
+            BookInfoUiEvent.OtherWorksScrollRestored -> {
+                uiState = uiState.copy(otherWorksOffset = null)
+            }
             is BookInfoUiEvent.ExpandOtherWork -> showAllSources(event.book)
             BookInfoUiEvent.Shelf -> clickShelf()
             BookInfoUiEvent.Listen -> clickListen()
@@ -678,6 +713,7 @@ class BookInfoActivity :
     }
 
     private fun showBook(book: Book) {
+        navigation.updateCurrent(book.visit())
         updateBookSnapshot(book)
         showBookIntro(book)
         upKinds(book)
@@ -771,6 +807,11 @@ class BookInfoActivity :
 
     private fun updateOtherWorksDisplay(books: List<SearchBook>) {
         otherWorksRawBooks = books
+        restoringVisit?.let { visit ->
+            expandedOtherWorksKeys.addAll(visit.expandedWorks)
+            uiState = uiState.copy(otherWorksOffset = visit.otherWorksOffset)
+            restoringVisit = null
+        }
         rebuildOtherWorksGroups()
         uiState = uiState.copy(otherWorksState = BookInfoOtherWorksState.Success)
         updateOtherWorksUiItems()
@@ -871,10 +912,48 @@ class BookInfoActivity :
         )
     }
 
-    private fun showBookInfo(name: String, author: String, bookUrl: String) {
-        startActivity<BookInfoActivity> {
-            putExtra("bookUrl", bookUrl)
-        }
+    private fun Book.visit() = BookInfoVisit(
+        bookUrl, name, author, origin, originName, type, wasOnShelf = viewModel.inBookshelf,
+    )
+
+    private fun currentVisit(): BookInfoVisit? {
+        val current = book ?: return null
+        // 用「其它作品」在可视区域中的位置作锚点，横竖屏的列表项顺序不同。
+        val offset = detailList.layoutInfo.visibleItemsInfo
+            .firstOrNull { it.key == BookInfoSection.OTHER_WORKS.key }
+            ?.takeIf { detailList.canScrollBackward }?.offset
+        return current.visit().copy(
+            otherWorksOffset = restoringVisit?.otherWorksOffset ?: uiState.otherWorksOffset ?: offset,
+            expandedWorks = restoringVisit?.expandedWorks ?: expandedOtherWorksKeys.toList(),
+            chapterChanged = chapterChanged,
+        )
+    }
+
+    private fun openOtherWork(target: SearchBook) {
+        if (otherWorksRawBooks.none { it === target }) return
+        val from = currentVisit() ?: return
+        val next = BookInfoVisit(
+            target.bookUrl, target.name, target.author, target.origin, target.originName, target.type,
+        )
+        if (!navigation.open(from, next)) return
+        restoringVisit = null
+        chapterChanged = false
+        viewModel.initData(intent, next)
+    }
+
+    private fun returnToPreviousBook(): Boolean {
+        val previous = navigation.back() ?: return false
+        restoringVisit = previous
+        chapterChanged = previous.chapterChanged
+        viewModel.initData(intent, previous)
+        return true
+    }
+
+    private fun finishDeletedBook() {
+        // 阅读页只应收到它打开的那本书被删除的结果。
+        if (returnToPreviousBook()) return
+        setResult(RESULT_OK)
+        finish()
     }
 
     private fun showAllSources(book: SearchBook) {
@@ -1522,8 +1601,7 @@ class BookInfoActivity :
             book,
         )
         viewModel.delBook(deleteOriginal) {
-            setResult(RESULT_OK)
-            finish()
+            finishDeletedBook()
         }
     }
 
@@ -1765,4 +1843,7 @@ class BookInfoActivity :
         webIntroSourceUrl = null
     }
 
+    private companion object {
+        const val STATE_VISITS = "bookInfoVisits"
+    }
 }
