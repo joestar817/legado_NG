@@ -49,6 +49,10 @@ internal data class AiPurifyChapterPatch(
         private fun isPadding(char: Char): Boolean = char.code <= 0x20 || char == '　'
 
         private fun bodyRanges(input: String): List<IntRange> = buildList {
+            forEachBodyRange(input) { start, end -> add(start until end) }
+        }
+
+        internal inline fun forEachBodyRange(input: String, emit: (Int, Int) -> Unit) {
             var cursor = 0
             while (cursor < input.length) {
                 val stop = input.indexOf('\n', cursor).takeIf { it >= 0 } ?: input.length
@@ -56,7 +60,7 @@ internal data class AiPurifyChapterPatch(
                 var end = stop
                 while (start < end && isPadding(input[start])) start++
                 while (start < end && isPadding(input[end - 1])) end--
-                if (start < end) add(start until end)
+                if (start < end) emit(start, end)
                 cursor = stop + 1
             }
         }

@@ -31,25 +31,34 @@ internal object HtmlImageTags {
         if (!content.contains("<img", ignoreCase = true)) {
             return transform(content)
         }
-        val imageTags = arrayListOf<String>()
+        val tags = anyImageTag.toPattern().matcher(content)
+        if (!tags.find()) return transform(content)
+        val imageTags = ArrayList<IntRange>()
+        val edits = trace?.let { ArrayList<ContentEdit>() }
         val placeholderPrefix = uniquePlaceholderPrefix(content)
-        val protect: (MatchResult) -> String = { matchResult ->
-            val index = imageTags.size
-            imageTags.add(matchResult.value)
-            "$placeholderPrefix$index$PLACEHOLDER_END"
+        // 这里只存文字和占位符，不按包含原始图片数据的整章长度预分配缓冲区。
+        val protectedContent = buildString {
+            var cursor = 0
+            do {
+                val placeholder = "$placeholderPrefix${imageTags.size}$PLACEHOLDER_END"
+                append(content, cursor, tags.start())
+                append(placeholder)
+                imageTags.add(tags.start() until tags.end())
+                edits?.add(ContentEdit(tags.start(), tags.end(), placeholder))
+                cursor = tags.end()
+            } while (tags.find())
+            append(content, cursor, content.length)
         }
-        val protectedContent = trace?.regex(content, anyImageTag, display = false, replace = protect)
-            ?: anyImageTag.replace(content, protect)
-        if (imageTags.isEmpty()) {
-            return transform(content)
-        }
+        trace?.record(content, protectedContent, edits.orEmpty(), display = false)
         val transformedContent = transform(protectedContent)
+        // 没有文字变化时直接复用含原图的正文。位置映射仍需配对记录占位和还原。
+        if (trace == null && transformedContent == protectedContent) return content
         val placeholderRegex = Regex(
             "${Regex.escape(placeholderPrefix)}(\\d+)${Regex.escape(PLACEHOLDER_END.toString())}"
         )
         val restore: (MatchResult) -> String = { matchResult ->
             val index = matchResult.groupValues[1].toIntOrNull()
-            index?.let(imageTags::getOrNull) ?: matchResult.value
+            index?.let(imageTags::getOrNull)?.let { content.substring(it) } ?: matchResult.value
         }
         return trace?.regex(transformedContent, placeholderRegex, display = false, replace = restore)
             ?: placeholderRegex.replace(transformedContent, restore)
@@ -67,20 +76,35 @@ internal object HtmlImageTags {
     }
 
     fun removeEmptySources(content: String, trace: ContentPositionMap? = null): String {
-        val replace: (MatchResult) -> String = replace@{ matchResult ->
-            val matcher = formattedImagePattern.matcher(matchResult.value)
-            if (!matcher.find()) {
-                return@replace matchResult.value
+        require(trace == null || trace.text == content) { "Content provenance belongs to another input" }
+        val tags = anyImageTag.toPattern().matcher(content)
+        if (!tags.find()) return content
+        // 在原文范围内检查 src，不为有效的 Base64 图片复制标签、地址和整章正文。
+        val image = formattedImagePattern.matcher(content)
+        val options by lazy(LazyThreadSafetyMode.NONE) { paramPattern.matcher(content) }
+        val removals = ArrayList<ContentEdit>()
+        do {
+            if (!image.region(tags.start(), tags.end()).find()) continue
+            val start = image.start(1)
+            val end = image.end(1)
+            // http、data 等常见地址的首字符已能排除空地址，无需再扫描整段查找选项。
+            if (start < end && content[start].isLetterOrDigit()) continue
+            val urlEnd = if (options.region(start, end).find()) options.start() else end
+            if ((start until urlEnd).all { content[it].isWhitespace() }) {
+                removals.add(ContentEdit(tags.start(), tags.end(), ""))
             }
-            val src = matcher.group(1).orEmpty()
-            val optionMatcher = paramPattern.matcher(src)
-            val imageUrl = if (optionMatcher.find()) {
-                src.substring(0, optionMatcher.start())
-            } else {
-                src
+        } while (tags.find())
+        if (removals.isEmpty()) return content
+
+        val result = buildString(content.length - removals.sumOf { it.end - it.start }) {
+            var cursor = 0
+            for (edit in removals) {
+                append(content, cursor, edit.start)
+                cursor = edit.end
             }
-            if (imageUrl.isBlank()) "" else matchResult.value
+            append(content, cursor, content.length)
         }
-        return trace?.regex(content, anyImageTag, replace = replace) ?: anyImageTag.replace(content, replace)
+        trace?.record(content, result, removals)
+        return result
     }
 }

@@ -29,6 +29,7 @@ class ContentProcessor private constructor(
 ) {
 
     companion object {
+        private const val LOG_TEXT_LIMIT = 80
         private val processors = hashMapOf<String, WeakReference<ContentProcessor>>()
         private val isAndroid8 = Build.VERSION.SDK_INT in 26..27
 
@@ -55,7 +56,7 @@ class ContentProcessor private constructor(
     @Volatile
     private var replaceRuleSnapshot = ReplaceRuleSnapshot()
 
-    private fun String.limitLogText(maxLength: Int = 80): String {
+    private fun String.limitLogText(maxLength: Int = LOG_TEXT_LIMIT): String {
         return replace("\n", "\\n").let {
             if (it.length > maxLength) {
                 it.take(maxLength) + "..."
@@ -232,10 +233,17 @@ class ContentProcessor private constructor(
                     try {
                         val beforeLength = mContent.length
                         val sample = if (item.isRegex) {
-                            item.regex.find(mContent)?.value
+                            item.regex.find(mContent)?.range?.let { range ->
+                                // 日志只用短样例，额外保留一字符用于判断是否省略。
+                                mContent.substring(range.first, minOf(range.last + 1, range.first + LOG_TEXT_LIMIT + 1))
+                            }
                         } else {
                             val index = mContent.indexOf(item.pattern)
                             if (index >= 0) item.pattern else null
+                        }
+                        if (sample == null) {
+                            logReplaceRuleMiss(item, chapter)
+                            return@forEach
                         }
                         var recordedEdits: List<ContentEdit>? = null
                         val tmp = if (item.isRegex) {
@@ -294,32 +302,28 @@ class ContentProcessor private constructor(
                 replaceBook = replaceBook
             )
             val prefix = (if (isAndroid8) title.replace('\u00A0', ' ') else title) + "\n"
-            positions?.record(mContent, prefix + mContent, listOf(ContentEdit(0, 0, prefix)), display = false)
-            mContent = prefix + mContent
+            val withTitle = prefix + mContent
+            positions?.record(mContent, withTitle, listOf(ContentEdit(0, 0, prefix)), display = false)
+            mContent = withTitle
         }
         val contents = arrayListOf<String>()
         val slices = if (positions != null) ArrayList<ContentPositionMap.Slice>() else null
-        var inputOffset = 0
-        mContent.split("\n").forEach { str ->
-            val paragraph = AiPurifyChapterPatch.paragraph(str)
-            if (paragraph.isNotEmpty()) {
-                if (slices != null) {
-                    val start = str.indexOfFirst { it.code > 0x20 && it != '　' }
-                    slices.add(ContentPositionMap.Slice(inputOffset + start, inputOffset + start + paragraph.length,
-                        prefix = if (contents.isEmpty() && includeTitle) "" else ReadBookConfig.paragraphIndent))
-                }
-                if (contents.isEmpty() && includeTitle) {
-                    contents.add(paragraph)
-                } else {
-                    contents.add("${ReadBookConfig.paragraphIndent}$paragraph")
-                }
+        // 与净化共用段落边界，避免 split 和 trim 同时持有大图所在行的副本。
+        AiPurifyChapterPatch.forEachBodyRange(mContent) { start, end ->
+            val prefix = if (contents.isEmpty() && includeTitle) "" else ReadBookConfig.paragraphIndent
+            slices?.add(ContentPositionMap.Slice(start, end, prefix))
+            val prefixStart = start - prefix.length
+            if (prefixStart >= 0 && mContent.regionMatches(prefixStart, prefix, 0, prefix.length)) {
+                contents.add(mContent.substring(prefixStart, end))
+            } else {
+                contents.add(prefix + mContent.substring(start, end))
             }
-            inputOffset += str.length + 1
         }
+        val result = BookContent(sameTitleRemoved, contents, effectiveReplaceRules)
         if (slices != null) positions?.retain(mContent,
             slices.mapIndexed { index, slice -> slice.copy(suffix = if (index < slices.lastIndex) "\n" else "") },
-            contents.joinToString("\n"))
-        return BookContent(sameTitleRemoved, contents, effectiveReplaceRules).also { it.positionMap = positions }
+            result.toString())
+        return result.also { it.positionMap = positions }
     }
 
 }

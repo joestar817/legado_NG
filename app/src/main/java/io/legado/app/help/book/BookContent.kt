@@ -13,7 +13,7 @@ data class BookContent(
     internal var positionMap: ContentPositionMap? = null
 
     override fun toString(): String {
-        return textList.joinToString("\n")
+        return textList.singleOrNull() ?: textList.joinToString("\n")
     }
 
 }
