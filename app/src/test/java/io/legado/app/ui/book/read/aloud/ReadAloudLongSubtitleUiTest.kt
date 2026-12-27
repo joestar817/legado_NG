@@ -751,6 +751,51 @@ class ReadAloudLongSubtitleUiTest {
         }
     }
 
+    @Test fun hidingIndicatorsWhileSwitchingPagesDiscardsThePreviousPager() {
+        var state by mutableStateOf(
+            ReadAloudPlayerUiState(
+                bookName = "分页测试",
+                displaySettings = ReadAloudPlayerDisplaySettings(showCover = false, showSubtitle = false),
+            )
+        )
+        val actions = mutableListOf<ReadAloudPlayerAction>()
+        compose.setContent {
+            NgAppTheme(snapshot = snapshot, updateSystemBars = false) {
+                PlayerContent(state, null, false, false, 27.dp, 43.dp) { action ->
+                    if (action is ReadAloudPlayerAction.SelectPage) state = state.copy(page = action.page)
+                    else actions += action
+                }
+            }
+        }
+        for (dialogue in listOf(null, ReadAloudDialogueSettings())) {
+            compose.runOnIdle {
+                state = state.copy(displaySettings = state.displaySettings.copy(
+                    showPageIndicator = true, dialogue = dialogue,
+                ))
+            }
+            compose.onNodeWithContentDescription("封面").assertIsSelected()
+            compose.mainClock.autoAdvance = false
+            try {
+                compose.onNodeWithContentDescription("正文").performClick()
+                compose.mainClock.advanceTimeBy(64L)
+                compose.runOnUiThread {
+                    val fixed = state.displaySettings.copy(showPageIndicator = false)
+                    state = state.copy(displaySettings = fixed, page = fixed.resolvePage(state.page))
+                }
+                compose.mainClock.advanceTimeByFrame()
+            } finally {
+                compose.mainClock.autoAdvance = true
+            }
+            compose.onNodeWithContentDescription("正文").assertDoesNotExist()
+            compose.onNodeWithContentDescription("对白").assertDoesNotExist()
+            compose.onNodeWithText("分页测试").assertIsDisplayed()
+            compose.runOnIdle {
+                assertEquals(ReadAloudPlayerPage.COVER, state.page)
+                assertTrue(actions.isEmpty())
+            }
+        }
+    }
+
     @Test fun shortCaptionShrinksTheCardWithoutMovingTheBook() {
         var line by mutableStateOf("好。")
         compose.setContent {

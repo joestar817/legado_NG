@@ -103,12 +103,12 @@ internal fun PlayerContent(
         val initial = pages.indexOf(state.page).takeIf { it >= 0 } ?: pages.indexOf(ReadAloudPlayerPage.COVER)
         rememberPagerState(initialPage = initial) { pages.size }
     }
-    val scope = rememberCoroutineScope()
+    val scope = key(pager) { rememberCoroutineScope() }
     val currentAction by rememberUpdatedState(onAction)
     val currentPage by rememberUpdatedState(state.page)
     LaunchedEffect(pager) {
-        snapshotFlow { pages[pager.currentPage] }.collect { page ->
-            if (currentPage != page) currentAction(ReadAloudPlayerAction.SelectPage(page))
+        snapshotFlow { pages.getOrNull(pager.currentPage) }.collect { page ->
+            if (page != null && currentPage != page) currentAction(ReadAloudPlayerAction.SelectPage(page))
         }
     }
     val preview = state.page == ReadAloudPlayerPage.DIALOGUE && state.dialoguePreviewHeight > 0
@@ -182,41 +182,44 @@ internal fun PlayerContent(
                 val previewInset = if (preview) with(LocalDensity.current) {
                     (state.dialoguePreviewHeight.toDp() - bottomPadding).coerceAtLeast(0.dp)
                 } else 0.dp
-                HorizontalPager(
-                    state = pager,
-                    userScrollEnabled = pages.size > 1 && !preview,
-                    key = { pages[it] },
-                    flingBehavior = PagerDefaults.flingBehavior(
-                        state = pager, snapPositionalThreshold = (64.dp / maxWidth).coerceIn(0f, .5f),
-                    ),
-                    modifier = Modifier.fillMaxSize().padding(bottom = previewInset),
-                ) { index ->
-                    when (pages[index]) {
-                        ReadAloudPlayerPage.COVER -> PlayerCoverPage(
-                            state, artwork, compact, short, onAction,
-                            modifier = Modifier.fillMaxSize().padding(top = top, bottom = controlsHeight + gap),
-                            inPane = twoPane,
-                        )
-                        ReadAloudPlayerPage.TEXT -> {
-                            val header by animateDpAsState(if (expanded) top else 0.dp, tween(210), label = "textTop")
-                            val footer by animateDpAsState(
-                                if (expanded) controlsHeight + gap else 48.dp, tween(210), label = "textBottom",
+                // 页数变化时一起重建分页布局和键索引，避免旧布局按旧页数访问新列表。
+                key(pager) {
+                    HorizontalPager(
+                        state = pager,
+                        userScrollEnabled = pages.size > 1 && !preview,
+                        key = { index -> pages.getOrNull(index) ?: index },
+                        flingBehavior = PagerDefaults.flingBehavior(
+                            state = pager, snapPositionalThreshold = (64.dp / maxWidth).coerceIn(0f, .5f),
+                        ),
+                        modifier = Modifier.fillMaxSize().padding(bottom = previewInset),
+                    ) { index ->
+                        when (pages.getOrNull(index) ?: return@HorizontalPager) {
+                            ReadAloudPlayerPage.COVER -> PlayerCoverPage(
+                                state, artwork, compact, short, onAction,
+                                modifier = Modifier.fillMaxSize().padding(top = top, bottom = controlsHeight + gap),
+                                inPane = twoPane,
                             )
-                            val side = if (compact) 18.dp else 28.dp
-                            PlayerTextScene(
-                                state, artwork, textList,
-                                modifier = Modifier.padding(start = side, end = side, top = header, bottom = footer),
-                                compact = compact, short = short, onAction = onAction,
-                            )
-                        }
-                        ReadAloudPlayerPage.DIALOGUE -> display.dialogue?.let { settings ->
-                            DialogueContent(
-                                state, settings, compact, onAction,
-                                modifier = Modifier.fillMaxSize().padding(
-                                    horizontal = if (compact) 16.dp else 21.dp,
-                                ).padding(top = if (preview) 48.dp else 0.dp),
-                                expanded = expanded, controlsHeight = controlsHeight,
-                            )
+                            ReadAloudPlayerPage.TEXT -> {
+                                val header by animateDpAsState(if (expanded) top else 0.dp, tween(210), label = "textTop")
+                                val footer by animateDpAsState(
+                                    if (expanded) controlsHeight + gap else 48.dp, tween(210), label = "textBottom",
+                                )
+                                val side = if (compact) 18.dp else 28.dp
+                                PlayerTextScene(
+                                    state, artwork, textList,
+                                    modifier = Modifier.padding(start = side, end = side, top = header, bottom = footer),
+                                    compact = compact, short = short, onAction = onAction,
+                                )
+                            }
+                            ReadAloudPlayerPage.DIALOGUE -> display.dialogue?.let { settings ->
+                                DialogueContent(
+                                    state, settings, compact, onAction,
+                                    modifier = Modifier.fillMaxSize().padding(
+                                        horizontal = if (compact) 16.dp else 21.dp,
+                                    ).padding(top = if (preview) 48.dp else 0.dp),
+                                    expanded = expanded, controlsHeight = controlsHeight,
+                                )
+                            }
                         }
                     }
                 }
@@ -240,7 +243,8 @@ internal fun PlayerContent(
             exit = fadeOut(tween(125)) + slideOutVertically(tween(160)) { -it / 10 },
         ) {
             PlayerTopBar(
-                selectedPage = pages[pager.currentPage], toolbarTop = toolbarTop,
+                selectedPage = pages.getOrNull(pager.currentPage) ?: ReadAloudPlayerPage.COVER,
+                toolbarTop = toolbarTop,
                 pages = if (preview) emptyList() else pages,
                 onPageClick = { index -> scope.launch { pager.animateScrollToPage(index) } },
                 onAction = onAction,
