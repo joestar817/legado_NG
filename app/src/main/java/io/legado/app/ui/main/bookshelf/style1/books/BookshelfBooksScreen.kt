@@ -68,6 +68,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isUpError
+import io.legado.app.help.config.BookshelfCoverOptions
 import io.legado.app.help.config.BookshelfLayoutMode
 import io.legado.app.help.config.BookshelfCardStyle
 import io.legado.app.help.config.BookshelfCardAppearanceStore
@@ -116,6 +117,7 @@ internal fun BookshelfBooksScreen(
     onOpenBook: (Book) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
     onOpenBookActions: (Book) -> Unit,
+    coverOptions: BookshelfCoverOptions = BookshelfCoverOptions(),
 ) {
     val gridBackgroundEnabled = layoutMode == BookshelfLayoutMode.GRID && showGridBackground
     BookshelfGridBackground(
@@ -166,6 +168,7 @@ internal fun BookshelfBooksScreen(
                         spacing = spacing,
                         showBookName = showBookName,
                         coverRadius = coverRadius,
+                        coverOptions = coverOptions,
                         showUnread = showUnread,
                         bottomInset = if (gridBackgroundEnabled) 0.dp else bottomInset,
                         scrollToTopToken = scrollToTopToken,
@@ -606,6 +609,7 @@ private fun BookshelfBookGrid(
     spacing: Int,
     showBookName: Int,
     coverRadius: Int,
+    coverOptions: BookshelfCoverOptions,
     showUnread: Boolean,
     bottomInset: Dp,
     scrollToTopToken: Long,
@@ -616,6 +620,7 @@ private fun BookshelfBookGrid(
     onOpenBookInfo: (Book) -> Unit,
 ) {
     val state = rememberLazyGridState()
+    val motion = rememberGridCoverMotion(coverOptions, state, columns, isEInk)
     val density = LocalDensity.current
     val itemSpacing = with(density) { spacing.toDp() }
     val edgeExtra = with(density) { 24.toDp() }
@@ -632,6 +637,7 @@ private fun BookshelfBookGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(spanCount),
         state = state,
+        flingBehavior = rememberGridFlingBehavior(isEInk),
         contentPadding = PaddingValues(
             start = horizontalContentPadding,
             end = horizontalContentPadding,
@@ -643,6 +649,9 @@ private fun BookshelfBookGrid(
             val rowIndex = index / spanCount
             BookshelfGridBookItem(
                 book = book,
+                motion = motion,
+                index = index,
+                columns = spanCount,
                 modifier = Modifier.animateItem(),
                 itemPadding = PaddingValues(
                     start = itemSpacing,
@@ -666,6 +675,9 @@ private fun BookshelfBookGrid(
 @Composable
 private fun BookshelfGridBookItem(
     book: Book,
+    motion: GridCoverMotion?,
+    index: Int,
+    columns: Int,
     modifier: Modifier = Modifier,
     itemPadding: PaddingValues,
     showBookName: Int,
@@ -678,6 +690,11 @@ private fun BookshelfGridBookItem(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
+    val layers = gridCoverLayers(
+        motion, index, columns, coverRadius, interactionSource, book.name, itemPadding.calculateTopPadding(),
+    )
+    // 厚书的两个面在同一个外轮廓内裁剪，接缝不能再套原图的四角圆角。
+    val imageRadius = if (layers == null) coverRadius else 0
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -702,14 +719,18 @@ private fun BookshelfGridBookItem(
                     .fillMaxWidth()
                     .padding(4.dp)
                     .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(coverRadius.coerceAtLeast(0).dp)),
+                    .then(layers?.book ?: Modifier)
+                    .then(if (layers == null) Modifier.clip(RoundedCornerShape(imageRadius.coerceAtLeast(0).dp)) else Modifier),
             ) {
-                BookshelfCover(
+                NgBookCover(
                     book = book,
-                    coverRadius = coverRadius,
-                    coverRevision = coverRevision,
+                    coverRadius = imageRadius,
+                    revision = coverRevision,
+                    onArtworkChanged = layers?.onArtworkChanged,
+                    artworkOverlay = motion?.materials?.foil,
                     modifier = Modifier.fillMaxSize(),
                 )
+                layers?.reflection?.let { Spacer(Modifier.matchParentSize().then(it)) }
                 if (showBookName == 2) {
                     val verticalBookName = remember(book.name) {
                         book.name.codePoints().toArray()

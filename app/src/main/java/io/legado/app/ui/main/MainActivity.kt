@@ -569,7 +569,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         val backgroundSource = root.rootView.findViewById<View>(
             R.id.ng_liquid_glass_backdrop_source,
         )
-        floatingBottomNavigation.setLiquidBackdropSource(pageView ?: backgroundSource)
+        // Observe page changes outside the floating bar, but still sample only the selected page.
+        floatingBottomNavigation.setLiquidBackdropSource(
+            pageView ?: backgroundSource,
+            revisionHost = mainPageBackdropHost.takeIf { pageView != null },
+        )
     }
 
     private fun openAiChat(sessionId: String? = null, startNew: Boolean = false) {

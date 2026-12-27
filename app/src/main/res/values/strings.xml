@@ -395,6 +395,15 @@
     <string name="bookshelf_book_name_overlay">On cover</string>
     <string name="bookshelf_book_spacing">Book spacing</string>
     <string name="bookshelf_cover_radius">Cover corner radius</string>
+    <string name="bookshelf_cover_3d">3D covers</string>
+    <string name="bookshelf_cover_lighting">Cover lighting</string>
+    <string name="bookshelf_scroll_effect">Shelf motion</string>
+    <string name="bookshelf_scroll_effect_off">Off</string>
+    <string name="bookshelf_scroll_effect_turn">Turn on scroll</string>
+    <string name="bookshelf_scroll_effect_focus">Center focus</string>
+    <string name="bookshelf_cover_angle">Side angle (°)</string>
+    <string name="bookshelf_spine_title">Spine title</string>
+    <string name="bookshelf_spine_width">Spine width (%)</string>
     <string name="bookshelf_display_content">Display content</string>
     <string name="bookshelf_global_settings">Bookshelf settings</string>
     <string name="show_unread_count">Show unread count</string>

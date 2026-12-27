@@ -1,5 +1,7 @@
 package io.legado.app.ui.design.components.compose
 
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +35,8 @@ fun NgBookCover(
     loadOnlyWifi: Boolean = false,
     fragment: Fragment? = null,
     lifecycle: Lifecycle? = null,
+    onArtworkChanged: ((Drawable?) -> Unit)? = null,
+    artworkOverlay: ((Canvas, ImageView) -> Unit)? = null,
 ) {
     val localRevision = if (book.isLocal) key(book.bookUrl) {
         val updates = remember(book.bookUrl) { localBookCoverUpdates.observe(book.bookUrl) }
@@ -49,6 +53,7 @@ fun NgBookCover(
         origin = book.origin,
         revision = revision,
         localRevision = localRevision,
+        needsReadableImage = onArtworkChanged != null,
         loadOnlyWifi = loadOnlyWifi,
         fragment = fragment,
         lifecycle = lifecycle,
@@ -61,6 +66,8 @@ fun NgBookCover(
         },
         update = { cover ->
             cover.contentDescription = contentDescription
+            cover.onArtworkChanged = onArtworkChanged
+            cover.artworkOverlay = artworkOverlay
             coverRadius?.let(cover::setCoverRadiusDp)
             coverAspectRatio?.let(cover::setCoverAspectRatio)
             if (cover.getTag(R.id.bookshelf_cover_load_key) != loadKey) {
@@ -85,6 +92,7 @@ private data class NgBookCoverLoadKey(
     val origin: String,
     val revision: Int,
     val localRevision: Int,
+    val needsReadableImage: Boolean,
     val loadOnlyWifi: Boolean,
     val fragment: Fragment?,
     val lifecycle: Lifecycle?,

@@ -35,6 +35,35 @@ enum class BookshelfLayoutMode(
     }
 }
 
+/** 显式编号用于布局偏好及设置抽屉的草稿，不依赖枚举顺序。 */
+enum class BookshelfScrollEffect(val value: Int) {
+    OFF(0), TURN(1), FOCUS(2);
+
+    companion object {
+        fun fromValue(value: Int) = entries.firstOrNull { it.value == value } ?: OFF
+    }
+}
+
+/** 普通网格的立体封面选项。切回平面只停用绘制，仍保留其它选项。 */
+data class BookshelfCoverOptions(
+    val enabled: Boolean = true,
+    val showTitle: Boolean = false,
+    val spineWidth: Int = 10,
+    val lighting: Boolean = false,
+    val angleDegrees: Int = 0,
+    val scrollEffect: BookshelfScrollEffect = BookshelfScrollEffect.OFF,
+) {
+    fun normalized() = copy(
+        spineWidth = spineWidth.coerceIn(WIDTH_RANGE),
+        angleDegrees = angleDegrees.coerceIn(ANGLE_RANGE),
+    )
+
+    companion object {
+        val WIDTH_RANGE = 6..22
+        val ANGLE_RANGE = 0..16
+    }
+}
+
 data class BookshelfLayoutProfile(
     val columns: Int,
     val innerColumns: Int,
@@ -44,6 +73,7 @@ data class BookshelfLayoutProfile(
     val showUnread: Boolean,
     val showLastUpdateTime: Boolean,
     val sort: Int,
+    val cover: BookshelfCoverOptions,
 ) {
 
     fun normalized(mode: BookshelfLayoutMode): BookshelfLayoutProfile {
@@ -56,6 +86,7 @@ data class BookshelfLayoutProfile(
             innerColumns = innerColumns.coerceIn(2, 6),
             showBookName = showBookName.coerceIn(0, 2),
             coverRadius = coverRadius.coerceIn(MIN_COVER_RADIUS, MAX_COVER_RADIUS),
+            cover = if (mode == BookshelfLayoutMode.GRID) cover.normalized() else BookshelfCoverOptions(enabled = false),
             spacing = spacing.coerceIn(0, 60),
             sort = sort.coerceIn(0, 5),
         )
@@ -72,6 +103,7 @@ data class BookshelfLayoutProfile(
                 showUnread = true,
                 showLastUpdateTime = false,
                 sort = 0,
+                cover = BookshelfCoverOptions(enabled = mode == BookshelfLayoutMode.GRID),
             )
         }
 
@@ -93,9 +125,17 @@ internal object BookshelfLayoutProfilePreferences {
         "sort",
     )
 
+    val gridCover3d = key(BookshelfLayoutMode.GRID, "cover_3d")
+    val gridSpineTitle = key(BookshelfLayoutMode.GRID, "spine_title")
+    val gridSpineWidth = key(BookshelfLayoutMode.GRID, "spine_width")
+    val gridCoverLighting = key(BookshelfLayoutMode.GRID, "cover_lighting")
+    val gridCoverAngle = key(BookshelfLayoutMode.GRID, "cover_angle")
+    val gridScrollEffect = key(BookshelfLayoutMode.GRID, "cover_scroll_effect")
     val keys: Set<String> = BookshelfLayoutMode.entries
         .flatMap { mode -> fields.map { field -> key(mode, field) } }
-        .toSet()
+        .toSet() + setOf(
+            gridCover3d, gridSpineTitle, gridSpineWidth, gridCoverLighting, gridCoverAngle, gridScrollEffect,
+        )
 
     fun columns(mode: BookshelfLayoutMode) = key(mode, "columns")
     fun innerColumns(mode: BookshelfLayoutMode) = key(mode, "inner_columns")

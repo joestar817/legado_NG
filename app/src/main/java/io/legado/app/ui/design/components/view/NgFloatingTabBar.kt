@@ -105,7 +105,11 @@ class NgFloatingTabBar @JvmOverloads constructor(
      *
      * 未显式绑定时，详情页会在 attach 后自动查找约定的页面级 source。
      */
-    fun setLiquidBackdropSource(sourceView: View?) {
+    internal fun setLiquidBackdropSource(
+        sourceView: View?,
+        revisionHost: NgBackdropSourceLayout? = null,
+    ) {
+        liquidRenderer.sourceRevisionHost = revisionHost
         configureLiquidBackdropSource(sourceView)
         updateMaterialBackground()
     }

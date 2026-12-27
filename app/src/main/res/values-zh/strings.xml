@@ -390,6 +390,15 @@
     <string name="bookshelf_book_name_overlay">封面上方</string>
     <string name="bookshelf_book_spacing">书籍间距</string>
     <string name="bookshelf_cover_radius">封面圆角</string>
+    <string name="bookshelf_cover_3d">立体封面</string>
+    <string name="bookshelf_cover_lighting">封面光影</string>
+    <string name="bookshelf_scroll_effect">书架动效</string>
+    <string name="bookshelf_scroll_effect_off">关闭</string>
+    <string name="bookshelf_scroll_effect_turn">滚动展书</string>
+    <string name="bookshelf_scroll_effect_focus">中央聚焦</string>
+    <string name="bookshelf_cover_angle">两侧倾角（°）</string>
+    <string name="bookshelf_spine_title">书脊题字</string>
+    <string name="bookshelf_spine_width">书脊侧宽（%）</string>
     <string name="bookshelf_display_content">显示内容</string>
     <string name="bookshelf_global_settings">书架设置</string>
     <string name="show_unread_count">显示未读数量</string>

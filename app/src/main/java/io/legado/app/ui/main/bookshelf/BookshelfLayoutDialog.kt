@@ -47,6 +47,8 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.BookshelfCoverOptions
+import io.legado.app.help.config.BookshelfScrollEffect
 import io.legado.app.help.config.BookshelfLayoutMode
 import io.legado.app.help.config.BookshelfLayoutProfile
 import io.legado.app.help.config.BookshelfCardAppearance
@@ -141,6 +143,7 @@ class BookshelfLayoutDialog : BottomSheetDialogFragment() {
                 oldProfile.coverRadius != newProfile.coverRadius ||
                 oldProfile.spacing != newProfile.spacing,
             refresh = oldProfile.showUnread != newProfile.showUnread ||
+                oldProfile.cover != newProfile.cover ||
                 AppConfig.bookshelfHighlightUnread != draft.highlightUnread ||
                 oldProfile.showLastUpdateTime != newProfile.showLastUpdateTime ||
                 AppConfig.bookshelfShowReadingProgress != draft.showReadingProgress ||
@@ -407,6 +410,12 @@ private fun BookshelfLayoutSheet(
                                     },
                                 )
                                 NgFormGroupDivider()
+                                if (selectedMode == BookshelfLayoutMode.GRID) {
+                                    GridCoverSettings(profile.cover) { cover ->
+                                        updateProfile { it.copy(cover = cover) }
+                                    }
+                                    NgFormGroupDivider()
+                                }
                             }
                             NgFormSliderRow(
                                 title = stringResource(R.string.bookshelf_book_spacing),
@@ -557,12 +566,99 @@ private fun BookshelfLayoutSheet(
     }
 }
 
+@Composable
+private fun GridCoverSettings(
+    cover: BookshelfCoverOptions,
+    onChange: (BookshelfCoverOptions) -> Unit,
+) {
+    val eInk = NgTheme.snapshot.isEInk
+    val enabled = cover.enabled && !eInk
+    NgFormSwitchSettingRow(
+        title = stringResource(R.string.bookshelf_cover_3d),
+        checked = enabled,
+        enabled = !eInk,
+        onCheckedChange = { onChange(cover.copy(enabled = it)) },
+    )
+    AnimatedVisibility(
+        visible = enabled,
+        enter = expandVertically(),
+        exit = shrinkVertically(),
+    ) {
+        Column {
+            NgFormGroupDivider()
+            NgFormSwitchSettingRow(
+                title = stringResource(R.string.bookshelf_spine_title),
+                checked = cover.showTitle,
+                onCheckedChange = { onChange(cover.copy(showTitle = it)) },
+            )
+            NgFormGroupDivider()
+            NgFormSwitchSettingRow(
+                title = stringResource(R.string.bookshelf_cover_lighting),
+                checked = cover.lighting,
+                onCheckedChange = { onChange(cover.copy(lighting = it)) },
+            )
+            NgFormGroupDivider()
+            NgFormSelectRow(
+                title = stringResource(R.string.bookshelf_scroll_effect),
+                selectedValue = cover.scrollEffect.value.toString(),
+                options = BookshelfScrollEffect.entries.map { effect ->
+                    val label = when (effect) {
+                        BookshelfScrollEffect.OFF -> R.string.bookshelf_scroll_effect_off
+                        BookshelfScrollEffect.TURN -> R.string.bookshelf_scroll_effect_turn
+                        BookshelfScrollEffect.FOCUS -> R.string.bookshelf_scroll_effect_focus
+                    }
+                    NgFormSelectOption(stringResource(label), effect.value.toString())
+                },
+                onValueChange = { value ->
+                    onChange(cover.copy(scrollEffect = BookshelfScrollEffect.fromValue(value.toInt())))
+                },
+                arrowIcon = painterResource(R.drawable.ic_ng_spinner_arrow_down),
+                menuVariant = NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
+            )
+            NgFormGroupDivider()
+            NgFormSliderRow(
+                title = stringResource(R.string.bookshelf_spine_width),
+                value = cover.spineWidth,
+                valueRange = BookshelfCoverOptions.WIDTH_RANGE,
+                onValueChange = { onChange(cover.copy(spineWidth = it)) },
+            )
+            NgFormGroupDivider()
+            NgFormSliderRow(
+                title = stringResource(R.string.bookshelf_cover_angle),
+                value = cover.angleDegrees,
+                valueRange = BookshelfCoverOptions.ANGLE_RANGE,
+                onValueChange = { onChange(cover.copy(angleDegrees = it)) },
+            )
+        }
+    }
+}
+
 private val layoutProfilesSaver = listSaver<BookshelfLayoutProfiles, Any>(
     save = { profiles -> BookshelfLayoutMode.entries.flatMap { mode ->
-        profiles[mode].let { listOf(it.columns, it.innerColumns, it.showBookName, it.coverRadius, it.spacing, it.showUnread, it.showLastUpdateTime, it.sort) }
+        profiles[mode].let {
+            listOf(
+                it.columns, it.innerColumns, it.showBookName, it.coverRadius, it.spacing,
+                it.showUnread, it.showLastUpdateTime, it.sort,
+                it.cover.enabled, it.cover.showTitle, it.cover.spineWidth, it.cover.lighting, it.cover.angleDegrees,
+                it.cover.scrollEffect.value,
+            )
+        }
     } },
     restore = { values ->
-        val profiles = values.chunked(8).map { BookshelfLayoutProfile(it[0] as Int, it[1] as Int, it[2] as Int, it[3] as Int, it[4] as Int, it[5] as Boolean, it[6] as Boolean, it[7] as Int) }
+        val profiles = values.chunked(14).map {
+            BookshelfLayoutProfile(
+                it[0] as Int, it[1] as Int, it[2] as Int, it[3] as Int, it[4] as Int,
+                it[5] as Boolean, it[6] as Boolean, it[7] as Int,
+                BookshelfCoverOptions(
+                    enabled = it[8] as Boolean,
+                    showTitle = it[9] as Boolean,
+                    spineWidth = it[10] as Int,
+                    lighting = it[11] as Boolean,
+                    angleDegrees = it[12] as Int,
+                    scrollEffect = BookshelfScrollEffect.fromValue(it[13] as Int),
+                ),
+            )
+        }
         BookshelfLayoutProfiles(profiles[0], profiles[1], profiles[2], profiles[3])
     },
 )
