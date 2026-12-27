@@ -36,9 +36,23 @@ static Map inspectDex(byte[] bytes) {
 }
 
 ext.verifyPetZip = { File apk, Map manifest, Map info = null ->
+    // Check the final Android container, including directories, DEX and generated metadata.
+    final int maxEntries = 4096
+    if (apk.length() > 64L * 1024 * 1024) throw new GradleException('Pet ZIP exceeds 64 MiB')
     new ZipFile(apk).withCloseable { zip ->
+        if (zip.size() > maxEntries) {
+            throw new GradleException("Pet ZIP has ${zip.size()} entries including directories, maximum is ${maxEntries}")
+        }
+        long expanded = 0
+        def names = zip.entries().collect { entry ->
+            if (entry.size < 0 || entry.size > 64L * 1024 * 1024) {
+                throw new GradleException("Invalid pet ZIP entry size (maximum 64 MiB): ${entry.name}")
+            }
+            expanded += entry.size
+            if (expanded > 128L * 1024 * 1024) throw new GradleException('Expanded pet ZIP exceeds 128 MiB')
+            entry.name
+        }
         petInfoValidator.verifyZipInfo(zip, info)
-        def names = zip.entries().collect { it.name }
         if (names.any { it.startsWith('lib/') } || 'assets/pet-plugin.json' in names) {
             throw new GradleException('Native libraries and v1 plugin manifests are unsupported')
         }
