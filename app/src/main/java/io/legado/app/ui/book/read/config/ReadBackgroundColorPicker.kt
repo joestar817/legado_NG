@@ -164,7 +164,7 @@ private fun renderReadBackground(
         target?.recycle()
         throw error
     } finally {
-        // curBgDrawable creates an independent drawable; never recycle ReadBookConfig.bg.
+        // 只回收为取色单独解码的位图，阅读页使用的背景由页面持有。
         if (drawable is BitmapDrawable && drawable.bitmap !== target) {
             drawable.bitmap?.takeUnless { it.isRecycled }?.recycle()
         }

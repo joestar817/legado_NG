@@ -171,7 +171,6 @@ object ReadBookConfig {
         }
 
     var isComic: Boolean = false
-    var bg: Drawable? = null
     var bgMeanColor: Int = 0
     val textColor: Int get() = durConfig.curTextColor()
     val textAccentColor: Int get() = durConfig.curTextAccentColor()
@@ -240,20 +239,15 @@ object ReadBookConfig {
         shareConfig = c?.detachedCopy() ?: configList.lastOrNull()?.detachedCopy() ?: Config()
     }
 
-    fun upBg(width: Int, height: Int) {
+    // 背景交给阅读页持有。旧页可能仍在绘制，不能在切换时回收它的位图。
+    internal fun createPageBackground(width: Int, height: Int): Drawable {
         val drawable = durConfig.curBgDrawable(width, height)
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
             bgMeanColor = drawable.bitmap.getMeanColor()
         } else if (drawable is ColorDrawable) {
             bgMeanColor = drawable.color
         }
-        val tmp = bg
-        bg = drawable
-        if (tmp is BitmapDrawable) { //太快执行，可能还正在被使用，延时防崩溃
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                tmp.bitmap?.recycle()
-            }
-        }
+        return drawable
     }
 
     fun save() {

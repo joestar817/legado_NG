@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import android.view.LayoutInflater
 import android.view.View
@@ -103,11 +104,6 @@ class PageView(context: Context) : FrameLayout(context) {
             binding.vwStatusBar.applyReadStatusBarPadding()
             binding.vwNavigationBar.applyNavigationBarPadding()
         }
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        upBg()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -383,17 +379,19 @@ class PageView(context: Context) : FrameLayout(context) {
         }
     }
 
-    /**
-     * 更新背景
-     */
-    fun upBg() {
-        binding.vwRoot.background = LayerDrawable(
-            arrayOf(
-                ReadBookConfig.bgMeanColor.toDrawable(),
-                ReadBookConfig.bg
-            )
-        )
+    internal fun setPageBackground(drawable: Drawable?) {
+        binding.vwRoot.background = drawable?.let {
+            // 三页共享同一张位图，各自保留绘制范围、透明度和回调。
+            val layer = it.constantState?.newDrawable(resources)?.mutate() ?: it
+            LayerDrawable(arrayOf(ReadBookConfig.bgMeanColor.toDrawable(), layer))
+        }
         upBgAlpha()
+    }
+
+    fun upBgAlpha() {
+        val background = binding.vwRoot.background as? LayerDrawable ?: return
+        background.getDrawable(1).alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
+        binding.vwRoot.invalidate()
     }
 
     /** The external document paints above the preset, with the existing information views on top. */
@@ -429,14 +427,6 @@ class PageView(context: Context) : FrameLayout(context) {
             draw(binding.llFooter)
             draw(binding.vwBottomDivider)
         }
-    }
-
-    /**
-     * 更新背景透明度
-     */
-    fun upBgAlpha() {
-        ReadBookConfig.bg?.alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
-        binding.vwRoot.invalidate()
     }
 
     /**

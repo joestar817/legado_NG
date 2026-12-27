@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -1156,6 +1157,7 @@ class ReadView(context: Context, attrs: AttributeSet) :
         pageDelegate?.onDestroy()
         curPage.cancelSelect()
         invalidateTextPage()
+        setPageBackground(null)
     }
 
     /**
@@ -1327,13 +1329,16 @@ class ReadView(context: Context, attrs: AttributeSet) :
     }
 
     fun upBg() {
-        ReadBookConfig.upBg(width, height)
-        curPage.upBg()
-        prevPage.upBg()
-        nextPage.upBg()
+        setPageBackground(ReadBookConfig.createPageBackground(width, height))
         liquidGlassBackdropSource.invalidate()
         // EPUB draws the background in this view's drawChild, outside the PageView display list.
         invalidate()
+    }
+
+    private fun setPageBackground(drawable: Drawable?) {
+        curPage.setPageBackground(drawable)
+        prevPage.setPageBackground(drawable)
+        nextPage.setPageBackground(drawable)
     }
 
     /**
