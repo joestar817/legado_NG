@@ -37,6 +37,7 @@ internal object NgInterfaceFontStore {
     private const val CHOICE = "ngInterfaceFont.choice"
     private const val FILE = "ngInterfaceFont.file"
     private const val NAME = "ngInterfaceFont.name"
+    private const val SUBFOLDER = "ngInterfaceFont.choiceSubfolder"
     const val DIRECTORY = "ngInterfaceFont.directory"
     private const val MAX_BYTES = 64L * 1024 * 1024
     private val cacheLock = Any()
@@ -56,6 +57,7 @@ internal object NgInterfaceFontStore {
             theme.resolvePackageAsset(theme.resourceProfile?.appFont)?.toURI()?.toString()
         } ?: "system"
     fun name(context: Context): String = context.getPrefString(NAME).orEmpty()
+    fun choiceSubfolder(context: Context): String = context.getPrefString(SUBFOLDER).orEmpty()
     fun hasOverride(context: Context): Boolean = context.getPrefString(CHOICE) != null
     fun systemTypeface(choice: String): Typeface = when (choice) {
         "serif" -> Typeface.SERIF
@@ -191,6 +193,7 @@ internal object NgInterfaceFontStore {
         choice: String,
         name: String,
         prepared: PreparedInterfaceFont?,
+        subfolder: String? = null,
         commit: (() -> Unit) -> Boolean,
     ): Boolean {
         val selected = if (choice in systemChoices) null else requireNotNull(prepared) { "请等待字体加载完成" }.also {
@@ -201,6 +204,9 @@ internal object NgInterfaceFontStore {
             selected?.file?.let { check(it.isFile) { "字体已删除，请重新选择" } }
             val preferences = context.defaultSharedPreferences.edit().putString(NAME, name)
                 .putString(CHOICE, choice).remove(FILE)
+            // A nested pick must stay read-only if it later survives as an out-of-folder choice.
+            if (subfolder.isNullOrEmpty()) preferences.remove(SUBFOLDER)
+            else preferences.putString(SUBFOLDER, subfolder)
             // Failed or out-of-date loads cannot publish to either preferences or the active cache.
             synchronized(cacheLock) inner@{
                 if (selected != null && (generations[choice] ?: 0L) != selected.generation) return@inner false

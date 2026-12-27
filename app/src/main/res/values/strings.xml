@@ -3062,6 +3062,11 @@
     <string name="font_folder_empty">No fonts found in this folder\nChoose a font folder above</string>
     <string name="font_mode_system">System fonts</string>
     <string name="font_mode_custom">Custom</string>
+    <string name="font_search_hint">Search font names</string>
+    <string name="font_search_empty">No matching fonts</string>
+    <string name="font_list_failed">Could not read fonts. Select the folder again.</string>
+    <string name="font_list_partial">Some fonts could not be loaded. Check folder access.</string>
+    <string name="font_preview_failed">Could not read this font</string>
     <string name="add_font_directory">Choose font folder</string>
     <string name="font_delete_mode_title">Delete fonts</string>
     <string name="font_delete_mode_empty">No custom fonts</string>

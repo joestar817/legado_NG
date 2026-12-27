@@ -56,6 +56,58 @@ class FontDirectoryCatalogTest {
         assertTrue(snapshot.entries.any { it.id == file.canonicalPath })
     }
 
+    @Test fun pickerFindsLargeFlatFolderAndDescendantsWithoutReadingEveryFont() =
+        withDirectories { context, first, _ ->
+            val bytes = context.assets.open("font/number.ttf").use { it.readBytes() }
+            fun font(path: String) = File(first, path).apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+            val direct = listOf(font("Same.TTF"), font("正文.ttf"), font("Title.otf"))
+            fun scan(): List<FontFileEntry> {
+                val result = runBlocking { FontDirectoryCatalog.scanForPicker() }
+                assertTrue(result.errors.toString(), result.errors.isEmpty())
+                return result.entries.filter { it.directoryUri != null }
+            }
+            assertEquals(direct.map { it.canonicalPath }.toSet(), scan().map { it.id }.toSet())
+            repeat(317) { font("Font-$it.ttf") }
+            assertEquals(320, scan().size)
+            val nested = listOf(font("甲/Same.TTF"), font("乙/丙/Same.TTF"))
+            font("乙/ignored.ttc")
+            font("甲/note.txt")
+            val all = scan()
+            assertEquals(322, all.size)
+            assertTrue(all.all { it.sha256 == null })
+            val duplicates = all.filter { it.name == "Same.TTF" }
+            assertEquals(3, duplicates.mapNotNull { it.sourceLabel }.distinct().size)
+            assertEquals(setOf("", "甲", "乙/丙"), duplicates.map { it.relativeFolder }.toSet())
+            for (file in nested) {
+                val entry = duplicates.single { it.id == file.canonicalPath }
+                assertFalse(entry.canDelete)
+                assertThrows(IllegalStateException::class.java) { FontDirectoryCatalog.deletionTarget(entry) }
+                assertThrows(IllegalStateException::class.java) {
+                    runBlocking { FontDirectoryCatalog.delete(entry.copy(canDelete = true, sha256 = "forged")) }
+                }
+                assertTrue(file.isFile)
+            }
+        }
+
+    @Test fun directGrantWinsOverNestedDiscoveryAndPinsBytesBeforeConfirmation() =
+        withDirectories { context, first, _ ->
+            val folder = File(first, "sub").apply { mkdir() }
+            val file = File(folder, "direct.ttf").apply { writeText("before") }
+            context.defaultSharedPreferences.edit().putString(PreferKey.fontFolder, folder.path).commit()
+            val entry = runBlocking { FontDirectoryCatalog.scanForPicker() }.entries.single { it.id == file.canonicalPath }
+            assertEquals(folder.path, entry.directoryUri)
+            assertTrue(entry.canDelete)
+            assertNull(entry.sha256)
+            assertThrows(IllegalStateException::class.java) { runBlocking { FontDirectoryCatalog.delete(entry) } }
+            val target = FontDirectoryCatalog.deletionTarget(entry)
+            assertNotNull(target.sha256)
+            val stamp = file.lastModified()
+            file.writeText("after!")
+            assertTrue(file.setLastModified(stamp))
+            assertThrows(IllegalStateException::class.java) { runBlocking { FontDirectoryCatalog.delete(target) } }
+            assertEquals("after!", file.readText())
+        }
+
     @Test fun cachedScanStillEnumeratesAddedRemovedAndChangedFiles() = withDirectories { _, first, _ ->
         val removed = File(first, "removed.ttf").apply { writeText("removed bytes") }
         val changed = File(first, "changed.ttf").apply { writeText("before") }

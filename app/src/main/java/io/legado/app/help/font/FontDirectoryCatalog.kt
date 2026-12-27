@@ -1,12 +1,8 @@
 package io.legado.app.help.font
 
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.database.Cursor
 import android.net.Uri
-import android.os.Process
+import android.os.CancellationSignal
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import android.util.AtomicFile
 import androidx.annotation.Keep
 import androidx.documentfile.provider.DocumentFile
@@ -22,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
@@ -38,6 +35,9 @@ internal data class FontFileEntry(
     val directoryUri: String?,
     val sha256: String?,
     val deleteUnavailableReason: String? = null,
+    val relativeFolder: String = "",
+    val modified: Long = 0L,
+    val sourceLabel: String? = null,
 )
 
 internal data class FontDirectorySnapshot(val entries: List<FontFileEntry>, val errors: List<String>)
@@ -46,7 +46,6 @@ internal data class FontDirectorySnapshot(val entries: List<FontFileEntry>, val 
 internal object FontDirectoryCatalog {
     private data class Stamp(val uri: String, val size: Long, val modified: Long)
     private data class Fingerprint(val sha256: String, val size: Long)
-    private data class Metadata(val name: String, val size: Long, val modified: Long, val canDelete: Boolean)
     @Keep
     private data class PendingFontReset(
         @SerializedName("uri") val uri: String,
@@ -73,12 +72,25 @@ internal object FontDirectoryCatalog {
         return listOf(entries[index]) + entries.take(index) + entries.drop(index + 1)
     }
 
-    fun scan(refresh: Boolean = false): FontDirectorySnapshot {
+    /** Pickers need names immediately. Only the management list needs every deletion fingerprint up front. */
+    suspend fun scanForPicker(): FontDirectorySnapshot = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { continuation ->
+            val signal = CancellationSignal()
+            continuation.invokeOnCancellation { signal.cancel() }
+            continuation.resumeWith(runCatching { scan(refresh = false, forPicker = true, signal) })
+        }
+    }
+
+    fun scan(refresh: Boolean = false): FontDirectorySnapshot =
+        scan(refresh, forPicker = false, CancellationSignal())
+
+    private fun scan(refresh: Boolean, forPicker: Boolean, signal: CancellationSignal): FontDirectorySnapshot {
         if (refresh) synchronized(fingerprints) { fingerprints.clear() }
         val entries = linkedMapOf<String, FontFileEntry>()
-        val errors = mutableListOf<String>()
+        val errors = linkedSetOf<String>()
         synchronized(FontLibraryStore.lock) {
             runCatching { recoverPendingReset() }.onFailure {
+                if (it is CancellationException) throw it
                 errors += "字体删除后尚未完成设置切换，请检查目录权限后重试"
             }
         }
@@ -91,49 +103,63 @@ internal object FontDirectoryCatalog {
                 entries[entry.id] = entry
             }
         }
+        // Recover names of legacy hash-named copies only from possible matches.
+        val unnamed = Regex("本地字体 [a-f0-9]{8}")
+        val sizes = entries.values.filter { it.name.matches(unnamed) }.mapTo(hashSetOf()) { it.size }
         directories().forEach { directory ->
-            try {
-                val uri = Uri.parse(directory)
-                if (uri.scheme == "content") {
-                    val tree = requireNotNull(DocumentFile.fromTreeUri(appCtx, uri)) { "目录不可用" }
-                    require(tree.isDirectory && tree.canRead()) { "目录不可读取，请重新授权" }
-                    // Query failures must remain distinguishable from an empty directory.
-                    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
-                    val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    requireNotNull(appCtx.contentResolver.query(childrenUri, projection, null, null, null)) { "无法读取目录" }.use { cursor ->
-                        while (cursor.moveToNext()) {
-                            if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) continue
-                            val name = cursor.getString(1).orEmpty()
-                            if (!isFontName(name)) continue
-                            val child = DocumentsContract.buildDocumentUriUsingTree(uri, cursor.getString(0))
-                            addExternal(entries, child, directory, name, refresh, errors)
-                        }
-                    }
-                } else {
-                    val folder = localFile(directory)
-                    require(folder.isDirectory && folder.canRead()) { "目录不可读取" }
-                    requireNotNull(folder.listFiles()) { "无法读取目录" }.filter { it.isFile && isFontName(it.name) }.forEach {
-                        addExternal(entries, Uri.fromFile(it), directory, it.name, refresh, errors)
-                    }
-                }
-            } catch (_: Exception) {
-                errors += "部分字体目录无法读取，请重新选择目录"
-            }
+            FontDirectoryReader(signal, errors) { uri, metadata, folder ->
+                val id = identity(uri.toString())
+                val previous = entries[id]
+                if (previous?.managed != null) return@FontDirectoryReader
+                val matchLegacy = sizes.isNotEmpty() && (metadata.size == 0L || metadata.size in sizes)
+                val entry = externalEntry(uri, directory, metadata, id, folder, refresh,
+                    verify = (!forPicker && folder.isEmpty()) || matchLegacy, signal = signal)
+                if (previous == null || entry.canDelete && !previous.canDelete ||
+                    previous.relativeFolder.isNotEmpty() && folder.isEmpty()
+                ) entries[id] = entry
+            }.read(directory)
         }
         // Old selections may reference a single file outside the currently selected directory.
         appCtx.getPrefString("ngInterfaceFont.choice")?.takeUnless { it.isBlank() || it in NgInterfaceFontStore.systemChoices }?.let { choice ->
-            if (identity(choice) !in entries) {
-                addExternal(entries, Uri.parse(choice), null, NgInterfaceFontStore.name(appCtx), refresh, errors)
+            try {
+                val id = identity(choice)
+                if (id !in entries) {
+                    entries[id] = readExternal(Uri.parse(choice), null, NgInterfaceFontStore.name(appCtx), refresh,
+                        NgInterfaceFontStore.choiceSubfolder(appCtx))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                errors += "部分字体文件无法读取，请检查目录权限"
             }
         }
         val sourceNames = entries.values.filter { it.managed == null && it.sha256 != null }.associate { it.sha256 to it.name }
         val named = entries.values.map { entry ->
-            if (entry.managed != null && entry.name.matches(Regex("本地字体 [a-f0-9]{8}"))) {
+            if (entry.managed != null && entry.name.matches(unnamed)) {
                 sourceNames[entry.sha256]?.let { entry.copy(name = it) } ?: entry
             } else entry
         }
-        return FontDirectorySnapshot(named.sortedWith(compareBy<FontFileEntry> { it.name.lowercase() }.thenBy { it.id }), errors.distinct())
+        val labeled = named.groupBy { it.name.lowercase() }.values.flatMap { group ->
+            if (group.size == 1) return@flatMap group
+            val paths = group.associateWith { it.folderLabel() }
+            val labels = paths.mapValues { (entry, path) ->
+                entry.relativeFolder.ifEmpty { path.substringAfterLast('/').substringAfterLast('\\') }
+            }
+            val counts = labels.values.groupingBy { it }.eachCount()
+            group.map { entry ->
+                val label = labels.getValue(entry)
+                entry.copy(sourceLabel = if (counts[label] == 1) label else paths.getValue(entry))
+            }
+        }
+        return FontDirectorySnapshot(labeled.sortedWith(compareBy<FontFileEntry> { it.name.lowercase() }.thenBy { it.id }), errors.toList())
+    }
+
+    private fun FontFileEntry.folderLabel(): String {
+        val directory = directoryUri ?: return id.substringBeforeLast(File.separator, id)
+        val root = Uri.parse(directory)
+        val label = if (root.scheme == "content") DocumentsContract.getTreeDocumentId(root)
+            else localFontFile(directory).path
+        return if (relativeFolder.isEmpty()) label else "$label/$relativeFolder"
     }
 
     fun registerDirectory(uri: Uri) {
@@ -141,7 +167,7 @@ internal object FontDirectoryCatalog {
             val tree = requireNotNull(DocumentFile.fromTreeUri(appCtx, uri)) { "目录不可用" }
             require(tree.isDirectory && tree.canRead()) { "无法读取目录，请重新授权" }
         } else {
-            val folder = localFile(uri.toString())
+            val folder = localFontFile(uri.toString())
             require(folder.isDirectory && folder.canRead()) { "无法读取目录" }
         }
         appCtx.putPrefString(NgInterfaceFontStore.DIRECTORY, uri.toString())
@@ -163,9 +189,12 @@ internal object FontDirectoryCatalog {
     }
 
     private fun deleteExternal(entry: FontFileEntry, confirmedUsages: List<String>?) {
+        check(entry.relativeFolder.isEmpty() && entry.canDelete && entry.sha256 != null) {
+            entry.deleteUnavailableReason ?: "请刷新字体列表后重试"
+        }
         val allowed = entry.directoryUri?.let { directory ->
             directory in directories() && isChild(entry.uri, directory)
-        } ?: (appCtx.getPrefString("ngInterfaceFont.choice")
+        } ?: (NgInterfaceFontStore.choiceSubfolder(appCtx).isEmpty() && appCtx.getPrefString("ngInterfaceFont.choice")
             ?.takeUnless { it.isBlank() || it in NgInterfaceFontStore.systemChoices }
             ?.let { identity(it) == entry.id } == true)
         check(allowed) { "字体来源已变化，请刷新列表后重试" }
@@ -183,7 +212,7 @@ internal object FontDirectoryCatalog {
             check(DocumentsContract.deleteDocument(appCtx.contentResolver, uri)) { "未能删除原文件，请检查目录权限" }
             confirmDocumentDeleted(uri, entry.directoryUri)
         } else {
-            val file = localFile(current.uri)
+            val file = localFontFile(current.uri)
             check(file.isFile && file.delete() && !file.exists()) { "未能删除原文件，请检查目录权限" }
         }
         if (confirmedUsages != null) completePendingReset(entry.uri)
@@ -198,7 +227,7 @@ internal object FontDirectoryCatalog {
         val exists = if (uri.scheme == "content") {
             documentExists(uri, pending.directory)
         } else {
-            val file = localFile(pending.uri)
+            val file = localFontFile(pending.uri)
             val names = requireNotNull(file.parentFile?.list()) { "无法核对字体目录" }
             file.name in names
         }
@@ -240,35 +269,32 @@ internal object FontDirectoryCatalog {
             cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             when {
                 cursor.moveToFirst() -> true
-                isCompleteDocumentQuery(cursor) -> false
+                cursor.isCompleteDocumentQuery() -> false
                 else -> null
             }
         }
         return documentExists ?: if (directoryConfirmed) false else error("无法确认删除结果，请刷新后重试")
     }
 
-    private fun isCompleteDocumentQuery(cursor: Cursor): Boolean =
-        !cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING) &&
-            cursor.extras.getCharSequence(DocumentsContract.EXTRA_ERROR).isNullOrEmpty()
-
     private fun directories(): List<String> = listOfNotNull(
         appCtx.getPrefString(NgInterfaceFontStore.DIRECTORY), appCtx.getPrefString(PreferKey.fontFolder),
     ).filter { it.isNotBlank() }.distinct()
 
-    private fun addExternal(
-        entries: MutableMap<String, FontFileEntry>, uri: Uri, directory: String?, name: String,
-        refresh: Boolean, errors: MutableList<String>,
-    ) {
-        try {
-            val id = identity(uri.toString())
-            if (entries[id]?.managed != null) return
-            val entry = readExternal(uri, directory, name, refresh)
-            val previous = entries[id]
-            if (previous == null || entry.canDelete && !previous.canDelete) entries[id] = entry
-        } catch (_: Exception) { errors += "部分字体文件无法读取，请检查目录权限" }
+    /** Pin the bytes of a visible delete target before enabling its button. Delete re-reads them. */
+    fun deletionTarget(entry: FontFileEntry): FontFileEntry {
+        check(entry.canDelete && entry.relativeFolder.isEmpty()) { "该字体不可删除" }
+        if (entry.sha256 != null) return entry
+        val current = readExternal(Uri.parse(entry.uri), entry.directoryUri, entry.name, refresh = false)
+        check(current.canDelete && current.id == entry.id && current.name == entry.name &&
+            (entry.size == 0L || current.size == entry.size) &&
+            (entry.modified == 0L || current.modified == entry.modified)
+        ) { "字体文件已变化，请刷新后重新确认" }
+        return current.copy(sourceLabel = entry.sourceLabel)
     }
 
-    private fun readExternal(uri: Uri, directory: String?, fallbackName: String, refresh: Boolean): FontFileEntry {
+    private fun readExternal(
+        uri: Uri, directory: String?, fallbackName: String, refresh: Boolean, folder: String = "",
+    ): FontFileEntry {
         val value = uri.toString()
         val metadata = if (uri.scheme == "content") {
             val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE,
@@ -277,42 +303,52 @@ internal object FontDirectoryCatalog {
             requireNotNull(appCtx.contentResolver.query(uri, projection, null, null, null)) { "字体不可读取" }.use { cursor ->
                 check(cursor.moveToFirst()) { "字体已不存在" }
                 fun text(column: String): String? = cursor.getColumnIndex(column).takeIf { it >= 0 }?.let(cursor::getString)
-                fun number(column: String): Long = cursor.getColumnIndex(column).takeIf { it >= 0 }?.let(cursor::getLong) ?: 0L
                 check(text(DocumentsContract.Document.COLUMN_MIME_TYPE) != DocumentsContract.Document.MIME_TYPE_DIR) { "请选择字体文件" }
-                Metadata(
-                    text(OpenableColumns.DISPLAY_NAME)?.takeIf { it.isNotBlank() } ?: fallbackName,
-                    number(OpenableColumns.SIZE), number(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
-                    number(DocumentsContract.Document.COLUMN_FLAGS) and DocumentsContract.Document.FLAG_SUPPORTS_DELETE.toLong() != 0L &&
-                        appCtx.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED,
-                )
+                val name = text(DocumentsContract.Document.COLUMN_DISPLAY_NAME)?.takeIf { it.isNotBlank() } ?: fallbackName
+                cursor.fontMetadata(uri, name, direct = true)
             }
         } else {
-            val file = localFile(value)
+            val file = localFontFile(value)
             require(file.isFile && file.canRead()) { "字体不可读取" }
-            Metadata(file.name, file.length(), file.lastModified(), file.parentFile?.canWrite() == true)
+            FontMetadata(file.name, file.length(), file.lastModified(), file.parentFile?.canWrite() == true)
         }
-        val stamp = Stamp(value, metadata.size, metadata.modified)
-        val cached = synchronized(fingerprints) { if (refresh) null else fingerprints[stamp] }
-        val fingerprint = cached ?: (if (uri.scheme == "content") appCtx.contentResolver.openInputStream(uri)
-            else localFile(value).inputStream()).let { input ->
-            requireNotNull(input) { "字体不可读取" }.use(::fingerprint)
-        }.also { synchronized(fingerprints) { fingerprints[stamp] = it } }
-        val unresolved = FontStoragePaths.hasUnresolvedVolume(value)
-        return FontFileEntry(identity(value), metadata.name, value, fingerprint.size, null, metadata.canDelete && !unresolved,
-            directory, fingerprint.sha256, if (unresolved) "无法核对此存储卷的字体使用情况，请使用文件管理器删除" else null)
+        return externalEntry(uri, directory, metadata, identity(value), folder, refresh, verify = true)
+    }
+
+    private fun externalEntry(
+        uri: Uri, directory: String?, metadata: FontMetadata, id: String, folder: String,
+        refresh: Boolean, verify: Boolean, signal: CancellationSignal? = null,
+    ): FontFileEntry {
+        val value = uri.toString()
+        val digest = if (verify) {
+            val stamp = Stamp(value, metadata.size, metadata.modified)
+            val cached = synchronized(fingerprints) { if (refresh) null else fingerprints[stamp] }
+            cached ?: (if (uri.scheme == "content") appCtx.contentResolver.openInputStream(uri)
+                else localFontFile(value).inputStream()).let { input ->
+                requireNotNull(input) { "字体不可读取" }.use { fingerprint(it, signal) }
+            }.also { synchronized(fingerprints) { fingerprints[stamp] = it } }
+        } else null
+        val unresolved = FontStoragePaths.hasUnresolvedVolume(value, id)
+        val reason = when {
+            folder.isNotEmpty() -> "子目录中的字体请使用文件管理器删除"
+            unresolved -> "无法核对此存储卷的字体使用情况，请使用文件管理器删除"
+            else -> null
+        }
+        return FontFileEntry(id, metadata.name, value, digest?.size ?: metadata.size, null,
+            metadata.canDelete && reason == null, directory, digest?.sha256, reason, folder, metadata.modified)
     }
 
     private fun isChild(value: String, directory: String, requireComplete: Boolean = false): Boolean {
         val uri = Uri.parse(value)
         val parent = Uri.parse(directory)
-        if (parent.scheme != "content") return localFile(value).canonicalFile.parentFile == localFile(directory).canonicalFile
+        if (parent.scheme != "content") return localFontFile(value).canonicalFile.parentFile == localFontFile(directory).canonicalFile
         if (uri.scheme != "content" || uri.authority != parent.authority) return false
         // Match an actual current tree child; do not authorize arbitrary URIs merely by a prefix.
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getTreeDocumentId(parent))
         return requireNotNull(appCtx.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)) {
             "无法核对目录权限"
         }.use { cursor ->
-            if (requireComplete) check(isCompleteDocumentQuery(cursor)) { "无法确认删除结果，请刷新后重试" }
+            if (requireComplete) check(cursor.isCompleteDocumentQuery()) { "无法确认删除结果，请刷新后重试" }
             val documentIdColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             var found = false
             while (cursor.moveToNext()) {
@@ -323,18 +359,12 @@ internal object FontDirectoryCatalog {
         }
     }
 
-    private fun isFontName(name: String) = name.substringAfterLast('.', "").lowercase() in setOf("ttf", "otf")
-    private fun localFile(value: String): File {
-        File(value).takeIf { it.isAbsolute }?.let { return it }
-        val uri = Uri.parse(value)
-        require(uri.scheme == "file") { "无效本地字体路径" }
-        return File(java.net.URI(value.replace(" ", "%20")))
-    }
-    private fun fingerprint(input: InputStream): Fingerprint {
+    private fun fingerprint(input: InputStream, signal: CancellationSignal?): Fingerprint {
         val digest = MessageDigest.getInstance("SHA-256")
         val bytes = ByteArray(32 * 1024)
         var size = 0L
         while (true) {
+            if (signal?.isCanceled == true) throw CancellationException()
             val count = input.read(bytes)
             if (count < 0) break
             digest.update(bytes, 0, count)

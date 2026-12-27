@@ -38,6 +38,10 @@ import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.font.FontDeletionConfirmDialog
 import io.legado.app.ui.font.FontDeletionRequest
+import io.legado.app.ui.font.FontSearchBar
+import io.legado.app.ui.font.filterFonts
+import io.legado.app.ui.font.fontListMessage
+import io.legado.app.ui.font.rememberDeletionTarget
 import io.legado.app.utils.SelectDirectoryContract
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.postEvent
@@ -70,11 +74,9 @@ internal fun ThemeInterfaceFontEditorSheet(
         mutableStateOf(context.getPrefString(NgInterfaceFontStore.DIRECTORY)
             ?: context.getPrefString(PreferKey.fontFolder).orEmpty())
     }
-    var entries by remember { mutableStateOf(emptyList<InterfaceFontEntry>()) }
-    var loadingList by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val selectionGate = remember { InterfaceFontSelectionGate() }
     var selection by remember { mutableStateOf<InterfaceFontSelectionRequest?>(null) }
-    val listState = rememberLazyListState()
     var error by remember { mutableStateOf<String?>(null) }
     var pendingDeletion by remember { mutableStateOf<FontDeletionRequest?>(null) }
     var deletionBusy by remember { mutableStateOf(false) }
@@ -93,19 +95,6 @@ internal fun ThemeInterfaceFontEditorSheet(
         // Compose updates live; recreate old View hosts only after this sheet has closed.
         if (NgInterfaceFontStore.revision.value != openedAtRevision) postEvent(EventBus.RECREATE, "")
     }
-    LaunchedEffect(directory, libraryRevision, fontRevision) {
-        loadingList = true
-        val result = withContext(Dispatchers.IO) { runCatching {
-            val selectedIdentity = choice.takeUnless { it in NgInterfaceFontStore.systemChoices }
-                ?.let(FontDirectoryCatalog::identity)
-            FontDirectoryCatalog.prioritize(FontDirectoryCatalog.list(), preferredFontPath).map { font ->
-                val uri = if (selectedIdentity != null && FontDirectoryCatalog.identity(font.uri) == selectedIdentity) choice else font.uri
-                InterfaceFontEntry(uri, font.name, font)
-            }
-        }.onFailure { if (it is CancellationException) throw it } }
-        entries = result.getOrElse { context.toastOnUi("字体目录读取失败：${it.localizedMessage}"); emptyList() }
-        loadingList = false
-    }
     LaunchedEffect(selection) {
         val request = selection ?: return@LaunchedEffect
         error = null
@@ -118,7 +107,9 @@ internal fun ThemeInterfaceFontEditorSheet(
             currentCoroutineContext().ensureActive()
             withContext(Dispatchers.IO) {
                 currentCoroutineContext().ensureActive()
-                NgInterfaceFontStore.saveIfCurrent(context, request.entry.uri, request.entry.name, prepared) { apply ->
+                val subfolder = request.entry.source?.relativeFolder
+                    ?: NgInterfaceFontStore.choiceSubfolder(context).takeIf { request.entry.uri == choice }
+                NgInterfaceFontStore.saveIfCurrent(context, request.entry.uri, request.entry.name, prepared, subfolder) { apply ->
                     selectionGate.commitIfCurrent(request.id, apply)
                 }
             }
@@ -130,10 +121,14 @@ internal fun ThemeInterfaceFontEditorSheet(
     }
     val directoryPicker = rememberLauncherForActivityResult(SelectDirectoryContract()) { result ->
         result.uri?.let { uri ->
+            selectionGate.invalidate()
+            selection = null
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) { FontDirectoryCatalog.registerDirectory(uri) }
                     directory = uri.toString()
+                    query = ""
+                    error = null
                     customTab = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -150,6 +145,34 @@ internal fun ThemeInterfaceFontEditorSheet(
         containerColor = Color.Transparent, contentColor = Color(base.colors.onSurface),
         shape = RectangleShape, dragHandle = null,
     ) {
+        // Start discovery with the sheet's own composition. A fast scan can finish before
+        // the dialog's first frame if it is launched by the outer activity composition.
+        var entries by remember { mutableStateOf(emptyList<InterfaceFontEntry>()) }
+        var loadingList by remember { mutableStateOf(true) }
+        var loadFailed by remember { mutableStateOf(false) }
+        val listState = rememberLazyListState()
+        LaunchedEffect(query, customTab) { listState.scrollToItem(0) }
+        LaunchedEffect(libraryRevision, fontRevision, customTab, preferredFontPath) {
+            if (!customTab) return@LaunchedEffect
+            loadingList = true
+            try {
+                val snapshot = FontDirectoryCatalog.scanForPicker()
+                entries = withContext(Dispatchers.IO) {
+                    val selectedIdentity = choice.takeUnless { it in NgInterfaceFontStore.systemChoices }
+                        ?.let(FontDirectoryCatalog::identity)
+                    FontDirectoryCatalog.prioritize(snapshot.entries, preferredFontPath).map { font ->
+                        InterfaceFontEntry(if (font.id == selectedIdentity) choice else font.uri, font.name, font)
+                    }
+                }
+                loadFailed = snapshot.errors.isNotEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                entries = emptyList()
+                loadFailed = true
+            }
+            loadingList = false
+        }
         NgBottomDrawerSurface(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.60f),
             contentCardStyle = NgDrawerContentCardStyle.ADAPTIVE,
@@ -191,17 +214,44 @@ internal fun ThemeInterfaceFontEditorSheet(
                         )
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(if (customTab) 8.dp else 16.dp))
                 error?.let { Text(it, color = Color(NgTheme.colors.error), fontSize = 12.sp) }
-                val rows = if (!customTab) NgInterfaceFontStore.systemChoices.mapIndexed { i, value -> InterfaceFontEntry(value, names[i]) }
-                    else entries.let { files ->
-                        if (choice !in NgInterfaceFontStore.systemChoices && files.none { it.uri == choice }) {
-                            listOf(InterfaceFontEntry(choice, chosenName.ifBlank { Uri.parse(choice).lastPathSegment.orEmpty() })) + files
-                        } else files
+                val available = remember(entries, choice, chosenName) {
+                    if (choice !in NgInterfaceFontStore.systemChoices && entries.none { it.uri == choice }) {
+                        listOf(InterfaceFontEntry(choice, chosenName.ifBlank { Uri.parse(choice).lastPathSegment.orEmpty() })) + entries
+                    } else entries
+                }
+                if (customTab) {
+                    FontSearchBar(
+                        query = query,
+                        onQueryChange = { query = it },
+                        partial = !loadingList && loadFailed && available.isNotEmpty(),
+                        containerColor = ngContentCardColor(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                val rows = when {
+                    !customTab -> NgInterfaceFontStore.systemChoices.mapIndexed { i, value -> InterfaceFontEntry(value, names[i]) }
+                    loadingList -> emptyList()
+                    else -> remember(available, query) { available.filterFonts(query) { it.name } }
+                }
+                if (customTab && rows.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            stringResource(fontListMessage(loadingList, loadFailed, available.isNotEmpty())),
+                            color = Color(NgTheme.colors.onSurfaceVariant),
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                } else LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    state = listState,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     items(rows, key = { it.uri }) { font ->
                         val selected = choice == font.uri
+                        var unreadable by remember(font.uri, libraryRevision, selected) { mutableStateOf(false) }
                         val displayedFontFamily = if (customTab && selected) {
                             // 已选字体已随主题生效。同一文件重新加载时，名称和示例直接跟随当前界面字体。
                             NgTheme.fontFamily
@@ -212,22 +262,25 @@ internal fun ThemeInterfaceFontEditorSheet(
                                 font.uri,
                                 loadingList,
                             ) {
-                                if (loadingList) return@produceState
+                                if (!customTab) return@produceState
                                 value = runCatching { NgInterfaceFontStore.load(context, font.uri).typeface }
                                     .onFailure { if (it is CancellationException) throw it }.getOrNull()
+                                unreadable = value == null
                             }
                             val preview = fontTypeface
                             remember(preview) { preview?.let(::FontFamily) }
                         }
                         val file = font.source
+                        val target = rememberDeletionTarget(file)
                         val deleteAction: (@Composable () -> Unit)? = if (file != null && customTab) {
                             {
-                                val enabled = file.canDelete && !loadingList && !deletionBusy
+                                val enabled = target != null && !loadingList && !deletionBusy
                                 Box(
                                     modifier = Modifier.fillMaxSize().clickable(
                                         enabled = enabled,
                                         role = Role.Button,
                                         onClick = {
+                                            val pinned = target ?: return@clickable
                                             selectionGate.invalidate()
                                             selection = null
                                             error = null
@@ -235,9 +288,9 @@ internal fun ThemeInterfaceFontEditorSheet(
                                             scope.launch {
                                                 try {
                                                     val usages = withContext(Dispatchers.IO) {
-                                                        FontUsageInspector.deletionUsageReferences(listOf(file.uri))
+                                                        FontUsageInspector.deletionUsageReferences(listOf(pinned.uri))
                                                     }
-                                                    pendingDeletion = FontDeletionRequest(file, usages)
+                                                    pendingDeletion = FontDeletionRequest(pinned, usages)
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (failure: Exception) {
@@ -259,14 +312,17 @@ internal fun ThemeInterfaceFontEditorSheet(
                                 }
                             }
                         } else null
+                        val summary = if (unreadable) stringResource(R.string.font_preview_failed) else file?.sourceLabel
                         NgManagementListCard(
                             title = font.name,
+                            summary = summary,
                             trailingContent = deleteAction,
                             selected = selected,
                             containerColor = ngContentCardColor(),
                             titleColor = Color(NgTheme.colors.onSurface),
                             titleFontFamily = displayedFontFamily,
-                            size = NgManagementListCardSize.COMPACT_SINGLE_LINE,
+                            size = if (summary == null) NgManagementListCardSize.COMPACT_SINGLE_LINE
+                                else NgManagementListCardSize.STANDARD,
                             onClick = {
                                 if (!deletionBusy && (!customTab || !loadingList)) {
                                     error = null
@@ -277,11 +333,6 @@ internal fun ThemeInterfaceFontEditorSheet(
                             Text("Aa", color = Color(NgTheme.colors.onSurface), fontSize = 20.sp,
                                 fontFamily = displayedFontFamily)
                         }
-                    }
-                    if (customTab && rows.isEmpty()) item {
-                        Text(if (loadingList) stringResource(R.string.loading) else stringResource(R.string.font_folder_empty),
-                            color = Color(NgTheme.colors.onSurfaceVariant), fontSize = 14.sp,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), textAlign = TextAlign.Center)
                     }
                 }
             }

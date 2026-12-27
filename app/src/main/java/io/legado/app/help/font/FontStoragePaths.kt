@@ -44,6 +44,6 @@ internal object FontStoragePaths {
         return FontReferenceIdentity.normalize(value, primary, roots)
     }
 
-    fun hasUnresolvedVolume(value: String): Boolean = value.startsWith(PROVIDER) &&
-        normalize(value)?.startsWith("document:com.android.externalstorage.documents:") == true
+    fun hasUnresolvedVolume(value: String, identity: String): Boolean = value.startsWith(PROVIDER) &&
+        identity.startsWith("document:com.android.externalstorage.documents:")
 }
