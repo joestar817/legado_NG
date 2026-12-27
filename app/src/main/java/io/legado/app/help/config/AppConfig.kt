@@ -372,6 +372,20 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
                 BookshelfLayoutProfilePreferences.coverRadius(mode),
                 defaults.coverRadius,
             ),
+            cover = if (mode == BookshelfLayoutMode.GRID) {
+                with(BookshelfLayoutProfilePreferences) {
+                    BookshelfCoverOptions(
+                        enabled = appCtx.getPrefBoolean(gridCover3d, defaults.cover.enabled),
+                        showTitle = appCtx.getPrefBoolean(gridSpineTitle, defaults.cover.showTitle),
+                        spineWidth = appCtx.getPrefInt(gridSpineWidth, defaults.cover.spineWidth),
+                        lighting = appCtx.getPrefBoolean(gridCoverLighting, defaults.cover.lighting),
+                        angleDegrees = appCtx.getPrefInt(gridCoverAngle, defaults.cover.angleDegrees),
+                        scrollEffect = BookshelfScrollEffect.fromValue(
+                            appCtx.getPrefInt(gridScrollEffect, defaults.cover.scrollEffect.value)
+                        ),
+                    )
+                }
+            } else defaults.cover,
             spacing = appCtx.getPrefInt(
                 BookshelfLayoutProfilePreferences.spacing(mode),
                 defaults.spacing,
@@ -412,6 +426,16 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             BookshelfLayoutProfilePreferences.coverRadius(mode),
             normalized.coverRadius,
         )
+        if (mode == BookshelfLayoutMode.GRID) {
+            with(BookshelfLayoutProfilePreferences) {
+                appCtx.putPrefBoolean(gridCover3d, normalized.cover.enabled)
+                appCtx.putPrefBoolean(gridSpineTitle, normalized.cover.showTitle)
+                appCtx.putPrefInt(gridSpineWidth, normalized.cover.spineWidth)
+                appCtx.putPrefBoolean(gridCoverLighting, normalized.cover.lighting)
+                appCtx.putPrefInt(gridCoverAngle, normalized.cover.angleDegrees)
+                appCtx.putPrefInt(gridScrollEffect, normalized.cover.scrollEffect.value)
+            }
+        }
         appCtx.putPrefInt(
             BookshelfLayoutProfilePreferences.spacing(mode),
             normalized.spacing,

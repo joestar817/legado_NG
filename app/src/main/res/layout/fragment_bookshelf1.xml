@@ -10,7 +10,7 @@
         android:layout_height="wrap_content"
         android:background="@android:color/transparent" />
 
-    <FrameLayout
+    <io.legado.app.ui.design.components.view.NgBackdropSourceLayout
         android:id="@+id/bookshelf_content_panel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -28,6 +28,6 @@
             android:background="@android:color/transparent"
             android:visibility="gone" />
 
-    </FrameLayout>
+    </io.legado.app.ui.design.components.view.NgBackdropSourceLayout>
 
 </LinearLayout>

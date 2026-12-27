@@ -5,30 +5,37 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <LinearLayout
+    <io.legado.app.ui.design.components.view.NgBackdropSourceLayout
+        android:id="@+id/main_page_backdrop_host"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <androidx.viewpager.widget.ViewPager
-            android:id="@+id/view_pager_main"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:overScrollMode="never"
-            tools:ignore="SpeakableTextPresentCheck" />
+            android:layout_height="match_parent"
+            android:orientation="vertical">
 
-        <io.legado.app.lib.theme.view.ThemeBottomNavigationVIew
-            android:id="@+id/bottom_navigation_view"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/background"
-            android:minHeight="50dp"
-            app:itemActiveIndicatorStyle="@color/transparent"
-            app:labelVisibilityMode="unlabeled"
-            app:menu="@menu/main_bnv" />
+            <androidx.viewpager.widget.ViewPager
+                android:id="@+id/view_pager_main"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                tools:ignore="SpeakableTextPresentCheck" />
 
-    </LinearLayout>
+            <io.legado.app.lib.theme.view.ThemeBottomNavigationVIew
+                android:id="@+id/bottom_navigation_view"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/background"
+                android:minHeight="50dp"
+                app:itemActiveIndicatorStyle="@color/transparent"
+                app:labelVisibilityMode="unlabeled"
+                app:menu="@menu/main_bnv" />
+
+        </LinearLayout>
+
+    </io.legado.app.ui.design.components.view.NgBackdropSourceLayout>
 
     <FrameLayout
         android:id="@+id/floating_bottom_navigation_container"

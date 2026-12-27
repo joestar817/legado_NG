@@ -9,10 +9,9 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * A background-only subtree whose revisions can be used by backdrop RenderNode caches.
- * Foreground controls must remain outside this host: their invalidations do not change
- * the sampled wallpaper. Descendant invalidations include ImageView drawable updates,
- * gradient animation frames and TextureView's frame-available invalidations.
+ * Tracks drawing changes in a wallpaper or content subtree for backdrop RenderNode caches.
+ * The glass consuming this subtree must live outside it, so refreshing the glass cannot
+ * advance its own source revision. Descendants may include other, independent glass layers.
  */
 internal open class NgBackdropSourceLayout @JvmOverloads constructor(
     context: Context,
@@ -93,7 +92,8 @@ internal open class NgBackdropSourceLayout @JvmOverloads constructor(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (changed) contentRevision++
+        // A child can move or resize while the host keeps exactly the same bounds.
+        contentRevision++
     }
 
     override fun onViewAdded(child: View) {

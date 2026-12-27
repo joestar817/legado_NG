@@ -13,6 +13,7 @@ import android.text.TextPaint
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.appcompat.widget.AppCompatImageView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -76,6 +77,26 @@ class CoverImageView @JvmOverloads constructor(
     private var coverAspectRatio = 0.75f
     private val clipRect = RectF()
     private val clipPath = Path()
+    /** 取色只在图片交付或监听方更换时进行，不在 onDraw 里读取像素。 */
+    internal var onArtworkChanged: ((Drawable?) -> Unit)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            value?.invoke(drawable)
+        }
+
+    override fun setImageDrawable(drawable: Drawable?) {
+        super.setImageDrawable(drawable)
+        onArtworkChanged?.invoke(this.drawable)
+    }
+
+    /** 在原图的裁切范围内叠加印刷效果，不修改 Drawable、加载键或占位书名。 */
+    internal var artworkOverlay: ((Canvas, ImageView) -> Unit)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            invalidate()
+        }
 
     init {
         val typedArray = context.obtainStyledAttributes(attrs, R.styleable.CoverImageView)
@@ -124,6 +145,7 @@ class CoverImageView @JvmOverloads constructor(
         }
         try {
             super.onDraw(canvas)
+            artworkOverlay?.invoke(canvas, this)
             if (!drawBookName) return
             val currentName = this.name ?: return
             if (AppConfig.useDefaultCover || needNameBitmap[bitmapPath.toString()] == true) {
@@ -344,6 +366,7 @@ class CoverImageView @JvmOverloads constructor(
         )
         if (AppConfig.useDefaultCover) {
             ImageLoader.load(context, defaultCover)
+                .apply { if (onArtworkChanged != null) disallowHardwareConfig() }
                 .centerCrop()
                 .into(this)
         } else {
@@ -356,6 +379,7 @@ class CoverImageView @JvmOverloads constructor(
                 drawNameAuthor(pathName, currentName, currentAuthor, true)
             }
             var options = RequestOptions().set(OkHttpModelLoader.loadOnlyWifiOption, loadOnlyWifi)
+            if (onArtworkChanged != null) options = options.disallowHardwareConfig()
             if (sourceOrigin != null) {
                 options = options.set(OkHttpModelLoader.sourceOriginOption, sourceOrigin)
             }

@@ -60,6 +60,15 @@ internal class NgViewLiquidGlassRenderer(
             owner.invalidate()
         }
 
+    /** Optional ancestor tracking invalidations when the sampled page itself is an ordinary View. */
+    var sourceRevisionHost: NgBackdropSourceLayout? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            recordedBackdrop = null
+            owner.invalidate()
+        }
+
     var menuHost: NgActionMenuHost? = null
     var role: NgMaterialRole = NgMaterialRole.NAVIGATION
     var specOverride: NgLiquidGlassSpec? = null
@@ -79,6 +88,7 @@ internal class NgViewLiquidGlassRenderer(
     private val ownerLocation = IntArray(2)
     private val sourceLocation = IntArray(2)
     private val rootLocation = IntArray(2)
+    private val visibleBounds = Rect()
     private val oldDrawableBounds = Rect()
     private val surfacePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -102,11 +112,12 @@ internal class NgViewLiquidGlassRenderer(
     )
 
     private data class BackdropRecording(
-        val source: NgBackdropSourceLayout,
+        val source: View,
+        val revisionHost: NgBackdropSourceLayout,
         val sourceRevision: Long,
         val sourceGeometry: SourceGeometry,
         val pageSource: NgBackdropSourceLayout?,
-        val pageRevision: Long?,
+        val pageRevision: Long,
         val pageGeometry: SourceGeometry?,
         val root: View,
         val rootGeometry: SourceGeometry,
@@ -126,11 +137,17 @@ internal class NgViewLiquidGlassRenderer(
 
     private data class SurfaceParameters(val color: Int, val alpha: Float, val draws: Boolean)
 
-    private fun effectParameters(spec: NgLiquidGlassSpec) = EffectParameters(
-        owner.width, owner.height, owner.resources.displayMetrics.density, cornerRadiusPx, spec,
-    )
+    private fun effectParameters(spec: NgLiquidGlassSpec): EffectParameters {
+        val density = owner.resources.displayMetrics.density
+        return appliedEffect?.takeIf {
+            it.width == owner.width && it.height == owner.height && it.density == density &&
+                it.cornerRadius == cornerRadiusPx && it.spec == spec
+        } ?: EffectParameters(owner.width, owner.height, density, cornerRadiusPx, spec)
+    }
 
-    private fun surfaceParameters() = SurfaceParameters(surfaceColor, surfaceAlpha, drawsSurface)
+    private fun surfaceParameters(): SurfaceParameters = drawnSurface?.takeIf {
+        it.color == surfaceColor && it.alpha == surfaceAlpha && it.draws == drawsSurface
+    } ?: SurfaceParameters(surfaceColor, surfaceAlpha, drawsSurface)
 
     private fun backdropPadding(spec: NgLiquidGlassSpec, density: Float): Float =
         (spec.blurRadius.value * density - spec.refractionHeight.value * density).coerceAtLeast(0f)
@@ -142,39 +159,60 @@ internal class NgViewLiquidGlassRenderer(
                     !it.containsDescendant(owner) && !source.containsDescendant(it)
             }
 
-    /** Only explicit background hosts promise revisions for all of their drawing changes. */
+    private fun geometry(view: View, previous: SourceGeometry?): SourceGeometry {
+        view.getLocationOnScreen(sourceLocation)
+        val x = sourceLocation[0] - ownerLocation[0]
+        val y = sourceLocation[1] - ownerLocation[1]
+        return previous?.takeIf {
+            it.x == x && it.y == y && it.width == view.width && it.height == view.height &&
+                it.scrollX == view.scrollX && it.scrollY == view.scrollY
+        } ?: SourceGeometry(x, y, view.width, view.height, view.scrollX, view.scrollY)
+    }
+
+    /** A revision host must observe the sampled subtree without observing this glass layer. */
     private fun backdropRecording(source: View, padding: Int): BackdropRecording? {
-        if (source !is NgBackdropSourceLayout) return null
-        val pageSource = pageBackdropSource(source)
-        if (pageSource != null && pageSource !is NgBackdropSourceLayout) return null
-        owner.getLocationOnScreen(ownerLocation)
-        fun geometry(view: View): SourceGeometry {
-            view.getLocationOnScreen(sourceLocation)
-            return SourceGeometry(
-                sourceLocation[0] - ownerLocation[0], sourceLocation[1] - ownerLocation[1],
-                view.width, view.height, view.scrollX, view.scrollY,
-            )
-        }
-        val versionedPage = pageSource as? NgBackdropSourceLayout
+        val host = source as? NgBackdropSourceLayout ?: sourceRevisionHost?.takeIf {
+            it.containsDescendant(source) && !it.containsDescendant(owner)
+        } ?: return null
+        val page = pageBackdropSource(source)
+        if (page != null && page !is NgBackdropSourceLayout) return null
+        val pageSource = page as? NgBackdropSourceLayout
         val root = source.rootView
-        return BackdropRecording(
-            source, source.contentRevision, geometry(source),
-            versionedPage, versionedPage?.contentRevision, versionedPage?.let(::geometry),
-            root, geometry(root), source.windowBackgroundRevision,
+        val previous = recordedBackdrop
+        val sourceGeometry = geometry(source, previous?.sourceGeometry)
+        val pageGeometry = pageSource?.let { geometry(it, previous?.pageGeometry) }
+        val rootGeometry = geometry(root, previous?.rootGeometry)
+        val pageRevision = pageSource?.contentRevision ?: 0L
+        val backgroundRevision = host.windowBackgroundRevision
+        // Reuse the immutable snapshot on unchanged pre-draws, including its geometry objects.
+        return previous?.takeIf {
+            it.source === source && it.revisionHost === host && it.sourceRevision == host.contentRevision &&
+                it.sourceGeometry === sourceGeometry && it.pageSource === pageSource &&
+                it.pageRevision == pageRevision && it.pageGeometry === pageGeometry &&
+                it.root === root && it.rootGeometry === rootGeometry &&
+                it.backgroundRevision == backgroundRevision && it.width == owner.width &&
+                it.height == owner.height && it.padding == padding
+        } ?: BackdropRecording(
+            source, host, host.contentRevision, sourceGeometry,
+            pageSource, pageRevision, pageGeometry, root, rootGeometry, backgroundRevision,
             owner.width, owner.height, padding,
         )
     }
 
     private fun invalidateChangedBackdrop(versionedOnly: Boolean = false) {
-        if (!isEnabled() || !owner.isShown || owner.width <= 0 || owner.height <= 0) return
+        // Retained ViewPager pages can be "shown" while clipped completely outside the window.
+        if (!owner.isShown || owner.width <= 0 || owner.height <= 0 ||
+            !owner.getGlobalVisibleRect(visibleBounds) || !isEnabled()
+        ) return
         val spec = resolvedSpec()
         val padding = ceil(backdropPadding(spec, owner.resources.displayMetrics.density)).toInt()
+        owner.getLocationOnScreen(ownerLocation)
         val recording = backdropRecording(requireNotNull(sourceView), padding)
         if (versionedOnly && recording == null) return
-        // Arbitrary content Views (e.g. a scrolling page behind a Dock) keep live sampling.
-        // A stable background must not invalidate its own root again on every preDraw.
-        if (recording == null || recording != recordedBackdrop ||
-            appliedEffect != effectParameters(spec) || drawnSurface != surfaceParameters()
+        // Arbitrary sources without a revision (including an in-flight page swipe) stay live.
+        if (recording == null || recording !== recordedBackdrop ||
+            appliedEffect !== effectParameters(spec) || drawnSurface !== surfaceParameters() ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && renderNode?.hasDisplayList() != true)
         ) {
             owner.invalidate()
         }
@@ -229,12 +267,15 @@ internal class NgViewLiquidGlassRenderer(
 
         owner.getLocationOnScreen(ownerLocation)
         val recording = backdropRecording(source, paddingInt)
-        if (recording == null || recording != recordedBackdrop || !node.hasDisplayList()) {
+        if (recording == null || recording !== recordedBackdrop || !node.hasDisplayList()) {
             val recordingCanvas = node.beginRecording(paddedWidth, paddedHeight)
             try {
                 val root = source.rootView
-                if (root !== source) drawWindowBackground(recordingCanvas, root, paddingInt, recording?.source)
-                pageBackdropSource(source)?.let { drawSource(recordingCanvas, it, paddingInt) }
+                if (root !== source) {
+                    drawWindowBackground(recordingCanvas, root, paddingInt, recording?.revisionHost)
+                }
+                val page = if (recording != null) recording.pageSource else pageBackdropSource(source)
+                page?.let { drawSource(recordingCanvas, it, paddingInt) }
                 drawSource(recordingCanvas, source, paddingInt)
             } finally {
                 node.endRecording()
@@ -244,7 +285,7 @@ internal class NgViewLiquidGlassRenderer(
         }
 
         val effect = effectParameters(spec)
-        if (effect != appliedEffect) {
+        if (effect !== appliedEffect) {
             node.setRenderEffect(
                 createRenderEffect(
                     width = owner.width.toFloat(),

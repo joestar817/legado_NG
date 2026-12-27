@@ -34,6 +34,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -61,6 +62,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgBookCover
 import io.legado.app.ui.design.components.compose.NgContentTypography
@@ -259,7 +263,12 @@ internal fun HomeUpdatesRefreshButton(
         Icon(Icons.Outlined.Refresh, label, modifier = Modifier.size(20.dp), tint = primary)
     }
     val glyph: @Composable () -> Unit = {
-        if (state.checking && interactive) {
+        // ViewPager retains STARTED pages and their last checking state while off screen.
+        val animate = if (state.checking && interactive) {
+            val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+            lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+        } else false
+        if (animate) {
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(14.dp).semantics { contentDescription = label },
                     color = primary, strokeWidth = 1.6.dp)

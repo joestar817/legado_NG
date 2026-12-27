@@ -146,6 +146,53 @@ class NgBackdropSourceLayoutTest {
     }
 
     @Test
+    fun `shelf content advances both levels but each bar stays outside its own source`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = FrameLayout(context)
+        val pages = TestSource(context)
+        val page = FrameLayout(context)
+        val panel = TestSource(context)
+        val book = View(context)
+        val dock = View(context)
+        val bottomBar = View(context)
+        root.addView(pages)
+        root.addView(bottomBar)
+        pages.addView(page)
+        page.addView(dock)
+        page.addView(panel)
+        panel.addView(book)
+
+        val panelBefore = panel.contentRevision
+        val pagesBefore = pages.contentRevision
+        root.onDescendantInvalidated(bottomBar, bottomBar)
+        assertEquals(pagesBefore, pages.contentRevision)
+        page.onDescendantInvalidated(dock, dock)
+        assertEquals(panelBefore, panel.contentRevision)
+        assertTrue(pages.contentRevision > pagesBefore)
+        val afterDock = pages.contentRevision
+        panel.onDescendantInvalidated(book, book)
+        assertTrue(panel.contentRevision > panelBefore)
+        assertTrue(pages.contentRevision > afterDock)
+    }
+
+    @Test
+    fun `child relayout inside unchanged host bounds refreshes the backdrop`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val host = TestSource(context)
+        val child = View(context)
+        host.addView(child, FrameLayout.LayoutParams(10, 10))
+        val size = View.MeasureSpec.makeMeasureSpec(40, View.MeasureSpec.EXACTLY)
+        host.measure(size, size)
+        host.layout(0, 0, 40, 40)
+        val before = host.contentRevision
+        child.layoutParams = FrameLayout.LayoutParams(20, 10)
+        host.measure(size, size)
+        host.layout(0, 0, 40, 40)
+        assertEquals(20, child.width)
+        assertTrue(host.contentRevision > before)
+    }
+
+    @Test
     fun `drawing an unchanged source does not advance content revision`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val source = TestSource(context)
