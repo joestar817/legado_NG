@@ -21,6 +21,7 @@ import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
@@ -161,7 +162,9 @@ internal fun rememberGridCoverMotion(
     isEInk: Boolean,
 ): GridCoverMotion? {
     if (!cover.enabled || isEInk) return null
-    val sampler = remember(state) { GridSpineSampler() }
+    val sampler = remember(state, cover.spineWidth, cover.scrollEffect) {
+        GridSpineSampler(cover.normalized().spineWidth, cover.scrollEffect)
+    }
     val motion = remember(cover, state, columns) {
         GridCoverMotion(cover.normalized(), state, columns.coerceIn(2, 6), sampler)
     }
@@ -173,6 +176,7 @@ internal fun rememberGridCoverMotion(
 
 internal class GridCoverLayers(
     val book: Modifier,
+    val artwork: Modifier,
     val reflection: Modifier?,
     val onArtworkChanged: (Drawable?) -> Unit,
 )
@@ -225,5 +229,7 @@ internal fun gridCoverLayers(
         val center = gridCoverLightCenter(column, motion.row(index), motion.sweep, x * pressure.value)
         painter.drawFinish(drawContext.canvas.nativeCanvas, size.width, size.height, center)
     }
-    return GridCoverLayers(book, reflection, painter.onArtworkChanged)
+    // 仅裁原图，保留竖排书名和更新失败图标在正面的位置。
+    val artwork = Modifier.drawWithContent { with(painter) { drawFrontArtwork() } }
+    return GridCoverLayers(book, artwork, reflection, painter.onArtworkChanged)
 }

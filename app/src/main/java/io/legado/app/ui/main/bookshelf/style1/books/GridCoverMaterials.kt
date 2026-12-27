@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
@@ -32,13 +31,18 @@ internal class GridCoverMaterials(
     private val shadows = mutableMapOf<GridCoverProjection, Bitmap>()
     private var shadowCorner = -1f
 
+    val texture = Paint(Paint.FILTER_BITMAP_FLAG)
+    // 以半圆柱的完整投影为单位，中心是朝向观察者的弧顶，左右都是切线。
     val clothShade = gradient(
-        intArrayOf(dark(.45f), dark(.30f), dark(.235f), dark(.20f), dark(.095f)),
-        floatArrayOf(0f, .17f, .52f, .82f, 1f),
+        intArrayOf(
+            dark(.60f), dark(.42f), dark(.26f), dark(.13f), dark(.045f), dark(0f),
+            dark(0f), dark(.055f), dark(.19f), dark(.42f), dark(.61f),
+        ),
+        floatArrayOf(0f, .04f, .13f, .25f, .36f, .48f, .60f, .73f, .86f, .96f, 1f),
     )
     val turn = gradient(
-        intArrayOf(white(0f), white(.032f), white(.134f), white(.06f), white(0f)),
-        floatArrayOf(0f, .28f, .48f, .62f, 1f),
+        intArrayOf(white(0f), white(.03f), white(.10f), white(.21f), white(.14f), white(.035f), white(0f)),
+        floatArrayOf(.08f, .22f, .315f, .385f, .415f, .46f, .50f),
     )
     val falloff = gradient(
         intArrayOf(white(.055f), white(0f), dark(0f), dark(.055f)),
@@ -69,10 +73,12 @@ internal class GridCoverMaterials(
 
     // 开启光影时用原 Drawable 的当前位图再画一层暖色油墨。颜色矩阵在绘制时
     // 根据红绿与蓝的差值确定透明度，灰阶不变。无需像素回读、复制原图或持有 Glide 位图。
-    val foil: ((Canvas, ImageView) -> Unit)? = if (lighting) WarmInk() else null
+    private val warmInk = if (lighting) WarmInk() else null
+    val foil: ((Canvas, ImageView) -> Unit)? = warmInk
+    val inkPaint: Paint? = warmInk?.paint
 
     private class WarmInk : (Canvas, ImageView) -> Unit {
-        private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(floatArrayOf(
                 0f, 0f, 0f, 0f, 255f,
                 0f, 0f, 0f, 0f, 232f,
@@ -108,14 +114,14 @@ internal class GridCoverMaterials(
             )
             val canvas = Canvas(bitmap)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val outline = Path()
-            projection.rest.outline(outline, SHADOW_WIDTH.toFloat(), SHADOW_HEIGHT.toFloat(), corner)
+            val shape = GridSpineMesh()
+            shape.update(projection.rest, SHADOW_WIDTH.toFloat(), SHADOW_HEIGHT.toFloat(), corner, projection.spineRise)
             fun layer(blur: Float, alpha: Int, x: Float, y: Float) {
                 paint.maskFilter = BlurMaskFilter(blur, BlurMaskFilter.Blur.NORMAL)
                 paint.alpha = alpha
                 canvas.withSave {
                     translate(MARGIN + x, MARGIN + y)
-                    drawPath(outline, paint)
+                    drawPath(shape.outline, paint)
                 }
             }
             layer(9.2f, 255, -2.94f, 6.66f)

@@ -17,6 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateObserver
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -26,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.data.entities.Book
@@ -115,6 +122,128 @@ class GridCoverInteractionTest {
             assertEquals(0, Color.alpha(layer.getPixel(19, 12)))
             assertEquals(Color.YELLOW, original.getPixel(4, 12))
         }
+    }
+
+    @Test
+    fun roundedSpineFillsBothArcsWithoutSquaringOffTheOuterCorners() {
+        compose.runOnIdle {
+            val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
+            val canvas = ComposeCanvas(Canvas(bitmap))
+            val scope = CanvasDrawScope()
+            val content = object : ContentDrawScope, DrawScope by scope {
+                override fun drawContent() = drawRect(androidx.compose.ui.graphics.Color.White)
+            }
+            val materials = GridCoverMaterials(lighting = false)
+            for (width in listOf(6, 10, 22)) for (radius in listOf(0, 6, 12)) {
+                val projection = GridCoverProjection(BookshelfCoverOptions(spineWidth = width), 0f)
+                val painter = GridCoverPainter(materials, projection, radius, title = null)
+                bitmap.eraseColor(Color.TRANSPARENT)
+                scope.draw(Density(1f), LayoutDirection.Ltr, canvas, Size(600f, 800f)) {
+                    with(painter) { content.drawBoundCover(projection.rest, 0f, 0f, 0f) }
+                }
+                // 在书脊中点，旧直边位于缩进的 1/2 处。圆弧应在 1/3 处已有实色，最外角仍只见投影。
+                val mid = (bitmap.width * projection.rest.hinge / 2).toInt()
+                val inset = (bitmap.height * projection.rest.leftInset / 3).toInt()
+                for (y in listOf(inset, bitmap.height - 1 - inset)) {
+                    assertEquals(255, Color.alpha(bitmap.getPixel(mid, y)))
+                    assertTrue(Color.alpha(bitmap.getPixel(0, y)) < 100)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun spineMeshCompressesTheOuterEdgeAndBecomesSymmetricWhenFolded() {
+        val projection = GridCoverProjection(combined, 0f)
+        val mesh = GridSpineMesh()
+        val end = GridSpineMesh.COLUMNS * 2
+        for (step in 0..20) {
+            val pose = projection.pose(0f, step / 20f, 0f, GridCoverPose())
+            val w = 300f * pose.widthFraction
+            mesh.update(pose, w, 400f, .012f, projection.spineRise)
+            val v = mesh.vertices
+            assertEquals(0f, v[0], 0f)
+            assertEquals(w * pose.hinge, v[end], .5f)
+            assertEquals(mesh.jointInset, v[end + 1], .001f)
+            for (j in 2..end step 2) {
+                assertTrue(v[j] > v[j - 2])
+                assertEquals(400f, v[j + 1] + v[end + 2 + j + 1], .001f)
+            }
+            assertTrue(v[2] < v[end / 2] - v[end / 2 - 2])
+            if (step == 20) {
+                assertEquals(w / 2, mesh.radius, .001f)
+                assertEquals(v[1], v[end + 1], .001f)
+                assertEquals(0f, v[end / 2 + 1], .001f)
+            }
+        }
+    }
+
+    @Test
+    fun turnRevealsMoreArtworkAcrossTheJointWithoutResizingTheLettering() {
+        compose.runOnIdle {
+            val options = BookshelfCoverOptions(showTitle = true, scrollEffect = BookshelfScrollEffect.TURN)
+            val projection = GridCoverProjection(options, 0f)
+            val materials = GridCoverMaterials(false, GridSpineSampler(options.spineWidth, options.scrollEffect))
+            val painter = GridCoverPainter(materials, projection, 6, "遮天")
+            // 前 14% 蓝色，其余红色。静止时接缝两边均为蓝，转到一半时两边都应露出红色。
+            val source = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
+            source.eraseColor(Color.RED)
+            Canvas(source).drawRect(0f, 0f, 42f, 400f, android.graphics.Paint().apply { color = Color.BLUE })
+            painter.onArtworkChanged(BitmapDrawable(compose.activity.resources, source))
+            val frame = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(frame)
+            val scope = CanvasDrawScope()
+            val image = object : ContentDrawScope, DrawScope by scope {
+                override fun drawContent() = canvas.drawBitmap(source, 0f, 0f, null)
+            }
+            val content = object : ContentDrawScope, DrawScope by scope {
+                override fun drawContent() = with(painter) { image.drawFrontArtwork() }
+            }
+            fun render(fold: Float) {
+                val pose = projection.pose(0f, fold, 0f, GridCoverPose())
+                frame.eraseColor(Color.TRANSPARENT)
+                scope.draw(Density(1f), LayoutDirection.Ltr, ComposeCanvas(canvas), Size(300f, 400f)) {
+                    with(painter) { content.drawBoundCover(pose, 0f, 0f, 0f) }
+                }
+                assertEquals(30f * .63f, materials.lettering.textSize, .001f)
+                if (fold < 1f) {
+                    val w = 300f * pose.widthFraction
+                    val joint = ((300f - w) * .5f + w * pose.hinge).toInt()
+                    for (x in listOf(joint - 4, joint + 4)) {
+                        val pixel = frame.getPixel(x, 200)
+                        if (fold == 0f) assertTrue(Color.blue(pixel) > Color.red(pixel))
+                        else assertTrue(Color.red(pixel) > Color.blue(pixel))
+                    }
+                }
+            }
+            render(1f) // 从边缘入画时也必须以静止尺寸排版。
+            render(.48f)
+            val midway = frame.copy(Bitmap.Config.ARGB_8888, false)
+            render(0f)
+            render(.48f)
+            assertTrue(frame.sameAs(midway))
+        }
+    }
+
+    @Test
+    fun wrappingUsesAdjacentPixelsOfTheVisibleCoverAndDoesNotKeepTheGlideBitmap() {
+        val source = Bitmap.createBitmap(360, 400, Bitmap.Config.ARGB_8888)
+        source.eraseColor(Color.BLUE)
+        // 居中裁剪后可见 x=30..329，默认卷起前 27 列，正面应从绿色像素开始。
+        for (y in 0 until 400) {
+            source.setPixel(30, y, Color.RED)
+            source.setPixel(56, y, Color.YELLOW)
+            source.setPixel(57, y, Color.GREEN)
+        }
+        val tone = GridSpineSampler().sample(BitmapDrawable(compose.activity.resources, source))
+        val strip = requireNotNull(tone.strip)
+        assertEquals(27, strip.width)
+        assertEquals(27f / 300f, tone.fraction, .0001f)
+        assertEquals(Color.RED, strip.getPixel(0, 100))
+        assertEquals(Color.YELLOW, strip.getPixel(26, 100))
+        source.eraseColor(Color.BLACK)
+        assertEquals(Color.YELLOW, strip.getPixel(26, 100))
+        assertNull(GridSpineSampler().sample(null).strip)
     }
 
     @Test

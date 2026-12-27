@@ -728,7 +728,7 @@ private fun BookshelfGridBookItem(
                     revision = coverRevision,
                     onArtworkChanged = layers?.onArtworkChanged,
                     artworkOverlay = motion?.materials?.foil,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(layers?.artwork ?: Modifier),
                 )
                 layers?.reflection?.let { Spacer(Modifier.matchParentSize().then(it)) }
                 if (showBookName == 2) {

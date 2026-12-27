@@ -59,6 +59,8 @@ internal class GridCoverProjection(
     private val percent = options.spineWidth.coerceIn(BookshelfCoverOptions.WIDTH_RANGE)
     private val side = percent / 100f
     private val back = .66f * side
+    // 转向正侧面时原平面两端的高差归零，圆背仍需保留从外缘到弧顶的高度。
+    val spineRise = back * .5f
     private val front = 2f * (.024f + .125f * (side - .10f))
     private val focal = sqrt((1f - side) * side / (front * back))
     private val fx = (1f - side) / (1f - front)
