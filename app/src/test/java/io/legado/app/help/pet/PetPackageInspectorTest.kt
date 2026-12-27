@@ -18,6 +18,31 @@ class PetPackageInspectorTest {
         }
     }
 
+    @Test fun entryLimitCountsDirectoriesAndGeneratedFilesAcrossSupportedApis() {
+        for ((count, api) in listOf(512 to 2, 513 to 2, 514 to 3, 4096 to 4)) {
+            val file = frameArchive(count, api)
+            try {
+                assertEquals(api, PetPackageInspector.inspect(file).apiVersion)
+            } finally { file.delete() }
+        }
+        val file = frameArchive(4097)
+        try {
+            val error = assertThrows(IllegalArgumentException::class.java) { PetPackageInspector.inspect(file) }
+            assertTrue(error.message.orEmpty().contains("4097"))
+            assertTrue(error.message.orEmpty().contains("4096"))
+        } finally { file.delete() }
+    }
+
+    @Test fun entriesAfter512StillRejectTraversalAndFileDirectoryCollisions() {
+        for (path in listOf("assets/../outside", "assets/frames")) {
+            val file = frameArchive(513, lastPath = path)
+            try {
+                val error = assertThrows(IllegalArgumentException::class.java) { PetPackageInspector.inspect(file) }
+                assertTrue(error.message.orEmpty().contains("路径"))
+            } finally { file.delete() }
+        }
+    }
+
     @Test fun missingCodeAndUnsupportedApiAreRejected() {
         for (entries in listOf(
             arrayOf("assets/plugin.json" to manifest().toByteArray()),
@@ -42,6 +67,17 @@ class PetPackageInspectorTest {
     }
 
     private fun manifest(api: Int = 2) = """{"schemaVersion":2,"kind":"pet","apiVersion":$api,"id":"test_pet","name":"测试宠物","versionCode":1,"entryClass":"example.custom.PetEntry"}"""
+    private fun frameArchive(count: Int, api: Int = 2, lastPath: String = "assets/frames/last.png"): File {
+        val entries = buildList {
+            add("classes.dex" to PetDexFixtures.minimal())
+            add("assets/plugin.json" to manifest(api).toByteArray())
+            add("assets/frames/" to byteArrayOf())
+            repeat(count - 4) { add("assets/frames/$it.png" to byteArrayOf(it.toByte())) }
+            add(lastPath to byteArrayOf(1, 2))
+        }
+        return archive(*entries.toTypedArray())
+    }
+
     private fun archive(vararg entries: Pair<String, ByteArray>): File = File.createTempFile("pet-test-", ".zip").also { file ->
         ZipOutputStream(file.outputStream()).use { zip ->
             for ((name, bytes) in entries) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }

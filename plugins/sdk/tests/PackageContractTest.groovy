@@ -23,8 +23,38 @@ new ZipFile(fixture).withCloseable { zip ->
     }
 }
 verify(fixture, manifest)
-def root = sdk.parentFile.parentFile
 int checks = 1
+// Exercise the final ZIP, not just the author's assets directory.
+[4096, 4097].each { count ->
+    def file = Files.createTempFile('pet-entry-count-', '.zip')
+    try {
+        new ZipFile(fixture).withCloseable { source ->
+            new ZipOutputStream(Files.newOutputStream(file)).withCloseable { output ->
+                source.entries().each { entry ->
+                    output.putNextEntry(new ZipEntry(entry.name))
+                    if (!entry.directory) source.getInputStream(entry).withCloseable { it.transferTo(output) }
+                    output.closeEntry()
+                }
+                output.putNextEntry(new ZipEntry('assets/frames/'))
+                output.closeEntry()
+                (count - source.size() - 1).times { i ->
+                    output.putNextEntry(new ZipEntry("assets/frames/${i}.png"))
+                    output.write(i)
+                    output.closeEntry()
+                }
+            }
+        }
+        try {
+            verify(file.toFile(), manifest)
+            assert count == 4096: '4097 entries must be rejected'
+        } catch (RuntimeException error) {
+            assert count == 4097 && error.message.contains('4097') && error.message.contains('4096'): error
+        }
+        checks++
+    } finally {
+        Files.deleteIfExists(file)
+    }
+}
 ['pet-gugugaga', 'pet-blue-fish'].each { name ->
     def project = new File(sdk.parentFile, name)
     Map config = new JsonSlurper().parse(new File(project, 'pet.json'), 'UTF-8')

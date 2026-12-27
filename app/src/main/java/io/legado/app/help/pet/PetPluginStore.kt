@@ -18,6 +18,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
 /** Only this small, stable ABI is supplied by the host; character code stays in the package. */
@@ -89,6 +90,9 @@ private class PetApiParent(private val host: ClassLoader) :
 
 /** Validate bytes and metadata before any plugin class can run. No ZIP entry is extracted. */
 internal object PetPackageInspector {
+    private const val MAX_ENTRIES = 4096
+    private const val MAX_ENTRY_BYTES = 64L * 1024 * 1024
+    private const val MAX_EXPANDED_BYTES = 128L * 1024 * 1024
     private val entryClass = Regex("""(?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*""")
 
     fun safePath(name: String) = name.isNotBlank() && !name.contains('\\') &&
@@ -104,22 +108,26 @@ internal object PetPackageInspector {
     fun inspect(file: File): PetPluginManifest {
         require(file.length() in 1..PetPackageDisplay.MAX_PACKAGE_BYTES) { "宠物插件文件过大或为空" }
         return ZipFile(file).use { archive ->
+            // Count the entire ZIP (including directories and generated files) before inflating any entry.
+            val entryCount = archive.size()
+            require(entryCount <= MAX_ENTRIES) { "宠物包共 $entryCount 个条目，最多支持 $MAX_ENTRIES 个（含目录）" }
             val names = mutableSetOf<String>()
+            val buffer = ByteArray(8192)
+            val crc = CRC32()
             var expanded = 0L
             val entries = archive.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement()
                 val name = entry.name.removeSuffix("/")
                 require(safePath(name) && names.add(name)) { "宠物插件含无效或重复路径" }
-                require(entry.size in 0..(64L * 1024 * 1024)) { "宠物插件内容过大" }
+                require(entry.size in 0..MAX_ENTRY_BYTES) { "宠物包单个条目大小无效或超过 64 MiB" }
                 expanded += entry.size
-                require(expanded <= 128L * 1024 * 1024 && names.size <= 512) { "宠物插件内容过大" }
+                require(expanded <= MAX_EXPANDED_BYTES) { "宠物包解压后总大小超过 128 MiB" }
                 require(name != "lib" && !name.startsWith("lib/")) { "宠物插件不支持原生库" }
                 if (!entry.isDirectory) {
                     var actual = 0L
-                    val crc = java.util.zip.CRC32()
+                    crc.reset()
                     archive.getInputStream(entry).use { input ->
-                        val buffer = ByteArray(8192)
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
