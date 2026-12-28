@@ -70,7 +70,7 @@ internal fun SearchScopeDialog(
         onSourceQueryChange("")
     }
 
-    NgActionDialogWindow(onDismiss = ::close) {
+    NgActionDialogWindow(onDismiss = ::close, stableCenter = true) {
         val style = ngActionDialogStyle()
         val listState = rememberLazyListState()
         NgActionDialogSurface(style = style) {

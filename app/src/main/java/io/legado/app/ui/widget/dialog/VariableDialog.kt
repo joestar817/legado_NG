@@ -79,7 +79,7 @@ class VariableDialog() : BaseComposeDialogFragment() {
                         comment = comment,
                         onVariableChange = { variable = it },
                         onSave = ::save,
-                        onOutsideTap = { cancelNgCompactEditorOnOutsideTap() },
+                        onOutsideTap = { cancelNgPanelOnOutsideTap() },
                     )
                 }
             }

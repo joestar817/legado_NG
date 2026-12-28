@@ -6,6 +6,7 @@ import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.DialogFragment
 import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.dpToPx
@@ -69,17 +70,22 @@ fun DialogFragment.ngDialogMaxHeight(ratio: Float = NgDialog.DEFAULT_MAX_HEIGHT_
     return NgDialog.maxHeight(dialog, ratio)
 }
 
-/** The compact editor centers its panel inside a stable window, rather than resizing the window on scroll. */
-internal fun DialogFragment.applyNgCompactEditorWindow(marginDp: Int) {
+/** 数据或键盘改变面板高度时，外层窗口保持不动，面板在同一次布局中重新居中。 */
+internal fun DialogFragment.applyNgStablePanelWindow(marginDp: Int) {
     applyNgDialogWindow(
         marginDp = marginDp,
         height = if (AppConfig.isEInkMode) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
     )
+    if (!AppConfig.isEInkMode) dialog?.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
+}
+
+internal fun DialogFragment.applyNgCompactEditorWindow(marginDp: Int) {
+    applyNgStablePanelWindow(marginDp)
     dialog?.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 }
 
-/** Full-height editor windows bring vertical outside taps inside the window. Preserve the theme's native policy. */
-internal fun DialogFragment.cancelNgCompactEditorOnOutsideTap() {
+/** 全高窗口上下的透明区也在窗口内，外点仍遵循原主题和 Fragment 的取消策略。 */
+internal fun DialogFragment.cancelNgPanelOnOutsideTap() {
     if (!isCancelable) return
     val current = dialog ?: return
     val attrs = current.context.obtainStyledAttributes(intArrayOf(android.R.attr.windowCloseOnTouchOutside))

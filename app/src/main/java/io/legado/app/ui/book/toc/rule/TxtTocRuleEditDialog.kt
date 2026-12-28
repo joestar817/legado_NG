@@ -151,8 +151,12 @@ class TxtTocRuleEditDialog() : BaseComposeDialogFragment() {
                 finally(it)
                 return
             }
+            if (id == null) {
+                finally(null)
+                return
+            }
             execute {
-                if (id != null) tocRule = appDb.txtTocRuleDao.get(id)
+                tocRule = appDb.txtTocRuleDao.get(id)
             }.onFinally {
                 finally(tocRule)
             }

@@ -24,18 +24,21 @@ class ReplaceEditViewModel(application: Application) : BaseViewModel(application
             finally(it)
             return
         }
+        // 新建时没有磁盘读取，首帧直接显示字段，避免先按加载占位框居中。
+        if (id <= 0) {
+            val initialPattern = pattern.orEmpty()
+            val rule = ReplaceRule(
+                name = initialPattern,
+                pattern = initialPattern,
+                isRegex = isRegex,
+                scope = scope
+            )
+            replaceRule = rule
+            finally(rule)
+            return
+        }
         execute {
-            replaceRule = if (id > 0) {
-                appDb.replaceRuleDao.findById(id)
-            } else {
-                val initialPattern = pattern ?: ""
-                ReplaceRule(
-                    name = initialPattern,
-                    pattern = initialPattern,
-                    isRegex = isRegex,
-                    scope = scope
-                )
-            }
+            replaceRule = appDb.replaceRuleDao.findById(id)
         }.onFinally {
             replaceRule?.let {
                 finally(it)

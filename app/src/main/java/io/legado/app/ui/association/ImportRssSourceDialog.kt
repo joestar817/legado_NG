@@ -1,7 +1,6 @@
 package io.legado.app.ui.association
 
 import android.content.DialogInterface
-import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -42,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,11 +72,11 @@ import io.legado.app.ui.design.components.compose.NgStatusTag
 import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.components.compose.ngChoiceSelectedBackground
 import io.legado.app.ui.design.components.compose.ngChoiceSelectedColor
-import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.rss.RssEmptyState
 import io.legado.app.ui.widget.dialog.CodeDialog
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.applyNgStablePanelWindow
+import io.legado.app.ui.widget.dialog.setNgStablePanelContent
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.putPrefBoolean
@@ -113,62 +111,57 @@ class ImportRssSourceDialog() : DialogFragment(), CodeDialog.Callback {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View = ComposeView(requireContext()).apply {
-        setBackgroundColor(AndroidColor.TRANSPARENT)
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    }
+    ): View = ComposeView(requireContext())
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        (view as ComposeView).setContent {
-            NgAppTheme(updateSystemBars = false) {
-                ImportRssSourcePanel(
-                    sources = sources,
-                    localSources = viewModel.checkSources,
-                    selectedIndices = selectedIndices,
-                    loading = loading,
-                    importing = importing,
-                    error = error,
-                    keepName = keepName,
-                    keepGroup = keepGroup,
-                    keepEnable = keepEnable,
-                    showComment = showComment,
-                    onKeepNameChange = {
-                        keepName = it
-                        putPrefBoolean(PreferKey.importKeepName, it)
-                    },
-                    onKeepGroupChange = {
-                        keepGroup = it
-                        putPrefBoolean(PreferKey.importKeepGroup, it)
-                    },
-                    onKeepEnableChange = {
-                        keepEnable = it
-                        AppConfig.importKeepEnable = it
-                    },
-                    onShowCommentChange = {
-                        showComment = it
-                        AppConfig.importShowComment = it
-                    },
-                    onToggle = ::toggleSelection,
-                    onToggleAll = ::toggleAll,
-                    onEdit = ::editSource,
-                    onGroup = { groupDialog = true },
-                    onDismiss = { dismissAllowingStateLoss() },
-                    onImport = ::importSelected
+        setNgStablePanelContent(view) {
+            ImportRssSourcePanel(
+                sources = sources,
+                localSources = viewModel.checkSources,
+                selectedIndices = selectedIndices,
+                loading = loading,
+                importing = importing,
+                error = error,
+                keepName = keepName,
+                keepGroup = keepGroup,
+                keepEnable = keepEnable,
+                showComment = showComment,
+                onKeepNameChange = {
+                    keepName = it
+                    putPrefBoolean(PreferKey.importKeepName, it)
+                },
+                onKeepGroupChange = {
+                    keepGroup = it
+                    putPrefBoolean(PreferKey.importKeepGroup, it)
+                },
+                onKeepEnableChange = {
+                    keepEnable = it
+                    AppConfig.importKeepEnable = it
+                },
+                onShowCommentChange = {
+                    showComment = it
+                    AppConfig.importShowComment = it
+                },
+                onToggle = ::toggleSelection,
+                onToggleAll = ::toggleAll,
+                onEdit = ::editSource,
+                onGroup = { groupDialog = true },
+                onDismiss = { dismissAllowingStateLoss() },
+                onImport = ::importSelected
+            )
+            if (groupDialog) {
+                ImportRssGroupDialog(
+                    initialName = viewModel.groupName.orEmpty(),
+                    initialAdd = viewModel.isAddGroup,
+                    suggestions = appDb.rssSourceDao.allGroups().toList(),
+                    onDismiss = { groupDialog = false },
+                    onConfirm = { name, add ->
+                        viewModel.groupName = name.takeIf(String::isNotBlank)
+                        viewModel.isAddGroup = add
+                        groupDialog = false
+                    }
                 )
-                if (groupDialog) {
-                    ImportRssGroupDialog(
-                        initialName = viewModel.groupName.orEmpty(),
-                        initialAdd = viewModel.isAddGroup,
-                        suggestions = appDb.rssSourceDao.allGroups().toList(),
-                        onDismiss = { groupDialog = false },
-                        onConfirm = { name, add ->
-                            viewModel.groupName = name.takeIf(String::isNotBlank)
-                            viewModel.isAddGroup = add
-                            groupDialog = false
-                        }
-                    )
-                }
             }
         }
         viewModel.errorLiveData.observe(viewLifecycleOwner) {
@@ -195,7 +188,7 @@ class ImportRssSourceDialog() : DialogFragment(), CodeDialog.Callback {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        applyNgStablePanelWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -313,7 +306,7 @@ private fun ImportRssSourcePanel(
             val pinOptions = maxHeight >= 42.dp * 4 + 16.dp + 64.dp
             Column {
                 if (pinOptions) switches()
-                NgChoiceDialogList(maxRows = 5) {
+                NgChoiceDialogList(maxRows = 5, itemsReady = !loading && error == null) {
                     if (!pinOptions) item { switches() }
                     when {
                         loading -> item {

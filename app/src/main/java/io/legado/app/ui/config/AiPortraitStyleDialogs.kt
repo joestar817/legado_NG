@@ -16,6 +16,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.legado.app.R
 import io.legado.app.help.ai.PortraitStyle
+import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgCompactEditorDialog
 import io.legado.app.ui.design.components.compose.NgCompactEditorTextField
@@ -39,7 +40,8 @@ internal fun AiPortraitStyleEditDialog(
         onDismissRequest = onCancel,
         properties = DialogProperties(
             dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
+            usePlatformDefaultWidth = !AppConfig.isEInkMode,
+            decorFitsSystemWindows = AppConfig.isEInkMode,
         ),
     ) {
         NgCompactEditorDialog(

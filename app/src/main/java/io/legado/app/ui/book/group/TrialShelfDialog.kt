@@ -2,11 +2,6 @@ package io.legado.app.ui.book.group
 
 import android.content.Context
 import androidx.activity.ComponentDialog
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,7 +25,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -71,6 +65,7 @@ internal fun showReadTrialShelfDialog(
     context = context,
     themeSnapshot = themeSnapshot,
     onDismiss = onDismiss,
+    stableCenter = true,
 ) { dismiss ->
     TrialShelfContent(
         prompt = prompt,
@@ -176,11 +171,8 @@ private fun TrialShelfGroupPicker(
             .background(style.contentColor.copy(alpha = 0.06f))
             .semantics { stateDescription = "$value, $state" },
     )
-    AnimatedVisibility(
-        visible = expanded,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-    ) {
+    // 展开时直接按完整列表测量，避免把过渡帧的高度当成首屏可用空间。
+    if (expanded) {
         NgChoiceDialogList(maxRows = 5, state = listState, modifier = Modifier.padding(top = 6.dp)) {
             items(groups.options, key = { it.groupId }) { group ->
                 NgChoiceDialogRow(

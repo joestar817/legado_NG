@@ -598,7 +598,7 @@ private fun ArchiveEntryPickerDialog(
         is ArchivePickerState.Ready -> state.archive
     }
     val ready = state as? ArchivePickerState.Ready
-    NgActionDialogWindow(onDismiss = onDismiss) {
+    NgActionDialogWindow(onDismiss = onDismiss, stableCenter = true) {
         val style = ngActionDialogStyle()
         NgActionDialogSurface(style = style) {
             NgActionDialogTitle(stringResource(R.string.local_import_archive_contents))

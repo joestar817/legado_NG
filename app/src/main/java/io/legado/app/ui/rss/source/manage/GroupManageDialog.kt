@@ -1,6 +1,5 @@
 package io.legado.app.ui.rss.source.manage
 
-import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.DialogFragment
@@ -25,8 +23,8 @@ import io.legado.app.ui.design.components.compose.NG_ACTION_DIALOG_MARGIN_DP
 import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgManagedListDialogContent
 import io.legado.app.ui.design.components.compose.NgPanelAction
-import io.legado.app.ui.design.theme.NgAppTheme
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
+import io.legado.app.ui.widget.dialog.applyNgStablePanelWindow
+import io.legado.app.ui.widget.dialog.setNgStablePanelContent
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
@@ -41,43 +39,38 @@ class GroupManageDialog : DialogFragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View = ComposeView(requireContext()).apply {
-        setBackgroundColor(AndroidColor.TRANSPARENT)
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    }
+    ): View = ComposeView(requireContext())
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        (view as ComposeView).setContent {
-            NgAppTheme(updateSystemBars = false) {
-                GroupManagePanel(
-                    groups = groups,
-                    onAdd = { addingGroup = true },
-                    onEdit = { editingGroup = it },
-                    onDelete = viewModel::delGroup,
-                    onDismiss = { dismissAllowingStateLoss() }
+        setNgStablePanelContent(view) {
+            GroupManagePanel(
+                groups = groups,
+                onAdd = { addingGroup = true },
+                onEdit = { editingGroup = it },
+                onDelete = viewModel::delGroup,
+                onDismiss = { dismissAllowingStateLoss() }
+            )
+            if (addingGroup) {
+                RssSourceTextDialog(
+                    title = stringResource(R.string.add_group),
+                    onDismiss = { addingGroup = false },
+                    onConfirm = {
+                        if (it.isNotBlank()) viewModel.addGroup(it.trim())
+                        addingGroup = false
+                    }
                 )
-                if (addingGroup) {
-                    RssSourceTextDialog(
-                        title = stringResource(R.string.add_group),
-                        onDismiss = { addingGroup = false },
-                        onConfirm = {
-                            if (it.isNotBlank()) viewModel.addGroup(it.trim())
-                            addingGroup = false
-                        }
-                    )
-                }
-                editingGroup?.let { oldGroup ->
-                    RssSourceTextDialog(
-                        title = stringResource(R.string.group_edit),
-                        initialValue = oldGroup,
-                        onDismiss = { editingGroup = null },
-                        onConfirm = {
-                            viewModel.upGroup(oldGroup, it.trim().ifBlank { null })
-                            editingGroup = null
-                        }
-                    )
-                }
+            }
+            editingGroup?.let { oldGroup ->
+                RssSourceTextDialog(
+                    title = stringResource(R.string.group_edit),
+                    initialValue = oldGroup,
+                    onDismiss = { editingGroup = null },
+                    onConfirm = {
+                        viewModel.upGroup(oldGroup, it.trim().ifBlank { null })
+                        editingGroup = null
+                    }
+                )
             }
         }
         lifecycleScope.launch {
@@ -87,7 +80,7 @@ class GroupManageDialog : DialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        applyNgStablePanelWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 }
 

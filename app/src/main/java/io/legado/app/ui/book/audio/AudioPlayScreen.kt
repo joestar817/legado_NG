@@ -837,7 +837,7 @@ internal fun AudioExitConfirmationDialog(
         if (isNightMode) playerSnapshot else ListeningCoverTheme.drawerSnapshot(playerSnapshot)
     }
     NgAppTheme(snapshot = dialogSnapshot, updateSystemBars = false) {
-        NgActionDialogWindow(onDismiss = onDismiss) {
+        NgActionDialogWindow(onDismiss = onDismiss, stableCenter = true) {
             TrialShelfContent(
                 prompt = prompt,
                 onAdd = onAddToShelf,

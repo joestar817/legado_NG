@@ -41,7 +41,7 @@ import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.widget.dialog.applyNgCompactEditorWindow
-import io.legado.app.ui.widget.dialog.cancelNgCompactEditorOnOutsideTap
+import io.legado.app.ui.widget.dialog.cancelNgPanelOnOutsideTap
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getClipText
@@ -77,7 +77,7 @@ class DirectLinkUploadConfig : BaseComposeDialogFragment() {
                         onTest = ::testRule,
                         onCancel = { dismissAllowingStateLoss() },
                         onSave = ::saveRule,
-                        onOutsideTap = { cancelNgCompactEditorOnOutsideTap() },
+                        onOutsideTap = { cancelNgPanelOnOutsideTap() },
                     )
                     if (showDefaultRules) {
                         DirectLinkDefaultRuleDialog(

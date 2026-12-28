@@ -1,19 +1,25 @@
 package io.legado.app.ui.book.group
 
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
 import io.legado.app.constant.BookType
@@ -100,6 +106,93 @@ class TrialShelfDialogTest {
     }
 
     private fun text(value: String) = compose.onNodeWithText(value)
+
+    private fun checkExpansionFrames(confirm: String = "确认") {
+        fun panelBounds() = listOf("放入书架", "选择分组", "否", confirm).map {
+            text(it).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+        }
+        val folded = panelBounds()
+        compose.mainClock.autoAdvance = false
+        try {
+            // 第一帧就要到位，不能只检查 waitForIdle 之后的最终尺寸。
+            repeat(2) {
+                text("选择分组").performClick()
+                compose.mainClock.advanceTimeByFrame()
+                val expanded = panelBounds()
+                assertTrue(expanded.first().top < folded.first().top)
+                assertTrue(expanded.last().bottom > folded.last().bottom)
+                text("分组4").assertIsDisplayed()
+                repeat(24) {
+                    compose.mainClock.advanceTimeByFrame()
+                    assertEquals(expanded, panelBounds())
+                }
+                text("选择分组").performClick()
+                repeat(24) {
+                    compose.mainClock.advanceTimeByFrame()
+                    assertEquals(folded, panelBounds())
+                }
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        text("选择分组").performClick()
+        val expanded = panelBounds()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("分组11"))
+        text("分组11").assertIsDisplayed().performClick()
+        assertEquals(expanded, panelBounds())
+        text("放入书架").performTouchInput { click() }
+        text("已选 1 组").assertIsDisplayed()
+        compose.onNode(isRoot() and hasAnyDescendant(hasText("放入书架"))).performTouchInput {
+            click(Offset(center.x, 2f))
+        }
+        text("放入书架").assertDoesNotExist()
+        assertNull(added)
+        assertEquals(0, discarded)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w372dp-h827dp-xhdpi")
+    fun readingWindowStaysFixedWhileGroupsExpandCollapseAndScroll() {
+        book.name = "都重生了才告诉我全家是恐怖分子"
+        groups.value = List(12) { BookGroup(1L shl it, "分组$it") }
+        val dialog = open()
+        assertEquals(MATCH_PARENT, dialog.window!!.attributes.height)
+        checkExpansionFrames()
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    @Config(fontScale = 1.3f)
+    fun mangaUsesTheSameStableWindowWithLargeText() {
+        book.type = BookType.image or BookType.notShelf
+        groups.value = List(12) { BookGroup(1L shl it, "分组$it") }
+        val dialog = open(R.string.yes)
+        assertEquals(MATCH_PARENT, dialog.window!!.attributes.height)
+        checkExpansionFrames(confirm = "是")
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test
+    fun audioWindowStaysFixedWhileGroupsExpandCollapseAndScroll() {
+        book.type = BookType.audio or BookType.notShelf
+        groups.value = List(12) { BookGroup(1L shl it, "分组$it") }
+        val prompt = TrialShelfPrompt(book, groups) { current }
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            NgAppTheme(snapshot = theme, updateSystemBars = false) {
+                if (visible) {
+                    AudioExitConfirmationDialog(
+                        prompt = prompt,
+                        onDismiss = { visible = false },
+                        onAddToShelf = { added = prompt.add(it) },
+                        onDiscard = { discarded++ },
+                    )
+                }
+            }
+        }
+        checkExpansionFrames()
+        assertFalse(visible)
+    }
 
     @Test
     fun readerOnlyWritesOnConfirmAndKeepsBothGroupsAfterFolding() {

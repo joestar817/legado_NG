@@ -165,8 +165,12 @@ class DictRuleEditDialog() : BaseComposeDialogFragment() {
                 onFinally(it)
                 return
             }
+            if (name == null) {
+                onFinally(null)
+                return
+            }
             execute {
-                if (name != null) dictRule = appDb.dictRuleDao.getByName(name)
+                dictRule = appDb.dictRuleDao.getByName(name)
             }.onFinally { onFinally(dictRule) }
         }
 

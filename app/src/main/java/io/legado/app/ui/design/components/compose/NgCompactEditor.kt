@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
@@ -55,23 +56,29 @@ internal fun NgCompactEditorDialog(
     content: @Composable () -> Unit,
 ) {
     val panel: @Composable () -> Unit = {
-        NgActionDialogSurface(
-            modifier = modifier.padding(vertical = 12.dp),
-            style = style,
-            contentPadding = PaddingValues(bottom = if (actions == null) 20.dp else 16.dp),
-        ) {
-            EditorHeader(title, leadingTool, trailingTools)
-            val body = Modifier.fillMaxWidth().weight(1f, fill = false)
-            if (loading) {
-                Box(body.height(220.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(28.dp))
+        BoxWithConstraints {
+            // 横屏键盘弹出后可能仅剩 188dp。连续压缩留白，给标签和首行输入保留约 60dp。
+            val compact = if (actions == null) 0f else ((220.dp - maxHeight) / 32.dp).coerceIn(0f, 1f)
+            val bottom = if (actions == null) 20.dp else lerp(16.dp, 12.dp, compact)
+            NgActionDialogSurface(
+                modifier = modifier.padding(vertical = lerp(12.dp, 4.dp, compact)),
+                style = style,
+                contentPadding = PaddingValues(bottom = bottom),
+            ) {
+                EditorHeader(title, leadingTool, trailingTools)
+                val body = Modifier.fillMaxWidth().weight(1f, fill = false)
+                if (loading) {
+                    Box(body.height(220.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(28.dp))
+                    }
+                } else {
+                    EditorFields(body, content)
                 }
-            } else {
-                EditorFields(body, content)
-            }
-            if (actions != null) {
-                Box(Modifier.fillMaxWidth().padding(start = 20.dp, top = 18.dp, end = 20.dp)) {
-                    actions()
+                if (actions != null) {
+                    val gap = lerp(18.dp, 6.dp, compact)
+                    Box(Modifier.fillMaxWidth().padding(start = 20.dp, top = gap, end = 20.dp)) {
+                        actions()
+                    }
                 }
             }
         }
@@ -93,8 +100,8 @@ private fun EditorFields(modifier: Modifier, content: @Composable () -> Unit) {
         Layout(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = viewport.resolve(maxHeight, maxHeight))
                 .editorScrollbar(scroll, Color(NgTheme.colors.onSurface).copy(alpha = 0.32f))
+                .ngStableDialogViewport(viewport, maxHeight)
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp),
             content = content,
@@ -104,10 +111,10 @@ private fun EditorFields(modifier: Modifier, content: @Composable () -> Unit) {
             val height = rows.sumOf { it.height } + gap * (rows.size - 1).coerceAtLeast(0)
             val initial = if (viewport.isInitialized) maxHeight else completeFieldHeight(rows, limit, gap).toDp()
             val page = viewport.resolve(initial, maxHeight).roundToPx()
+            if (rows.isNotEmpty()) viewport.capture(page.toDp())
             // 滚到末尾时对齐首个完整字段，避免在标题下露出半截圆框。
             val tail = if (height > page) page - completeFieldHeight(rows.asReversed(), page, gap) else 0
             layout(bounds.maxWidth, height + tail) {
-                if (rows.isNotEmpty()) viewport.capture(page.toDp())
                 var y = 0
                 for (row in rows) {
                     row.placeRelative(0, y)

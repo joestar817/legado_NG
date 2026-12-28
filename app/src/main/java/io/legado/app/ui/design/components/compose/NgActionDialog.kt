@@ -42,22 +42,27 @@ internal const val NG_ACTION_DIALOG_MARGIN_DP = 20
 internal fun NgActionDialogWindow(
     onDismiss: () -> Unit,
     dismissible: Boolean = true,
+    stableCenter: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val inPane = LocalNgPaneBounds.current != null
+    val panel: @Composable () -> Unit = if (stableCenter) {
+        { NgStablePanelHost(Alignment.Center, onDismiss.takeIf { dismissible }, content) }
+    } else content
     NgPaneDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
-            usePlatformDefaultWidth = false,
+            usePlatformDefaultWidth = stableCenter,
+            decorFitsSystemWindows = !stableCenter,
             dismissOnBackPress = dismissible,
             dismissOnClickOutside = dismissible,
         ),
     ) {
         if (inPane) {
             // 分屏由 NgPaneDialogContent 处理面板边距和遮罩。
-            content()
+            panel()
         } else {
-            NgDialogFrame(onDismiss, dismissible, content = content)
+            NgDialogFrame(onDismiss, dismissible, content = panel)
         }
     }
 }

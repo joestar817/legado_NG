@@ -49,11 +49,11 @@ import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.compose.NgConfirmationContent
 import io.legado.app.ui.design.components.compose.NgMessageContent
+import io.legado.app.ui.design.components.compose.NgStablePanelHost
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.NgThemeSnapshot
 import io.legado.app.ui.widget.dialog.applyNgWindow
-import io.legado.app.ui.design.components.compose.NgStablePanelHost
 
 internal fun showReadComposeDialog(
     context: Context,
@@ -64,8 +64,15 @@ internal fun showReadComposeDialog(
     themeSnapshot: NgThemeSnapshot = ReadDrawerStyle.themeSnapshot(context),
     bottomAligned: Boolean = false,
     fullScreen: Boolean = false,
+    stableCenter: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ): ComponentDialog {
+    val panelAlignment = when {
+        fullScreen -> null
+        bottomAligned -> Alignment.BottomCenter
+        stableCenter -> Alignment.Center
+        else -> null
+    }
     val dialog = ComponentDialog(context)
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
     dialog.setCanceledOnTouchOutside(cancelOnTouchOutside)
@@ -79,9 +86,9 @@ internal fun showReadComposeDialog(
                     snapshot = themeSnapshot,
                     updateSystemBars = false,
                 ) {
-                    if (bottomAligned && !fullScreen) {
+                    if (panelAlignment != null) {
                         NgStablePanelHost(
-                            alignment = Alignment.BottomCenter,
+                            alignment = panelAlignment,
                             onOutsideTap = if (cancelOnTouchOutside) dialog::cancel else null,
                         ) {
                             content(dialog::dismiss)
@@ -121,7 +128,11 @@ internal fun showReadComposeDialog(
         }
         return dialog
     }
-    dialog.applyNgWindow(marginDp = marginDp, dimAmount = dimAmount)
+    dialog.applyNgWindow(
+        marginDp = marginDp,
+        dimAmount = dimAmount,
+        height = if (panelAlignment != null) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+    )
     if (bottomAligned) {
         dialog.window?.apply {
             setGravity(Gravity.BOTTOM)

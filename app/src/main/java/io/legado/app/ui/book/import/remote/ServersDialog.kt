@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
@@ -26,8 +25,8 @@ import io.legado.app.ui.design.components.compose.NgManagedListDialogContent
 import io.legado.app.ui.design.components.compose.NgPanelAction
 import io.legado.app.ui.design.components.compose.ngActionDialogStyle
 import io.legado.app.ui.design.components.compose.showNgConfirmationDialog
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
-import io.legado.app.ui.widget.dialog.setNgPanelContent
+import io.legado.app.ui.widget.dialog.applyNgStablePanelWindow
+import io.legado.app.ui.widget.dialog.setNgStablePanelContent
 import io.legado.app.utils.showDialogFragment
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.catch
@@ -46,11 +45,11 @@ class ServersDialog : BaseComposeDialogFragment() {
 
     override fun onStart() {
         super.onStart()
-        applyNgDialogWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
+        applyNgStablePanelWindow(marginDp = NG_ACTION_DIALOG_MARGIN_DP)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        (view as ComposeView).setNgPanelContent {
+        setNgStablePanelContent(view) {
             val style = ngActionDialogStyle()
             NgManagedListDialogContent(
                 title = stringResource(R.string.server_config),
