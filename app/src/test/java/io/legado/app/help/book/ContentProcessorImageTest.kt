@@ -8,6 +8,9 @@ import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.model.ParagraphCommentIconParser
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -53,6 +56,9 @@ class ContentProcessorImageTest {
             assertEquals(listOf(expected), result.textList)
             assertEquals(rules.drop(1).map { it.id }, result.effectiveReplaceRules?.map { it.id })
             assertEquals("61", ParagraphCommentIconParser.displayText(src))
+            val webChapter = chapter.copy(url = "https://example.org/1")
+            val images = runBlocking { BookHelp.flowImages(webChapter, result.textList).toList() }
+            assertEquals(listOf("https://new.example/edited-cover.png", src), images)
         } finally {
             dao.delete(*rules)
             ContentProcessor.get(book).upReplaceRules()
@@ -79,5 +85,41 @@ class ContentProcessorImageTest {
         val result = ContentProcessor.get(book).getContent(book, chapter, raw, includeTitle = false)
         assertSame(raw, result.textList.single())
         assertSame(raw, result.toString())
+    }
+
+    @Test
+    fun preloadStopsAtTheFirstRequestedImage() = runBlocking {
+        val webChapter = chapter.copy(url = "https://example.org/book/781")
+        val paragraphs = object : AbstractList<String>() {
+            override val size = 10
+            override fun get(index: Int): String {
+                check(index == 0) { "取首张图前不应先遍历或拼接整章" }
+                return """正文<img src="cover.png">"""
+            }
+        }
+        assertEquals("https://example.org/book/cover.png", BookHelp.flowImages(webChapter, paragraphs).first())
+    }
+
+    @Test
+    fun preloadKeepsSourceOrderAndSplitTags() = runBlocking {
+        val webChapter = chapter.copy(url = "https://example.org/book/781")
+        val src = "data:image/png;base64," + "QUJD".repeat(16384)
+        val paragraphs = listOf(
+            """甲<img src="$src"><img src="../one.png">""",
+            "无图正文",
+            "乙<img",
+            " class=\"cover\"",
+            """ src="/two.png">丙<img src="$src">""",
+            "末尾<img src=\"没有闭合",
+        )
+        val expected = listOf(src, "https://example.org/one.png", "https://example.org/two.png", src)
+        assertEquals(expected, BookHelp.flowImages(webChapter, paragraphs).toList())
+    }
+
+    @Test
+    fun preloadWaitsForTheFullMatchWhenAQuotedSourceContainsAnAngleBracket() = runBlocking {
+        val paragraphs = listOf("<img src=\"", "src=\"a>", "b\">")
+        val rawChapter = chapter.copy(url = "")
+        assertEquals(listOf("a>\nb"), BookHelp.flowImages(rawChapter, paragraphs).toList())
     }
 }

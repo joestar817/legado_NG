@@ -194,7 +194,7 @@ class TextChapterLayout(
         ) {
             launch {
                 val bookSource = book.getBookSource() ?: return@launch
-                BookHelp.saveImages(bookSource, book, bookChapter, bookContent.toString())
+                BookHelp.saveImages(bookSource, book, bookChapter, bookContent.textList)
             }
             getTextChapter(book, bookChapter, displayTitle, bookContent)
         }.onError {

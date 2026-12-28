@@ -219,6 +219,42 @@ object BookHelp {
         }
     }
 
+    internal fun flowImages(bookChapter: BookChapter, paragraphs: List<String>): Flow<String> = flow {
+        // 按排版已有的段落取图，避免为了预加载再拼出一整章 Base64。
+        var index = 0
+        while (index < paragraphs.size) {
+            currentCoroutineContext().ensureActive()
+            var text = paragraphs[index++]
+            var start = text.indexOf("<img")
+            if (start < 0) continue
+            val matcher = AppPattern.imgPattern.matcher(text)
+            while (start >= 0) {
+                val matched = matcher.region(start, text.length).lookingAt()
+                // 原匹配允许跨行。只续接尚未确定的标签，末尾没有闭合符时无需复制剩余正文。
+                if (matcher.hitEnd() && index < paragraphs.size) {
+                    val next = (index until paragraphs.size).firstOrNull { '>' in paragraphs[it] }
+                    if (next != null) {
+                        val length = text.length - start + (index..next).sumOf { paragraphs[it].length + 1 }
+                        text = buildString(length) {
+                            append(text, start, text.length)
+                            for (i in index..next) append('\n').append(paragraphs[i])
+                        }
+                        index = next + 1
+                        matcher.reset(text)
+                        start = 0
+                        continue
+                    }
+                    index = paragraphs.size
+                }
+                if (matched) {
+                    val src = matcher.group(1)!!
+                    emit(NetworkUtils.getAbsoluteURL(bookChapter.url, src))
+                }
+                start = text.indexOf("<img", if (matched) matcher.end() else start + 1)
+            }
+        }
+    }
+
     fun flowImages(bookChapter: BookChapter, content: String): Flow<String> {
         return flow {
             val matcher = AppPattern.imgPattern.matcher(content)
@@ -234,10 +270,10 @@ object BookHelp {
         bookSource: BookSource,
         book: Book,
         bookChapter: BookChapter,
-        content: String,
+        paragraphs: List<String>,
         concurrency: Int = AppConfig.threadCount
     ) = coroutineScope {
-        flowImages(bookChapter, content).onEachParallel(concurrency) { mSrc ->
+        flowImages(bookChapter, paragraphs).onEachParallel(concurrency) { mSrc ->
             saveImage(bookSource, book, mSrc, bookChapter)
         }.collect()
     }
