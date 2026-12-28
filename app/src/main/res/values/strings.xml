@@ -3063,6 +3063,7 @@
     <string name="font_mode_system">System fonts</string>
     <string name="font_mode_custom">Custom</string>
     <string name="font_search_hint">Search font names</string>
+    <string name="font_search_collapse">Collapse search</string>
     <string name="font_search_empty">No matching fonts</string>
     <string name="font_list_failed">Could not read fonts. Select the folder again.</string>
     <string name="font_list_partial">Some fonts could not be loaded. Check folder access.</string>

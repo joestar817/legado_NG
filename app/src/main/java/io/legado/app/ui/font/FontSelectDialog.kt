@@ -2,13 +2,9 @@ package io.legado.app.ui.font
 
 import android.content.DialogInterface
 import android.content.Intent
-import android.graphics.Color as AndroidColor
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.view.Gravity
-import android.view.View
 import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -20,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +30,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,23 +48,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.bundleOf
 import io.legado.app.R
-import io.legado.app.base.BaseComposeDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.NgDrawerAppearanceConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.font.FontLibraryStore
 import io.legado.app.help.font.FontDirectoryCatalog
@@ -79,21 +75,22 @@ import io.legado.app.help.font.SYSTEM_DEFAULT_FONT
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
-import io.legado.app.ui.book.read.config.ReadConfigDialogSurface
-import io.legado.app.ui.book.read.config.ReadConfigDialogTitle
 import io.legado.app.ui.book.read.config.ReadSettingsBackButton
+import io.legado.app.ui.book.read.config.ReadSettingsDialogFragment
 import io.legado.app.ui.book.read.config.returnToReadStyleAdjustOnDismiss
 import io.legado.app.ui.book.read.config.ReadConfigDock
 import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgDialogBody
 import io.legado.app.ui.design.components.compose.NgDialogColorMode
-import io.legado.app.ui.design.theme.NgAppTheme
+import io.legado.app.ui.design.components.compose.NgGlassSurface
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderTitleStyle
+import io.legado.app.ui.design.components.compose.NgLongDrawerHeaderVariant
+import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.widget.dialog.applyNgDialogWindow
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.RealPathUtil
 import io.legado.app.utils.SelectDirectoryContract
-import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.postEvent
@@ -105,8 +102,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-internal const val READER_FONT_DIALOG_MARGIN_DP = 20
 
 internal data class ReaderFontFile(val entry: FontFileEntry?, val document: FileDoc)
 
@@ -138,8 +133,8 @@ internal fun readerFontFiles(
 private fun readerFontUri(reference: String): Uri =
     if (reference.startsWith('/')) Uri.fromFile(File(reference)) else Uri.parse(reference)
 
-/** 字体选择与单项删除共用一个弹窗。 */
-class FontSelectDialog : BaseComposeDialogFragment() {
+/** 正文和标题共用阅读设置子抽屉，选择后立即预览。 */
+class FontSelectDialog : ReadSettingsDialogFragment() {
 
     companion object {
         private const val MODE_SYSTEM = 0
@@ -148,20 +143,30 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         private const val ARG_READER_BODY_FONT = "readerBodyFont"
         private const val ARG_READER_TITLE_FONT = "readerTitleFont"
         private const val ARG_PREFERRED_FONT_PATH = "preferredFontPath"
+        private const val ARG_PARENT_HEIGHT = "parentHeightFraction"
 
         fun forTitle(): FontSelectDialog = FontSelectDialog().apply {
             arguments = bundleOf(ARG_TITLE_FONT to true)
         }
 
-        fun forReaderBody(preferredFontPath: String? = null): FontSelectDialog = FontSelectDialog().apply {
-            arguments = bundleOf(ARG_READER_BODY_FONT to true, ARG_PREFERRED_FONT_PATH to preferredFontPath)
+        fun forReaderBody(
+            preferredFontPath: String? = null, parentHeightFraction: Float = 0f,
+        ): FontSelectDialog = FontSelectDialog().apply {
+            arguments = bundleOf(
+                ARG_READER_BODY_FONT to true,
+                ARG_PREFERRED_FONT_PATH to preferredFontPath,
+                ARG_PARENT_HEIGHT to parentHeightFraction,
+            )
         }
 
-        fun forReaderTitle(preferredFontPath: String? = null): FontSelectDialog = FontSelectDialog().apply {
+        fun forReaderTitle(
+            preferredFontPath: String? = null, parentHeightFraction: Float = 0f,
+        ): FontSelectDialog = FontSelectDialog().apply {
             arguments = bundleOf(
                 ARG_TITLE_FONT to true,
                 ARG_READER_TITLE_FONT to true,
                 ARG_PREFERRED_FONT_PATH to preferredFontPath,
+                ARG_PARENT_HEIGHT to parentHeightFraction,
             )
         }
     }
@@ -178,18 +183,18 @@ class FontSelectDialog : BaseComposeDialogFragment() {
     private val preferredFontPath: String?
         get() = arguments?.getString(ARG_PREFERRED_FONT_PATH)
 
-    private lateinit var composeView: ComposeView
     private var fontMode by mutableIntStateOf(MODE_SYSTEM)
     private var selectedFontPath by mutableStateOf("")
     private var selectedSystemFont by mutableIntStateOf(0)
     private var readerPreviewHost: ReadBookActivity? = null
-    private var fontQuery by mutableStateOf("")
+    // null 表示搜索已收起，空字符串表示刚展开、尚未输入。
+    private var fontQuery by mutableStateOf<String?>(null)
 
     private val selectFontDir = registerForActivityResult(SelectDirectoryContract()) { result ->
         result.uri?.let {
             putPrefString(PreferKey.fontFolder, it.toString())
             fontMode = MODE_CUSTOM
-            fontQuery = ""
+            fontQuery = null
             if (it.isContentScheme()) {
                 kotlin.runCatching {
                     requireContext().contentResolver.takePersistableUriPermission(
@@ -204,50 +209,19 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         }
     }
 
-    override fun onStart() {
-        super.onStart()
-        applyNgDialogWindow(
-            marginDp = READER_FONT_DIALOG_MARGIN_DP,
-            height = 360.dpToPx(),
-            dimAmount = 0.4f,
-        )
-        if (isReaderBodyFont || isTitleFont) {
-            dialog?.window?.apply {
-                setGravity(Gravity.CENTER)
-                attributes = attributes.apply { x = 0; y = 0 }
-            }
-        } else {
-            parentFragment?.view?.let {
-                ReadDrawerStyle.positionDialogAbove(dialog, it)
-            }
-        }
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+    override fun createReaderSettingsContent(): @Composable () -> Unit {
         if ((isReaderBodyFont || isReaderTitleFont) && readerPreviewHost == null) {
             (activity as? ReadBookActivity)?.let {
                 it.beginReadConfigPreview()
                 readerPreviewHost = it
             }
         }
-        composeView = view as ComposeView
-        composeView.setBackgroundColor(AndroidColor.TRANSPARENT)
         selectedFontPath = currentFontPath()
         selectedSystemFont = AppConfig.systemTypefaces
         fontMode = if (preferredFontPath == null &&
             (selectedFontPath.isEmpty() || selectedFontPath == SYSTEM_DEFAULT_FONT)
         ) MODE_SYSTEM else MODE_CUSTOM
-        composeView.setViewCompositionStrategy(
-            ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
-        )
-        composeView.setContent {
-            NgAppTheme(
-                snapshot = ReadDrawerStyle.themeSnapshot(requireContext()),
-                updateSystemBars = false,
-            ) {
-                FontSelectContent()
-            }
-        }
+        return { FontSelectContent() }
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -285,20 +259,27 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         val availableFonts = remember(customFonts, deletionMode) {
             if (deletionMode) customFonts.filter { it.entry != null } else customFonts
         }
-        val visibleFonts = remember(availableFonts, fontQuery) {
-            availableFonts.filterFonts(fontQuery) { it.document.name }
+        val query = fontQuery.orEmpty()
+        val visibleFonts = remember(availableFonts, query) {
+            availableFonts.filterFonts(query) { it.document.name }
         }
         val listState = rememberLazyListState()
-        LaunchedEffect(fontQuery) { listState.scrollToItem(0) }
+        LaunchedEffect(query) { listState.scrollToItem(0) }
         var pendingDeletion by remember { mutableStateOf<FontDeletionRequest?>(null) }
         var deletionBusy by remember { mutableStateOf(false) }
-        val exitDeletionMode: () -> Unit = {
+        val goBack: () -> Unit = {
             if (!deletionBusy && pendingDeletion == null) {
-                returnToFontMode?.let { fontMode = it }
-                returnToFontMode = null
+                when {
+                    fontQuery != null -> fontQuery = null
+                    deletionMode -> {
+                        returnToFontMode?.let { fontMode = it }
+                        returnToFontMode = null
+                    }
+                    else -> dismissAllowingStateLoss()
+                }
             }
         }
-        BackHandler(enabled = deletionMode, onBack = exitDeletionMode)
+        BackHandler(enabled = deletionMode || fontQuery != null, onBack = goBack)
 
         fun requestDeletion(file: FontFileEntry) {
             if (returnToFontMode == null || !file.canDelete || loadingFontFiles ||
@@ -321,25 +302,32 @@ class FontSelectDialog : BaseComposeDialogFragment() {
             }
         }
 
+        // A successful listing belongs to this drawer only. Switching tabs can reuse it.
+        var listed by remember(libraryRevision, fontManager, refresh) { mutableStateOf(false) }
         LaunchedEffect(libraryRevision, fontManager, customTab, refresh) {
-            if (!customTab || fontManager) return@LaunchedEffect
+            if (!customTab || fontManager || listed) return@LaunchedEffect
             loadingFontFiles = true
-            val selected = selectedFontPath
+            customFonts = emptyList()
             val preferred = preferredFontPath
             try {
-                val snapshot = FontDirectoryCatalog.scanForPicker()
-                customFonts = withContext(Dispatchers.IO) {
-                    readerFontFiles(snapshot.entries, selected, preferred)
+                FontDirectoryCatalog.pickerSnapshots().collect { snapshot ->
+                    // A choice made during a slow scan may use a different grant for the same file.
+                    val selected = selectedFontPath
+                    customFonts = withContext(Dispatchers.IO) {
+                        readerFontFiles(snapshot.entries, selected, preferred)
+                    }
+                    loadFailed = snapshot.errors.isNotEmpty()
+                    loadingFontFiles = !snapshot.complete
+                    listed = snapshot.complete && !loadFailed
                 }
-                loadFailed = snapshot.errors.isNotEmpty()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 customFonts = emptyList()
                 loadFailed = true
+                loadingFontFiles = false
                 AppLog.put("加载字体文件失败\n${failure.localizedMessage}", failure)
             }
-            loadingFontFiles = false
         }
         val systemFonts = resources.getStringArray(R.array.system_typefaces)
         val systemNames = if (isTitleFont) {
@@ -348,55 +336,58 @@ class FontSelectDialog : BaseComposeDialogFragment() {
             systemFonts.toList()
         }
         val fontTitle = getString(if (isTitleFont) R.string.read_title_font else R.string.body_font)
-        ReadConfigDialogSurface(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = 10.dp,
-                end = 16.dp,
-                bottom = 16.dp,
-            ),
+        val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+        val parentHeight = arguments?.getFloat(ARG_PARENT_HEIGHT)?.takeIf { it > 0f } ?: .58f
+        val corner = NgDrawerAppearanceConfig.DEFAULT_CORNER_RADIUS_DP.dp
+        NgGlassSurface(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                .heightIn(min = screenHeight * parentHeight.coerceAtMost(.84f), max = screenHeight * .84f),
+            shape = RoundedCornerShape(topStart = corner, topEnd = corner),
+            style = readFloatingGlassStyle(),
+            role = NgMaterialRole.OVERLAY,
+            liquidCornerRadius = corner,
+            contentPadding = PaddingValues(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 12.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (deletionMode) {
-                    if (activity is ReadBookActivity) {
-                        ReadSettingsBackButton(onClick = exitDeletionMode, enabled = !deletionBusy)
-                    } else {
-                        FontHeaderAction(
-                            iconRes = R.drawable.ic_chevron_left_search,
-                            description = stringResource(R.string.back),
-                            enabled = !deletionBusy,
-                            onClick = exitDeletionMode,
-                        )
+            NgLongDrawerHeader(
+                title = if (deletionMode) stringResource(R.string.font_delete_mode_title) else fontTitle,
+                titleFontWeight = FontWeight.Normal,
+                titleStyle = NgLongDrawerHeaderTitleStyle.READER_COMPACT,
+                centerTitle = true,
+                variant = NgLongDrawerHeaderVariant.ROUND_ACTIONS_TRAILING_GROUP,
+                navigationContent = { ReadSettingsBackButton(onClick = goBack, enabled = !deletionBusy) },
+                centeredTrailingContent = {
+                    Row {
+                        if (customTab) {
+                            FontHeaderAction(
+                                iconRes = R.drawable.ic_search,
+                                description = stringResource(if (fontQuery == null) R.string.search else R.string.font_search_collapse),
+                                active = fontQuery != null,
+                                enabled = !deletionBusy,
+                                onClick = { fontQuery = if (fontQuery == null) "" else null },
+                            )
+                        }
+                        if (!deletionMode) {
+                            FontHeaderAction(
+                                iconRes = R.drawable.ic_reader_font_folder_add,
+                                description = stringResource(R.string.add_font_directory),
+                                enabled = customTab,
+                                onClick = ::openFolder,
+                            )
+                            FontHeaderAction(
+                                iconRes = R.drawable.ic_settings,
+                                description = "字体管理",
+                                onClick = {
+                                    if (isReaderBodyFont || isTitleFont) {
+                                        returnToFontMode = fontMode
+                                    } else {
+                                        fontManager = true
+                                    }
+                                },
+                            )
+                        }
                     }
-                    ReadConfigDialogTitle(stringResource(R.string.font_delete_mode_title), Modifier.weight(1f))
-                    Spacer(Modifier.size(44.dp))
-                } else {
-                    FontHeaderAction(
-                        iconRes = R.drawable.ic_create_folder_outline,
-                        description = getString(R.string.add_font_directory),
-                        enabled = fontMode == MODE_CUSTOM,
-                        onClick = ::openFolder,
-                    )
-                    ReadConfigDialogTitle(fontTitle, Modifier.weight(1f))
-                    FontHeaderAction(
-                        iconRes = R.drawable.ic_settings,
-                        description = "字体管理",
-                        onClick = {
-                            if (isReaderBodyFont || isTitleFont) {
-                                returnToFontMode = fontMode
-                            } else {
-                                fontManager = true
-                            }
-                        },
-                    )
-                }
-            }
+                },
+            )
             if (!deletionMode) {
                 Spacer(Modifier.height(8.dp))
                 ReadConfigDock(
@@ -405,16 +396,21 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                         getString(R.string.font_mode_custom),
                     ),
                     selectedIndex = fontMode,
-                    onSelected = { fontMode = it },
+                    onSelected = {
+                        if (it == MODE_SYSTEM) fontQuery = null
+                        fontMode = it
+                    },
                     accessibilityLabel = fontTitle,
                 )
             }
             Spacer(Modifier.height(if (deletionMode) 12.dp else 8.dp))
-            if (customTab) {
+            val partial = !loadingFontFiles && loadFailed && availableFonts.isNotEmpty()
+            if (customTab && (fontQuery != null || partial)) {
                 FontSearchBar(
                     query = fontQuery,
                     onQueryChange = { fontQuery = it },
-                    partial = !loadingFontFiles && loadFailed && availableFonts.isNotEmpty(),
+                    partial = partial,
+                    autoFocus = true,
                     containerColor = ReadDrawerStyle.dockSurfaceColor(alpha = .56f),
                 )
                 Spacer(Modifier.height(6.dp))
@@ -422,11 +418,12 @@ class FontSelectDialog : BaseComposeDialogFragment() {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f, fill = false)
+                    .heightIn(min = 112.dp),
             ) {
                 if (!customTab) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize().selectableGroup(),
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
                         contentPadding = PaddingValues(vertical = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -450,7 +447,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                             )
                         }
                     }
-                } else if (loadingFontFiles || visibleFonts.isEmpty()) {
+                } else if (visibleFonts.isEmpty()) {
                     NgDialogBody(
                         text = stringResource(fontListMessage(
                             loadingFontFiles, loadFailed, availableFonts.isNotEmpty(), deletionMode,
@@ -459,7 +456,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                     )
                 } else {
                     LazyColumn(
-                        modifier = if (deletionMode) Modifier.fillMaxSize() else Modifier.fillMaxSize().selectableGroup(),
+                        modifier = if (deletionMode) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().selectableGroup(),
                         state = listState,
                         contentPadding = PaddingValues(vertical = if (deletionMode) 0.dp else 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -477,7 +474,7 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                                 value = loadTypeface(document)
                                 unreadable = value == null
                             }
-                            val target = rememberDeletionTarget(item.entry.takeIf { deletionMode && !fontManager })
+                            val target = rememberDeletionTarget(item.entry.takeIf { deletionMode && !fontManager && !loadingFontFiles })
                             val onDelete: (() -> Unit)? = if (deletionMode) {
                                 { target?.let(::requestDeletion) }
                             } else null
@@ -493,6 +490,9 @@ class FontSelectDialog : BaseComposeDialogFragment() {
                                 onDelete = onDelete,
                             )
                         }
+                    }
+                    if (loadingFontFiles) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = Color(NgTheme.colors.primary))
                     }
                 }
             }
@@ -546,18 +546,21 @@ class FontSelectDialog : BaseComposeDialogFragment() {
         @DrawableRes iconRes: Int,
         description: String,
         enabled: Boolean = true,
+        active: Boolean = false,
         onClick: () -> Unit,
     ) {
         NgThemeSheetActionButton(
             onClick = onClick,
             contentDescription = description,
             enabled = enabled,
-            containerColor = ReadDrawerStyle.dockSurfaceColor(alpha = .53f),
+            touchSize = 40.dp,
+            containerColor = if (active) Color(NgTheme.colors.primary) else ReadDrawerStyle.dockSurfaceColor(alpha = .53f),
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = Color(NgTheme.colors.secondary).copy(alpha = if (enabled) 1f else .38f),
+                tint = Color(if (active) NgTheme.colors.onPrimary else NgTheme.colors.secondary)
+                    .copy(alpha = if (enabled) 1f else .38f),
                 modifier = Modifier.size(20.dp),
             )
         }

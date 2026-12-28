@@ -2991,6 +2991,7 @@
     <string name="body_font">正文字体</string>
     <string name="font_folder_empty">当前目录未找到字体\n可从上方选择字体目录</string>
     <string name="font_search_hint">搜索字体名称</string>
+    <string name="font_search_collapse">收起搜索</string>
     <string name="font_search_empty">没有匹配的字体</string>
     <string name="font_list_failed">字体读取失败，请重新选择目录</string>
     <string name="font_list_partial">部分字体加载失败，请检查目录权限</string>

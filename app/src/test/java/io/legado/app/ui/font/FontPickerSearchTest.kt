@@ -4,10 +4,12 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.provider.DocumentsContract
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,6 +42,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +55,8 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowContentResolver
 import splitties.init.appCtx
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -107,6 +113,9 @@ class FontPickerSearchTest {
                 ReadBookConfig.textFont = nested
                 dialog.showNow(host.supportFragmentManager, "reader-fonts")
                 awaitText("Alpha-0.ttf")
+                search.assertDoesNotExist()
+                compose.onNodeWithContentDescription(context.getString(R.string.search)).performClick()
+                search.assertIsFocused()
                 search.performTextReplacement(" aLpHa-319 ")
                 compose.onNodeWithText("Alpha-319.ttf").assertExists()
                 search.performTextReplacement("没有这个字")
@@ -122,6 +131,14 @@ class FontPickerSearchTest {
                 assertEquals(listOf("fonts", "folder"), provider.listed)
                 compose.onNodeWithContentDescription("字体管理").performClick()
                 compose.onNodeWithContentDescription("删除 中文示例.TTF").assertIsNotEnabled()
+                compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+                search.assertDoesNotExist()
+                compose.onNodeWithText("Alpha-0.ttf").assertExists()
+                compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+                compose.onNodeWithText(context.getString(R.string.font_mode_system)).performClick()
+                compose.onNodeWithText(context.getString(R.string.font_mode_custom)).performClick()
+                compose.onNodeWithText("Alpha-0.ttf").assertExists()
+                assertEquals(listOf("fonts", "folder"), provider.listed)
                 assertEquals(0, provider.deletes)
             } finally {
                 compose.runOnIdle { dialog.dismissNow() }
@@ -138,12 +155,14 @@ class FontPickerSearchTest {
                 ReadBookConfig.titleFont = ""
                 dialog.showNow(controller.get().supportFragmentManager, "title-fonts")
                 compose.onNodeWithText(context.getString(R.string.font_mode_custom)).performClick()
+                compose.onNodeWithContentDescription(context.getString(R.string.search)).performClick()
                 search.performTextReplacement("中文")
                 val selectable = hasText("中文示例.TTF") and isEnabled()
                 compose.waitUntil(10_000) { compose.onAllNodes(selectable).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNode(selectable).performClick()
                 assertEquals(nested, ReadBookConfig.titleFont)
-                compose.onNodeWithContentDescription(context.getString(R.string.clear)).performClick()
+                compose.onNodeWithContentDescription(context.getString(R.string.font_search_collapse)).performClick()
+                search.assertDoesNotExist()
                 provider.blocked = "folder"
                 FontLibraryStore.notifyChanged()
                 awaitText(context.getString(R.string.font_list_partial))
@@ -159,6 +178,75 @@ class FontPickerSearchTest {
             } finally {
                 compose.runOnIdle { dialog.dismissNow() }
                 ReadBookConfig.titleFont = previousFont
+            }
+        }
+    }
+
+    @Test fun choiceMadeWhileScanningStaysSelectedWhenAnotherTreeListsTheSameFontDirectly() {
+        val direct = DocumentsContract.buildTreeDocumentUri(authority, "direct")
+        preferences.edit().putString(NgInterfaceFontStore.DIRECTORY, tree.toString())
+            .putString(PreferKey.fontFolder, direct.toString()).commit()
+        provider.children["fonts"] = listOf(FontTreeRow("folder", "宋体", DocumentsContract.Document.MIME_TYPE_DIR))
+        provider.children["direct"] = provider.children.getValue("folder") + FontTreeRow("last", "Last.ttf")
+        val resume = CountDownLatch(1)
+        provider.beforeListing = { id ->
+            if (id == "folder") Thread.sleep(180)
+            if (id == "direct") check(resume.await(15, TimeUnit.SECONDS))
+        }
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            val previousFont = ReadBookConfig.titleFont
+            val dialog = FontSelectDialog.forReaderTitle()
+            try {
+                ReadBookConfig.titleFont = ""
+                dialog.showNow(controller.get().supportFragmentManager, "title-fonts")
+                compose.onNodeWithText(context.getString(R.string.font_mode_custom)).performClick()
+                val selectable = hasText("中文示例.TTF") and isEnabled()
+                compose.waitUntil(10_000) { compose.onAllNodes(selectable).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(selectable).performClick()
+                assertEquals(nested, ReadBookConfig.titleFont)
+                resume.countDown()
+                awaitText("Last.ttf")
+                compose.onNodeWithText("中文示例.TTF").assertIsSelected()
+                assertEquals(nested, ReadBookConfig.titleFont)
+            } finally {
+                resume.countDown()
+                compose.runOnIdle { dialog.dismissNow() }
+                ReadBookConfig.titleFont = previousFont
+            }
+        }
+    }
+
+    @Test fun drawerGrowsFromMeasuredParentToLimitAndShrinksWhenFiltered() {
+        Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
+            val dialog = FontSelectDialog.forReaderBody(parentHeightFraction = .55f)
+            val header = compose.onNodeWithContentDescription(context.getString(R.string.back))
+            fun headerTop() = header.getUnclippedBoundsInRoot().top
+            val rows = List(30) { FontTreeRow("row$it", "Sample-$it.ttf") }
+            provider.children["fonts"] = rows.take(1)
+            try {
+                dialog.showNow(controller.get().supportFragmentManager, "font-size")
+                compose.onNodeWithText(context.getString(R.string.font_mode_custom)).performClick()
+                awaitText("Sample-0.ttf")
+                val short = headerTop()
+                fun resize(count: Int) {
+                    provider.children["fonts"] = rows.take(count)
+                    val queries = provider.listed.size
+                    FontLibraryStore.notifyChanged()
+                    compose.waitUntil(10_000) { provider.listed.size > queries }
+                    awaitText("Sample-0.ttf")
+                }
+                resize(6)
+                val middle = headerTop()
+                resize(30)
+                val tall = headerTop()
+                assertTrue("short=$short middle=$middle tall=$tall", short > middle && middle > tall)
+                assertEquals(826f * (.84f - .55f), (short - tall).value, 2f)
+                compose.onNodeWithContentDescription(context.getString(R.string.search)).performClick()
+                search.performTextReplacement("Sample-29")
+                awaitText("Sample-29.ttf")
+                assertTrue(headerTop() >= short - 1.dp)
+            } finally {
+                compose.runOnIdle { dialog.dismissNow() }
             }
         }
     }

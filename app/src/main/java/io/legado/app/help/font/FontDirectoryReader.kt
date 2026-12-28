@@ -12,7 +12,13 @@ import kotlinx.coroutines.CancellationException
 import splitties.init.appCtx
 import java.io.File
 
-internal data class FontMetadata(val name: String, val size: Long, val modified: Long, val canDelete: Boolean)
+internal data class FontMetadata(
+    val name: String,
+    val size: Long,
+    val modified: Long,
+    val supportsDelete: Boolean,
+    val canonicalPath: String? = null,
+)
 
 /** The relative folder is for display only. Keep the original grant and opaque document ID for access. */
 internal class FontDirectoryReader(
@@ -46,7 +52,7 @@ internal class FontDirectoryReader(
                         } else {
                             check(file.isFile && file.canRead())
                             accept(Uri.parse(file.toURI().toString()),
-                                FontMetadata(file.name, file.length(), file.lastModified(), writable), path)
+                                FontMetadata(file.name, file.length(), file.lastModified(), writable, file.path), path)
                         }
                     }
                 }
@@ -79,7 +85,7 @@ internal class FontDirectoryReader(
                                 folders.add(id to subfolder(path, name.ifBlank { id }))
                             } else if (isFontName(name)) {
                                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                                accept(uri, it.fontMetadata(uri, name, direct = path.isEmpty()), path)
+                                accept(uri, it.fontMetadata(name, direct = path.isEmpty()), path)
                             }
                         }
                     }
@@ -116,13 +122,15 @@ internal fun Cursor.isCompleteDocumentQuery(): Boolean =
     !extras.getBoolean(DocumentsContract.EXTRA_LOADING) &&
         extras.getCharSequence(DocumentsContract.EXTRA_ERROR).isNullOrEmpty()
 
-internal fun Cursor.fontMetadata(uri: Uri, name: String, direct: Boolean): FontMetadata {
+internal fun Cursor.fontMetadata(name: String, direct: Boolean): FontMetadata {
     fun number(column: String) = getColumnIndex(column).takeIf { it >= 0 }?.let(::getLong) ?: 0L
-    val canDelete = direct && number(Document.COLUMN_FLAGS) and Document.FLAG_SUPPORTS_DELETE.toLong() != 0L &&
-        appCtx.checkUriPermission(uri, Process.myPid(), Process.myUid(),
-            Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
-    return FontMetadata(name, number(Document.COLUMN_SIZE), number(Document.COLUMN_LAST_MODIFIED), canDelete)
+    val supportsDelete = direct && number(Document.COLUMN_FLAGS) and Document.FLAG_SUPPORTS_DELETE.toLong() != 0L
+    return FontMetadata(name, number(Document.COLUMN_SIZE), number(Document.COLUMN_LAST_MODIFIED), supportsDelete)
 }
+
+internal fun Uri.hasFontWritePermission(): Boolean =
+    appCtx.checkUriPermission(this, Process.myPid(), Process.myUid(),
+        Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
 
 internal fun localFontFile(value: String): File {
     File(value).takeIf { it.isAbsolute }?.let { return it }

@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -34,21 +36,30 @@ internal inline fun <T> List<T>.filterFonts(query: String, name: (T) -> String):
 
 @Composable
 internal fun FontSearchBar(
-    query: String,
+    query: String?,
     onQueryChange: (String) -> Unit,
     partial: Boolean,
     containerColor: Color,
+    autoFocus: Boolean = false,
 ) {
-    val focusManager = LocalFocusManager.current
-    NgSearchBar(
-        query = query,
-        onQueryChange = onQueryChange,
-        hint = stringResource(R.string.font_search_hint),
-        colorMode = NgSearchBarColorMode.PANEL,
-        containerColor = containerColor,
-        allowLiquidGlass = false,
-        onSearch = { focusManager.clearFocus() },
-    )
+    if (query != null) {
+        val focusManager = LocalFocusManager.current
+        val requester = remember { FocusRequester() }
+        NgSearchBar(
+            query = query,
+            onQueryChange = onQueryChange,
+            modifier = Modifier.focusRequester(requester),
+            hint = stringResource(R.string.font_search_hint),
+            hideHintOnFocus = !autoFocus,
+            colorMode = NgSearchBarColorMode.PANEL,
+            containerColor = containerColor,
+            allowLiquidGlass = false,
+            onSearch = { focusManager.clearFocus() },
+        )
+        LaunchedEffect(autoFocus) {
+            if (autoFocus) requester.requestFocus()
+        }
+    }
     if (partial) {
         Text(
             stringResource(R.string.font_list_partial),
@@ -72,8 +83,8 @@ internal fun fontListMessage(loading: Boolean, failed: Boolean, hasFonts: Boolea
 /** Only visible delete controls need a pinned file. An unreadable target stays disabled. */
 @Composable
 internal fun rememberDeletionTarget(entry: FontFileEntry?): FontFileEntry? {
-    if (entry == null || !entry.canDelete) return null
-    if (entry.sha256 != null) return entry
+    if (entry == null || (!entry.canDelete && !entry.needsWriteCheck)) return null
+    if (entry.canDelete && entry.sha256 != null) return entry
     var target by remember(entry) { mutableStateOf<FontFileEntry?>(null) }
     LaunchedEffect(entry) {
         target = try {

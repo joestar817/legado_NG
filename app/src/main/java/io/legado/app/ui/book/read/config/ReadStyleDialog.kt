@@ -192,6 +192,7 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
         TIP_DIVIDER_COLOR("tipDividerColorDialog"), PADDING("paddingConfigDialog")
     }
     private var previewTitleNight = false
+    private var rootHeightFraction = 0f
     private var openPreviewAfterDismiss: PreviewDialog? = null
     private val configFileName = "readConfig.zip"
     private val selectExportDocument = registerForActivityResult(
@@ -363,8 +364,8 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
             }
             when (destination) {
                 PreviewDialog.FONT_WEIGHT -> showFontWeightSetting(host, reopenAdjust)
-                PreviewDialog.FONT -> showTarget(FontSelectDialog.forReaderBody())
-                PreviewDialog.TITLE_FONT -> showTarget(FontSelectDialog.forReaderTitle())
+                PreviewDialog.FONT -> showTarget(FontSelectDialog.forReaderBody(parentHeightFraction = rootHeightFraction))
+                PreviewDialog.TITLE_FONT -> showTarget(FontSelectDialog.forReaderTitle(parentHeightFraction = rootHeightFraction))
                 PreviewDialog.TITLE_COLOR -> showTarget(TipConfigDialog.forTitleColor(previewTitleNight))
                 PreviewDialog.INDENT -> showParagraphIndentSetting(host, reopenAdjust)
                 PreviewDialog.CHINESE_CONVERTER -> showChineseConverterSetting(host, reopenAdjust)
@@ -385,6 +386,7 @@ class ReadStyleDialog : NgBottomDrawerDialogFragment() {
     }
 
     private fun createActions() = ReadStyleActions(
+        onRootHeightChanged = { rootHeightFraction = it },
         onPageSelected = ::navigateTo,
         onCreatePreset = { showPresetNameDialog() },
         onSelectPreset = ::changeBgTextConfig,

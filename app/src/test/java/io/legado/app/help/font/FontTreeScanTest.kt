@@ -1,8 +1,11 @@
 package io.legado.app.help.font
 
+import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -19,6 +22,8 @@ import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.utils.defaultSharedPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -28,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowContentResolver
+import splitties.init.injectAsAppCtx
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -65,10 +71,92 @@ class FontTreeScanTest {
             val entries = snapshot.entries.filter { it.directoryUri == tree.toString() }
             assertEquals(count, entries.map { it.id }.toSet().size)
             assertTrue(entries.all { it.size == provider.source.length() && it.sha256 == null })
+            assertTrue(entries.all { it.needsWriteCheck && !it.canDelete })
             assertEquals(listOf("root"), provider.listed)
             assertEquals(0, provider.documentQueries)
             assertEquals(0, provider.opens)
         }
+    }
+
+    class PermissionApplication : Application() {
+        var writable: Uri? = null
+        val checked = mutableListOf<Uri>()
+
+        override fun onCreate() {
+            super.onCreate()
+            injectAsAppCtx()
+        }
+
+        override fun checkUriPermission(uri: Uri, pid: Int, uid: Int, modeFlags: Int): Int {
+            if (modeFlags != Intent.FLAG_GRANT_WRITE_URI_PERMISSION) {
+                return super.checkUriPermission(uri, pid, uid, modeFlags)
+            }
+            checked += uri
+            return if (uri == writable) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        }
+    }
+
+    @Test
+    @Config(application = PermissionApplication::class)
+    fun pickerDefersWriteChecksAndOnlyPinsAnAuthorizedTarget() = runBlocking {
+        val app = context as PermissionApplication
+        provider.children["root"] = List(320) { FontTreeRow("id:$it", "font-$it.ttf") }
+        val entry = FontDirectoryCatalog.scanForPicker().entries.first { it.name == "font-42.ttf" }
+        assertTrue(app.checked.isEmpty())
+        assertFalse(entry.canDelete)
+        assertThrows(IllegalStateException::class.java) { FontDirectoryCatalog.deletionTarget(entry) }
+        assertEquals(0, provider.opens)
+        val uri = Uri.parse(entry.uri)
+        assertEquals(listOf(uri), app.checked)
+        app.writable = uri
+        val pinned = FontDirectoryCatalog.deletionTarget(entry)
+        assertTrue(pinned.canDelete)
+        assertFalse(pinned.needsWriteCheck)
+        assertNotNull(pinned.sha256)
+        assertEquals(setOf(uri), app.checked.toSet())
+        assertEquals(1, provider.opens)
+        assertEquals(0, provider.deletes)
+    }
+
+    @Test fun slowPickerCanSearchFirstResultsBeforeLastDirectoryFinishes() = runBlocking {
+        val received = CountDownLatch(1)
+        provider.children["root"] = listOf(FontTreeRow("first", "Alpha.ttf"), folder("later", "子目录"))
+        provider.children["later"] = listOf(FontTreeRow("second", "Beta.ttf"))
+        provider.beforeListing = { id ->
+            if (id == "root") Thread.sleep(180)
+            if (id == "later") check(received.await(5, TimeUnit.SECONDS))
+        }
+        val snapshots = FontDirectoryCatalog.pickerSnapshots().onEach {
+            if (!it.complete) received.countDown()
+        }.toList()
+        assertFalse(snapshots.first().complete)
+        assertEquals(listOf("Alpha.ttf"), snapshots.first().entries.map { it.name })
+        assertTrue(snapshots.last().complete)
+        assertEquals(listOf("Alpha.ttf", "Beta.ttf"), snapshots.last().entries.map { it.name })
+        assertFalse(snapshots.last().entries.last().needsWriteCheck)
+        assertEquals(0, provider.documentQueries)
+        assertEquals(0, provider.opens)
+    }
+
+    @Test
+    @Config(application = PermissionApplication::class)
+    fun duplicateDirectDocumentsKeepTheWritableTreeRegardlessOfListingOrder() = runBlocking {
+        val app = context as PermissionApplication
+        val other = DocumentsContract.buildTreeDocumentUri(authority, "other")
+        val row = FontTreeRow("shared", "shared.ttf")
+        provider.children["root"] = listOf(row)
+        provider.children["other"] = listOf(row)
+        preferences.edit().putString(NgInterfaceFontStore.DIRECTORY, other.toString()).commit()
+        for (writableTree in listOf(tree, other)) {
+            val writable = DocumentsContract.buildDocumentUriUsingTree(writableTree, row.id)
+            app.writable = writable
+            val picked = FontDirectoryCatalog.scanForPicker().entries.single { it.name == row.name }
+            assertEquals(writable.toString(), picked.uri)
+            assertEquals(writableTree.toString(), picked.directoryUri)
+            assertNull(picked.sha256)
+        }
+        assertEquals(0, provider.opens)
+        assertEquals(0, provider.deletes)
     }
 
     @Test fun opaqueChildrenCanBeOpenedWithoutGrantingNestedDeletionOrFollowingCycles() {
