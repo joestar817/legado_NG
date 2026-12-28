@@ -2,8 +2,8 @@ package io.legado.app.help.update
 
 import androidx.annotation.Keep
 import com.google.gson.annotations.SerializedName
-import io.legado.app.exception.NoStackTraceException
 import java.time.Instant
+import java.time.format.DateTimeParseException
 
 data class AppReleaseInfo(
     val appVariant: AppVariant,
@@ -48,32 +48,30 @@ data class GithubRelease(
     @SerializedName("prerelease")
     val isPreRelease: Boolean,
     @SerializedName("tag_name")
-    val tagName: String,
+    val tagName: String?,
+    @SerializedName("draft")
+    val isDraft: Boolean = false,
 ) {
     fun gitReleaseToAppReleaseInfo(): List<AppReleaseInfo> {
-        assets ?: throw NoStackTraceException("获取新版本出错")
+        if (isDraft || tagName.isNullOrBlank() || assets == null) return emptyList()
+        if (isPreRelease && !tagName.startsWith("beta", ignoreCase = true)) return emptyList()
         val appVariant = if (isPreRelease) AppVariant.BETA_RELEASE else AppVariant.OFFICIAL
         val tagVersion = if (appVariant == AppVariant.OFFICIAL) {
             AppVersion.parse(tagName)
         } else {
             null
         }
-        val releases = assets
-            .filter { it.isValid }
-            .mapNotNull { asset ->
-                val assetVersion = AppVersion.fromAssetName(asset.name, appVariant)
-                    ?: return@mapNotNull null
-                if (tagVersion != null && tagVersion != assetVersion) return@mapNotNull null
-                asset.assetToAppReleaseInfo(
-                    appVariant = appVariant,
-                    version = tagVersion ?: assetVersion,
-                    note = body.orEmpty(),
-                )
-            }
-        if (releases.isEmpty()) {
-            throw NoStackTraceException("没有可用的更新安装包")
+        return assets.mapNotNull { asset ->
+            if (!asset.isValid) return@mapNotNull null
+            val assetVersion = AppVersion.fromAssetName(asset.name, appVariant)
+                ?: return@mapNotNull null
+            if (tagVersion != null && tagVersion != assetVersion) return@mapNotNull null
+            asset.assetToAppReleaseInfo(
+                appVariant = appVariant,
+                version = tagVersion ?: assetVersion,
+                note = body.orEmpty(),
+            )
         }
-        return releases
     }
 }
 
@@ -111,15 +109,20 @@ data class Asset(
             state == "uploaded" &&
             size > 0L &&
             sha256 != null &&
+            !name.isNullOrBlank() && !apkUrl.isNullOrBlank() &&
+            !createdAt.isNullOrBlank() && !url.isNullOrBlank() &&
             AppUpdateRelay.isAllowedReleaseDownloadUrl(apkUrl, name)
 
     internal fun assetToAppReleaseInfo(
         appVariant: AppVariant,
         version: AppVersion,
         note: String,
-    ): AppReleaseInfo {
-        val instant = Instant.parse(createdAt)
-        val timestamp: Long = instant.toEpochMilli()
+    ): AppReleaseInfo? {
+        val timestamp = try {
+            Instant.parse(createdAt).toEpochMilli()
+        } catch (_: DateTimeParseException) {
+            return null
+        }
         return AppReleaseInfo(
             appVariant = appVariant,
             createdAt = timestamp,

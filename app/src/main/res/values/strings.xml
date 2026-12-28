@@ -2778,11 +2778,10 @@
     <string name="daily_chapters">Daily Chapters</string>
     <string name="start_chapter">Start Chapter</string>
     <string name="end_chapter">End Chapter</string>
-    <string name="update_to_variant_title">检查更新查找版本</string>
-    <string name="update_to_variant_summary">切换正式版/测试版</string>
-    <string name="default_version">当前</string>
-    <string name="official_version">正式版</string>
-    <string name="beta_release_version">测试版</string>
+    <string name="update_to_variant_title">Update version</string>
+    <string name="default_version">Follow app</string>
+    <string name="official_version">Stable</string>
+    <string name="beta_release_version">Beta</string>
     <string name="read_aloud_worker_count">Concurrent audio preloading</string>
     <string name="skip_read_aloud_chapter_title">Skip chapter title</string>
     <string name="skip_read_aloud_chapter_title_summary">Do not read titles</string>

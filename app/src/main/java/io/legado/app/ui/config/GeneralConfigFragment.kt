@@ -51,7 +51,6 @@ class GeneralConfigFragment : BaseFragment(R.layout.fragment_general_config) {
                         onShowAddToShelfAlertChanged = {
                             setBooleanPreference(PreferKey.showAddToShelfAlert, it)
                         },
-                        onUpdateToVariantClick = ::showUpdateToVariantDialog,
                         onAutoUpdateVariantChanged = {
                             setBooleanPreference("autoUpdateVariant", it)
                         },
@@ -73,19 +72,6 @@ class GeneralConfigFragment : BaseFragment(R.layout.fragment_general_config) {
                             onSelected = { value ->
                                 activeDialog = null
                                 setLanguage(value)
-                            },
-                        )
-                        GeneralConfigDialog.UPDATE_VARIANT -> ConfigChoiceDialog(
-                            title = getString(R.string.update_to_variant_title),
-                            options = choiceOptions(
-                                R.array.default_app_variant,
-                                R.array.default_app_variant_value,
-                            ),
-                            selectedValue = screenState.updateToVariant,
-                            onDismissRequest = { activeDialog = null },
-                            onSelected = { value ->
-                                activeDialog = null
-                                setUpdateToVariant(value)
                             },
                         )
                         GeneralConfigDialog.VIDEO_SPEED -> ConfigNumberPickerDialog(
@@ -122,10 +108,6 @@ class GeneralConfigFragment : BaseFragment(R.layout.fragment_general_config) {
             language = getPrefString(PreferKey.language, "auto") ?: "auto",
             replaceEnableDefault = getPrefBoolean(PreferKey.replaceEnableDefault, true),
             showAddToShelfAlert = getPrefBoolean(PreferKey.showAddToShelfAlert, true),
-            updateToVariant = getPrefString(
-                PreferKey.updateToVariant,
-                "default_version",
-            ) ?: "default_version",
             autoUpdateVariant = getPrefBoolean("autoUpdateVariant", true),
             showMangaUi = getPrefBoolean(PreferKey.showMangaUi, true),
             processText = isProcessTextEnabled(),
@@ -145,16 +127,6 @@ class GeneralConfigFragment : BaseFragment(R.layout.fragment_general_config) {
 
     private fun showLanguageDialog() {
         activeDialog = GeneralConfigDialog.LANGUAGE
-    }
-
-    private fun showUpdateToVariantDialog() {
-        activeDialog = GeneralConfigDialog.UPDATE_VARIANT
-    }
-
-    private fun setUpdateToVariant(value: String) {
-        if (value == screenState.updateToVariant) return
-        putPrefString(PreferKey.updateToVariant, value)
-        screenState = screenState.copy(updateToVariant = value)
     }
 
     private fun setBooleanPreference(key: String, enabled: Boolean) {
@@ -222,7 +194,6 @@ class GeneralConfigFragment : BaseFragment(R.layout.fragment_general_config) {
 
     private enum class GeneralConfigDialog {
         LANGUAGE,
-        UPDATE_VARIANT,
         VIDEO_SPEED,
     }
 

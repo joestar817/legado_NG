@@ -493,6 +493,55 @@ fun NgFormSelectRow(
     )
 }
 
+/** 自带图标和行尾控件的设置行保留原布局，单选菜单使用通用柔雾材质。 */
+@Composable
+internal fun NgFormSelectRow(
+    selectedValue: String,
+    options: List<NgFormSelectOption>,
+    onValueChange: (String) -> Unit,
+    menuEndInset: Dp,
+    anchor: @Composable (selectedLabel: String, onClick: () -> Unit) -> Unit,
+) {
+    val menu = remember { NgPopupToggleState() }
+    var anchorWidth by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { anchorWidth = it.size.width }) {
+        val label = options.firstOrNull { it.value == selectedValue }?.label.orEmpty()
+        anchor(label, menu::onAnchorClick)
+        if (options.isEmpty() || !rememberNgMenuOpened(menu.expanded)) return@Box
+
+        val padding = 12.dp
+        val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp)
+        val width = ngFormSelectMenuWidth(
+            NgFormSelectMenuVariant.END_ANCHORED_CONTENT,
+            with(LocalDensity.current) { anchorWidth.toDp() },
+            options, style, padding,
+        )
+        NgPaneAwareDropdownMenu(
+            expanded = menu.expanded,
+            onDismissRequest = menu::onDismissRequest,
+            modifier = Modifier.width(width),
+            offset = DpOffset(-menuEndInset, 0.dp),
+            shape = RoundedCornerShape(NgTheme.shapes.largeDp.dp),
+            containerColor = ngDrawerContentCardColor(),
+            tonalElevation = 0.dp,
+            shadowElevation = NgTheme.effects.overlayElevationDp.dp,
+            properties = PopupProperties(focusable = true),
+            endAnchored = true,
+            frostedSource = ngActionMenuBackdrop(),
+        ) {
+            NgFormChoiceMenuItems(
+                options = options,
+                isSelected = { it == selectedValue },
+                optionPadding = padding,
+                optionStyle = style,
+            ) { value ->
+                menu.close()
+                onValueChange(value)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun NgFormMultiSelectRow(
     title: String,
@@ -543,6 +592,46 @@ private fun ngFormSelectMenuWidth(
 }
 
 @Composable
+private fun NgFormChoiceMenuItems(
+    options: List<NgFormSelectOption>,
+    isSelected: (String) -> Boolean,
+    optionPadding: Dp,
+    optionStyle: TextStyle?,
+    showCheck: Boolean = false,
+    onClick: (String) -> Unit,
+) {
+    val colors = NgTheme.colors
+    options.forEach { option ->
+        val selected = isSelected(option.value)
+        DropdownMenuItem(
+            enabled = option.enabled,
+            modifier = Modifier
+                .height(44.dp)
+                .semantics { this.selected = selected },
+            text = {
+                Text(
+                    text = option.label,
+                    color = Color(if (showCheck && selected) colors.primary else colors.onSurface)
+                        .copy(alpha = if (option.enabled) 1f else 0.45f),
+                    style = optionStyle ?: LocalTextStyle.current,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingIcon = if (showCheck && selected) {
+                {
+                    Icon(Icons.Rounded.Check, contentDescription = null,
+                        modifier = Modifier.size(20.dp), tint = Color(colors.primary))
+                }
+            } else null,
+            onClick = { onClick(option.value) },
+            contentPadding = PaddingValues(horizontal = optionPadding),
+        )
+    }
+}
+
+@Composable
 private fun NgFormChoiceRow(
     title: String,
     selectedLabel: String,
@@ -577,36 +666,15 @@ private fun NgFormChoiceRow(
     val menuColor = ngDrawerContentCardColor()
     val dismissMenu = { expanded = false }
     val menuItems: @Composable ColumnScope.() -> Unit = {
-        options.forEach { option ->
-            val selected = isSelected(option.value)
-            DropdownMenuItem(
-                enabled = option.enabled,
-                modifier = Modifier
-                    .height(44.dp)
-                    .semantics { this.selected = selected },
-                text = {
-                    Text(
-                        text = option.label,
-                        color = Color(if ((filter || multiple) && selected) colors.primary else colors.onSurface)
-                            .copy(alpha = if (option.enabled) 1f else 0.45f),
-                        style = if (contentWidth) optionStyle else LocalTextStyle.current,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                trailingIcon = if ((filter || multiple) && selected) {
-                    {
-                        Icon(Icons.Rounded.Check, contentDescription = null,
-                            modifier = Modifier.size(20.dp), tint = Color(colors.primary))
-                    }
-                } else null,
-                onClick = {
-                    if (!multiple) dismissMenu()
-                    onValueChange(option.value)
-                },
-                contentPadding = PaddingValues(horizontal = optionPadding),
-            )
+        NgFormChoiceMenuItems(
+            options = options,
+            isSelected = isSelected,
+            optionPadding = optionPadding,
+            optionStyle = if (contentWidth) optionStyle else null,
+            showCheck = filter || multiple,
+        ) { value ->
+            if (!multiple) dismissMenu()
+            onValueChange(value)
         }
     }
 

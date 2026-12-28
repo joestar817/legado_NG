@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,15 +38,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
+import io.legado.app.ui.design.components.compose.NgFormSelectOption
+import io.legado.app.ui.design.components.compose.NgFormSelectRow
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgLauncherIcon
 import io.legado.app.ui.design.components.compose.NgMaterialRole
 import io.legado.app.ui.design.theme.NgTheme
 
+private val AboutToolPadding = 14.dp
+
 @Composable
 internal fun AboutScreen(
     versionName: String,
+    updateToVariant: String,
+    onUpdateToVariantChanged: (String) -> Unit,
     onContributorsClick: () -> Unit,
     onCheckUpdateClick: () -> Unit,
     onCheckUpdateLongClick: (() -> Unit)? = null,
@@ -74,8 +81,7 @@ internal fun AboutScreen(
                 ),
                 AboutLinkAction(
                     labelRes = R.string.about_action_update,
-                    iconRes = R.drawable.ic_about_cloud_download,
-                    iconSize = 28.dp,
+                    iconRes = R.drawable.ic_about_update,
                     onClick = onCheckUpdateClick,
                     onLongClick = onCheckUpdateLongClick,
                 ),
@@ -89,6 +95,8 @@ internal fun AboutScreen(
         )
         Spacer(modifier = Modifier.height(16.dp))
         AboutToolList(
+            updateToVariant = updateToVariant,
+            onUpdateToVariantChanged = onUpdateToVariantChanged,
             tools = listOf(
                 AboutToolAction(
                     titleRes = R.string.crash_log,
@@ -238,7 +246,15 @@ private fun AboutLinkButton(
 }
 
 @Composable
-private fun AboutToolList(tools: List<AboutToolAction>) {
+private fun AboutToolList(
+    updateToVariant: String,
+    onUpdateToVariantChanged: (String) -> Unit,
+    tools: List<AboutToolAction>,
+) {
+    val updateVariants = stringArrayResource(R.array.default_app_variant)
+        .zip(stringArrayResource(R.array.default_app_variant_value)) { label, value ->
+            NgFormSelectOption(label, value)
+        }
     NgGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         role = NgMaterialRole.CONTENT,
@@ -246,14 +262,27 @@ private fun AboutToolList(tools: List<AboutToolAction>) {
         style = NgGlassDefaults.style().copy(shadowElevation = 0.dp),
         liquidCornerRadius = 18.dp,
     ) {
-        tools.forEachIndexed { index, tool ->
+        NgFormSelectRow(
+            selectedValue = updateToVariant,
+            options = updateVariants,
+            onValueChange = onUpdateToVariantChanged,
+            menuEndInset = AboutToolPadding,
+        ) { label, openMenu ->
+            AboutToolRow(
+                AboutToolAction(
+                    titleRes = R.string.update_to_variant_title,
+                    iconRes = R.drawable.ic_update,
+                    value = label,
+                    onClick = openMenu,
+                ),
+            )
+        }
+        tools.forEach { tool ->
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp, end = AboutToolPadding),
+                color = Color(NgTheme.colors.outlineVariant).copy(alpha = 0.24f),
+            )
             AboutToolRow(tool)
-            if (index != tools.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 52.dp, end = 14.dp),
-                    color = Color(NgTheme.colors.outlineVariant).copy(alpha = 0.24f),
-                )
-            }
         }
     }
 }
@@ -265,7 +294,7 @@ private fun AboutToolRow(tool: AboutToolAction) {
             .fillMaxWidth()
             .height(56.dp)
             .clickable(onClick = tool.onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = AboutToolPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -284,6 +313,17 @@ private fun AboutToolRow(tool: AboutToolAction) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        tool.value?.let { value ->
+            Text(
+                text = value,
+                modifier = Modifier.padding(end = 4.dp),
+                color = Color(NgTheme.colors.onSurfaceVariant),
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right_20),
             contentDescription = null,
@@ -304,5 +344,6 @@ private data class AboutLinkAction(
 private data class AboutToolAction(
     @param:StringRes val titleRes: Int,
     @param:DrawableRes val iconRes: Int,
+    val value: String? = null,
     val onClick: () -> Unit,
 )

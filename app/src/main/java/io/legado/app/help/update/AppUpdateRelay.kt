@@ -42,8 +42,8 @@ internal object AppUpdateRelay {
         val uri = url.toUriOrNull() ?: return false
         if (uri.scheme != "https" || uri.host != "api.github.com" || uri.port != -1) return false
         if (uri.rawQuery != null || uri.rawFragment != null || uri.userInfo != null) return false
-        return uri.path == "/repos/$RELEASE_OWNER/$RELEASE_REPOSITORY/releases/latest" ||
-            uri.path == "/repos/$RELEASE_OWNER/$RELEASE_REPOSITORY/releases/tags/beta"
+        return uri.rawPath == "/repos/$RELEASE_OWNER/$RELEASE_REPOSITORY/releases/latest" ||
+            uri.rawPath == "/repos/$RELEASE_OWNER/$RELEASE_REPOSITORY/releases"
     }
 
     private fun String.toUriOrNull(): URI? = runCatching { URI(this) }.getOrNull()
