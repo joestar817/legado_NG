@@ -122,15 +122,23 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         }
     }
 
-    fun initData(
+    internal fun initData(
         sourceUrl: String?,
         sourceName: String?,
         initialExploreUrl: String?,
-        initialExploreName: String?
+        initialExploreName: String?,
+        restored: ExploreVisit? = null,
     ) {
         if (initialized) return
         initialized = true
-        openSource(sourceUrl, sourceName.orEmpty(), initialExploreUrl, initialExploreName)
+        if (restored == null) {
+            openSource(sourceUrl, sourceName.orEmpty(), initialExploreUrl, initialExploreName)
+        } else {
+            // 进程重建时可能已经切过书源。按当前访问位置恢复，只有外部直达入口沿用指定 URL。
+            anchors[restored.sourceUrl] = restored.anchor
+            val direct = restored.anchor.takeIf { it.kindIndex < 0 }
+            openSource(restored.sourceUrl, restored.sourceName, direct?.kindUrl, direct?.kindTitle)
+        }
     }
 
     internal fun switchSource(target: BookSourcePart, anchor: ExploreBookAnchor?) {
@@ -178,6 +186,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                 _uiState.update {
                     it.copy(
                         source = source, sourceName = source.bookSourceName, infoMap = info,
+                        restoreAnchor = anchor,
                         kinds = kinds, selectedKind = selected, isKindsLoading = false, kindsError = error,
                     )
                 }
@@ -304,7 +313,6 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
         contentJob?.cancel()
         _uiState.update {
             it.copy(
-                restoreAnchor = if (placement == Placement.RESET) anchor else it.restoreAnchor,
                 isContentLoading = true,
                 isLoadingPrevious = placement == Placement.PREPEND,
                 contentError = null
@@ -365,6 +373,7 @@ class ExploreShowViewModel(application: Application) : BaseViewModel(application
                         it.copy(
                             books = merged,
                             bookPages = pages,
+                            restoreAnchor = if (placement == Placement.RESET) anchor else it.restoreAnchor,
                             isContentLoading = false,
                             isLoadingPrevious = false,
                             contentError = null,

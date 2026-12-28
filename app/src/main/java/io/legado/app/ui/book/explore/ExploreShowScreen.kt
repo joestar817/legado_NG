@@ -89,6 +89,19 @@ import io.legado.app.ui.design.theme.NgTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
+/** 同一份书单重建时优先恢复实际滚动位置。切源、跳页或仅重载一页时，按新书单内的书籍定位。 */
+@Composable
+internal fun rememberExploreGridState(state: ExploreShowUiState, layoutMode: ExploreShowLayoutMode): LazyGridState {
+    val anchor = state.restoreAnchor
+    return key(state.source?.bookSourceUrl, state.selectionRevision, anchor) {
+        val index = remember {
+            anchor?.bookUrl?.let { url -> state.books.indexOfFirst { it.bookUrl == url } } ?: -1
+        }
+        val offset = if (index >= 0 && anchor?.layout == layoutMode) anchor.offset else 0
+        rememberLazyGridState(index.coerceAtLeast(0), offset)
+    }
+}
+
 @Composable
 internal fun ExploreShowScreen(
     state: ExploreShowUiState,
@@ -105,7 +118,8 @@ internal fun ExploreShowScreen(
     onLoadNext: () -> Unit,
     onRetryContent: () -> Unit,
     onOpenBook: (SearchBook) -> Unit,
-    onShowError: (String) -> Unit
+    onShowError: (String) -> Unit,
+    gridState: LazyGridState = rememberExploreGridState(state, layoutMode),
 ) {
     val sourceUrl = state.source?.bookSourceUrl
     val sections = remember(state.kinds) { buildExploreKindSections(state.kinds) }
@@ -137,8 +151,7 @@ internal fun ExploreShowScreen(
         state.isKindsLoading -> stringResource(R.string.is_loading)
         else -> stringResource(R.string.explore_category_empty)
     }
-    val gridState = rememberLazyGridState()
-    val atStart by remember { derivedStateOf { !gridState.canScrollBackward } }
+    val atStart by remember(gridState) { derivedStateOf { !gridState.canScrollBackward } }
     LaunchedEffect(atStart, scroll) { if (atStart) scroll.show() }
     val coverBitmapCache = remember { SearchCoverBitmapCache() }
     val scope = rememberCoroutineScope()
@@ -200,11 +213,13 @@ internal fun ExploreShowScreen(
         gridState, state.books, state.hasMore, state.isContentLoading, state.isKindsLoading, state.contentError,
     ) {
         derivedStateOf {
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
-            state.books.isNotEmpty() &&
+            val layout = gridState.layoutInfo
+            val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+            // 首次布局和刚换书单时，空视口或上一帧的加载行不能触发下一页。
+            state.books.isNotEmpty() && layout.totalItemsCount == state.books.size &&
                     state.hasMore &&
                     !state.isContentLoading && !state.isKindsLoading && state.contentError == null &&
-                    lastVisible >= gridState.layoutInfo.totalItemsCount - 4
+                    lastVisible >= state.books.size - 4
         }
     }
 
@@ -216,14 +231,6 @@ internal fun ExploreShowScreen(
     }
     LaunchedEffect(shouldLoadNext, panelVisible) {
         if (!panelVisible && shouldLoadNext) onLoadNext()
-    }
-    LaunchedEffect(sourceUrl, state.selectionRevision) {
-        if (state.selectionRevision > 0) {
-            val anchor = state.restoreAnchor
-            val index = anchor?.bookUrl?.let { url -> state.books.indexOfFirst { it.bookUrl == url } } ?: -1
-            val offset = if (index >= 0 && anchor?.layout == layoutMode) anchor.offset else 0
-            gridState.scrollToItem(index.coerceAtLeast(0), offset)
-        }
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {

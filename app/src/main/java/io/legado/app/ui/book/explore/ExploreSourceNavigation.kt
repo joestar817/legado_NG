@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.explore
 
 import android.content.Context
+import android.os.Parcelable
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.parcelize.Parcelize
 import org.json.JSONArray
 
 private const val RECENT_SOURCE_LIMIT = 20
@@ -87,7 +89,15 @@ internal fun Context.recordExploreSource(url: String) {
     putPrefString(PreferKey.exploreRecentSourceUrls, JSONArray(ordered).toString())
 }
 
-/** 只在本次发现详情中保留轻量定位信息，不缓存整份书单或跨书源复用分页。 */
+/** 页面被系统回收时只保存当前书源和定位信息，不保存书单和封面。 */
+@Parcelize
+internal data class ExploreVisit(
+    val sourceUrl: String,
+    val sourceName: String,
+    val anchor: ExploreBookAnchor,
+) : Parcelable
+
+@Parcelize
 internal data class ExploreBookAnchor(
     val kindUrl: String,
     val page: Int,
@@ -96,7 +106,13 @@ internal data class ExploreBookAnchor(
     val layout: ExploreShowLayoutMode,
     val kindTitle: String? = null,
     val kindIndex: Int = -1,
-)
+) : Parcelable
+
+internal fun ExploreShowUiState.visit(index: Int, offset: Int, layout: ExploreShowLayoutMode): ExploreVisit? {
+    val url = source?.bookSourceUrl ?: return null
+    val anchor = bookAnchor(index, offset, layout) ?: return null
+    return ExploreVisit(url, sourceName, anchor)
+}
 
 internal fun ExploreShowUiState.bookAnchor(
     index: Int,

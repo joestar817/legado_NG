@@ -1,10 +1,13 @@
 package io.legado.app.ui.book.explore
 
 import android.content.Context
+import android.os.Parcel
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -13,12 +16,14 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -29,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
+import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
@@ -38,6 +44,7 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.parcelize.parcelableCreator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -71,6 +78,82 @@ class ExplorePageNavigationTest {
         composeRule.onNodeWithContentDescription(context.getString(R.string.prev_page)).assertIsEnabled()
         composeRule.onNodeWithContentDescription(context.getString(R.string.prev_page)).performClick()
         composeRule.onNodeWithText(context.getString(R.string.menu_page, 1)).assertIsDisplayed()
+    }
+
+    @Test
+    fun restoringTheScreenDoesNotReplayTheInitialJumpOrRequestAnotherPage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val restorer = StateRestorationTester(composeRule)
+        val categories = listOf(ExploreKind("Rank", "/rank"), ExploreKind("New", "/new"))
+        val books = List(72) { SearchBook(bookUrl = "book/$it", name = "Book $it") }
+        var requests = 0
+        show(
+            ExploreShowUiState(
+                kinds = categories, selectedKind = categories.first(), books = books,
+                bookPages = books.mapIndexed { i, book -> book.bookUrl to i / 18 + 1 }.toMap(),
+                lastLoadedPage = 4, isKindsLoading = false, selectionRevision = 1,
+            ),
+            restorer = restorer, onLoadNext = { requests++ },
+        )
+        val page = context.getString(R.string.menu_page, 3)
+        composeRule.onNodeWithTag("explore_books").performScrollToIndex(36)
+        composeRule.onNodeWithText(page).assertIsDisplayed()
+        val first = composeRule.onNodeWithText("Book 36").getUnclippedBoundsInRoot()
+        restorer.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText(page).assertIsDisplayed()
+        assertEquals(first, composeRule.onNodeWithText("Book 36").getUnclippedBoundsInRoot())
+        composeRule.runOnIdle { assertEquals(0, requests) }
+        composeRule.onNodeWithTag("explore_books").performScrollToIndex(71)
+        composeRule.runOnIdle { assertEquals(1, requests) }
+    }
+
+    @Test
+    fun savedVisitRestoresTheCurrentSourceCategoryAndOffsetWithinTheReloadedPage() {
+        val categories = listOf(ExploreKind("Weekly", "/rank"), ExploreKind("Monthly", "/rank"))
+        val books = List(72) { SearchBook(bookUrl = "book/$it", name = "Book $it") }
+        val original = ExploreShowUiState(
+            source = BookSource("current", "Current"), sourceName = "Current",
+            kinds = categories, selectedKind = categories.last(), books = books,
+            bookPages = books.mapIndexed { i, book -> book.bookUrl to i / 18 + 1 }.toMap(),
+            isKindsLoading = false, lastLoadedPage = 4, selectionRevision = 1,
+        )
+        val restorer = StateRestorationTester(composeRule)
+        var reloaded: ExploreShowUiState? = null
+        var requests = 0
+        show(
+            original, layoutMode = ExploreShowLayoutMode.LIST, restorer = restorer,
+            restoredState = { reloaded }, onLoadNext = { requests++ },
+        )
+        composeRule.onNodeWithTag("explore_books").performScrollToIndex(42)
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 21f) }
+        val first = composeRule.onNodeWithText("Book 42").getUnclippedBoundsInRoot()
+        val visit = requireNotNull(original.visit(42, 21, ExploreShowLayoutMode.LIST))
+        val parcel = Parcel.obtain()
+        val saved = try {
+            visit.writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            parcelableCreator<ExploreVisit>().createFromParcel(parcel)
+        } finally {
+            parcel.recycle()
+        }
+        assertEquals("current", saved.sourceUrl)
+        assertEquals("Current", saved.sourceName)
+        assertEquals(3, saved.anchor.page)
+        assertEquals(21, saved.anchor.offset)
+        assertEquals(categories.last(), categories.resolveExploreKind(null, null, saved.anchor))
+
+        val page = saved.anchor.page
+        // 新进程可能在首帧之前就拿到第 3 页，此时旧列表下标 42 已经无效。
+        reloaded = original.copy(
+            books = books.filter { original.bookPages[it.bookUrl] == page },
+            bookPages = original.bookPages.filterValues { it == page },
+            firstLoadedPage = page, lastLoadedPage = page, restoreAnchor = saved.anchor,
+        )
+        restorer.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Monthly").assertIsSelected()
+        val restored = composeRule.onNodeWithText("Book 42").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(first, restored)
+        composeRule.runOnIdle { assertEquals(0, requests) }
     }
 
     private fun header(name: String) = ExploreKind(title = name, style = FlexChildStyle(layout_flexBasisPercent = 1f))
@@ -369,6 +452,9 @@ class ExplorePageNavigationTest {
         layoutMode: ExploreShowLayoutMode = ExploreShowLayoutMode.GRID,
         onKind: (ExploreKind) -> Unit = {},
         onSource: (BookSourcePart) -> Unit = {},
+        restorer: StateRestorationTester? = null,
+        restoredState: () -> ExploreShowUiState? = { null },
+        onLoadNext: () -> Unit = {},
     ) {
         val snapshot = NgThemeResolver.resolve(NgLegacyThemeInput(
             primaryColor = 0xFFFFF1E8.toInt(), accentColor = 0xFF008577.toInt(),
@@ -376,8 +462,8 @@ class ExplorePageNavigationTest {
             errorColor = 0xFFB3261E.toInt(), isDark = false, isEInk = false,
         ))
         val sources = flowOf(options)
-        composeRule.setContent {
-            var displayed by remember { mutableStateOf(state) }
+        val content: @Composable () -> Unit = {
+            var displayed by remember { mutableStateOf(restoredState() ?: state) }
             NgAppTheme(snapshot = snapshot, updateSystemBars = false) {
                 ExploreShowScreen(
                     state = displayed, layoutMode = layoutMode,
@@ -388,9 +474,10 @@ class ExplorePageNavigationTest {
                     },
                     sourceOptions = sources, onSwitchSource = { source, _ -> onSource(source) },
                     onLayoutModeChange = {}, onSelectPage = {}, onJumpToPage = {},
-                    onLoadNext = {}, onRetryContent = {}, onOpenBook = {}, onShowError = {},
+                    onLoadNext = onLoadNext, onRetryContent = {}, onOpenBook = {}, onShowError = {},
                 )
             }
         }
+        if (restorer == null) composeRule.setContent(content) else restorer.setContent(content)
     }
 }

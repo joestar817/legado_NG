@@ -3,6 +3,7 @@ package io.legado.app.ui.book.explore
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.os.BundleCompat
+import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import androidx.viewbinding.ViewBinding
 import io.legado.app.R
@@ -45,7 +48,10 @@ class ExploreShowActivity :
             sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL),
             sourceName = intent.getStringExtra(EXTRA_SOURCE_NAME),
             initialExploreUrl = intent.getStringExtra(EXTRA_EXPLORE_URL),
-            initialExploreName = intent.getStringExtra(EXTRA_EXPLORE_NAME)
+            initialExploreName = intent.getStringExtra(EXTRA_EXPLORE_NAME),
+            restored = savedStateRegistry.consumeRestoredStateForKey(STATE_VISIT)?.let {
+                BundleCompat.getParcelable(it, STATE_VISIT, ExploreVisit::class.java)
+            },
         )
         binding.composeView.setViewCompositionStrategy(
             ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
@@ -53,9 +59,20 @@ class ExploreShowActivity :
         binding.composeView.setContent {
             NgAppTheme {
                 val state by viewModel.uiState.collectAsState()
+                val gridState = rememberExploreGridState(state, layoutMode)
+                DisposableEffect(gridState) {
+                    savedStateRegistry.registerSavedStateProvider(STATE_VISIT) {
+                        val visit = viewModel.uiState.value.visit(
+                            gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset, layoutMode,
+                        )
+                        bundleOf(STATE_VISIT to visit)
+                    }
+                    onDispose { savedStateRegistry.unregisterSavedStateProvider(STATE_VISIT) }
+                }
                 var pagePickerPage by rememberSaveable { mutableStateOf<Int?>(null) }
                 ExploreShowScreen(
                     state = state,
+                    gridState = gridState,
                     layoutMode = layoutMode,
                     onBack = ::finish,
                     onRefresh = viewModel::refresh,
@@ -115,6 +132,7 @@ class ExploreShowActivity :
     }
 
     companion object {
+        private const val STATE_VISIT = "exploreVisit"
         const val EXTRA_SOURCE_URL = "sourceUrl"
         const val EXTRA_SOURCE_NAME = "sourceName"
         const val EXTRA_EXPLORE_URL = "exploreUrl"
