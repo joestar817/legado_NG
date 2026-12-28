@@ -3211,6 +3211,10 @@
     <string name="bookshelf_swipe_groups">优先切换分组</string>
     <string name="bookshelf_swipe_groups_summary">滑到末组后切换主页面</string>
     <string name="bookshelf_reminders">书架提醒</string>
+    <string name="explore_switch_source">切换书源</string>
+    <string name="explore_recent_sources">最近浏览</string>
+    <string name="explore_all_categories">全部分类</string>
+    <string name="explore_source_missing">书源不存在</string>
     <string name="explore_show_categories">展开分类</string>
     <string name="explore_hide_categories">收起分类</string>
     <string name="explore_jump_page">跳页</string>

@@ -61,6 +61,8 @@ class ExploreShowActivity :
                     onRefresh = viewModel::refresh,
                     onRefreshKinds = viewModel::reloadKinds,
                     onSelectKind = viewModel::selectKind,
+                    sourceOptions = viewModel.sourceOptions,
+                    onSwitchSource = viewModel::switchSource,
                     onLayoutModeChange = ::updateLayoutMode,
                     onSelectPage = { pagePickerPage = it },
                     onJumpToPage = viewModel::navigateToPage,

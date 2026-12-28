@@ -40,20 +40,18 @@ internal data class ExploreKindSections(
         get() = mode != ExploreKindSectionMode.INLINE
 }
 
-internal fun ExploreKindSections.sectionIndexFor(kind: ExploreKind?): Int {
-    return sections.indexOfFirst { section -> kind in section.items }
-        .takeIf { it >= 0 }
-        ?: 0
+// ExploreKind 的相等性不包含显示名，书源也可能在多个频道重复提供相同分类。
+// 优先定位当前这一次出现，只有“全部”等展示副本才需要按值回查。
+internal fun List<ExploreKind>.indexOfExploreKind(kind: ExploreKind?): Int {
+    if (kind == null) return -1
+    return indexOfFirst { it === kind }.takeIf { it >= 0 } ?: indexOf(kind)
 }
 
-internal fun ExploreKindSections.kindForSectionSelection(
-    sectionIndex: Int,
-    currentKind: ExploreKind?
-): ExploreKind? {
-    val sectionItems = sections.getOrNull(sectionIndex)?.items.orEmpty()
-    return currentKind?.takeIf { current ->
-        current.isOpenableExploreCategory() && current in sectionItems
-    } ?: sectionItems.firstOrNull(ExploreKind::isOpenableExploreCategory)
+internal fun ExploreKindSections.sectionIndexFor(kind: ExploreKind?): Int {
+    if (kind == null || !useTopLevelGroups) return 0
+    return sections.indexOfFirst { section -> section.items.any { it === kind } }
+        .takeIf { it >= 0 }
+        ?: sections.indexOfFirst { kind in it.items }.coerceAtLeast(0)
 }
 
 internal fun ExploreKind.isExploreSectionHeader(): Boolean {

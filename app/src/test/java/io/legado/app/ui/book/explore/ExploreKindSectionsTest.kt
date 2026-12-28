@@ -67,7 +67,7 @@ class ExploreKindSectionsTest {
     }
 
     @Test
-    fun `selecting another group chooses its first openable category`() {
+    fun `active channel follows the committed category`() {
         val ungroupedKind = category("全本小说")
         val maleKind = category("修真")
         val result = buildExploreKindSections(
@@ -83,8 +83,6 @@ class ExploreKindSectionsTest {
             )
         )
 
-        assertEquals(maleKind, result.kindForSectionSelection(1, ungroupedKind))
-        assertEquals(maleKind, result.kindForSectionSelection(1, maleKind))
         assertEquals(0, result.sectionIndexFor(ungroupedKind))
         assertEquals(1, result.sectionIndexFor(maleKind))
     }

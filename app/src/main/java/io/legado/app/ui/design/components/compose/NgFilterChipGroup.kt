@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,10 +46,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.legado.app.R
 import io.legado.app.ui.design.components.NgFilterChipGroupVariant
 import io.legado.app.ui.design.theme.NgTheme
 
@@ -208,7 +209,7 @@ private fun NgTwoRowFilterChipRail(
         modifier = modifier
             .fillMaxWidth()
             .height(TWO_ROW_RAIL_HEIGHT)
-            .trailingFadingEdge(listState.canScrollForward),
+            .ngChipTrailingFade(listState.canScrollForward),
         state = listState,
         contentPadding = PaddingValues(end = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
@@ -236,16 +237,25 @@ private fun NgTwoRowFilterChipRail(
     }
 }
 
+internal enum class NgFilterChipVariant {
+    FILTER,
+    SINGLE_CHOICE,
+    SINGLE_CHOICE_GRID,
+}
+
 @Composable
-private fun NgFilterChip(
+internal fun NgFilterChip(
     item: NgFilterChipItem,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalPadding: androidx.compose.ui.unit.Dp = 11.dp,
+    variant: NgFilterChipVariant = NgFilterChipVariant.FILTER,
 ) {
+    val singleChoice = variant != NgFilterChipVariant.FILTER
+    val grid = variant == NgFilterChipVariant.SINGLE_CHOICE_GRID
     val colors = NgTheme.colors
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(if (grid) 18.dp else 16.dp)
     val containerColor = if (selected) {
         Color(colors.selectedContainer)
     } else {
@@ -258,13 +268,16 @@ private fun NgFilterChip(
     }
     Row(
         modifier = modifier
-            .height(CHIP_HEIGHT)
-            .widthIn(max = 176.dp)
+            .then(
+                if (singleChoice) Modifier.heightIn(min = if (grid) 36.dp else CHIP_HEIGHT)
+                else Modifier.height(CHIP_HEIGHT)
+            )
+            .then(if (singleChoice) Modifier else Modifier.widthIn(max = 176.dp))
             .clip(shape)
             .background(containerColor)
             .selectable(
                 selected = selected,
-                role = Role.Checkbox,
+                role = if (singleChoice) Role.RadioButton else Role.Checkbox,
                 onClick = onClick,
             )
             .padding(horizontal = horizontalPadding),
@@ -285,15 +298,16 @@ private fun NgFilterChip(
         Text(
             text = item.label,
             color = contentColor,
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-            maxLines = 1,
+            fontSize = if (grid) 14.sp else 13.sp,
+            lineHeight = if (grid) 18.sp else 16.sp,
+            textAlign = if (grid) TextAlign.Center else TextAlign.Unspecified,
+            maxLines = if (grid) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-private fun Modifier.trailingFadingEdge(enabled: Boolean): Modifier {
+internal fun Modifier.ngChipTrailingFade(enabled: Boolean): Modifier {
     if (!enabled) return this
     return graphicsLayer {
         compositingStrategy = CompositingStrategy.Offscreen

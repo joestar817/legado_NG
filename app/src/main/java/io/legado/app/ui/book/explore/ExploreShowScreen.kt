@@ -1,13 +1,15 @@
 package io.legado.app.ui.book.explore
 
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,21 +17,23 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,63 +44,50 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.data.entities.BookSource
+import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
-import io.legado.app.data.entities.rule.ExploreKind.Type
 import io.legado.app.ui.book.search.SearchBookCover
 import io.legado.app.ui.book.search.SearchCoverBitmapCache
 import io.legado.app.ui.book.search.SearchResultCard
-import io.legado.app.ui.design.components.compose.NgActionMenuMaterial
 import io.legado.app.ui.design.components.compose.NgContentTypography
-import io.legado.app.ui.design.components.compose.NgExpandableActionMenu
-import io.legado.app.ui.design.components.compose.rememberNgExpandableActionMenuContentWidth
-import io.legado.app.ui.design.components.compose.NgExpandableActionMenuItem
-import io.legado.app.ui.design.components.compose.NgMenuSelectionStyle
-import io.legado.app.ui.design.components.compose.NgPopupToggleState
+import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgGlassDefaults
 import io.legado.app.ui.design.components.compose.NgGlassSurface
 import io.legado.app.ui.design.components.compose.NgMaterialRole
-import io.legado.app.ui.design.components.compose.NgFloatingToolbarBackButton
 import io.legado.app.ui.design.components.compose.NgPullRefreshBox
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.main.explore.rememberExploreSourceJsExtensions
-import io.legado.app.ui.main.explore.exploreDropdownMenuBounds
-import io.legado.app.ui.main.explore.ExploreInfoStore
-import io.legado.app.ui.main.explore.ExploreKindItem
-import io.legado.app.ui.main.explore.rememberExploreKindLabel
-import io.legado.app.ui.main.explore.sourceTileColor
-import io.legado.app.ui.main.explore.sourceTileContentColor
-import io.legado.app.utils.InfoMap
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-
-private val ExploreCategoryTileHeight = 62.dp
-private val ExploreCategoryRowSpacing = 6.dp
 
 @Composable
 internal fun ExploreShowScreen(
@@ -106,6 +97,8 @@ internal fun ExploreShowScreen(
     onRefresh: () -> Unit,
     onRefreshKinds: () -> Unit,
     onSelectKind: (ExploreKind) -> Unit,
+    sourceOptions: Flow<ExploreSourceOptions>,
+    onSwitchSource: (BookSourcePart, ExploreBookAnchor?) -> Unit,
     onLayoutModeChange: (ExploreShowLayoutMode) -> Unit,
     onSelectPage: (Int) -> Unit,
     onJumpToPage: (Int) -> Unit,
@@ -114,19 +107,39 @@ internal fun ExploreShowScreen(
     onOpenBook: (SearchBook) -> Unit,
     onShowError: (String) -> Unit
 ) {
-    val kindSections = remember(state.kinds) { buildExploreKindSections(state.kinds) }
-    val activeSectionIndex = kindSections.sectionIndexFor(state.selectedKind)
-    val visibleSections =
-        if (kindSections.useTopLevelGroups) {
-            kindSections.sections.getOrNull(activeSectionIndex)?.let(::listOf).orEmpty()
-        } else {
-            kindSections.sections
-        }
-    val sectionRows = visibleSections.map { section ->
-        section to calculateExploreDetailKindRows(section.items)
+    val sourceUrl = state.source?.bookSourceUrl
+    val sections = remember(state.kinds) { buildExploreKindSections(state.kinds) }
+    val labels = sections.channelLabels()
+    val activeIndex = remember(sections, state.selectedKind, state.selectionRevision) {
+        sections.sectionIndexFor(state.selectedKind)
     }
-    val controlRows = calculateExploreDetailKindRows(kindSections.controls)
+    val categories = sections.sections.getOrNull(activeIndex)?.items.orEmpty()
+    val canExpand = sections.useTopLevelGroups || categories.size > 1 ||
+        sections.controls.isNotEmpty() || state.kindsError != null
+    val showQuick = categories.isNotEmpty()
+    val selectedIndex = remember(categories, state.selectedKind, state.selectionRevision) {
+        categories.indexOfExploreKind(state.selectedKind)
+    }
+    // 横栏高亮跟随滑动中的当前页，书单仍只在停稳后提交新分类。
+    val categoryPager = if (categories.size > 1 && selectedIndex >= 0) {
+        key(sourceUrl, activeIndex, categories) {
+            rememberPagerState(initialPage = selectedIndex) { categories.size }
+        }
+    } else null
+    val threshold = with(LocalDensity.current) { 8.dp.toPx() }
+    val scroll = remember(sourceUrl, state.selectedKind, threshold) { ExploreCategoryScroll(threshold) }
+    // 频道和分类分行展示。即使频道只有一个分类，也保留独立的标签。
+    val header = when {
+        sections.useTopLevelGroups -> labels[activeIndex]
+        state.selectedKind != null && (!scroll.expanded || !showQuick) ->
+            exploreCategoryLabel(state.selectedKind, state)
+        showQuick || canExpand -> stringResource(R.string.explore_all_categories)
+        state.isKindsLoading -> stringResource(R.string.is_loading)
+        else -> stringResource(R.string.explore_category_empty)
+    }
     val gridState = rememberLazyGridState()
+    val atStart by remember { derivedStateOf { !gridState.canScrollBackward } }
+    LaunchedEffect(atStart, scroll) { if (atStart) scroll.show() }
     val coverBitmapCache = remember { SearchCoverBitmapCache() }
     val scope = rememberCoroutineScope()
     val currentPage by remember(gridState, state.bookPages, state.firstLoadedPage) {
@@ -163,64 +176,85 @@ internal fun ExploreShowScreen(
         }
     }
     val columns = if (layoutMode == ExploreShowLayoutMode.LIST) 1 else 3
-    var categoriesExpanded by rememberSaveable(state.source?.bookSourceUrl) { mutableStateOf(false) }
-    var categoryAnchorX by remember { mutableStateOf<Float?>(null) }
-    var categoryPanelLeft by remember { mutableStateOf(0f) }
-    val categoryCorner = NgTheme.shapes.mediumDp.dp
-    val categoryShape = remember(categoryAnchorX, categoryPanelLeft, categoryCorner) {
-        ExploreCategoryBubbleShape(categoryCorner, categoryAnchorX?.minus(categoryPanelLeft))
+    val sourceSelection = remember { ExploreSourcePanelState() }
+    var panel by rememberSaveable { mutableStateOf(ExplorePanel.CATEGORIES) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var sourceAnchor by remember { mutableStateOf<Float?>(null) }
+    var channelAnchor by remember { mutableStateOf<Float?>(null) }
+    val visibility = remember { MutableTransitionState(false) }
+    visibility.targetState = expanded
+    val panelVisible = visibility.currentState || visibility.targetState || !visibility.isIdle
+    val focus = LocalFocusManager.current
+    val dismiss = {
+        focus.clearFocus()
+        expanded = false
     }
-    val categoryVisibility = remember { MutableTransitionState(false) }
-    categoryVisibility.targetState = categoriesExpanded
-    val categoryPanelVisible = categoryVisibility.currentState || categoryVisibility.targetState
-    BackHandler(enabled = categoriesExpanded) { categoriesExpanded = false }
+    BackHandler(enabled = expanded, onBack = dismiss)
     val selectKind: (ExploreKind) -> Unit = { kind ->
-        onSelectKind(kind)
-        categoriesExpanded = false
+        if (!state.isKindsLoading) {
+            dismiss()
+            if (kind !== categories.getOrNull(selectedIndex)) onSelectKind(kind)
+        }
     }
-    val shouldLoadNext by remember(gridState, state.books, state.hasMore, state.isContentLoading, state.contentError) {
+    val shouldLoadNext by remember(
+        gridState, state.books, state.hasMore, state.isContentLoading, state.isKindsLoading, state.contentError,
+    ) {
         derivedStateOf {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             state.books.isNotEmpty() &&
                     state.hasMore &&
-                    !state.isContentLoading && state.contentError == null &&
+                    !state.isContentLoading && !state.isKindsLoading && state.contentError == null &&
                     lastVisible >= gridState.layoutInfo.totalItemsCount - 4
         }
     }
 
-    LaunchedEffect(state.kindsError) {
-        if (state.kindsError != null) categoriesExpanded = true
+    LaunchedEffect(state.kindsError, sourceUrl) {
+        if (state.kindsError != null || (categories.isEmpty() && sections.controls.isNotEmpty())) {
+            panel = ExplorePanel.CATEGORIES
+            expanded = true
+        }
     }
-    LaunchedEffect(shouldLoadNext) {
-        if (shouldLoadNext) onLoadNext()
+    LaunchedEffect(shouldLoadNext, panelVisible) {
+        if (!panelVisible && shouldLoadNext) onLoadNext()
     }
-    LaunchedEffect(state.selectionRevision) {
+    LaunchedEffect(sourceUrl, state.selectionRevision) {
         if (state.selectionRevision > 0) {
-            gridState.scrollToItem(0)
+            val anchor = state.restoreAnchor
+            val index = anchor?.bookUrl?.let { url -> state.books.indexOfFirst { it.bookUrl == url } } ?: -1
+            val offset = if (index >= 0 && anchor?.layout == layoutMode) anchor.offset else 0
+            gridState.scrollToItem(index.coerceAtLeast(0), offset)
         }
     }
 
-    NgPullRefreshBox(
-        isRefreshing = state.isRefreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        enabled = !state.isKindsLoading,
-        showIndicator = false
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            ExploreShowTopBar(
-                sourceName = state.sourceName,
-                isLoading = state.isKindsLoading && !state.isRefreshing,
-                onBack = onBack,
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        ExploreShowTopBar(
+            sourceName = state.sourceName,
+            isLoading = state.isKindsLoading && !state.isRefreshing,
+            onBack = if (expanded) dismiss else onBack,
+            onRefresh = {
+                dismiss()
+                onRefresh()
+            },
+            sourcesExpanded = expanded && panel == ExplorePanel.SOURCES,
+            onToggleSources = {
+                if (expanded && panel == ExplorePanel.SOURCES) {
+                    dismiss()
+                } else {
+                    focus.clearFocus()
+                    panel = ExplorePanel.SOURCES
+                    expanded = true
+                }
+            },
+            onSourceAnchorPosition = { sourceAnchor = it },
+        )
+        Box(modifier = Modifier.weight(1f)) {
+            NgPullRefreshBox(
+                isRefreshing = state.isRefreshing,
                 onRefresh = onRefresh,
-                categoriesExpanded = categoriesExpanded,
-                onToggleCategories = { categoriesExpanded = !categoriesExpanded },
-                onCategoryAnchorPosition = { categoryAnchorX = it }
-            )
-
-            Box(modifier = Modifier.weight(1f)) {
+                modifier = Modifier.fillMaxSize(),
+                enabled = !state.isKindsLoading && !panelVisible,
+                showIndicator = false,
+            ) {
                 NgGlassSurface(
                     modifier = Modifier.fillMaxSize()
                         .navigationBarsPadding()
@@ -230,14 +264,18 @@ internal fun ExploreShowScreen(
                     shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp),
                     style = NgGlassDefaults.contentCardStyle()
                 ) {
-                    // Keep the header's space while the category overlay is visible.
-                    if (categoryPanelVisible) {
-                        Spacer(Modifier.fillMaxWidth().height(44.5.dp))
+                    if (panelVisible && panel == ExplorePanel.SOURCES) {
+                        Spacer(Modifier.fillMaxWidth().height(ExploreToolbarHeight))
                     } else {
                         ExploreContentToolbar(
-                            selectedKindLabel = state.selectedKind?.title
-                                ?.let(::sanitizeExploreDetailLabel)
-                                .orEmpty(),
+                            label = header,
+                            canExpand = canExpand,
+                            expanded = expanded && panel == ExplorePanel.CATEGORIES,
+                            onToggle = {
+                                panel = ExplorePanel.CATEGORIES
+                                expanded = !expanded
+                            },
+                            onAnchorPosition = { channelAnchor = it },
                             page = currentPage,
                             layoutMode = layoutMode,
                             onSelectPage = { onSelectPage(currentPage) },
@@ -248,254 +286,179 @@ internal fun ExploreShowScreen(
                                 (state.hasMore || currentPage < lastBookPage),
                             onPrevious = { navigate(currentPage - 1) },
                             onNext = { navigate(currentPage + 1) },
-                            onLayoutModeChange = onLayoutModeChange
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                            thickness = 0.5.dp,
-                            color = colorResource(R.color.secondaryText).copy(alpha = 0.12f)
+                            onLayoutModeChange = onLayoutModeChange,
                         )
                     }
+                    // 保持横栏占位，避免展开、关闭面板时书单发生位移。
+                    if (showQuick) {
+                        AnimatedVisibility(
+                            visible = scroll.expanded,
+                            enter = expandVertically(tween(160), expandFrom = Alignment.Top) + fadeIn(tween(130)),
+                            exit = shrinkVertically(tween(160), shrinkTowards = Alignment.Top) + fadeOut(tween(100)),
+                            modifier = if (panelVisible) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier,
+                        ) {
+                            ExploreQuickCategories(
+                                items = categories,
+                                state = state,
+                                selected = categoryPager?.currentPage ?: selectedIndex,
+                                onSelect = selectKind,
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        thickness = 0.5.dp,
+                        color = colorResource(R.color.secondaryText).copy(alpha = 0.12f)
+                    )
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        state = gridState,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(
-                            start = 8.dp,
-                            top = 8.dp,
-                            end = 8.dp,
-                            bottom = 24.dp
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(
-                            if (layoutMode == ExploreShowLayoutMode.LIST) 0.dp else 16.dp
-                        )
+                    ExploreCategoryPager(
+                        items = categories,
+                        state = state,
+                        pager = categoryPager,
+                        selected = selectedIndex,
+                        enabled = !panelVisible && !state.isKindsLoading && !state.isRefreshing,
+                        onSelect = selectKind,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
-                        if (layoutMode == ExploreShowLayoutMode.LIST) {
-                            items(
-                                items = state.books,
-                                key = { "list_${it.bookUrl}" },
-                                span = { GridItemSpan(maxLineSpan) }
-                            ) { book ->
-                                Column {
-                                    SearchResultCard(
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize().nestedScroll(scroll).testTag("explore_books"),
+                            contentPadding = PaddingValues(
+                                start = 8.dp,
+                                top = 8.dp,
+                                end = 8.dp,
+                                bottom = 24.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(
+                                if (layoutMode == ExploreShowLayoutMode.LIST) 0.dp else 16.dp
+                            )
+                        ) {
+                            if (layoutMode == ExploreShowLayoutMode.LIST) {
+                                items(
+                                    items = state.books,
+                                    key = { "list_${it.bookUrl}" },
+                                    span = { GridItemSpan(maxLineSpan) }
+                                ) { book ->
+                                    Column {
+                                        SearchResultCard(
+                                            book = book,
+                                            inBookshelf = state.isBookInShelf(book),
+                                            originCount = 0,
+                                            onClick = { onOpenBook(book) },
+                                            onLongClick = { onOpenBook(book) },
+                                            outerHorizontalPadding = 0.dp,
+                                            outerVerticalPadding = 0.dp,
+                                            cardCornerRadius = 0.dp,
+                                            cardContentPadding = 8.dp,
+                                            cardBackgroundColorRes = android.R.color.transparent,
+                                            cardBorderWidth = 0.dp,
+                                            coverBitmapCache = coverBitmapCache,
+                                        )
+                                        if (book.bookUrl != state.books.lastOrNull()?.bookUrl) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 8.dp),
+                                                thickness = 0.5.dp,
+                                                color = colorResource(R.color.secondaryText).copy(alpha = 0.12f)
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                items(
+                                    items = state.books,
+                                    key = { "grid_${it.bookUrl}" }
+                                ) { book ->
+                                    ExploreBookGridCard(
                                         book = book,
                                         inBookshelf = state.isBookInShelf(book),
-                                        originCount = 0,
-                                        onClick = { onOpenBook(book) },
-                                        onLongClick = { onOpenBook(book) },
-                                        outerHorizontalPadding = 0.dp,
-                                        outerVerticalPadding = 0.dp,
-                                        cardCornerRadius = 0.dp,
-                                        cardContentPadding = 8.dp,
-                                        cardBackgroundColorRes = android.R.color.transparent,
-                                        cardBorderWidth = 0.dp,
                                         coverBitmapCache = coverBitmapCache,
+                                        onClick = { onOpenBook(book) }
                                     )
-                                    if (book.bookUrl != state.books.lastOrNull()?.bookUrl) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 8.dp),
-                                            thickness = 0.5.dp,
-                                            color = colorResource(R.color.secondaryText).copy(alpha = 0.12f)
+                                }
+                            }
+
+                            when {
+                                state.isContentLoading && !state.isLoadingPrevious -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        ExploreStatusRow(text = stringResource(R.string.is_loading), loading = true)
+                                    }
+                                }
+
+                                state.contentError != null -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        ExploreContentErrorRow(
+                                            error = state.contentError,
+                                            onRetry = onRetryContent,
+                                            onShowError = onShowError
                                         )
                                     }
                                 }
-                            }
-                        } else {
-                            items(
-                                items = state.books,
-                                key = { "grid_${it.bookUrl}" }
-                            ) { book ->
-                                ExploreBookGridCard(
-                                    book = book,
-                                    inBookshelf = state.isBookInShelf(book),
-                                    coverBitmapCache = coverBitmapCache,
-                                    onClick = { onOpenBook(book) }
-                                )
-                            }
-                        }
 
-                        when {
-                            state.isContentLoading && !state.isLoadingPrevious -> {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ExploreStatusRow(text = stringResource(R.string.is_loading), loading = true)
+                                state.selectedKind == null && !state.isKindsLoading -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        ExploreStatusRow(stringResource(R.string.explore_category_empty))
+                                    }
                                 }
-                            }
 
-                            state.contentError != null -> {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ExploreContentErrorRow(
-                                        error = state.contentError,
-                                        onRetry = onRetryContent,
-                                        onShowError = onShowError
-                                    )
+                                state.books.isEmpty() && state.selectedKind != null -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        ExploreStatusRow(stringResource(R.string.empty))
+                                    }
                                 }
-                            }
 
-                            state.selectedKind == null && !state.isKindsLoading -> {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ExploreStatusRow(stringResource(R.string.explore_category_empty))
-                                }
-                            }
-
-                            state.books.isEmpty() && state.selectedKind != null -> {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ExploreStatusRow(stringResource(R.string.empty))
-                                }
-                            }
-
-                            !state.hasMore -> {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ExploreStatusRow(stringResource(R.string.explore_no_more))
+                                !state.hasMore -> {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        ExploreStatusRow(stringResource(R.string.explore_no_more))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-                if (categoryPanelVisible) {
-                    Box(Modifier.matchParentSize().pointerInput(Unit) {
-                        detectTapGestures { categoriesExpanded = false }
-                    })
-                }
-                androidx.compose.animation.AnimatedVisibility(visibleState = categoryVisibility) {
-                    NgGlassSurface(
-                        modifier = Modifier.fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 4.dp)
-                            .onGloballyPositioned { categoryPanelLeft = it.boundsInRoot().left }
-                            .pointerInput(Unit) { detectTapGestures { } },
-                        role = NgMaterialRole.CONTROL,
-                        liquidCornerRadius = NgTheme.shapes.mediumDp.dp,
-                        shape = categoryShape,
-                        contentPadding = PaddingValues(top = 4.dp),
-                        style = NgGlassDefaults.contentCardStyle()
-                    ) {
-                        ExploreCategoryPanel(
-                            state = state,
-                            kindSections = kindSections,
-                            sectionRows = sectionRows,
-                            controlRows = controlRows,
-                            activeSectionIndex = activeSectionIndex,
-                            onSelectKind = onSelectKind,
-                            onOpenKind = selectKind,
-                            onRefreshKinds = onRefreshKinds,
-                            onShowError = onShowError
-                        )
-
-                    }
-                }
-
             }
-        }
-    }
-}
-
-@Composable
-private fun ExploreCategoryPanel(
-    state: ExploreShowUiState,
-    kindSections: ExploreKindSections,
-    sectionRows: List<Pair<ExploreKindSection, List<List<Pair<ExploreKind, Int>>>>>,
-    controlRows: List<List<Pair<ExploreKind, Int>>>,
-    activeSectionIndex: Int,
-    onSelectKind: (ExploreKind) -> Unit,
-    onOpenKind: (ExploreKind) -> Unit,
-    onRefreshKinds: () -> Unit,
-    onShowError: (String) -> Unit
-) {
-    val fallbackLabel = stringResource(R.string.explore_category_default)
-    val ungroupedLabel = stringResource(R.string.no_group)
-    val scrollState = rememberScrollState()
-    val scrollThumbColor = colorResource(R.color.secondaryText).copy(alpha = 0.32f)
-    LaunchedEffect(activeSectionIndex, state.kinds) {
-        scrollState.scrollTo(0)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, top = 8.dp, end = 8.dp, bottom = 8.dp)
-    ) {
-        if (kindSections.useTopLevelGroups && kindSections.sections.size > 1) {
-            val sectionLabels = kindSections.sections.map { section ->
-                section.header?.let { header ->
-                    sanitizeExploreDetailLabel(header.displaySectionLabel())
-                        .ifBlank { fallbackLabel }
-                } ?: ungroupedLabel
-            }
-            ExploreSectionDropdown(
-                modifier = Modifier.align(Alignment.End),
-                labels = sectionLabels,
-                selectedIndex = activeSectionIndex,
-                onSelectSection = { index ->
-                    kindSections.kindForSectionSelection(index, state.selectedKind)
-                        ?.takeIf { nextKind -> nextKind != state.selectedKind }
-                        ?.let(onSelectKind)
-                }
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clipToBounds()
-                .drawWithContent {
-                    drawContent()
-                    if (scrollState.maxValue > 0 && size.height > 0f) {
-                        val thumbWidth = 3.dp.toPx()
-                        val thumbHeight = 40.dp.toPx().coerceAtMost(size.height)
-                        val progress = scrollState.value.toFloat() / scrollState.maxValue.toFloat()
-                        val offsetY = (size.height - thumbHeight) * progress
-                        drawRoundRect(
-                            color = scrollThumbColor,
-                            topLeft = Offset(size.width - thumbWidth, offsetY),
-                            size = Size(thumbWidth, thumbHeight),
-                            cornerRadius = CornerRadius(thumbWidth / 2f)
-                        )
-                    }
-                }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(scrollState)
-                    .padding(end = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(ExploreCategoryRowSpacing)
+            androidx.compose.animation.AnimatedVisibility(
+                visibleState = visibility,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(100)),
             ) {
-                controlRows.forEach { row ->
-                    ExploreCategoryRow(
-                        row = row,
-                        source = state.source,
-                        selectedKind = state.selectedKind,
-                        onSelectKind = onOpenKind,
-                        onRefreshKinds = onRefreshKinds,
-                        onShowError = onShowError
-                    )
-                }
-
-                sectionRows.forEach { (_, rows) ->
-                    rows.forEach { row ->
-                        ExploreCategoryRow(
-                            row = row,
-                            source = state.source,
-                            selectedKind = state.selectedKind,
-                            onSelectKind = onOpenKind,
+                ExploreNavigationPanel(
+                    panel = panel,
+                    anchorX = if (panel == ExplorePanel.SOURCES) sourceAnchor else channelAnchor,
+                    onDismiss = dismiss,
+                ) {
+                    when (panel) {
+                        ExplorePanel.SOURCES -> ExploreSourcePanel(
+                            options = sourceOptions,
+                            selection = sourceSelection,
+                            currentUrl = sourceUrl,
+                            onSource = { target ->
+                                dismiss()
+                                if (sourceUrl != target.bookSourceUrl) {
+                                    val anchor = state.bookAnchor(
+                                        gridState.firstVisibleItemIndex,
+                                        gridState.firstVisibleItemScrollOffset,
+                                        layoutMode,
+                                    )
+                                    onSwitchSource(target, anchor)
+                                }
+                            },
+                            onShowError = onShowError,
+                        )
+                        ExplorePanel.CATEGORIES -> ExploreCategoryPanel(
+                            state = state,
+                            sections = sections,
+                            labels = labels,
+                            activeIndex = activeIndex,
+                            selectedIndex = selectedIndex,
+                            onSelect = selectKind,
                             onRefreshKinds = onRefreshKinds,
-                            onShowError = onShowError
+                            onShowError = onShowError,
                         )
                     }
                 }
-
-                if (state.isKindsLoading && state.kinds.isEmpty()) {
-                    ExploreStatusRow(text = stringResource(R.string.is_loading), loading = true)
-                }
-
-                state.kindsError?.let { error ->
-                    ExploreErrorRow(error = error, onShowError = onShowError)
-                }
             }
-
         }
     }
 }
@@ -512,12 +475,12 @@ private fun ExploreShowTopBar(
     isLoading: Boolean,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    categoriesExpanded: Boolean,
-    onToggleCategories: () -> Unit,
-    onCategoryAnchorPosition: (Float) -> Unit
+    sourcesExpanded: Boolean,
+    onToggleSources: () -> Unit,
+    onSourceAnchorPosition: (Float) -> Unit
 ) {
     val contentColor = colorResource(R.color.ng_search_icon)
-    // Keep the same geometry and material as BookSourceManageTopBar.
+    val refreshInset = 10.dp
     NgGlassSurface(
         modifier = Modifier.fillMaxWidth()
             .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 4.dp),
@@ -529,34 +492,22 @@ private fun ExploreShowTopBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(52.dp)
-                .padding(start = 0.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                .padding(end = refreshInset, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             NgFloatingToolbarBackButton(onClick = onBack, width = 32.dp)
-            Text(
-                text = sourceName,
-                modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp),
-                color = colorResource(R.color.ng_search_content),
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start
+            ExploreDropdownLabel(
+                title = sourceName.ifBlank { stringResource(R.string.book_source) },
+                expandable = true,
+                expanded = sourcesExpanded,
+                description = stringResource(R.string.explore_switch_source),
+                color = if (sourcesExpanded) Color(NgTheme.colors.primary) else colorResource(R.color.ng_search_content),
+                panel = ExplorePanel.SOURCES,
+                onToggle = onToggleSources,
+                onAnchorPosition = onSourceAnchorPosition,
+                // 左侧补齐刷新按钮的外边距，让书源名和箭头整体居中。
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(start = refreshInset + 4.dp, end = 4.dp),
             )
-            ExploreToolbarButton(
-                iconRes = R.drawable.ic_grid_menu,
-                description = stringResource(if (categoriesExpanded)
-                    R.string.explore_hide_categories else R.string.explore_show_categories),
-                tint = if (categoriesExpanded) Color(NgTheme.colors.primary) else contentColor,
-                onClick = onToggleCategories,
-                modifier = Modifier.onGloballyPositioned {
-                    onCategoryAnchorPosition(it.boundsInRoot().center.x)
-                }.background(
-                    if (categoriesExpanded) Color(NgTheme.colors.primary).copy(alpha = 0.13f)
-                    else Color.Transparent, RoundedCornerShape(10.dp))
-            )
-            Spacer(Modifier.width(2.dp))
             if (isLoading) {
                 Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
@@ -599,228 +550,60 @@ private fun ExploreToolbarButton(
 }
 
 @Composable
-private fun ExploreSectionDropdown(
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelectSection: (Int) -> Unit,
-    modifier: Modifier = Modifier
+private fun ExploreDropdownLabel(
+    title: String,
+    expandable: Boolean,
+    expanded: Boolean,
+    description: String,
+    color: Color,
+    panel: ExplorePanel,
+    onToggle: () -> Unit,
+    onAnchorPosition: (Float) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val menuState = remember { NgPopupToggleState() }
-    val baseItems = remember(labels) {
-        labels.mapIndexed { index, label ->
-            NgExpandableActionMenuItem(
-                itemId = index,
-                titleRes = R.string.explore_category_default,
-                iconRes = 0,
-                title = label,
-                selectionStyle = NgMenuSelectionStyle.TEXT_ONLY
-            )
-        }
-    }
-    val items = remember(baseItems, selectedIndex) {
-        baseItems.map { it.copy(checked = it.itemId == selectedIndex) }
-    }
-    // Measure all labels without selection state, so switching groups never resizes the menu.
-    val preferredMenuWidth = rememberNgExpandableActionMenuContentWidth(baseItems)
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        Box {
-            Row(
-                modifier = Modifier.widthIn(max = 200.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = menuState::onAnchorClick)
-                    .padding(horizontal = 8.dp)
-                    .height(36.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = labels.getOrNull(selectedIndex).orEmpty(),
-                    modifier = Modifier.weight(1f, fill = false),
-                    color = Color(NgTheme.colors.primary),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_expand_more),
-                    contentDescription = stringResource(R.string.group),
-                    tint = Color(NgTheme.colors.primary),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            NgExpandableActionMenu(
-                expanded = menuState.expanded,
-                onDismissRequest = menuState::onDismissRequest,
-                items = items,
-                modifier = exploreDropdownMenuBounds(),
-                width = preferredMenuWidth,
-                material = NgActionMenuMaterial.STANDARD,
-                onItemClick = { item ->
-                    menuState.close()
-                    onSelectSection(item.itemId)
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExploreCategoryRow(
-    row: List<Pair<ExploreKind, Int>>,
-    source: BookSource?,
-    selectedKind: ExploreKind?,
-    onSelectKind: (ExploreKind) -> Unit,
-    onRefreshKinds: () -> Unit,
-    onShowError: (String) -> Unit
-) {
-    val fallbackLabel = stringResource(R.string.explore_category_default)
-    val infoMap = remember(source?.bookSourceUrl) {
-        val sourceUrl = source?.bookSourceUrl.orEmpty()
-        ExploreInfoStore.infoMapList[sourceUrl] ?: InfoMap(sourceUrl).also {
-            ExploreInfoStore.infoMapList.put(sourceUrl, it)
-        }
-    }
-    val sourceJsExtensions = rememberExploreSourceJsExtensions(source, infoMap, onRefreshKinds)
-    val usedSpan = row.sumOf { it.second }.coerceAtMost(EXPLORE_DETAIL_MAX_SPAN)
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val isSource = panel == ExplorePanel.SOURCES
+    Box(
+        modifier = modifier.then(
+            if (expandable) Modifier.clickable(role = Role.Button, onClick = onToggle)
+            else Modifier
+        ),
+        contentAlignment = if (isSource) Alignment.Center else Alignment.CenterStart,
     ) {
-        row.forEach { (kind, span) ->
-            if (kind.type == Type.url && !kind.url.isNullOrBlank()) {
-                ExploreCategoryTile(
-                    kind = kind,
-                    source = source,
-                    infoMap = infoMap,
-                    selected = kind == selectedKind,
-                    wide = span >= EXPLORE_DETAIL_MAX_SPAN,
-                    onClick = { onSelectKind(kind) },
-                    modifier = Modifier.weight(span.toFloat())
-                )
-            } else {
-                ExploreKindItem(
-                    kind = kind,
-                    source = source,
-                    infoMap = infoMap,
-                    sourceJsExtensions = sourceJsExtensions,
-                    onOpenKind = onSelectKind,
-                    onShowError = onShowError,
-                    displayLabelTransform = { label ->
-                        sanitizeExploreDetailLabel(label).ifBlank { fallbackLabel }
-                    },
-                    modifier = Modifier.weight(span.toFloat())
-                )
-            }
-        }
-        if (usedSpan < EXPLORE_DETAIL_MAX_SPAN) {
-            Spacer(Modifier.weight((EXPLORE_DETAIL_MAX_SPAN - usedSpan).toFloat()))
-        }
-    }
-}
-
-@Composable
-private fun ExploreCategoryTile(
-    kind: ExploreKind,
-    source: BookSource?,
-    infoMap: InfoMap,
-    selected: Boolean,
-    wide: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val sourceLabel by rememberExploreKindLabel(kind, source, infoMap)
-    val fallbackLabel = stringResource(R.string.explore_category_default)
-    val label = remember(sourceLabel, fallbackLabel) {
-        sanitizeExploreDetailLabel(sourceLabel).ifBlank { fallbackLabel }
-    }
-    val compactLabel = remember(label) {
-        if (label.length > 4) "${label.take(4)}…" else label
-    }
-    val primary = Color(NgTheme.colors.primary)
-    val tileColorInt = remember(source?.bookSourceUrl, kind.title) {
-        sourceTileColor("${source?.bookSourceUrl}#${kind.title}")
-    }
-    val tileColor = Color(tileColorInt)
-    val tileContentColor = remember(tileColorInt) { sourceTileContentColor(tileColorInt) }
-    if (wide) {
         Row(
-            modifier = modifier
-                .height(ExploreCategoryTileHeight)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.onGloballyPositioned { onAnchorPosition(it.boundsInRoot().center.x) },
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExploreCategoryGlyph(label, tileColor, tileContentColor, 36.dp)
             Text(
-                text = label,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp),
-                color = if (selected) primary else colorResource(R.color.primaryText),
-                fontSize = 16.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    } else {
-        Column(
-            modifier = modifier
-                .height(ExploreCategoryTileHeight)
-                .clickable(onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            ExploreCategoryGlyph(label, tileColor, tileContentColor, 36.dp)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = compactLabel,
-                color = if (selected) primary else colorResource(R.color.primaryText),
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                text = title,
+                modifier = Modifier.weight(1f, fill = false),
+                color = color,
+                fontSize = if (isSource) 17.sp else 15.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                lineHeight = 13.sp
+                textAlign = TextAlign.Start,
             )
+            if (expandable) {
+                Spacer(Modifier.width(1.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_down),
+                    contentDescription = description,
+                    tint = color.copy(alpha = color.alpha * (if (isSource) 0.65f else 0.82f)),
+                    modifier = Modifier.size(16.dp).offset(y = 1.dp).rotate(if (expanded) 180f else 0f),
+                )
+            }
         }
-    }
-}
-
-@Composable
-private fun ExploreCategoryGlyph(
-    label: String,
-    background: Color,
-    foreground: Color,
-    size: androidx.compose.ui.unit.Dp
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label.firstOrNull()?.toString()?.uppercase() ?: "源",
-            color = foreground,
-            fontSize = when {
-                size >= 48.dp -> 23.sp
-                size >= 40.dp -> 20.sp
-                else -> 18.sp
-            },
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
     }
 }
 
 @Composable
 private fun ExploreContentToolbar(
-    selectedKindLabel: String,
+    label: String,
+    canExpand: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onAnchorPosition: (Float) -> Unit,
     page: Int,
     layoutMode: ExploreShowLayoutMode,
     onSelectPage: () -> Unit,
@@ -836,20 +619,22 @@ private fun ExploreContentToolbar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            .height(ExploreToolbarHeight)
+            .padding(start = 8.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = selectedKindLabel.ifBlank {
-                stringResource(R.string.explore_category_empty)
-            },
-            modifier = Modifier.weight(1f),
-            color = colorResource(R.color.primaryText),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        ExploreDropdownLabel(
+            title = label,
+            expandable = canExpand,
+            expanded = expanded,
+            description = stringResource(
+                if (expanded) R.string.explore_hide_categories else R.string.explore_show_categories
+            ),
+            color = if (canExpand) Color(NgTheme.colors.primary) else colorResource(R.color.primaryText),
+            panel = ExplorePanel.CATEGORIES,
+            onToggle = onToggle,
+            onAnchorPosition = onAnchorPosition,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
         )
         ExplorePageButton(
             iconRes = R.drawable.ic_chevron_left_20,
@@ -996,7 +781,7 @@ private fun ExploreBookGridCard(
 }
 
 @Composable
-private fun ExploreStatusRow(text: String, loading: Boolean = false) {
+internal fun ExploreStatusRow(text: String, loading: Boolean = false) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1013,7 +798,7 @@ private fun ExploreStatusRow(text: String, loading: Boolean = false) {
 }
 
 @Composable
-private fun ExploreErrorRow(error: String, onShowError: (String) -> Unit) {
+internal fun ExploreErrorRow(error: String, onShowError: (String) -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

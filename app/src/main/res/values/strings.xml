@@ -3279,6 +3279,10 @@
     <string name="bookshelf_swipe_groups">Switch groups first</string>
     <string name="bookshelf_swipe_groups_summary">Switch main pages after the last group</string>
     <string name="bookshelf_reminders">Bookshelf reminders</string>
+    <string name="explore_switch_source">Switch source</string>
+    <string name="explore_recent_sources">Recently viewed</string>
+    <string name="explore_all_categories">All categories</string>
+    <string name="explore_source_missing">Book source not found</string>
     <string name="explore_show_categories">Show categories</string>
     <string name="explore_hide_categories">Hide categories</string>
     <string name="explore_jump_page">Jump to page</string>
