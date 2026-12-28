@@ -55,6 +55,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -251,11 +252,12 @@ internal fun ExploreGridSourceItem(
                     onClick = onClick,
                     onLongClick = { menuExpanded = true }
                 )
-                .padding(horizontal = 8.dp, vertical = 16.dp),
+                .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
+                    .padding(horizontal = 8.dp)
                     .size(50.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(tileColor)),
@@ -280,18 +282,7 @@ internal fun ExploreGridSourceItem(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = source.bookSourceName,
-                style = ngBackdropPrimaryTextStyle(
-                    fallbackColor = Color(NgTheme.colors.onSurfaceVariant),
-                ),
-                fontSize = 13.sp,
-                lineHeight = 17.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.heightIn(min = 34.dp)
-            )
+            ExploreGridLabel(source.bookSourceName)
         }
         ExploreSourceMenu(
             source = source,
@@ -303,6 +294,23 @@ internal fun ExploreGridSourceItem(
             }
         )
     }
+}
+
+/** 四列网格的名称独立于图标留白，长名称在两行间均衡换行。 */
+@Composable
+internal fun ExploreGridLabel(name: String) {
+    Text(
+        text = name,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp).heightIn(min = 34.dp),
+        style = ngBackdropPrimaryTextStyle(
+            fallbackColor = Color(NgTheme.colors.onSurfaceVariant),
+        ).copy(lineBreak = LineBreak.Heading),
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

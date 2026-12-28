@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -34,8 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +42,6 @@ import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.ui.design.components.compose.NgActionDialogTitle
 import io.legado.app.ui.design.components.compose.NgVisualOverlayDialog
 import io.legado.app.ui.design.theme.NgTheme
-import io.legado.app.ui.design.theme.ngBackdropPrimaryTextStyle
 import io.legado.app.utils.splitNotBlank
 import io.legado.app.utils.firstDisplayGrapheme
 
@@ -156,23 +152,12 @@ private fun ExploreSourceFolderItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ExploreSourceFolderPreview(folder.sources)
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = folder.title,
-            style = ngBackdropPrimaryTextStyle(
-                fallbackColor = Color(NgTheme.colors.onSurfaceVariant),
-            ),
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.heightIn(min = 34.dp)
-        )
+        ExploreGridLabel(folder.title)
     }
 }
 
@@ -181,6 +166,7 @@ private fun ExploreSourceFolderPreview(sources: List<BookSourcePart>) {
     val folderShape = RoundedCornerShape(16.dp)
     Column(
         modifier = Modifier
+            .padding(horizontal = 16.dp)
             .size(58.dp)
             .clip(folderShape)
             .background(Color(NgTheme.colors.cardContainer).copy(alpha = 0.82f))
