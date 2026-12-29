@@ -596,6 +596,14 @@ object ReadBookConfig {
             config.bgAlpha = value
         }
 
+    internal var pageEffect: ReadPageEffect
+        get() = ReadPageEffect.fromKey(config.pageEffectKey)
+        set(value) { config.pageEffectKey = value.key }
+
+    internal var pageEffectSpeed: Float
+        get() = ReadPageEffect.speed(config.pageEffectSpeed)
+        set(value) { config.pageEffectSpeed = ReadPageEffect.speed(value) }
+
     var pageAnim: Int
         get() = config.curPageAnim()
         set(@PageAnim.Anim value) {
@@ -860,6 +868,7 @@ object ReadBookConfig {
         )
         if (sharedLayout != null) {
             val shareConfig = sharedLayout
+            exportConfig.copyPageAnimationFrom(shareConfig)
             exportConfig.textFont = shareConfig.textFont
             exportConfig.titleFont = shareConfig.titleFont
             exportConfig.headerFont = shareConfig.headerFont
@@ -1084,6 +1093,8 @@ object ReadBookConfig {
         private var textAccentColorEInk: String = "#000000",
         private var pageAnim: Int = PageAnim.simulationPageAnim,//翻页动画
         private var pageAnimEInk: Int = 4,
+        @SerializedName("pageEffectKey") internal var pageEffectKey: String? = null,
+        @SerializedName("pageEffectSpeed") internal var pageEffectSpeed: Float = 1f,
         var textFont: String = "",//字体
         @SerializedName("titleFont") var titleFont: String = "",//标题字体
         @SerializedName("headerFont") var headerFont: String = "",//页眉字体
@@ -1388,6 +1399,13 @@ object ReadBookConfig {
 
         fun curStatusIconDark(): Boolean = !ReadBookConfig.isNightTheme
 
+        internal fun copyPageAnimationFrom(source: Config) {
+            pageAnim = source.pageAnim
+            pageAnimEInk = source.pageAnimEInk
+            pageEffectKey = source.pageEffectKey
+            pageEffectSpeed = source.pageEffectSpeed
+        }
+
         fun setCurPageAnim(@PageAnim.Anim anim: Int) {
             when {
                 AppConfig.isEInkMode -> pageAnimEInk = anim
@@ -1587,6 +1605,8 @@ object ReadBookConfig {
             "textAccentColorIntEInk" to textAccentColorIntEInk,
             "pageAnim" to pageAnim,
             "pageAnimEInk" to pageAnimEInk,
+            "pageEffectKey" to ReadPageEffect.fromKey(pageEffectKey).key,
+            "pageEffectSpeed" to pageEffectSpeed,
             "textFont" to textFont,
             "textBold" to textBold,
             "textSize" to textSize,

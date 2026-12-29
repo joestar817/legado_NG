@@ -43,6 +43,7 @@ import io.legado.app.data.appDb
 import io.legado.app.databinding.ViewReadMenuBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadPageEffect
 import io.legado.app.help.config.ReadBottomTool
 import io.legado.app.help.config.ReadBottomToolbarSettings
 import io.legado.app.help.config.ReadFloatingTool
@@ -103,6 +104,7 @@ class ReadMenu @JvmOverloads constructor(
     private var floatingToolMaxCapacity by mutableIntStateOf(1)
     private var floatingAutoPage by mutableStateOf(false)
     private var floatingPageAnim by mutableIntStateOf(0)
+    private var floatingPageEffect by mutableStateOf(ReadPageEffect.CURL)
     private var floatingChineseMode by mutableIntStateOf(0)
     private var floatingBrightness by mutableIntStateOf(AppConfig.readBrightness)
     private var floatingBrightnessAutomatic by mutableStateOf(true)
@@ -354,6 +356,11 @@ class ReadMenu @JvmOverloads constructor(
                     themeMode = floatingThemeMode,
                     autoPage = floatingAutoPage,
                     pageAnim = floatingPageAnim,
+                    pageEffect = floatingPageEffect,
+                    onOpenEffectSettings = {
+                        floatingToolExpansion = null
+                        runMenuOut { callBack.showPageTurningSettings() }
+                    },
                     chineseMode = floatingChineseMode,
                     onExpansionChange = { floatingToolExpansion = it },
                     onBrightnessChange = { value ->
@@ -595,6 +602,7 @@ class ReadMenu @JvmOverloads constructor(
         if (scrollPreview != null) upBookView()
         upFloatingToolSettings()
         floatingPageAnim = ReadBook.pageAnim()
+        floatingPageEffect = ReadBookConfig.pageEffect
         floatingChineseMode = AppConfig.chineseConverterType
         upChapterProgressVisibility()
         refreshBottomToolbar()

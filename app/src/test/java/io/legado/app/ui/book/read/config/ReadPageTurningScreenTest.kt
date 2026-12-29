@@ -16,11 +16,13 @@ import android.content.Context
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.PageAnim
+import io.legado.app.help.config.ReadPageEffect
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +75,47 @@ class ReadPageTurningScreenTest {
         composeRule.runOnIdle {
             assertEquals(PageAnim.scrollPageAnim, state.pageAnim)
             assertEquals(0, preferenceChanges)
+        }
+    }
+
+    @Test
+    fun effectGridFollowsHeaderAndKeepsSelectionAndSpeedAcrossModeChanges() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var state by mutableStateOf(ReadMoreConfigUiState(emptyMap(), emptyMap(), emptyMap(), emptyMap(), 2))
+        val modes = mutableListOf<Int>()
+        val actions = ReadMoreConfigActions(
+            onBooleanChanged = { _, _ -> }, onValueChanged = { _, _ -> }, onAction = {},
+            onPageAnimChanged = { modes += it; state = state.copy(pageAnim = it) },
+            onThresholdChanged = { _, _ -> }, onPageKeysChanged = { _, _ -> },
+            pageKeyCapture = PageKeyCaptureController { _, _ -> },
+            onEffectChanged = { state = state.copy(pageEffect = it) },
+            onEffectSpeedChanged = { state = state.copy(pageEffectSpeed = it) },
+        )
+        val theme = NgThemeResolver.resolve(NgLegacyThemeInput(
+            primaryColor = 0xFFFFF1E8.toInt(), accentColor = 0xFF008577.toInt(),
+            backgroundColor = 0xFFFFF9F5.toInt(), bottomBackground = 0xFFFFF1E8.toInt(),
+            errorColor = 0xFFB3261E.toInt(), isDark = false, isEInk = false,
+        ))
+        composeRule.setContent {
+            NgAppTheme(snapshot = theme, updateSystemBars = false) { ReadPageTurningScreen(state, actions) }
+        }
+        fun label(id: Int) = composeRule.onNodeWithText(context.getString(id))
+        label(R.string.page_anim_effect).performClick()
+        val header = label(R.string.read_effect_style).fetchSemanticsNode().boundsInRoot
+        val firstRow = label(R.string.read_effect_glide).fetchSemanticsNode().boundsInRoot
+        assertTrue(firstRow.top - header.bottom in 0f..(header.height / 2f))
+        label(R.string.read_effect_ink).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.read_effect_speed))
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(1.5f) }
+        label(R.string.read_effect_style).performScrollTo().performClick()
+        label(R.string.read_effect_fan).assertDoesNotExist()
+        label(R.string.page_anim_none).performScrollTo().performClick()
+        label(R.string.read_effect_style).assertDoesNotExist()
+        label(R.string.page_anim_effect).performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(5, 4, 5), modes)
+            assertEquals(ReadPageEffect.INK, state.pageEffect)
+            assertEquals(1.5f, state.pageEffectSpeed, .001f)
         }
     }
 

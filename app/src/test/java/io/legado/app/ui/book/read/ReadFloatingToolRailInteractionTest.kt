@@ -142,6 +142,7 @@ class ReadFloatingToolRailInteractionTest {
         var dock by mutableStateOf(ReadFloatingToolDock.LEFT)
         var expansion by mutableStateOf<ReadFloatingToolExpansion?>(null)
         var pageAnim by mutableStateOf(2)
+        var effectSettingsOpened = 0
         var chineseMode by mutableStateOf(0)
         var autoPage by mutableStateOf(false)
         var readAloudCalls = 0
@@ -163,6 +164,7 @@ class ReadFloatingToolRailInteractionTest {
                         onAiSettings = {},
                         onReadAloud = { readAloudCalls++ }, onAutoPage = { autoPage = !autoPage },
                         onPageAnimSelected = { pageAnim = it }, onChineseModeSelected = { chineseMode = it },
+                        onOpenEffectSettings = { effectSettingsOpened++ },
                         onToggleDockSide = { expansion = null; dock = dock.toggled() },
                     )
                 }
@@ -177,6 +179,12 @@ class ReadFloatingToolRailInteractionTest {
         val slide = context.getString(R.string.page_anim_slide)
         composeRule.onNodeWithText(slide).performClick().assertIsSelected()
         composeRule.runOnIdle { assertEquals(1, pageAnim) }
+        composeRule.onNodeWithText(context.getString(R.string.page_anim_effect)).performClick().assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.read_effect_curl)).performClick()
+        composeRule.runOnIdle {
+            assertEquals(5, pageAnim)
+            assertEquals(1, effectSettingsOpened)
+        }
         composeRule.onNodeWithContentDescription(context.getString(R.string.chinese_converter)).performClick()
         val traditionalToSimplified = context.resources.getStringArray(R.array.chinese_mode_short)[1]
         composeRule.onNodeWithText(traditionalToSimplified).performClick().assertIsSelected()

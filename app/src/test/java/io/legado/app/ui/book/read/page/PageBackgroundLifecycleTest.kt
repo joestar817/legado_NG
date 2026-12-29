@@ -6,10 +6,13 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import io.legado.app.R
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.ReadBookActivity
+import io.legado.app.ui.book.read.page.delegate.EffectPageDelegate
+import io.legado.app.ui.book.read.page.entities.PageDirection
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import org.junit.Assert.assertEquals
@@ -73,6 +76,33 @@ class PageBackgroundLifecycleTest {
         } finally {
             ReadBookConfig.bgAlpha = originalAlpha
         }
+    }
+
+    @Test
+    fun cancelAndDisposeBlockLateEffectRedraws() {
+        val host = Robolectric.buildActivity(ReadBookActivity::class.java).get()
+        Settings.System.putInt(host.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 30_000)
+        val reader = ReadView(host, Robolectric.buildAttributeSet().build())
+        val delegate = EffectPageDelegate(reader)
+        delegate.setViewSize(360, 720)
+        reader.setStartPoint(300f, 580f, false)
+        reader.setTouchPoint(120f, 580f, false)
+        delegate.mDirection = PageDirection.NEXT
+        delegate.isMoved = true
+        val cancel = MotionEvent.obtain(0, 1, MotionEvent.ACTION_CANCEL, 120f, 580f, 0)
+        try {
+            delegate.onTouch(cancel)
+            assertTrue(delegate.isCancel)
+            assertTrue(delegate.isStarted)
+            delegate.postInvalidate()
+        } finally {
+            cancel.recycle()
+            delegate.onDestroy()
+            reader.onDestroy()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(delegate.isStarted)
+        assertFalse(delegate.isRunning)
     }
 
     @Test

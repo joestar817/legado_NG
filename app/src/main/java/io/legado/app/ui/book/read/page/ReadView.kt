@@ -48,6 +48,7 @@ import io.legado.app.ui.book.read.page.api.illustrationSelection
 import io.legado.app.ui.book.read.page.api.SelectionEdgeHold
 import io.legado.app.ui.book.read.page.api.readerWordBoundary
 import io.legado.app.ui.book.read.page.delegate.CoverPageDelegate
+import io.legado.app.ui.book.read.page.delegate.EffectPageDelegate
 import io.legado.app.ui.book.read.page.delegate.HorizontalPageDelegate
 import io.legado.app.ui.book.read.page.delegate.NoAnimPageDelegate
 import io.legado.app.ui.book.read.page.delegate.PageDelegate
@@ -1232,6 +1233,10 @@ class ReadView(context: Context, attrs: AttributeSet) :
 
             PageAnim.simulationPageAnim -> if (pageDelegate !is SimulationPageDelegate) {
                 pageDelegate = SimulationPageDelegate(this)
+            }
+
+            PageAnim.effectPageAnim -> if (pageDelegate !is EffectPageDelegate) {
+                pageDelegate = EffectPageDelegate(this)
             }
 
             PageAnim.scrollPageAnim -> if (pageDelegate !is ScrollPageDelegate) {

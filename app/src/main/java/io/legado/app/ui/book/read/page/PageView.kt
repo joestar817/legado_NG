@@ -415,6 +415,20 @@ class PageView(context: Context) : FrameLayout(context) {
         canvas.restoreToCount(saved)
     }
 
+    /** Ink animations leave the reading background stationary, including image presets. */
+    internal fun drawPageInk(canvas: Canvas) {
+        val content = contentViewport
+        if (content.isVisible && content.width > 0 && content.height > 0) {
+            val save = canvas.save()
+            content.getDrawingRect(externalDrawBounds)
+            offsetDescendantRectToMyCoords(content, externalDrawBounds)
+            canvas.translate(externalDrawBounds.left.toFloat(), externalDrawBounds.top.toFloat())
+            content.draw(canvas)
+            canvas.restoreToCount(save)
+        }
+        drawInformation(canvas, hideHeader = false, hideFooter = false)
+    }
+
     internal fun drawInformation(canvas: Canvas, hideHeader: Boolean, hideFooter: Boolean) {
         fun draw(view: View) {
             if (!view.isVisible) return

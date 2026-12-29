@@ -55,6 +55,9 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
+import io.legado.app.constant.PageAnim
+import io.legado.app.help.config.ReadPageEffect
+import io.legado.app.help.config.manualPageModes
 import io.legado.app.help.config.ReadThemeMode
 import io.legado.app.help.config.ReadFloatingTool
 import io.legado.app.ui.design.components.compose.NgFloatingActionMenuSurface
@@ -118,7 +121,9 @@ internal fun ReadFloatingToolRail(
     onAutoPage: () -> Unit,
     onPageAnimSelected: (Int) -> Unit,
     onChineseModeSelected: (Int) -> Unit,
-    onToggleDockSide: () -> Unit
+    onToggleDockSide: () -> Unit,
+    pageEffect: ReadPageEffect = ReadPageEffect.CURL,
+    onOpenEffectSettings: () -> Unit = {},
 ) {
     ToolRail(
         dockRight = dockSide.isRight,
@@ -151,15 +156,18 @@ internal fun ReadFloatingToolRail(
                     onAiSettings = onAiSettings,
                 )
                 ReadFloatingToolExpansion.PAGE_ANIM -> ChoicePanel(
-                    labels = listOf(
-                        stringResource(R.string.page_anim_cover),
-                        stringResource(R.string.page_anim_slide),
-                        stringResource(R.string.page_anim_simulation),
-                        stringResource(R.string.page_anim_scroll),
-                        stringResource(R.string.page_anim_none),
-                    ),
-                    selectedIndex = pageAnim,
-                    onSelected = onPageAnimSelected,
+                    labels = manualPageModes.map { stringResource(it.second) },
+                    selectedIndex = manualPageModes.indexOfFirst { it.first == pageAnim },
+                    onSelected = { index ->
+                        val selected = manualPageModes[index].first
+                        if (selected == PageAnim.effectPageAnim && pageAnim == selected) {
+                            onOpenEffectSettings()
+                        } else {
+                            onPageAnimSelected(selected)
+                        }
+                    },
+                    currentEffect = pageEffect.takeIf { pageAnim == PageAnim.effectPageAnim },
+                    onOpenEffectSettings = onOpenEffectSettings,
                 )
                 ReadFloatingToolExpansion.CHINESE -> ChoicePanel(
                     labels = stringArrayResource(R.array.chinese_mode_short).toList(),
@@ -420,11 +428,18 @@ internal class ReadFloatingToolPopupPositionProvider(
 }
 
 @Composable
-private fun ChoicePanel(labels: List<String>, selectedIndex: Int, onSelected: (Int) -> Unit) {
+private fun ChoicePanel(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelected: (Int) -> Unit,
+    currentEffect: ReadPageEffect? = null,
+    onOpenEffectSettings: () -> Unit = {},
+) {
     val config = LocalConfiguration.current
     val width = minOf(272.dp, (config.screenWidthDp.dp - 76.dp).coerceAtLeast(120.dp))
     val columns = if (labels.size > 3 &&
-        (config.screenWidthDp < 360 || config.fontScale > 1.1f || labels.any { it.length > 7 })) 3 else labels.size
+        (config.screenWidthDp < 360 || config.fontScale > 1.1f || labels.any { it.length > 7 } ||
+            labels.size == 6 && labels.any { it.length > 3 })) 3 else labels.size
     NgGlassSurface(
         modifier = Modifier.width(width),
         shape = RoundedCornerShape(12.dp),
@@ -458,6 +473,22 @@ private fun ChoicePanel(labels: List<String>, selectedIndex: Int, onSelected: (I
                     }
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (currentEffect != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenEffectSettings).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val color = Color(NgTheme.colors.primary)
+                Text(stringResource(currentEffect.label), Modifier.weight(1f), color = color, fontSize = 13.sp)
+                Icon(
+                    painterResource(R.drawable.ic_chevron_right_20),
+                    contentDescription = stringResource(R.string.read_effect_style),
+                    modifier = Modifier.size(18.dp),
+                    tint = color,
+                )
             }
         }
     }

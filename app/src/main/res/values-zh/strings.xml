@@ -1736,6 +1736,15 @@
     <string name="page_anim_slide">滑动</string>
     <string name="page_anim_simulation">仿真</string>
     <string name="page_anim_scroll">滚动</string>
+    <string name="page_anim_effect">特效</string>
+    <string name="read_effect_style">特效样式</string>
+    <string name="read_effect_curl">书角轻卷</string>
+    <string name="read_effect_glide">柔页轻拂</string>
+    <string name="read_effect_fan">折扇收页</string>
+    <string name="read_effect_ink">水墨洇开</string>
+    <string name="read_effect_fireflies">字化流萤</string>
+    <string name="read_effect_lines">逐行换页</string>
+    <string name="read_effect_speed">动画速度</string>
     <string name="page_anim_none">无动画</string>
     <string name="disable_manga_page_anim">禁用翻页动画</string>
     <string name="up_change_source_last_chapter_t">后台更新换源最新章节</string>

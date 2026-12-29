@@ -265,6 +265,14 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
         onValueChanged = ::changeValue,
         onAction = ::handleAction,
         onPageAnimChanged = ::changePageAnim,
+        onEffectChanged = { effect ->
+            ReadBookConfig.pageEffect = effect
+            screenState = screenState?.copy(pageEffect = effect)
+        },
+        onEffectSpeedChanged = { speed ->
+            ReadBookConfig.pageEffectSpeed = speed
+            screenState = screenState?.copy(pageEffectSpeed = ReadBookConfig.pageEffectSpeed)
+        },
         onThresholdChanged = ::changeThreshold,
         onPageKeysChanged = ::savePageKeys,
         pageKeyCapture = pageKeyCapture,
@@ -430,7 +438,9 @@ class MoreConfigDialog : ReadSettingsDialogFragment() {
                 PreferKey.pageTouchSlop to AppConfig.pageTouchSlop,
                 PreferKey.pageTouchClick to AppConfig.pageTouchClick,
             ),
-            pageAnim = ReadBook.pageAnim().coerceIn(0, 4),
+            pageAnim = ReadBook.pageAnim(),
+            pageEffect = ReadBookConfig.pageEffect,
+            pageEffectSpeed = ReadBookConfig.pageEffectSpeed,
         )
     }
 
