@@ -24,6 +24,7 @@ import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.ByteString.Companion.encodeUtf8
 import splitties.init.appCtx
 import java.util.concurrent.ConcurrentHashMap
 
@@ -172,6 +173,8 @@ object TtsEngineStore {
     const val MOSSLAND_TTS_ID = "mossland_moss_tts"
     const val FISH_AUDIO_ID = "local_fish_userkey_all_v1"
     const val FISH_NARRATOR_ID = "c787a9ed111c4bd981e4a92ee852deed"
+    // 只更新原版 1.1.0，保留用户编辑过的同版本脚本。
+    private const val FISH_AUDIO_1_1_0_SHA256 = "75d4376dbf4ae3b9049fb445b1875a82d3677e80cc672c58b28f31037a8e2015"
     const val OPTIONS_EXAMPLE_ID = "script_options_example"
     const val STATIC_VOICES_EXAMPLE_ID = "script_static_voices_example"
     const val CUSTOM_HTTP_ID = "custom_http_forwarder"
@@ -925,6 +928,11 @@ object TtsEngineStore {
         defaultIds = setOf(saved.id)
     )
 
+    private fun TtsEngineSetting.isFishModelUpgradeTo(builtIn: TtsEngineSetting): Boolean =
+        id == FISH_AUDIO_ID && builtIn.id == id && !resourceManaged &&
+            script.contains("// @version 1.1.0") && builtIn.script.contains("// @version 1.2.0") &&
+            script.replace("\r\n", "\n").encodeUtf8().sha256().hex() == FISH_AUDIO_1_1_0_SHA256
+
     private fun TtsEngineSetting.shouldReplaceDefaultScriptWith(
         builtIn: TtsEngineSetting,
         isDefaultScript: Boolean
@@ -932,6 +940,7 @@ object TtsEngineStore {
         if (script.isBlank()) {
             return true
         }
+        if (id == FISH_AUDIO_ID) return isFishModelUpgradeTo(builtIn)
         if (
             isDefaultScript &&
             script.contains("params.speed * 2") &&
@@ -1038,7 +1047,7 @@ object TtsEngineStore {
     private fun TtsEngineSetting.shouldClearVoiceCacheFor(updated: TtsEngineSetting): Boolean {
         if (type != TtsEngineType.SCRIPT || updated.type != TtsEngineType.SCRIPT) return false
         if (script != updated.script) return true
-        // 内置 Fish 的个人密钥只影响合成，换密钥不应清除已加载的本地目录。
+        // 内置 Fish 的密钥和模型只影响合成，切换时保留本地音色目录。
         return optionValues != updated.optionValues && !(id == FISH_AUDIO_ID && hasBundledCatalog())
     }
 
@@ -1455,6 +1464,7 @@ object TtsEngineStore {
         saved: TtsEngineSetting,
         upgraded: TtsEngineSetting,
     ): Boolean {
+        if (saved.isFishModelUpgradeTo(upgraded)) return true
         return saved.id == NEXT_EDGE_PROXY_ID &&
             upgraded.id == NEXT_EDGE_PROXY_ID &&
             parseScriptMetadata(saved.script)["version"] in setOf("1.0.8", "1.0.9", "1.0.10") &&

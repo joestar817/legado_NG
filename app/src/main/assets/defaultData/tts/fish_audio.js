@@ -1,6 +1,6 @@
 // @name Fish Audio
 // @schema 1
-// @version 1.1.0
+// @version 1.2.0
 // @uuid local_fish_userkey_all_v1
 // @author 阅读 NG
 // @url https://api.fish.audio/v1
@@ -653,8 +653,25 @@ var FISH_BOOK_CAST = [
   {"id":"4d668675a9f947c2a08bbc447e3f2f83","name":"嚣张路人","gender":"male","language":"zh-CN","style":"嚣张路人","tags":["同名补录","青年"],"sample_text":"叫你们掌柜的来，我倒要问个清楚！","extra":{"role_hints":"嚣张路人","age_stage":"young_adult"}}
 ];
 
+var FISH_MODELS = [
+    {label:"S3 Pro Free", value:"s3-pro-free"},
+    {label:"S2.1 Pro Free", value:"s2.1-pro-free"}
+];
+
 function options() {
-    return [{key:"apiKey",label:"Fish API Key",type:"password",defaultValue:""}];
+    return [
+        {key:"apiKey",label:"Fish API Key",type:"password",defaultValue:""},
+        {key:"model",label:"模型",type:"select",defaultValue:FISH_MODELS[0].value,values:FISH_MODELS}
+    ];
+}
+
+function fishModel(options) {
+    // Fish 会将缺失或拼错的模型名按付费模型处理，始终显式发送已知的免费型号。
+    var model = bookTrim(options.model) || FISH_MODELS[0].value;
+    if (!FISH_MODELS.some(function(item) { return item.value === model; })) {
+        throw "请选择可用的 Fish Audio 免费模型";
+    }
+    return model;
 }
 
 function voices(options, ctx) {
@@ -679,7 +696,7 @@ function synthesize(text, voice, params, options, ctx) {
     if (hint) content = "[" + hint + "]" + content;
     return {
         url:"https://api.fish.audio/v1/tts", method:"POST",
-        headers:{Authorization:"Bearer " + key, model:"s3-pro-free"},
+        headers:{Authorization:"Bearer " + key, model:fishModel(options)},
         requestContentType:"application/json",
         body:JSON.stringify({text:content,reference_id:id,format:"mp3",normalize:false}),
         responseType:"audio",audioContentType:"audio/mpeg",timeout:90,retry:0
