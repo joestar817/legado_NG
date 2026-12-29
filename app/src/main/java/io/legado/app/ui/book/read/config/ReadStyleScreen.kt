@@ -558,7 +558,7 @@ private fun ReadStyleRoot(
         screenHeight * 0.58f
     } else if (page == ReadStylePage.TITLE) {
         // Inline segmentation controls can expand the title card without hiding them.
-        screenHeight * 0.85f
+        screenHeight * ReadDrawerStyle.SETTINGS_MAX_HEIGHT_FRACTION
     } else if (page == ReadStylePage.PAGE) {
         // Show the EPUB controls inline while keeping a scroll fallback on short screens.
         screenHeight * 0.85f

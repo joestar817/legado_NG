@@ -66,6 +66,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.PageKeyBindings
 import io.legado.app.help.config.ReadBottomTool
 import io.legado.app.help.config.ReadBottomToolbarSettings
+import io.legado.app.ui.book.read.ReadDrawerStyle
 import io.legado.app.ui.book.read.readFloatingGlassStyle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
@@ -139,7 +140,7 @@ internal fun ReadMoreConfigScreen(
     val shortcuts = ReadBottomToolbarSettings.shortcuts(hiddenTools)
     ReadSettingsDrawer(
         title = stringResource(R.string.read_more_settings_title),
-        maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.72f,
+        maxHeight = LocalConfiguration.current.screenHeightDp.dp * ReadDrawerStyle.SETTINGS_MAX_HEIGHT_FRACTION,
     ) {
         NgFormPanel {
             MoreConfigRow {
@@ -389,7 +390,10 @@ internal fun ReadPageTurningScreen(
 ) {
     val contentColor = Color(NgTheme.colors.onSurface)
     val accentColor = Color(NgTheme.colors.primary)
-    ReadSettingsDrawer(title = stringResource(R.string.read_settings_tab_page)) {
+    ReadSettingsDrawer(
+        title = stringResource(R.string.read_settings_tab_page),
+        maxHeight = LocalConfiguration.current.screenHeightDp.dp * ReadDrawerStyle.SETTINGS_MAX_HEIGHT_FRACTION,
+    ) {
         NgFormGroup(stringResource(R.string.page_anim)) {
             ReadStyleDock(
                 labels = manualPageModes.map { stringResource(it.second) },

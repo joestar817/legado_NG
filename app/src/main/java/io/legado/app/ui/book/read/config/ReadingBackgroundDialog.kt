@@ -197,8 +197,11 @@ private fun ReadingBackgroundScreen(
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
             style = readFloatingGlassStyle(),
         ) {
-            Column(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * 0.84f).dp)
-                .padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 12.dp)) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .height(LocalConfiguration.current.screenHeightDp.dp * ReadDrawerStyle.SETTINGS_MAX_HEIGHT_FRACTION)
+                    .padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 12.dp)
+            ) {
                 NgDrawerDragHandle(variant = NgDrawerDragHandleVariant.COMPACT)
                 Box(Modifier.fillMaxWidth().height(52.dp)) {
                     Text(

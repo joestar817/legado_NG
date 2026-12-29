@@ -337,11 +337,12 @@ class FontSelectDialog : ReadSettingsDialogFragment() {
         }
         val fontTitle = getString(if (isTitleFont) R.string.read_title_font else R.string.body_font)
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+        val maxHeight = screenHeight * ReadDrawerStyle.SETTINGS_MAX_HEIGHT_FRACTION
         val parentHeight = arguments?.getFloat(ARG_PARENT_HEIGHT)?.takeIf { it > 0f } ?: .58f
         val corner = NgDrawerAppearanceConfig.DEFAULT_CORNER_RADIUS_DP.dp
         NgGlassSurface(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                .heightIn(min = screenHeight * parentHeight.coerceAtMost(.84f), max = screenHeight * .84f),
+                .heightIn(min = (screenHeight * parentHeight).coerceAtMost(maxHeight), max = maxHeight),
             shape = RoundedCornerShape(topStart = corner, topEnd = corner),
             style = readFloatingGlassStyle(),
             role = NgMaterialRole.OVERLAY,

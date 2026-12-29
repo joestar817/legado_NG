@@ -50,6 +50,7 @@ import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 object ReadDrawerStyle {
+    internal const val SETTINGS_MAX_HEIGHT_FRACTION = 0.85f
     private const val DRAWER_AVOIDANCE_ANIMATION_DURATION = 180L
 
     // 独立阅读预设使用已验收的中性日间与蓝色夜间基底，不读取应用的手动配色。

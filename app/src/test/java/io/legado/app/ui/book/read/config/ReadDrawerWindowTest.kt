@@ -23,6 +23,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.R
+import io.legado.app.constant.PageAnim
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.widget.dialog.NgBottomDrawerHost
@@ -63,8 +64,8 @@ class ReadDrawerWindowTest {
         }
     }
 
-    private fun render(height: Dp) {
-        val state = ReadMoreConfigUiState(emptyMap(), emptyMap(), emptyMap(), emptyMap(), 0)
+    private fun render(height: Dp, mode: Int = PageAnim.coverPageAnim) {
+        val state = ReadMoreConfigUiState(emptyMap(), emptyMap(), emptyMap(), emptyMap(), mode)
         val callbacks = ReadMoreConfigActions(
             onBooleanChanged = { _, _ -> error("Unexpected switch") },
             onValueChanged = { _, _ -> error("Unexpected change") },
@@ -114,6 +115,19 @@ class ReadDrawerWindowTest {
         compose.runOnIdle { assertEquals(0, outsideTaps) }
         compose.onRoot().performTouchInput { click(Offset(100f, 10f)) }
         compose.runOnIdle { assertEquals(1, outsideTaps) }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w372dp-h640dp-xxhdpi")
+    fun effectsLeaveRoomAboveTheDrawerAndKeepTheLastActionReachable() {
+        render(640.dp, PageAnim.effectPageAnim)
+        val title = row(R.string.read_settings_tab_page)
+        val header = title.assertIsDisplayed().getUnclippedBoundsInRoot()
+        // At 85% the sheet leaves 96 dp above it. The title sits inside that sheet.
+        assertTrue(header.top >= 95.dp)
+        row(R.string.read_effect_style).assertIsDisplayed()
+        row(R.string.click_regional_config).performScrollTo().assertIsDisplayed()
+        assertEquals(header, title.getUnclippedBoundsInRoot())
     }
 
     @Test

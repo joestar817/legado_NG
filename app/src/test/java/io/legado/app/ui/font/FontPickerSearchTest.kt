@@ -240,7 +240,7 @@ class FontPickerSearchTest {
                 resize(30)
                 val tall = headerTop()
                 assertTrue("short=$short middle=$middle tall=$tall", short > middle && middle > tall)
-                assertEquals(826f * (.84f - .55f), (short - tall).value, 2f)
+                assertEquals(826f * (.85f - .55f), (short - tall).value, 2f)
                 compose.onNodeWithContentDescription(context.getString(R.string.search)).performClick()
                 search.performTextReplacement("Sample-29")
                 awaitText("Sample-29.ttf")
