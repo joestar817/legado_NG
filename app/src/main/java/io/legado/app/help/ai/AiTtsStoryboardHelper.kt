@@ -116,6 +116,7 @@ object AiTtsStoryboardHelper {
     private val cacheMutex = Mutex()
     private val memoryCache = linkedMapOf<String, MemoryCacheEntry>()
     private val inFlightRequests = StoryboardInFlightRequests<ChapterStoryboard>(cacheMutex)
+    internal val catalogIndex = StoryboardCatalogIndex(CACHE_VERSION, ::cacheDirectory)
 
     suspend fun getOrGenerate(
         book: Book,
@@ -204,6 +205,7 @@ object AiTtsStoryboardHelper {
         }
         if (!owner) return pending.await()
         val request = hit?.first ?: requested
+        val generation = if (hit == null) catalogIndex.started(book.bookUrl, chapterIndex) else null
         try {
             val started = System.nanoTime()
             val cached = hit?.second
@@ -271,6 +273,8 @@ object AiTtsStoryboardHelper {
         } catch (e: Throwable) {
             inFlightRequests.fail(request.cacheKey, pending, e)
             throw e
+        } finally {
+            generation?.let(catalogIndex::finished)
         }
     }
 
@@ -297,6 +301,15 @@ object AiTtsStoryboardHelper {
     ): ChapterStoryboard? {
         val request = buildRequest(book, chapterIndex, chapterTitle, content, characters)
         val cache = loadCache(cacheFile(request), request) ?: loadLayeredCache(request) ?: return null
+        return VoiceStageStore.forPreview(book, cache.toChapterStoryboard())
+    }
+
+    /** 目录只查看点击时的缓存。文件失效时不自动生成，也不切换当前朗读章节。 */
+    internal fun readCatalogStoryboard(book: Book, index: Int, key: String): ChapterStoryboard? {
+        if (!isStoryboardCatalogKey(key)) return null
+        val cache = readCache(File(cacheDirectory(), "$key.json")) ?: return null
+        if (cache.cacheVersion != CACHE_VERSION || cache.key != key || cache.bookUrl != book.bookUrl ||
+            cache.chapterIndex != index) return null
         return VoiceStageStore.forPreview(book, cache.toChapterStoryboard())
     }
 
@@ -381,6 +394,7 @@ object AiTtsStoryboardHelper {
                 Triple(BookCharacterProfile.workKey(it.bookName, it.bookAuthor), it.bookUrl, it.chapterIndex)
             }.distinct()
         }
+        if (deletion.first) catalogIndex.invalidate()
         deletion.second.forEach { (workKey, bookUrl, chapterIndex) ->
             BookTtsCastingCoordinator.discardCachedChapter(workKey, bookUrl, chapterIndex, cacheKeys)
         }
@@ -2723,6 +2737,7 @@ object AiTtsStoryboardHelper {
         if (normalized != cache || !targetFile.exists()) {
             targetFile.parentFile?.mkdirs()
             targetFile.writeText(GSON.toJson(normalized), Charsets.UTF_8)
+            catalogIndex.invalidate()
         }
         return normalized
     }

@@ -347,7 +347,7 @@ internal fun SimpleSubtitle(state: ReadAloudPlayerUiState, compact: Boolean) {
 }
 
 @Composable
-internal fun ChapterIndicator(playing: Boolean) {
+internal fun ChapterIndicator(playing: Boolean, tint: Color = ReadAloudPlayerColors.accent) {
     val phase = if (playing) {
         val transition = rememberInfiniteTransition(label = "chapterIndicator")
         transition.animateFloat(
@@ -363,7 +363,7 @@ internal fun ChapterIndicator(playing: Boolean) {
             val scale = phase?.let { .72f + .28f * sin(it.value + index * 1.8f) } ?: 1f
             val height = size.height * fraction * scale
             drawRoundRect(
-                color = ReadAloudPlayerColors.accent,
+                color = tint,
                 topLeft = Offset(4.dp.toPx() * index, (size.height - height) / 2f),
                 size = Size(2.dp.toPx(), height),
                 cornerRadius = CornerRadius(1.dp.toPx()),

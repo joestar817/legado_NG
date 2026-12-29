@@ -25,6 +25,7 @@ import io.legado.app.constant.Status
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookCharacterProfile
 import io.legado.app.help.ai.AiTtsStoryboardHelper
+import io.legado.app.help.ai.StoryboardCatalogIndex
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ListeningMotionConfig
@@ -45,6 +46,8 @@ import io.legado.app.ui.book.character.BookCharacterActivity
 import io.legado.app.ui.book.character.BookCharacterTtsActivity
 import io.legado.app.ui.book.character.BookStoryboardActivity
 import io.legado.app.ui.book.character.ChapterStoryboard
+import io.legado.app.ui.book.character.EXTRA_STORYBOARD_CACHE
+import io.legado.app.ui.book.character.EXTRA_STORYBOARD_CHAPTER
 import io.legado.app.ui.book.read.page.entities.TextChapter
 import io.legado.app.ui.book.character.automaticCharacterSilhouetteStyle
 import io.legado.app.ui.book.character.putAutomaticCharacterSilhouetteStyle
@@ -1184,10 +1187,14 @@ class ReadAloudPlayerActivity : BaseActivity<ComposeActivityBinding>(
         }
     }
 
-    fun openStoryboardResult() {
+    internal fun openStoryboardResult(entry: StoryboardCatalogIndex.CachedChapter? = null) {
         ReadBook.book?.let {
             startActivity<BookStoryboardActivity> {
                 ReadAloudLauncher.markPlayerDerived(this)
+                if (entry != null) {
+                    putExtra(EXTRA_STORYBOARD_CHAPTER, entry.index)
+                    putExtra(EXTRA_STORYBOARD_CACHE, entry.key)
+                }
                 putExtra(
                     BookCharacterActivity.EXTRA_WORK_KEY,
                     BookCharacterProfile.workKey(it.name, it.author),

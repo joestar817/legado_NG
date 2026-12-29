@@ -55,6 +55,9 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import splitties.init.appCtx
 
+internal const val EXTRA_STORYBOARD_CHAPTER = "storyboardChapter"
+internal const val EXTRA_STORYBOARD_CACHE = "storyboardCache"
+
 class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
 
     override val binding by viewBinding(NgActionMenuHostBinding::inflate)
@@ -119,7 +122,29 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
             ?: BookCharacterProfile.workKey(bookName, bookAuthor)
         onBackPressedDispatcher.addCallback(this) { navigateBack() }
         initContent()
-        loadCacheList()
+        val cacheKey = intent.getStringExtra(EXTRA_STORYBOARD_CACHE)
+        if (cacheKey == null) loadCacheList() else openCatalogChapter(cacheKey)
+    }
+
+    private fun openCatalogChapter(key: String) {
+        val index = intent.getIntExtra(EXTRA_STORYBOARD_CHAPTER, -1)
+        val url = intent.getStringExtra(BookCharacterActivity.EXTRA_BOOK_URL)
+        showingCacheList = false
+        detailChapterTitle = getString(R.string.book_storyboard)
+        setLoading(true, "正在读取分镜…")
+        storyboardJob = lifecycleScope.launch {
+            val result = withContext(IO) {
+                val book = ReadBook.book?.takeIf { it.bookUrl == url } ?: return@withContext null
+                runCatching { AiTtsStoryboardHelper.readCatalogStoryboard(book, index, key) }
+                    .onFailure { if (it is CancellationException) throw it }.getOrNull()
+            }
+            if (result != null && ReadBook.book?.bookUrl == url) {
+                showStoryboard(result, index)
+            } else {
+                renderEmpty("该章分镜已不可用")
+            }
+            storyboardJob = null
+        }
     }
 
     private fun initContent() {
@@ -195,7 +220,7 @@ class BookStoryboardActivity : BaseActivity<NgActionMenuHostBinding>() {
     }
 
     private fun navigateBack() {
-        if (!showingCacheList) {
+        if (!showingCacheList && !intent.hasExtra(EXTRA_STORYBOARD_CACHE)) {
             stopPreview()
             loadCacheList()
         } else {
