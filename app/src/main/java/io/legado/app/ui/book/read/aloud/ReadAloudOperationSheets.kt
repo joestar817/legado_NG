@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Person
@@ -53,6 +54,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -476,6 +478,7 @@ private enum class MoreDrawerScreen {
     SETTINGS,
     DIALOGUE,
     MOTION,
+    TASK_LOG,
 }
 
 internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
@@ -495,6 +498,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
         motionState = ListeningMotionConfig.current()
         requestedPackageId = (savedInstanceState ?: arguments)?.getString(LISTENING_EFFECT_REQUEST)
         screen = when {
+            savedInstanceState?.getBoolean("taskLog") == true -> MoreDrawerScreen.TASK_LOG
             savedInstanceState?.getBoolean("motionScreen") ?: (requestedPackageId != null) -> MoreDrawerScreen.MOTION
             savedInstanceState?.getBoolean("dialogueScreen") == true &&
                 (activity as? ReadAloudPlayerActivity)?.showingDialogue == true -> MoreDrawerScreen.DIALOGUE
@@ -518,6 +522,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                             clearingCache = clearingCache,
                             onClearCache = { showClearCacheConfirmation = true },
                             onAudioCacheLimitClick = { showAudioCacheSettings = true },
+                            onOpenTaskLog = { screen = MoreDrawerScreen.TASK_LOG },
                             onStop = {
                                 val player = activity as? ReadAloudPlayerActivity
                                     ?: return@ReadAloudMoreSheetContent
@@ -526,6 +531,10 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
                                 player.finish()
                             },
                         )
+                    }
+
+                    MoreDrawerScreen.TASK_LOG -> MoreDrawerSurface {
+                        ReadAloudTaskLogSheetContent(onBack = ::closeSubpage)
                     }
 
                     MoreDrawerScreen.DIALOGUE -> state?.displaySettings?.dialogue?.let { settings ->
@@ -788,6 +797,7 @@ internal class ReadAloudMoreDialog : ReadAloudComposeBottomSheet() {
         super.onSaveInstanceState(outState)
         outState.putBoolean("motionScreen", screen == MoreDrawerScreen.MOTION)
         outState.putBoolean("dialogueScreen", screen == MoreDrawerScreen.DIALOGUE)
+        outState.putBoolean("taskLog", screen == MoreDrawerScreen.TASK_LOG)
         outState.putString(LISTENING_EFFECT_REQUEST, requestedPackageId)
     }
 
@@ -1064,6 +1074,12 @@ private fun PlayerDisplaySettingsGroup(
 }
 
 @Composable
+private fun MoreDrawerSurface(content: @Composable ColumnScope.() -> Unit) {
+    val drawerHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+    NgBottomDrawerSurface(Modifier.fillMaxWidth().height(drawerHeight), content = content)
+}
+
+@Composable
 private fun ReadAloudMoreSheetContent(
     state: MoreDrawerState,
     listState: LazyListState,
@@ -1076,16 +1092,12 @@ private fun ReadAloudMoreSheetContent(
     clearingCache: Boolean,
     onClearCache: () -> Unit,
     onAudioCacheLimitClick: () -> Unit,
+    onOpenTaskLog: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val drawerHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
     val bgmContext = LocalContext.current
     val bgmSettings by io.legado.app.help.bgm.BgmRepository.settings.collectAsState()
-    NgBottomDrawerSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(drawerHeight),
-    ) {
+    MoreDrawerSurface {
         val groupBackgroundColor = ngDrawerImageContentCardColor(
             listeningCardColor(0.84f)
         )
@@ -1181,6 +1193,20 @@ private fun ReadAloudMoreSheetContent(
                             onCheckedChange = { onToggle(MoreToggle.SKIP_CHAPTER_TITLE, it) },
                         )
                     }
+                }
+                item(key = "listening-log") {
+                    ListeningActionRow(
+                        title = LISTENING_LOG_TITLE,
+                        summary = listeningLogSummary(),
+                        leadingIcon = Icons.Outlined.Description,
+                        onClick = onOpenTaskLog,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = with(LocalDensity.current) { 48.sp.toDp() + 8.dp })
+                            .ngDrawerImageContentCardShadow(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(actionBackgroundColor),
+                    )
                 }
                 item {
                     ListeningActionRow(

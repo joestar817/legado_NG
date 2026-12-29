@@ -46,6 +46,9 @@ import io.legado.app.help.tts.ReadAloudCursor
 import io.legado.app.help.tts.ReadAloudSpeechRange
 import io.legado.app.help.tts.SUBTITLE_TICK_MS
 import io.legado.app.help.tts.ReadAloudPlaylistProductionState
+import io.legado.app.help.tts.ReadAloudTaskLog
+import io.legado.app.help.tts.ReadAloudTaskLog.Stage
+import io.legado.app.help.tts.readAloudTaskLog
 import io.legado.app.help.tts.shouldSyncReadAloudMediaItemTransition
 import io.legado.app.help.tts.TtsEngineSetting
 import io.legado.app.help.tts.TtsEngineStore
@@ -124,6 +127,23 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val SILENT_SOUND_FILE_SIZE = 2160L
 
+// 预合成和后续章节共用同一个 Deferred。失败由出错的步骤记录一次，两个等待方只收到空结果。
+internal suspend inline fun <T> runStoryboardPreloadStep(
+    task: ReadAloudTaskLog.Chapter?,
+    failure: Stage,
+    onError: (Stage, Exception) -> Unit,
+    block: () -> T,
+): T? = try {
+    block()
+} catch (error: CancellationException) {
+    throw error
+} catch (error: Exception) {
+    currentCoroutineContext().ensureActive()
+    task?.stage(failure)
+    onError(failure, error)
+    null
+}
+
 /**
  * 在线朗读
  */
@@ -167,6 +187,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     @Volatile
     private var seamlessChapterPlan: SeamlessChapterPlan? = null
     private val playlistProductionState = ReadAloudPlaylistProductionState()
+    private var listeningTask: ReadAloudTaskLog.Chapter? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -176,6 +197,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun onDestroy() {
+        listeningTask?.stop()
         super.onDestroy()
         downloadTask?.cancel()
         cancelBackgroundStoryboardPreload()
@@ -231,6 +253,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun playStop() {
+        listeningTask?.stop()
         playerStoryboard = null
         lastSpeechTiming = null
         onBgmSpeechWaiting()
@@ -495,6 +518,17 @@ class HttpReadAloudService : BaseReadAloudService(),
         return hasReadAloudPlayablePrefix(preparedItemCount, itemCount, minimumPrefixCount)
     }
 
+    private fun startListeningTask(): ReadAloudTaskLog.Chapter {
+        val index = ReadBook.durChapterIndex
+        return readAloudTaskLog.start(
+            book = ReadBook.book?.bookUrl,
+            index = index,
+            title = textChapter?.title,
+            hasNext = index + 1 < ReadBook.chapterSize,
+            preload = !AppConfig.readAloudMultiRole || AiConfig.readAloudStoryboardPreloadCount > 0,
+        ).also { listeningTask = it }
+    }
+
     private fun downloadAndPlayAudios(
         prefetchedPlan: NextChapterPlaybackPlan? = takeNextChapterPlaybackPlan(),
         retryCasting: Boolean = false,
@@ -524,6 +558,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         playlistReadByPage = readAloudByPage
         playlistParagraphs = contentList
         val productionToken = playlistProductionState.begin()
+        val task = startListeningTask()
         val routeWarningTracker = RouteWarningTracker(productionToken)
         downloadTask = execute {
             ensureActive()
@@ -534,7 +569,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                 var head: OfflineHead? = null
                 val storyboardChapter = textChapter
                 val storyboard = try {
+                    if (AppConfig.readAloudMultiRole) task.stage(Stage.STORYBOARD)
                     loadCurrentAiStoryboard {
+                        task.stage(Stage.GENERATING)
                         try {
                             head = prepareOfflineHead(engineV2)
                         } catch (e: CancellationException) {
@@ -546,6 +583,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 } catch (error: Throwable) {
                     if (error is CancellationException) throw error
                     currentCoroutineContext().ensureActive()
+                    task.stage(Stage.STORYBOARD_FAILED)
                     playlistProductionState.cancel(productionToken)
                     AppLog.put(
                         "AI听书分镜生成失败，朗读已暂停\n${error.localizedMessage}",
@@ -557,6 +595,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
                 // 预取音频仍按当前原文和实际绑定验证，防止旧路由穿过手选或分镜重建。
                 ensureActive()
+                if (storyboard != null) task.event("分镜已就绪")
                 ttsRouter = ReadAloudTtsRouter.createForCurrentBook()
                 val currentRouter = ttsRouter
                 speakItems = buildSpeakItems(storyboard)
@@ -568,6 +607,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 speakItemIndex = 0
                 playlistChapterIndex = ReadBook.durChapterIndex
                 if (speakItems.isEmpty()) {
+                    task.stage(Stage.EMPTY)
                     playlistProductionState.cancel(productionToken)
                     nextChapter()
                     return@execute
@@ -576,8 +616,8 @@ class HttpReadAloudService : BaseReadAloudService(),
                 var nextStoryboardTask: Deferred<ChapterStoryboard?>? = null
                 fun preloadAfterFirstAudio() {
                     if (nextStoryboardTask == null && playlistProductionState.isCurrent(productionToken)) {
-                        nextStoryboardTask = startNextStoryboardPreload(nextChapterIndex)
-                        scheduleAdditionalStoryboardPreloads(nextStoryboardTask)
+                        nextStoryboardTask = startNextStoryboardPreload(nextChapterIndex, task.following)
+                        scheduleAdditionalStoryboardPreloads(nextStoryboardTask, task)
                     }
                 }
                 val currentSpeakItems = speakItems
@@ -588,6 +628,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     router = currentRouter
                 )
                 val minimumPrefixCount = startupPrefixCount(currentSpeakItems, textChapter, nowSpeak == 0 && paragraphStartPos == 0)
+                task.audio(currentSpeakItems.size, cachedPrefix.size, cachedPrefix.lastOrNull()?.item?.paragraphIndex?.plus(1))
                 val startupBuffer = ReadAloudStartupBuffer<PreparedSpeakAudio>(minimumPrefixCount)
                 val cachedPlayable = hasReadAloudPlayablePrefix(cachedPrefix.size, currentSpeakItems.size, minimumPrefixCount)
                 if (!pause) {
@@ -671,6 +712,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 var currentNextAudioPreloadJob: Job? = null
                 try {
                     prepareCurrentSpeakFiles(
+                        task = task,
                         engineV2 = engineV2,
                         items = currentSpeakItems.drop(cachedPrefix.size),
                         hasAudio = cachedPlayable,
@@ -686,6 +728,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                             try {
                                 preloadTask.await()?.let { nextStoryboard ->
                                     preDownloadAudios(
+                                        task = task.following,
                                         engineV2 = engineV2,
                                         chapterIndex = nextChapterIndex,
                                         storyboard = nextStoryboard,
@@ -695,6 +738,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                                 }
                             } catch (error: Throwable) {
                                 if (error is CancellationException) throw error
+                                task.following.stage(Stage.AUDIO_FAILED)
                                 AppLog.put(
                                     "下一章朗读音频预下载失败，已保留当前章播放" +
                                             "\n${error.localizedMessage}",
@@ -710,7 +754,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         ) {
                             clearTtsRouteWarning(ReadBook.book?.bookUrl)
                         }
-                        if (!scheduleNextChapterProduction(productionToken) &&
+                        if (!scheduleNextChapterProduction(productionToken, task.following) &&
                             playlistProductionState.finish(productionToken)
                         ) {
                             finishPlaybackBatch()
@@ -720,6 +764,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     playlistProductionState.cancel(productionToken)
                     currentNextAudioPreloadJob?.cancel()
                     if (e !is CancellationException) {
+                        task.stage(if (e is CastingError) Stage.CASTING_FAILED else Stage.AUDIO_FAILED)
                         val step = if (e is CastingError) "自动选音" else "朗读音频合成"
                         AppLog.put("${step}失败\n${e.localizedMessage}", e, true)
                         pauseAfterPreparationFailure(productionToken)
@@ -730,6 +775,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             if (it is CancellationException || !ownsPlaybackState() ||
                 !playlistProductionState.isCurrent(productionToken)
             ) return@onError
+            task.stage(Stage.AUDIO_FAILED)
             playlistProductionState.cancel(productionToken)
             AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
             pauseAfterPreparationFailure(productionToken)
@@ -741,6 +787,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     private fun pauseAfterPreparationFailure(token: Long) = runOnPlayerThread {
         if (!ownsPlaybackState() || !playlistProductionState.isCurrent(token)) return@runOnPlayerThread
         preparationFailed = true
+        listeningTask?.cancelPreload()
         cancelBackgroundStoryboardPreload()
         cancelNextStoryboardPreload()
         nextAudioPreloadJob?.cancel()
@@ -748,18 +795,19 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private suspend fun preDownloadAudios(
+        task: ReadAloudTaskLog.Chapter,
         engineV2: TtsEngineSetting,
         chapterIndex: Int,
         storyboard: ChapterStoryboard?,
         ownerToken: Long,
         routeWarningTracker: RouteWarningTracker
     ) {
-        val textChapter = loadStoryboardTextChapter(chapterIndex) ?: return
-        val target = storyboardPreloadTarget(chapterIndex) ?: return
+        val textChapter = loadStoryboardTextChapter(chapterIndex) ?: return task.stage(Stage.UNAVAILABLE)
+        val target = storyboardPreloadTarget(chapterIndex) ?: return task.stage(Stage.UNAVAILABLE)
         // 下一章使用独立路由快照，不能在当前章仍合成时替换全局路由。
         val preloadRouter = ReadAloudTtsRouter.createForCurrentBook()
         val readAloudText = textChapter.readAloudText
-        if (!readAloudText.hasContent) return
+        if (!readAloudText.hasContent) return task.stage(Stage.EMPTY)
         // items 必须覆盖整章；只有实际音频预下载仍限制为前 10 条。
         val readByPage = readAloudByPage
         val contentList = readAloudText.readText(readByPage)
@@ -774,8 +822,10 @@ class HttpReadAloudService : BaseReadAloudService(),
             sourceChapter = textChapter
         )
         val preDownloadItems = allItems.take(10)
+        task.audio(preDownloadItems.size)
         val preparedAudios = arrayListOf<PreparedSpeakAudio>()
         prepareSpeakFilesConcurrently(
+            task = task,
             engineV2 = engineV2,
             items = preDownloadItems,
             cacheChapter = textChapter,
@@ -799,7 +849,7 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 当前章生产完成后，使用同一 worker 上限生产下一章。合成可以并发完成，
      * prepareSpeakFilesConcurrently 会按原 item 顺序回调，因此这里只按连续前缀追加。
      */
-    private fun scheduleNextChapterProduction(generation: Long): Boolean {
+    private fun scheduleNextChapterProduction(generation: Long, task: ReadAloudTaskLog.Chapter): Boolean {
         if (AppConfig.readAloudMultiRole ||
             seamlessChapterPlan != null ||
             seamlessChapterQueueJob?.isActive == true
@@ -814,10 +864,12 @@ class HttpReadAloudService : BaseReadAloudService(),
         seamlessChapterQueueJob = lifecycleScope.launch(IO) {
             var plan: SeamlessChapterPlan? = null
             try {
+                task.stage(Stage.READING)
                 val engineV2 = ReadAloud.httpTtsEngineV2
                     ?: throw NoStackTraceException("tts is null")
                 val nextTextChapter = loadStoryboardTextChapter(targetChapterIndex)
                     ?: throw NoStackTraceException("下一章正文不可用")
+                task.chapterTitle(nextTextChapter.title)
                 val nextReadAloudText = nextTextChapter.readAloudText
                 if (!nextReadAloudText.hasContent) {
                     throw NoStackTraceException("下一章没有可朗读页面")
@@ -844,6 +896,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     cacheChapter = nextTextChapter
                 )
                 val nextPlan = SeamlessChapterPlan(
+                    task = task,
                     generation = generation,
                     sourceChapterIndex = sourceChapterIndex,
                     sourceMediaItemCount = sourceMediaItemCount,
@@ -862,6 +915,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     attachSeamlessChapterPlan(nextPlan, cachedItems)
                 }
                 if (!attached) {
+                    task.stage(Stage.CANCELLED)
                     withContext(Main) {
                         seamlessChapterQueueJob = null
                         if (playlistChapterIndex == sourceChapterIndex &&
@@ -874,7 +928,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
 
                 val routeWarningTracker = RouteWarningTracker(generation)
+                task.audio(nextItems.size, cachedItems.size, cachedItems.lastOrNull()?.item?.paragraphIndex?.plus(1))
                 prepareSpeakFilesConcurrently(
+                    task = task,
                     engineV2 = engineV2,
                     items = nextItems.drop(cachedItems.size),
                     cacheChapter = nextTextChapter,
@@ -893,6 +949,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                task.stage(if (plan == null) Stage.UNAVAILABLE else Stage.AUDIO_FAILED)
                 withContext(Main) {
                     failSeamlessChapterProduction(
                         generation = generation,
@@ -1006,6 +1063,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private fun completeSeamlessChapterProduction(plan: SeamlessChapterPlan) {
         if (!isActiveSeamlessChapterPlan(plan)) {
+            plan.task.stage(Stage.AUDIO_FAILED)
             failSeamlessChapterProduction(
                 generation = plan.generation,
                 sourceChapterIndex = plan.sourceChapterIndex,
@@ -1022,7 +1080,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         )
         if (plan.handedOff) {
             seamlessChapterPlan = null
-            if (!scheduleNextChapterProduction(plan.generation) &&
+            if (!scheduleNextChapterProduction(plan.generation, plan.task.following) &&
                 playlistProductionState.finish(plan.generation)
             ) {
                 finishPlaybackBatch()
@@ -1065,6 +1123,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     /** 先合成能确定声音的连续前缀。第一句缺声时才需要在起播前等这一批。 */
     private suspend fun prepareCurrentSpeakFiles(
+        task: ReadAloudTaskLog.Chapter,
         engineV2: TtsEngineSetting,
         items: List<SpeakItem>,
         hasAudio: Boolean,
@@ -1080,7 +1139,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         suspend fun prepare(batch: List<SpeakItem>, routes: ReadAloudTtsRouter?) {
             if (batch.isEmpty()) return
             prepareSpeakFilesConcurrently(
-                engineV2 = engineV2, items = batch, router = routes, head = head,
+                task = task, engineV2 = engineV2, items = batch, router = routes, head = head,
                 routeWarningTracker = routeWarningTracker, onPrepared = onPrepared
             )
         }
@@ -1096,11 +1155,13 @@ class HttpReadAloudService : BaseReadAloudService(),
                 BookTtsCastingCoordinator.assignMissingVoices(
                     workKey, items.asSequence().mapNotNull { it.segment }, retryFailed = retryCasting
                 ) {
+                    task.casting(true)
                     if (waitingForFirst && !pause) {
                         updatePreparationStage(BaseReadAloudService.PREPARATION_CASTING)
                         postEvent(EventBus.ALOUD_STATE, Status.LOADING)
                     }
                 }
+                task.casting(false)
                 ReadAloudTtsRouter.create(book)
             }
         }
@@ -1117,6 +1178,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private suspend fun prepareSpeakFilesConcurrently(
+        task: ReadAloudTaskLog.Chapter,
         engineV2: TtsEngineSetting,
         items: List<SpeakItem>,
         cacheChapter: TextChapter? = null,
@@ -1125,7 +1187,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         routeWarningTracker: RouteWarningTracker,
         onPrepared: suspend (PreparedSpeakAudio) -> Unit = {}
     ) {
-        val tasks = items.map { item ->
+        val offset = task.readyCount()
+        val tasks = items.mapIndexed { index, item ->
             val route = routeFor(router, engineV2, item.segment)
             val routedEngine = route?.engine ?: engineV2
             val synthesisText = item.synthesisText()
@@ -1144,13 +1207,20 @@ class HttpReadAloudService : BaseReadAloudService(),
                     val started = System.nanoTime()
                     // 只有正式分镜的合成键完全相同，才等候同一次离线合成。
                     if (head != null && head.key == fileName) head.task.join()
+                    val number = offset + index + 1
                     val audio = try {
                         val role = item.segment?.speakerName.orEmpty().ifBlank { "当前角色" }
                         if (route?.needsAssignment == true) {
                             throw NoStackTraceException("“$role”未选到发音人，请重试或在角色朗读中指定声音")
                         }
                         route?.problem?.let { throw NoStackTraceException("“$role”$it") }
-                        val file = prepareSpeakFile(engineV2, item, route, fileName, synthesisContext, synthesisText)
+                        val file = try {
+                            prepareSpeakFile(engineV2, item, route, fileName, synthesisContext, synthesisText) {
+                                task.started(number)
+                            }
+                        } finally {
+                            task.finished(number)
+                        }
                         if (route?.roleId != null) routeWarningTracker.roleEngineSucceeded.set(true)
                         val profile = playbackProfile(routedEngine, route, item)
                         val lufs = if (AppConfig.readAloudMultiRole) withContext(IO) {
@@ -1173,7 +1243,12 @@ class HttpReadAloudService : BaseReadAloudService(),
                 }
             )
         }
-        prepareReadAloudAudioTasks(tasks, AppConfig.readAloudWorkerCounts, onPrepared)
+        var ordered = 0
+        prepareReadAloudAudioTasks(tasks, AppConfig.readAloudWorkerCounts) { audio ->
+            val item = items[ordered++]
+            task.prepared(offset + ordered, item.paragraphIndex + 1)
+            onPrepared(audio)
+        }
     }
 
     private fun findCachedSpeakPrefix(
@@ -1232,7 +1307,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         route: ReadAloudTtsRouter.Route?,
         fileName: String,
         synthesisContext: TtsSynthesisContext?,
-        synthesisText: String
+        synthesisText: String,
+        onSynthesis: () -> Unit = {},
     ): File {
         currentCoroutineContext().ensureActive()
         val speakText = synthesisText.replace(AppPattern.notReadAloudRegex, "")
@@ -1254,6 +1330,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     )
                 }
             ) {
+                onSynthesis()
                 getSpeakStream(engineV2, speakText, route, synthesisContext)
             }
         }
@@ -1395,7 +1472,10 @@ class HttpReadAloudService : BaseReadAloudService(),
         backgroundStoryboardPreload = null
     }
 
-    private fun startNextStoryboardPreload(chapterIndex: Int): Deferred<ChapterStoryboard?>? {
+    private fun startNextStoryboardPreload(
+        chapterIndex: Int,
+        task: ReadAloudTaskLog.Chapter,
+    ): Deferred<ChapterStoryboard?>? {
         // The current chapter has obtained its storyboard. A retained preload can be released now.
         cancelNextStoryboardPreload()
         if (!AppConfig.readAloudMultiRole) {
@@ -1410,12 +1490,14 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
         val target = storyboardPreloadTarget(chapterIndex) ?: return null
         return lifecycleScope.async(IO) {
-            preGenerateAiStoryboard(target)
+            task.stage(Stage.READING)
+            preGenerateAiStoryboard(target, task)
         }.also { nextStoryboardPreload = StoryboardPreload(target, it) }
     }
 
     private fun scheduleAdditionalStoryboardPreloads(
-        nextStoryboardTask: Deferred<ChapterStoryboard?>?
+        nextStoryboardTask: Deferred<ChapterStoryboard?>?,
+        owner: ReadAloudTaskLog.Chapter,
     ) {
         if (nextStoryboardTask == null || !AppConfig.readAloudMultiRole ||
             backgroundStoryboardPreload?.task?.isActive == true
@@ -1437,38 +1519,57 @@ class HttpReadAloudService : BaseReadAloudService(),
             for (chapterIndex in firstChapterIndex..maxChapterIndex) {
                 currentCoroutineContext().ensureActive()
                 if (ReadBook.book?.bookUrl != sourceTarget.bookUrl) break
-                preGenerateAiStoryboard(sourceTarget.copy(chapterIndex = chapterIndex)) ?: break
+                owner.event("预加载后续分镜 · 目录第 ${chapterIndex + 1} 项")
+                val storyboard = preGenerateAiStoryboard(sourceTarget.copy(chapterIndex = chapterIndex))
+                if (storyboard == null) {
+                    owner.event("后续分镜预加载中止 · 目录第 ${chapterIndex + 1} 项")
+                    break
+                }
+                owner.event("后续分镜已就绪 · 目录第 ${chapterIndex + 1} 项")
             }
         }
         backgroundStoryboardPreload = BackgroundStoryboardPreload(sourceTarget, maxChapterIndex, task)
     }
 
-    private suspend fun preGenerateAiStoryboard(target: StoryboardPreloadTarget): ChapterStoryboard? {
-        val book = ReadBook.book?.takeIf { it.bookUrl == target.bookUrl } ?: return null
-        val chapter = loadStoryboardTextChapter(target.chapterIndex)
-            ?.takeIf { it.chapter.bookUrl == target.bookUrl && it.chapter.index == target.chapterIndex }
-            ?: return null
-        val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter)
-            .takeIf { it.isNotBlank() } ?: return null
+    private suspend fun preGenerateAiStoryboard(
+        target: StoryboardPreloadTarget,
+        task: ReadAloudTaskLog.Chapter? = null,
+    ): ChapterStoryboard? {
+        fun report(stage: Stage, error: Exception) {
+            AppLog.put("AI听书预加载${stage.label}，章节 ${target.chapterIndex}\n${error.localizedMessage}", error)
+        }
+        fun unavailable(): ChapterStoryboard? {
+            task?.stage(Stage.UNAVAILABLE)
+            return null
+        }
+        val book = ReadBook.book?.takeIf { it.bookUrl == target.bookUrl } ?: return unavailable()
         val workKey = BookCharacterProfile.workKey(book.name, book.author)
-        val characters = appDb.bookCharacterDao.getCharacters(workKey)
-        var step = "分镜"
-        return runCatching {
+        val chapter = runStoryboardPreloadStep(task, Stage.UNAVAILABLE, ::report) {
+            loadStoryboardTextChapter(target.chapterIndex)
+                ?.takeIf { it.chapter.bookUrl == target.bookUrl && it.chapter.index == target.chapterIndex }
+                ?: return unavailable()
+        } ?: return null
+        task?.stage(Stage.STORYBOARD, chapter.title)
+        val storyboard = runStoryboardPreloadStep(task, Stage.STORYBOARD_FAILED, ::report) {
+            val content = AiTtsStoryboardHelper.readAloudContentFromChapter(chapter)
+                .takeIf { it.isNotBlank() } ?: return unavailable()
             AiTtsStoryboardHelper.getOrGenerate(
                 book = book,
                 chapterIndex = target.chapterIndex,
                 chapterTitle = chapter.title,
                 content = content,
-                characters = characters
-            ).also { storyboard ->
-                currentCoroutineContext().ensureActive()
-                step = "选音"
-                BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, storyboard)
+                characters = appDb.bookCharacterDao.getCharacters(workKey),
+                onColdRequest = { task?.stage(Stage.GENERATING) }
+            )
+        } ?: return null
+        return runStoryboardPreloadStep(task, Stage.CASTING_FAILED, ::report) {
+            currentCoroutineContext().ensureActive()
+            BookTtsCastingCoordinator.assignMissingRolesForPlayback(workKey, storyboard) {
+                task?.stage(Stage.CASTING)
             }
-        }.onFailure {
-            if (it is CancellationException) throw it
-            AppLog.put("AI听书${step}预处理失败，章节 ${target.chapterIndex}\n${it.localizedMessage}", it)
-        }.getOrNull()
+            task?.stage(Stage.WAIT_AUDIO)
+            storyboard
+        }
     }
 
     private suspend fun loadStoryboardTextChapter(chapterIndex: Int): TextChapter? {
@@ -1753,7 +1854,10 @@ class HttpReadAloudService : BaseReadAloudService(),
         runOnPlayerThread {
             playIndexJob?.cancel()
             kotlin.runCatching { exoPlayer.pause() }
-                .onSuccess { super.pauseReadAloud(abandonFocus) }
+                .onSuccess {
+                    listeningTask?.paused()
+                    super.pauseReadAloud(abandonFocus)
+                }
                 .onFailure { AppLog.put("暂停在线朗读失败", it) }
         }
     }
@@ -1967,6 +2071,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         playlistChapterIndex = -1
         playlistParagraphs = emptyList()
         cancelPreparedSeek()
+        startListeningTask().stage(Stage.CASTING)
         updatePreparationStage(BaseReadAloudService.PREPARATION_CASTING)
         postEvent(EventBus.ALOUD_STATE, Status.LOADING)
     }
@@ -2009,6 +2114,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                                     )
                             )
                 ) {
+                    listeningTask?.playbackWaiting(true)
                     updatePreparationStage(BaseReadAloudService.PREPARATION_AUDIO)
                     postEvent(EventBus.ALOUD_STATE, Status.LOADING)
                 }
@@ -2041,6 +2147,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         super.onIsPlayingChanged(isPlaying)
         if (isPlaying) logFirstPlayback()
         if (ownsPlaybackState() && isPlaying == exoPlayer.isPlaying) {
+            if (isPlaying) listeningTask?.playbackWaiting(false)
             if (isPlaying) onBgmSpeechStarted() else onBgmSpeechWaiting()
         }
         if (isPreparingReadAloud) {
@@ -2106,6 +2213,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         pageIndex = plan.readAloudInput.pageText?.indexAt(readAloudNumber) ?: 0
         exoPlayer.removeMediaItems(0, oldChapterMediaCount)
         plan.handedOff = true
+        plan.task.handoff(plan.chapterIndex + 1 < ReadBook.chapterSize)
+        listeningTask = plan.task
         AppLog.putDebug(
             "听书流式队列交接 ${plan.sourceChapterIndex}->${plan.chapterIndex}" +
                     " prepared=${plan.preparedAudios.size}/${plan.items.size}"
@@ -2117,7 +2226,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         updateSeamlessChapterBufferProgress(plan)
         if (plan.productionComplete) {
             seamlessChapterPlan = null
-            scheduleNextChapterProduction(identity.generation)
+            scheduleNextChapterProduction(identity.generation, plan.task.following)
         }
         return true
     }
@@ -2251,6 +2360,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private data class SeamlessChapterPlan(
+        val task: ReadAloudTaskLog.Chapter,
         val generation: Long,
         val sourceChapterIndex: Int,
         val sourceMediaItemCount: Int,
