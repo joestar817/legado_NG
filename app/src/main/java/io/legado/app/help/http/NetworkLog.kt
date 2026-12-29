@@ -336,7 +336,10 @@ object NetworkLog {
         val body = request.body ?: return null
         if (body.isOneShot() || body.isDuplex()) return null
         return runCatching {
+            val type = request.header("Content-Type") ?: body.contentType()?.toString()
+            if (isBinaryLogMediaType(type)) return null
             val (head, truncated) = body.readNetworkLogPreview()
+            if (head.looksBinaryForLog()) return null
             val text = head.redactedForNetworkLog().limitPreview()
             if (truncated) "$text\n[truncated at $BODY_PREVIEW_SIZE bytes]" else text
         }.getOrElse {
@@ -344,10 +347,18 @@ object NetworkLog {
         }
     }
 
-    private fun Response.previewBodyText(): String {
+    private fun Response.previewBodyText(): String? {
         return runCatching {
-            val preview = peekBody(BODY_PREVIEW_SIZE)
-            val text = preview.string()
+            val type = header("Content-Type") ?: body.contentType()?.toString()
+            if (isBinaryLogMediaType(type)) return null
+            val sample = peekBody(NETWORK_LOG_SAMPLE_SIZE.toLong())
+            val prefix = sample.string()
+            if (prefix.looksBinaryForLog()) return null
+            val text = if (sample.contentLength() < NETWORK_LOG_SAMPLE_SIZE) {
+                prefix
+            } else {
+                peekBody(BODY_PREVIEW_SIZE).string()
+            }
             val redactedText = text.redactedForNetworkLog()
             if (body.contentLength() > BODY_PREVIEW_SIZE) {
                 "$redactedText\n[truncated at ${BODY_PREVIEW_SIZE} bytes]"

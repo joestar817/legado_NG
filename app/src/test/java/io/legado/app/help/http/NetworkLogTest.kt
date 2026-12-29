@@ -4,16 +4,19 @@ import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.BufferedSink
 import okio.BufferedSource
 import okio.Source
 import okio.Timeout
 import okio.buffer
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,6 +24,120 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NetworkLogTest {
+
+    @Test
+    fun skipsBinaryResponseWithoutReadingAudioAndKeepsRequestAndTiming() {
+        val request = Request.Builder().url("https://api.fish.audio/v1/tts")
+            .apply { networkLogSource("Fish Audio") }
+            .header("Authorization", "Bearer fixture-secret")
+            .post("""{"text":"你好"}""".toRequestBody("application/json".toMediaType()))
+            .build()
+        var reads = 0
+        val response = responseWithBody(object : ResponseBody() {
+            override fun contentType() = "audio/mpeg".toMediaType()
+            override fun contentLength() = 12345L
+            override fun source(): BufferedSource {
+                reads++
+                error("Logging must not wait for audio")
+            }
+        }).newBuilder()
+            .header("Content-Type", "Audio/MPEG; charset=utf-8")
+            .header("Content-Length", "12345")
+            .build()
+
+        val entry = NetworkLog.okHttpEntry(request, response, 48113L, null, aiRequest = false)
+
+        assertEquals(0, reads)
+        assertNull(entry.responseBody)
+        assertFalse(entry.detail.contains("Response body"))
+        assertFalse(entry.detail.contains("fixture-secret"))
+        assertTrue(entry.detail.contains("Content-Length: 12345"))
+        assertTrue(entry.detail.contains("Audio/MPEG"))
+        assertTrue(entry.requestBody.orEmpty().contains("你好"))
+        assertEquals("Fish Audio", entry.source)
+        assertEquals(200, entry.statusCode)
+        assertEquals(48113L, entry.tookMs)
+    }
+
+    @Test
+    fun binaryUploadsAreNotReplayedForLogging() {
+        var writes = 0
+        for (type in listOf("image/jpeg", "application/octet-stream", "multipart/form-data; boundary=example")) {
+            val body = object : RequestBody() {
+                override fun contentType() = type.toMediaType()
+                override fun writeTo(sink: BufferedSink) {
+                    writes++
+                    error("Logging must not read an upload")
+                }
+            }
+            val request = Request.Builder().url("https://example.invalid/upload").post(body).build()
+            val entry = NetworkLog.okHttpEntry(request, null, 1L, null, aiRequest = false)
+            assertNull(entry.requestBody)
+        }
+        assertEquals(0, writes)
+    }
+
+    @Test
+    fun unlabelledAndMislabelledBinaryDoesNotReachLogsOrChangeTheOriginalBytes() {
+        val data = byteArrayOf(0x49, 0x44, 0x33, 4, 0, -1, -2, -1)
+        for (type in listOf(null, "text/plain".toMediaType(), "video/mp4".toMediaType())) {
+            val response = responseWithBody(data.toResponseBody(type))
+            val request = response.request.newBuilder().post(data.toRequestBody(type)).build()
+            val entry = NetworkLog.okHttpEntry(request, response, 1L, null, aiRequest = false)
+            assertNull(entry.requestBody)
+            assertNull(entry.responseBody)
+            assertArrayEquals(data, response.body.bytes())
+        }
+    }
+
+    @Test
+    fun stopsAfterTheFirstBinarySampleWhenContentTypeIsMissing() {
+        var reads = 0
+        val source = object : Source {
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                check(++reads == 1) { "Should not wait for the rest of the file" }
+                sink.write(ByteArray(NETWORK_LOG_SAMPLE_SIZE))
+                return NETWORK_LOG_SAMPLE_SIZE.toLong()
+            }
+
+            override fun timeout() = Timeout.NONE
+            override fun close() = Unit
+        }
+        responseWithBody(source.buffer().asResponseBody()).use { response ->
+            val entry = NetworkLog.okHttpEntry(response.request, response, 1L, null, aiRequest = false)
+            assertNull(entry.responseBody)
+            assertEquals(1, reads)
+            assertEquals(0, response.body.source().readByte().toInt())
+        }
+    }
+
+    @Test
+    fun keepsTextAndRedactsJsonErrorsAcrossTheSampleBoundary() {
+        val message = "请求繁忙，请稍后重试。".repeat(40)
+        val json = """{"message":"$message","token":"fixture-secret"}"""
+        val response = responseWithBody(json.toResponseBody("application/problem+json".toMediaType()))
+            .newBuilder().code(429).build()
+        val entry = NetworkLog.okHttpEntry(response.request, response, 1L, null, aiRequest = false)
+        assertEquals(429, entry.statusCode)
+        assertEquals(json.replace("fixture-secret", "[已脱敏]"), entry.responseBody)
+        assertEquals(json, response.body.string())
+
+        for (type in listOf(null, "image/svg+xml".toMediaType(), "text/plain; charset=utf-16le".toMediaType())) {
+            val text = "<svg>中文\r\n\t说明</svg>"
+            val other = responseWithBody(text.toResponseBody(type))
+            val logged = NetworkLog.okHttpEntry(other.request, other, 1L, null, aiRequest = false)
+            assertEquals(text, logged.responseBody)
+        }
+    }
+
+    @Test
+    fun unlabelledBinaryStreamIsStillDeliveredWithoutLoggingItsContents() {
+        val data = byteArrayOf(-1, -2, -1, -2, -1, -2)
+        val previews = mutableListOf<String>()
+        val response = responseWithBody(data.toResponseBody()).captureNetworkLogBody { previews += it }
+        assertArrayEquals(data, response.body.bytes())
+        assertTrue(previews.isEmpty())
+    }
 
     @Test
     fun recordsGenerationAfterHttpSuccessAndRetainsBothElapsedTimes() {

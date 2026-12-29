@@ -10,6 +10,35 @@ import okio.Timeout
 import okio.buffer
 import java.nio.charset.Charset
 
+internal const val NETWORK_LOG_SAMPLE_SIZE = 256
+
+private val binaryLogTypes = setOf(
+    "application/octet-stream", "binary/octet-stream", "application/pdf",
+    "application/zip", "application/gzip", "application/x-gzip", "application/x-7z-compressed",
+    "application/x-protobuf", "application/protobuf", "application/msgpack",
+)
+
+// 已知的二进制正文不要预读，尤其是分块传输的音频和文件上传。
+internal fun isBinaryLogMediaType(contentType: String?): Boolean {
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return false
+    if (mime.endsWith("+xml") || mime.endsWith("+json")) return false
+    return when (mime.substringBefore('/')) {
+        "audio", "video", "image", "font", "multipart" -> true
+        else -> mime in binaryLogTypes
+    }
+}
+
+// 兼容未声明或错误标成文本的响应。按原字符集解码后检查，避免误伤中文和 UTF-16。
+internal fun String.looksBinaryForLog(): Boolean {
+    var replacements = 0
+    for (i in 0 until minOf(length, NETWORK_LOG_SAMPLE_SIZE)) {
+        val c = this[i]
+        if (c.isISOControl() && !c.isWhitespace()) return true
+        if (c == '\uFFFD' && ++replacements >= 3) return true
+    }
+    return false
+}
+
 internal fun RequestBody.readNetworkLogPreview(): Pair<String, Boolean> {
     val head = Buffer()
     var truncated = false
@@ -58,7 +87,8 @@ internal fun Response.captureNetworkLogBody(onFinished: (String) -> Unit): Respo
         private fun finish() {
             if (finished) return
             finished = true
-            onFinished(preview.text())
+            val text = preview.text()
+            if (!text.looksBinaryForLog()) onFinished(text)
         }
     }
     return newBuilder()
