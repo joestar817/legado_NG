@@ -40,11 +40,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
@@ -57,15 +54,12 @@ import io.legado.app.help.config.ListeningMotionSettings
 import io.legado.app.help.config.NgListeningEffectLibraryStore
 import io.legado.app.help.config.listeningIntensity
 import io.legado.app.ui.config.NgInlineColorPicker
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandle
 import io.legado.app.ui.design.components.compose.NgDrawerDragHandleVariant
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
-import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
-import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -125,6 +119,8 @@ internal fun ReadAloudMotionSheetContent(
                 onReset = {
                     onCustomColorChange(ListeningMotionConfig.DEFAULT_CUSTOM_COLOR)
                 },
+                headerContentSpacing = listeningSubDrawerBottomPadding(52.dp),
+                backButton = { ListeningSubDrawerBackButton(it, Modifier.padding(horizontal = 2.dp)) },
             )
             return@NgBottomDrawerSurface
         }
@@ -134,34 +130,19 @@ internal fun ReadAloudMotionSheetContent(
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
         ) {
-            NgLongDrawerHeader(
+            ListeningSubDrawerHeader(
                 title = stringResource(
                     if (managedByBackground) R.string.read_aloud_player_motion_settings
                     else R.string.listening_motion_title
                 ),
-                centerTitle = true,
-                navigationContent = {
-                    NgThemeSheetActionButton(
-                        onClick = onBack,
-                        contentDescription = stringResource(R.string.back),
-                        modifier = Modifier.semantics { role = Role.Button },
-                        touchSize = 40.dp,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_left_search),
-                            contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = ngDrawerPrimaryTextColor(Color(NgTheme.colors.onSurfaceVariant)),
-                        )
-                    }
-                },
+                onBack = onBack,
             )
             if (onEnabledChange != null) {
                 NgFormSwitchSettingRow(
                     title = stringResource(R.string.listening_motion_enable),
                     checked = state.enabled,
                     onCheckedChange = onEnabledChange,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
             MotionEffectRail(
@@ -171,7 +152,6 @@ internal fun ReadAloudMotionSheetContent(
                     browsingPackages = it == ListeningMotionEffect.PACKAGE
                     if (!browsingPackages) onEffectChange(it)
                 },
-                modifier = Modifier.padding(top = 2.dp),
             )
             if (displayedEffect == ListeningMotionEffect.FLUID) {
                 Text(
@@ -337,8 +317,9 @@ internal fun ReadAloudMotionColorPicker(
             forceOpaque = true,
             resetInContent = true,
             compactResetAction = true,
-            headerContentSpacing = 8.dp,
+            headerContentSpacing = listeningSubDrawerBottomPadding(52.dp),
             heightLimit = limit,
+            backButton = { ListeningSubDrawerBackButton(it, Modifier.padding(horizontal = 2.dp)) },
         )
     }
 }

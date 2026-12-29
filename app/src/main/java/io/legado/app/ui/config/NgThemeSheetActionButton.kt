@@ -29,7 +29,7 @@ internal fun ngThemeSheetActionContainerColor(): Color =
 /**
  * 主题设置抽屉的紧凑圆形操作按钮。
  *
- * 可见承载面与听书播放器顶部按钮保持一致，触控区独立保留标准尺寸。
+ * 圆底大小由 [surfaceSize] 控制，缩小圆底时仍保留 [touchSize] 的点击范围。
  */
 @Composable
 internal fun NgThemeSheetActionButton(
@@ -39,6 +39,7 @@ internal fun NgThemeSheetActionButton(
     enabled: Boolean = true,
     touchSize: Dp = 44.dp,
     containerColor: Color? = null,
+    surfaceSize: Dp = 36.dp,
     content: @Composable () -> Unit
 ) {
     val resolvedContainerColor = containerColor ?: ngThemeSheetActionContainerColor()
@@ -52,7 +53,7 @@ internal fun NgThemeSheetActionButton(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(surfaceSize)
                 .clip(CircleShape)
                 .background(
                     resolvedContainerColor.copy(

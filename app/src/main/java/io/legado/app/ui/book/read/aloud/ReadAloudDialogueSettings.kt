@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -30,13 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.ReadAloudDialogueSettings
-import io.legado.app.ui.config.NgThemeSheetActionButton
 import io.legado.app.ui.design.components.compose.NgBottomDrawerSurface
 import io.legado.app.ui.design.components.compose.NgFormSwitchSettingRow
-import io.legado.app.ui.design.components.compose.NgLongDrawerHeader
 import io.legado.app.ui.design.components.compose.NgSlider
 import io.legado.app.ui.design.components.compose.NgSliderVariant
-import io.legado.app.ui.design.components.compose.ngDrawerPrimaryTextColor
 import io.legado.app.ui.design.theme.NgTheme
 import kotlin.math.roundToInt
 
@@ -62,22 +56,9 @@ internal fun DialogueSettingsSheet(
             .onSizeChanged { onPreviewHeight(it.height) },
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            NgLongDrawerHeader(
+            ListeningSubDrawerHeader(
                 title = stringResource(R.string.read_aloud_dialogue_settings),
-                centerTitle = true,
-                navigationContent = {
-                    NgThemeSheetActionButton(
-                        onClick = onBack,
-                        contentDescription = stringResource(R.string.back),
-                        touchSize = 40.dp,
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_chevron_left_search), null,
-                            modifier = Modifier.size(22.dp),
-                            tint = ngDrawerPrimaryTextColor(Color(NgTheme.colors.onSurfaceVariant)),
-                        )
-                    }
-                },
+                onBack = onBack,
                 centeredTrailingContent = {
                     Text(
                         text = stringResource(R.string.restore_default),

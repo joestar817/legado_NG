@@ -29,6 +29,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
+import io.legado.app.ui.book.read.aloud.ListeningSubDrawerBackButton
+import io.legado.app.ui.book.read.aloud.listeningSubDrawerBottomPadding
 import io.legado.app.ui.design.components.compose.*
 import io.legado.app.ui.design.components.compose.rememberNgMenuOpened
 import io.legado.app.ui.design.theme.NgTheme
@@ -97,7 +99,12 @@ internal fun BgmListeningLibraryHeader(
             .padding(horizontal = if (playlist == null) 8.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (playlist != null) {
-                BgmListeningToolbarAction(R.drawable.ic_chevron_left_search, "返回歌单", onBack, enabled)
+                ListeningSubDrawerBackButton(
+                    onBack = onBack,
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                    contentDescription = "返回歌单",
+                    enabled = enabled,
+                )
                 BgmText(playlist.title, Modifier.weight(1f))
                 BgmText("${playlist.trackCount} 首", Modifier.padding(start = 8.dp, end = 4.dp), secondary = true)
                 menu()
@@ -114,7 +121,9 @@ internal fun BgmListeningLibraryHeader(
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { menu() }
             }
         }
-        if (playlist == null && state.searchExpanded) {
+        if (playlist != null) {
+            Spacer(Modifier.height(listeningSubDrawerBottomPadding(48.dp)))
+        } else if (state.searchExpanded) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 BgmListeningSearchField(state.query, onQuery,
