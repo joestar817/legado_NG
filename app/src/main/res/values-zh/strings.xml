@@ -1350,6 +1350,7 @@
     <string name="read_aloud_player_motion">动效</string>
     <string name="read_aloud_player_motion_settings">动效设置</string>
     <string name="read_aloud_player_voices">声音</string>
+    <string name="read_aloud_player_engine_settings">引擎设置</string>
     <string name="read_aloud_player_role_voices">角色音色</string>
     <string name="read_aloud_player_role_voices_summary">设置旁白和角色的发音人</string>
     <string name="read_aloud_player_choose_voice">选择发音人</string>

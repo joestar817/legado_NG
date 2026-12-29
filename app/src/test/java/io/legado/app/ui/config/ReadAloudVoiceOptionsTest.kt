@@ -2,12 +2,19 @@ package io.legado.app.ui.config
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.data.entities.TtsReadingProfile
 import io.legado.app.help.tts.ReadingVoiceDefaults
@@ -23,6 +30,7 @@ import io.legado.app.ui.design.theme.NgAppTheme
 import io.legado.app.ui.design.theme.NgLegacyThemeInput
 import io.legado.app.ui.design.theme.NgThemeResolver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,14 +112,21 @@ class ReadAloudVoiceOptionsTest {
     @Test
     fun modeDrawerAddsOneVoiceEntryForTheActiveModeAndKeepsMultiRoleOptions() {
         val actions = mutableListOf<String>()
+        val workers = mutableStateOf(3)
         val state = mutableStateOf(
-            ModeDrawerState(multiRole = false, roleEngine = voices.roleEngine, singleVoice = "云希")
+            ModeDrawerState(
+                multiRole = false, roleEngine = voices.roleEngine, singleVoice = "云希", singleEngine = "Next Edge TTS"
+            )
         )
         compose.setContent {
             NgAppTheme(snapshot = snapshot, updateSystemBars = false) {
                 Column {
                     ModeMainContent(
                         state = state.value, onDismiss = {},
+                        workerCount = workers.value,
+                        onWorkerCountChange = { workers.value = it },
+                        onOpenEngine = { actions += "manage" },
+                        onOpenSystemTts = { actions += "system" },
                         onModeChange = { state.value = state.value.copy(multiRole = it) },
                         onChooseVoice = { actions += if (state.value.multiRole) "roles" else "single" },
                         onChooseRoleEngine = { actions += "engine" },
@@ -129,8 +144,35 @@ class ReadAloudVoiceOptionsTest {
         compose.onNodeWithText("朗读模式").assertDoesNotExist()
         compose.onNodeWithText("云希").assertIsDisplayed()
         compose.onNodeWithText("发音人").performClick()
+        val gear = compose.onNodeWithContentDescription("引擎设置")
+        val back = compose.onNodeWithContentDescription("返回")
+        val engineRows = listOf("朗读引擎管理", "系统 TTS 设置", "并发预缓存")
+        engineRows.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
+        gear.assertIsDisplayed().performClick()
+        compose.onNodeWithText("引擎设置").assertIsDisplayed()
+        back.assertWidthIsEqualTo(40.dp).assertHeightIsEqualTo(40.dp)
+        val firstRow = compose.onNodeWithText("朗读引擎管理").getUnclippedBoundsInRoot()
+        assertTrue(firstRow.top - back.getUnclippedBoundsInRoot().bottom >= 8.dp)
+        compose.onNodeWithText("Next Edge TTS").assertIsDisplayed()
+        compose.onNodeWithText("发音人").assertDoesNotExist()
+        compose.onNodeWithText("朗读引擎管理").performClick()
+        compose.onNodeWithText("系统 TTS 设置").performClick()
+        compose.onNodeWithText("并发预缓存").assertIsDisplayed()
+        compose.onNodeWithText("3").assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(5f) }
+        compose.runOnIdle { assertEquals(5, workers.value) }
+        back.performClick()
+        compose.onNodeWithText("云希").assertIsDisplayed()
         compose.onNodeWithText("多人模式").performClick()
         compose.onNodeWithText("声音").assertIsDisplayed()
+        gear.assertIsDisplayed().performClick()
+        engineRows.forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("管理引擎和发音人").assertIsDisplayed()
+        compose.onNodeWithText("5").assertIsDisplayed()
+        compose.onNodeWithText("角色音色").assertDoesNotExist()
+        back.performClick()
+        engineRows.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         (absent + listOf("发音人", "云希")).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("多人朗读").assertIsDisplayed()
         compose.onNodeWithText(voices.roleEngine).assertIsDisplayed()
@@ -139,7 +181,7 @@ class ReadAloudVoiceOptionsTest {
         (multiOnly + absent).forEach { compose.onNodeWithText(it).assertDoesNotExist() }
         compose.onNodeWithText("发音人").assertIsDisplayed()
         compose.runOnIdle {
-            assertEquals(listOf("single", "engine", "roles", "stage", "thought", "storyboard"), actions)
+            assertEquals(listOf("single", "manage", "system", "engine", "roles", "stage", "thought", "storyboard"), actions)
         }
     }
 

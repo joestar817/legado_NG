@@ -1323,6 +1323,7 @@
     <string name="read_aloud_player_motion">Motion</string>
     <string name="read_aloud_player_motion_settings">Motion settings</string>
     <string name="read_aloud_player_voices">Voices</string>
+    <string name="read_aloud_player_engine_settings">Engine settings</string>
     <string name="read_aloud_player_role_voices">Character voices</string>
     <string name="read_aloud_player_role_voices_summary">Choose voices for the narrator and characters</string>
     <string name="read_aloud_player_choose_voice">Choose a voice</string>
