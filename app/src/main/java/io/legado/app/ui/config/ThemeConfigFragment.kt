@@ -22,6 +22,8 @@ import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.help.config.BookshelfTopBarStyle
 import io.legado.app.help.config.FloatingBottomBarConfig
+import io.legado.app.help.config.MainPageSwipeConfig
+import io.legado.app.help.config.MainPageSwipeStyle
 import io.legado.app.help.config.NgEffectThemeSelection
 import io.legado.app.help.config.NgDrawerProfileStore
 import io.legado.app.help.config.NgThemeDrawerAssets
@@ -161,6 +163,8 @@ class ThemeConfigFragment : BaseFragment(R.layout.fragment_theme_config) {
                         onVisualSystemSelected = ::setVisualSystem,
                         onLauncherIconClick = ::showLauncherIconSelection,
                         onFloatingBottomBarChanged = ::setFloatingBottomBar,
+                        onMainSwipeStyleChanged = ::setMainSwipeStyle,
+                        onMainSwipeLinkTabsChanged = ::setMainSwipeLinkTabs,
                         onFloatingBottomBarBottomDistanceChanged =
                             ::setFloatingBottomBarBottomDistanceDraft,
                         onFloatingBottomBarBottomDistanceChangeFinished =
@@ -299,6 +303,8 @@ class ThemeConfigFragment : BaseFragment(R.layout.fragment_theme_config) {
             showLauncherIcon = Build.VERSION.SDK_INT >= 26,
             launcherIconRes = launcherIconResource(launcherIcon),
             floatingBottomBar = AppConfig.useFloatingBottomBar,
+            mainSwipeStyle = MainPageSwipeConfig.style,
+            mainSwipeLinkTabs = MainPageSwipeConfig.linkTabs,
             floatingBottomBarBottomDistancePx =
                 FloatingBottomBarConfig.resolveBottomDistancePx(
                     storedDistancePx = AppConfig.floatingBottomBarBottomDistancePx,
@@ -446,6 +452,18 @@ class ThemeConfigFragment : BaseFragment(R.layout.fragment_theme_config) {
         if (screenState.floatingBottomBar == enabled) return
         putPrefBoolean(PreferKey.useFloatingBottomBar, enabled)
         screenState = screenState.copy(floatingBottomBar = enabled)
+    }
+
+    private fun setMainSwipeStyle(style: MainPageSwipeStyle) {
+        if (screenState.mainSwipeStyle == style) return
+        MainPageSwipeConfig.style = style
+        screenState = screenState.copy(mainSwipeStyle = style)
+    }
+
+    private fun setMainSwipeLinkTabs(enabled: Boolean) {
+        if (screenState.mainSwipeLinkTabs == enabled) return
+        MainPageSwipeConfig.linkTabs = enabled
+        screenState = screenState.copy(mainSwipeLinkTabs = enabled)
     }
 
     private fun setFloatingBottomBarBottomDistanceDraft(value: Int) {

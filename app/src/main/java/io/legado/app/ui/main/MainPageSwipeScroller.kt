@@ -6,16 +6,21 @@ import android.widget.Scroller
 import androidx.viewpager.widget.ViewPager
 import kotlin.math.abs
 
-internal val pageSwipeSettleInterpolator = DecelerateInterpolator()
+internal val pageSwipeSettleInterpolator = DecelerateInterpolator(0.85f)
 
-internal fun ViewPager.installMainPageSwipeScroller() {
+internal fun MainPagePager.installMainPageSwipeScroller() {
     val pager = this
     // Leave more travel for the second half of the settle.
-    val scroller = object : Scroller(context, DecelerateInterpolator(0.85f)) {
+    val scroller = object : Scroller(context, pageSwipeSettleInterpolator) {
         override fun startScroll(startX: Int, startY: Int, dx: Int, dy: Int, duration: Int) {
             val pageWidth = pager.width - pager.paddingLeft - pager.paddingRight
             val settleDuration = if (pageWidth > 0 && dx != 0) {
-                pageSwipeSettleDuration(abs(dx.toFloat()) / pageWidth, duration)
+                val velocity = pager.confirmedReleaseVelocity
+                if (velocity != null) {
+                    pageSwipeReleaseDuration(pageWidth, dx.toFloat(), velocity)
+                } else {
+                    pageSwipeSettleDuration(abs(dx.toFloat()) / pageWidth, duration)
+                }
             } else {
                 duration
             }

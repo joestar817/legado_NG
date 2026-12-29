@@ -78,6 +78,7 @@ import io.legado.app.ui.design.components.compose.NgMessageContent
 import io.legado.app.ui.design.theme.NgThemeContextProvider
 import io.legado.app.ui.design.theme.NgTheme
 import io.legado.app.ui.design.theme.rememberNgThemeContext
+import io.legado.app.ui.main.mainPageParallax
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 import java.time.ZoneId
@@ -235,6 +236,11 @@ internal fun HomeScreen(
                     val widgetEditing = state.editing
                     ReorderableItem(state = reorderState, key = widget.id, enabled = state.pendingEdit) { _ ->
                         HomeEditableWidget(
+                            parallaxDepth = when (widget.id) {
+                                widgets.firstOrNull()?.id -> 1f
+                                widgets.lastOrNull()?.id -> -.6f
+                                else -> 0f
+                            },
                             widget = widget,
                             variant = variant,
                             editing = widgetEditing,
@@ -438,6 +444,7 @@ private fun HomeEditToolbar(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeEditableWidget(
+    parallaxDepth: Float,
     widget: HomeWidgetInstance,
     variant: HomeWidgetVariant,
     editing: Boolean,
@@ -469,7 +476,7 @@ private fun HomeEditableWidget(
         modifier = if (editing && selected) Modifier.border(
             1.2.dp, palette?.primary ?: Color(NgTheme.colors.primary),
             RoundedCornerShape(HomeWidgetSkinCornerRadius),
-        ) else Modifier,
+        ) else Modifier.mainPageParallax(if (editing) 0f else parallaxDepth),
         headerMinHeight = dimensions.header(variant.size, widget.typeId, variant.styleId),
         bodyMinHeight = dimensions.body(variant.size, widget.typeId, variant.styleId, widget.id),
         toolHeight = toolsHeight,

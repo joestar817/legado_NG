@@ -186,6 +186,9 @@ class NgFloatingTabBar @JvmOverloads constructor(
         host.minimumHeight = maxOf(32.dp, iconSize + badge.measuredHeight)
     }
 
+    /** The main pager animates the icon alone, leaving the badge and hit target in place. */
+    internal fun iconAt(index: Int): ImageView? = (getChildAt(index)?.tag as? TabContent)?.icon
+
     fun select(index: Int, notify: Boolean = false) {
         if (items.isEmpty()) return
         selectedIndex = index.coerceIn(items.indices)

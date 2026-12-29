@@ -29,6 +29,7 @@ import io.legado.app.R
 import io.legado.app.ui.design.components.compose.NgSettingsIcon
 import io.legado.app.ui.design.components.compose.NgSettingsItem
 import io.legado.app.ui.design.theme.NgTheme
+import io.legado.app.ui.main.mainPageParallax
 
 internal enum class MyMenuAction {
     BOOK_SOURCE,
@@ -211,6 +212,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.myMenuItems(
             summary = entry.summaryRes?.let { stringResource(it) },
             summaryMaxLines = 2,
             modifier = Modifier
+                .mainPageParallax(if (entries === primaryItems) .6f else 0f)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 8.dp),
             onClick = { onAction(entry.action) },

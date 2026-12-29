@@ -23,16 +23,19 @@ import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.help.config.BookshelfHomeMode
 import io.legado.app.help.config.BookshelfTopBarStyle
+import io.legado.app.help.config.MainPageSwipeStyle
 import io.legado.app.ui.about.ReadRecordActivity
 import io.legado.app.ui.book.group.GroupManageDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.manage.BookshelfManageActivity
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.ui.main.MainActivity
+import io.legado.app.ui.main.MainPagePager
+import io.legado.app.ui.main.MainPagePainter
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.bookshelf.BookshelfDockGroup
 import io.legado.app.ui.main.bookshelf.style1.books.BooksFragment
-import io.legado.app.ui.main.bookshelfGroupSettleDuration
+import io.legado.app.ui.main.pageSwipeReleaseDuration
 import io.legado.app.ui.main.pageSwipeSettleInterpolator
 import io.legado.app.ui.main.shouldRegrabBookshelfSwipe
 import io.legado.app.ui.design.theme.NgAppTheme
@@ -83,7 +86,13 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         var releaseCommit: Boolean = false,
     ) {
         val settleOffset: Int get() = if (releaseCommit) -direction * width else 0
+
+        fun clearEffects() {
+            current.groupPage.clear()
+            target.groupPage.clear()
+        }
     }
+    private val groupPainter by lazy { MainPagePainter() }
     private var groupSwipe: GroupSwipe? = null
     private var groupSwipeFrame: Runnable? = null
     private var pendingGroupSelection = false
@@ -449,6 +458,13 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         fragmentMap[group.groupId] = target
         if (!isFragmentMounted(target)) return false
         target.requireView().isVisible = true
+        val pager = binding.root.parent as? MainPagePager
+        val style = pager?.style ?: MainPageSwipeStyle.CLASSIC
+        if (style != MainPageSwipeStyle.CLASSIC && pager != null) {
+            groupPainter.surfaceColor = pager.pageSurfaceColor
+            current.groupPage.begin(style, direction > 0, groupPainter)
+            target.groupPage.begin(style, direction > 0, groupPainter)
+        }
         groupSwipe = GroupSwipe(direction, targetIndex, current, target, container.width)
         updateGroupSwipe(0f)
         return true
@@ -464,6 +480,9 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         swipe.offset = offset
         swipe.current.view?.translationX = offset
         swipe.target.view?.translationX = offset + swipe.direction * swipe.width
+        val pageOffset = offset / swipe.width
+        swipe.current.groupPage.move(pageOffset)
+        swipe.target.groupPage.move(pageOffset + swipe.direction)
     }
 
     internal fun finishGroupSwipe(commit: Boolean? = null, velocityX: Float = 0f) {
@@ -481,7 +500,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         val container = binding.bookshelfPageContainer
         // Match the main ViewPager's scroll clock, which uses unscaled durations.
         val scroller = Scroller(container.context, pageSwipeSettleInterpolator)
-        val duration = bookshelfGroupSettleDuration(swipe.width, remaining.toFloat(), velocityX)
+        val duration = pageSwipeReleaseDuration(swipe.width, remaining.toFloat(), velocityX)
         scroller.startScroll(startOffset, 0, remaining, 0, duration)
         val frame = object : Runnable {
             override fun run() {
@@ -509,6 +528,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
             // Keep the destination mounted at its final position through selection.
             moveGroupSwipe(swipe, swipe.settleOffset.toFloat())
             stopGroupSwipeAnimation()
+            swipe.clearEffects()
             groupSwipe = null
             selectGroup(swipe.targetIndex)
         } else {
@@ -522,6 +542,7 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         val swipe = groupSwipe ?: return false
         groupSwipe = null
         stopGroupSwipeAnimation()
+        swipe.clearEffects()
         swipe.current.view?.translationX = 0f
         swipe.target.view?.apply {
             translationX = 0f

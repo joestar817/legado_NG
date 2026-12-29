@@ -41,6 +41,7 @@ import io.legado.app.help.config.BookshelfFloatingDockConfig
 import io.legado.app.help.config.BookshelfFloatingDockSearchPosition
 import io.legado.app.help.config.BookshelfTopBarStyle
 import io.legado.app.help.config.FloatingBottomBarConfig
+import io.legado.app.help.config.MainPageSwipeStyle
 import io.legado.app.help.config.NgEffectThemeSelection
 import io.legado.app.help.config.NgThemeDrawerProfile
 import io.legado.app.help.config.NgInterfaceFontStore
@@ -86,6 +87,8 @@ internal data class ThemeConfigScreenState(
     val showLauncherIcon: Boolean = true,
     @param:DrawableRes val launcherIconRes: Int = R.mipmap.ic_launcher,
     val floatingBottomBar: Boolean = false,
+    val mainSwipeStyle: MainPageSwipeStyle = MainPageSwipeStyle.CLASSIC,
+    val mainSwipeLinkTabs: Boolean = true,
     val floatingBottomBarBottomDistancePx: Int = 0,
     val floatingBottomBarTransparency: Int =
         FloatingBottomBarConfig.DEFAULT_TRANSPARENCY_PERCENT,
@@ -129,6 +132,8 @@ internal fun ThemeConfigScreen(
     onVisualSystemSelected: (NgVisualSystem) -> Unit,
     onLauncherIconClick: () -> Unit,
     onFloatingBottomBarChanged: (Boolean) -> Unit,
+    onMainSwipeStyleChanged: (MainPageSwipeStyle) -> Unit,
+    onMainSwipeLinkTabsChanged: (Boolean) -> Unit,
     onFloatingBottomBarBottomDistanceChanged: (Int) -> Unit,
     onFloatingBottomBarBottomDistanceChangeFinished: () -> Unit,
     onFloatingBottomBarTransparencyChanged: (Int) -> Unit,
@@ -367,6 +372,12 @@ internal fun ThemeConfigScreen(
                     }
                 }
             }
+                MainPageSwipeSetting(
+                    state = state,
+                    selectionColors = dockSelectionColors,
+                    onStyleChanged = onMainSwipeStyleChanged,
+                    onLinkTabsChanged = onMainSwipeLinkTabsChanged,
+                )
                 NgExpandableSettingsItem(
                 title = stringResource(R.string.ng_drawer_appearance),
                 summary = ngDrawerBackgroundSourceName(state.drawerProfile.source),

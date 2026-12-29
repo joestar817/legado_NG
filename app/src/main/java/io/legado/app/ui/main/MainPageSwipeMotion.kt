@@ -4,6 +4,23 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** Positive means the next page. Stay undecided on a short or predominantly vertical drag. */
+internal fun pageSwipeDirection(
+    dx: Float,
+    dy: Float,
+    velocityX: Float,
+    density: Float,
+): Int {
+    val distance = abs(dx)
+    if (distance <= abs(dy) * 1.8f) return 0
+    // ViewPager also accepts short flings. A flick back toward the origin should not be
+    // overridden by the longer outward drag which preceded it.
+    val fling = distance > 25f * density && abs(velocityX) > 400f * density
+    if (fling && velocityX * dx < 0f) return 0
+    if (!fling && distance < 48f * density) return 0
+    return if (dx < 0f) 1 else -1
+}
+
 internal fun shouldRegrabBookshelfSwipe(
     newDirection: Int?,
     pairDirection: Int,
@@ -23,7 +40,7 @@ internal fun pageSwipeSettleDuration(remainingFraction: Float, requestedMillis: 
 }
 
 /** Start with ViewPager's distance and velocity calculation before applying the shared limits. */
-internal fun bookshelfGroupSettleDuration(
+internal fun pageSwipeReleaseDuration(
     pageWidth: Int,
     remainingDistance: Float,
     velocityX: Float,

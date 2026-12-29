@@ -49,6 +49,7 @@ import io.legado.app.help.config.BookshelfSwipeMode
 import io.legado.app.help.config.resolveBookshelfSwipe
 import io.legado.app.help.config.FloatingBottomBarConfig
 import io.legado.app.help.config.LocalConfig
+import io.legado.app.help.config.MainPageSwipeConfig
 import io.legado.app.help.config.NgThemeNavigationIcons
 import io.legado.app.help.config.NgThemeRuntimeAssets
 import io.legado.app.help.coroutine.Coroutine
@@ -68,6 +69,7 @@ import io.legado.app.ui.config.showAiChatTaskPicker
 import io.legado.app.ui.design.components.compose.showNgMessageDialog
 import io.legado.app.ui.design.components.view.NgFloatingTabItem
 import io.legado.app.ui.design.components.view.NgFloatingTabBarVariant
+import io.legado.app.ui.design.theme.NgThemeResolver
 import io.legado.app.ui.main.bookshelf.BaseBookshelfFragment
 import io.legado.app.ui.main.chatentry.AiChatPetTaskWindow
 import io.legado.app.ui.main.chatentry.ChatPetViewModel
@@ -134,6 +136,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private var exploreReselected: Long = 0
     private var pagePosition = 0
     private var mainPagerScrollState = ViewPager.SCROLL_STATE_IDLE
+    private val swipeTabs by lazy { MainPageTabMotion(binding) { getMenuItemId(realPositions[it]) } }
     private var shelfSwipeEligible = false
     private var shelfSwipeAction = 0
     private var shelfSwipeStartX = 0f
@@ -289,10 +292,18 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     override fun onResume() {
         super.onResume()
         updateBottomNavigationStyle()
+        if (MainPageSwipeConfig.canAnimate(AppConfig.isEInkMode)) {
+            val colors = NgThemeResolver.resolve(this).colors
+            binding.viewPagerMain.configure(MainPageSwipeConfig.style, colors.surface)
+            if (MainPageSwipeConfig.linkTabs) swipeTabs.configure(colors)
+        } else {
+            binding.viewPagerMain.resetMotion()
+        }
         refreshAiChatFab()
     }
 
     override fun onPause() {
+        swipeTabs.configure(null)
         shelfSwipeAction = 0
         shelfSwipeEligible = false
         shelfSwipeCancelled = true
@@ -301,6 +312,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         binding.aiChatPet.setHostActive(false)
         petTaskWindow.dismiss()
         super.onPause()
+    }
+
+    override fun onStop() {
+        binding.viewPagerMain.resetMotion()
+        super.onStop()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -403,7 +419,6 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                     val dx = event.rawX - shelfSwipeStartX
                     val dy = event.rawY - shelfSwipeStartY
                     val released = event.actionMasked == MotionEvent.ACTION_UP && !shelfSwipeCancelled
-                    val intentionalSwipe = released && abs(dx) >= 48.dpToPx() && abs(dx) > abs(dy) * 1.8f
                     val velocityX = if (released) {
                         val maxVelocity = ViewConfiguration.get(this).scaledMaximumFlingVelocity.toFloat()
                         shelfSwipeVelocityTracker?.apply { computeCurrentVelocity(1000, maxVelocity) }
@@ -411,8 +426,11 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                     } else {
                         0f
                     }
+                    val direction = if (released) {
+                        pageSwipeDirection(dx, dy, velocityX, resources.displayMetrics.density)
+                    } else 0
                     shelf?.finishGroupSwipe(
-                        commit = if (intentionalSwipe) -dx * action > 0f else null,
+                        commit = if (direction != 0) direction == action else null,
                         velocityX = velocityX,
                     )
                 }
@@ -848,6 +866,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
                 )
             }
         }
+        swipeTabs.bind(items)
         floatingBottomNavigation.setItems(
             items = items,
             selectedIndex = pagePosition.coerceIn(items.indices)
@@ -943,12 +962,16 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     }
 
     private fun syncPageSelection(position: Int) {
+        swipeTabs.clear()
         pagePosition = position
         refreshHomeListeningCapsule()
         binding.bottomNavigationView.menu.findItem(getMenuItemId(realPositions[position])).isChecked = true
         binding.floatingBottomNavigation.select(position, notify = false)
         if (mainPagerScrollState == ViewPager.SCROLL_STATE_IDLE) {
             bindFloatingBottomBackdropToCurrentPage()
+        } else if (swipeTabs.enabled) {
+            val progress = binding.viewPagerMain.currentPosition
+            swipeTabs.scroll(progress.toInt(), progress % 1f)
         }
     }
 
@@ -970,9 +993,16 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
     private inner class PageChangeCallback : ViewPager.SimpleOnPageChangeListener() {
 
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            if (swipeTabs.enabled && mainPagerScrollState != ViewPager.SCROLL_STATE_IDLE) {
+                swipeTabs.scroll(position, positionOffset)
+            }
+        }
+
         override fun onPageScrollStateChanged(state: Int) {
             mainPagerScrollState = state
             if (state == ViewPager.SCROLL_STATE_IDLE) {
+                swipeTabs.clear()
                 bindFloatingBottomBackdropToCurrentPage()
             } else {
                 // Sample both pages as they move across the viewport.
@@ -1024,6 +1054,16 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
         override fun getCount(): Int {
             return bottomMenuCount
+        }
+
+        override fun setPrimaryItem(container: ViewGroup, position: Int, item: Any) {
+            // A native swipe waits for the end-of-scroll populate() to resume its destination.
+            // setCurrentItem() also tries to resume it immediately. Skip that first request so
+            // the destination's data and UI work cannot interrupt the slow drag's settle.
+            if (container is MainPagePager && container.confirmedReleaseVelocity != null &&
+                mainPagerScrollState == ViewPager.SCROLL_STATE_SETTLING
+            ) return
+            super.setPrimaryItem(container, position, item)
         }
 
         override fun instantiateItem(container: ViewGroup, position: Int): Any {

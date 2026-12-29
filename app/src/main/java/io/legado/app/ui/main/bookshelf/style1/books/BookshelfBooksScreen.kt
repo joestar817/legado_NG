@@ -121,16 +121,18 @@ internal fun BookshelfBooksScreen(
     onOpenBookInfo: (Book) -> Unit,
     onOpenBookActions: (Book) -> Unit,
     coverOptions: BookshelfCoverOptions = BookshelfCoverOptions(),
+    groupPage: BookshelfGroupPage? = null,
 ) {
     val gridBackgroundEnabled = layoutMode == BookshelfLayoutMode.GRID && showGridBackground
     BookshelfGridBackground(
+        modifier = groupPage?.page ?: Modifier,
         enabled = gridBackgroundEnabled,
         initialBottomInset = bottomInset,
     ) {
         NgPullRefreshBox(
             isRefreshing = isRefreshing && refreshEnabled,
             onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(groupPage?.foreground ?: Modifier),
             enabled = refreshEnabled,
             showIndicator = refreshEnabled,
         ) {

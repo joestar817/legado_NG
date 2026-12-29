@@ -24,6 +24,7 @@ import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarActionButton
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
+import io.legado.app.ui.main.mainPageParallax
 
 private const val EXPLORE_GROUP_ITEM_ID_BASE = 0x51000000
 private const val EXPLORE_LAYOUT_LIST_ITEM_ID = 0x52000001
@@ -108,6 +109,7 @@ internal fun ExploreTopBar(
 
     Row(
         modifier = Modifier
+            .mainPageParallax()
             .fillMaxWidth()
             .height(54.dp)
             .padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),

@@ -116,6 +116,7 @@ class BooksFragment() : BaseFragment(0),
         arguments = bundle
     }
 
+    internal val groupPage = BookshelfGroupPage()
     private val activityViewModel by activityViewModels<MainViewModel>()
     private val layoutMode by lazy { AppConfig.activeBookshelfLayoutMode }
     private var layoutProfile by mutableStateOf(AppConfig.getBookshelfLayoutProfile(layoutMode))
@@ -204,6 +205,7 @@ class BooksFragment() : BaseFragment(0),
             NgAppTheme {
                 val bottomInset = with(LocalDensity.current) { bottomInsetPx.toDp() }
                 BookshelfBooksScreen(
+                    groupPage = groupPage,
                     books = bookItems,
                     layoutMode = layoutMode,
                     columns = layoutProfile.columns,

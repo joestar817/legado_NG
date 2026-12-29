@@ -34,6 +34,7 @@ import io.legado.app.ui.main.bookshelf.BookshelfTraditionalToolbar
 import io.legado.app.ui.main.bookshelf.BookshelfDockGroup
 import io.legado.app.ui.main.bookshelf.BookshelfFloatingDock
 import io.legado.app.ui.main.bookshelf.BookshelfSortMenuHost
+import io.legado.app.ui.main.mainPageParallax
 import kotlin.math.roundToInt
 
 @Composable
@@ -96,6 +97,7 @@ internal fun BookshelfScreen(
 
     Column(
         modifier = Modifier
+            .mainPageParallax()
             .fillMaxWidth()
             .padding(top = if (resolvedTopBarStyle == BookshelfTopBarStyle.TRADITIONAL) 0.dp else topInset),
     ) {

@@ -39,6 +39,7 @@ internal fun bookshelfContainerBottomInset(
 internal fun BookshelfGridBackground(
     enabled: Boolean,
     initialBottomInset: Dp,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
@@ -75,7 +76,7 @@ internal fun BookshelfGridBackground(
     }
     val shape = RoundedCornerShape(NgTheme.shapes.mediumDp.dp)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .then(
                 if (enabled) Modifier

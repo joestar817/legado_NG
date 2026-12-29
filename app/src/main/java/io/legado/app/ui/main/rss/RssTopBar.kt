@@ -23,6 +23,7 @@ import io.legado.app.ui.design.components.compose.NgPopupToggleState
 import io.legado.app.ui.design.components.compose.NgSearchBar
 import io.legado.app.ui.design.components.compose.NgSearchBarActionButton
 import io.legado.app.ui.design.components.compose.NgSearchBarVariant
+import io.legado.app.ui.main.mainPageParallax
 
 private const val RSS_FAVORITE_ITEM_ID = 0x53000001
 private const val RSS_GROUP_ITEM_ID = 0x53000002
@@ -89,6 +90,7 @@ internal fun RssTopBar(
 
     Row(
         modifier = Modifier
+            .mainPageParallax()
             .fillMaxWidth()
             .height(54.dp)
             .padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
