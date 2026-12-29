@@ -48,6 +48,8 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.BookshelfCoverOptions
+import io.legado.app.help.config.BookshelfOpenAnimation
+import io.legado.app.help.config.BookshelfOpenAnimationStore
 import io.legado.app.help.config.BookshelfScrollEffect
 import io.legado.app.help.config.BookshelfLayoutMode
 import io.legado.app.help.config.BookshelfLayoutProfile
@@ -153,6 +155,9 @@ class BookshelfLayoutDialog : BottomSheetDialogFragment() {
         )
         draft.profiles.forEach(AppConfig::setBookshelfLayoutProfile)
         BookshelfCardAppearanceStore.save(draft.cardAppearance)
+        if (draft.openAnimation != BookshelfOpenAnimationStore.read()) {
+            BookshelfOpenAnimationStore.save(draft.openAnimation)
+        }
         AppConfig.showWaitUpCount = draft.showWaitUpCount
         AppConfig.bookshelfHighlightUnread = draft.highlightUnread
         AppConfig.bookshelfShowReadingProgress = draft.showReadingProgress
@@ -202,6 +207,7 @@ private data class BookshelfLayoutDraft(
     val showReadingProgress: Boolean,
     val showGridBackground: Boolean,
     val settings: BookshelfSettingsDraft? = null,
+    val openAnimation: BookshelfOpenAnimation,
     val cardAppearance: BookshelfCardAppearance,
 )
 
@@ -259,6 +265,9 @@ private fun BookshelfLayoutSheet(
         mutableStateOf(BookshelfCardAppearanceStore.read())
     }
     var showCardAppearance by rememberSaveable { mutableStateOf(false) }
+    var openAnimation by rememberSaveable(stateSaver = bookshelfOpenAnimationSaver) {
+        mutableStateOf(BookshelfOpenAnimationStore.read())
+    }
     var profiles by rememberSaveable(stateSaver = layoutProfilesSaver) { mutableStateOf(BookshelfLayoutProfiles.fromConfig()) }
     var showWaitUpCount by rememberSaveable { mutableStateOf(AppConfig.showWaitUpCount) }
     var highlightUnread by rememberSaveable { mutableStateOf(AppConfig.bookshelfHighlightUnread) }
@@ -501,6 +510,9 @@ private fun BookshelfLayoutSheet(
                             }
                         }
                     }
+                    item(key = "openAnimation") {
+                        BookshelfOpenAnimationFields(openAnimation) { openAnimation = it }
+                    }
                     item {
                         NgFormGroup(title = stringResource(if (settingsMode) R.string.bookshelf_reminders else R.string.bookshelf_global_settings)) {
                             NgFormSwitchSettingRow(
@@ -554,6 +566,7 @@ private fun BookshelfLayoutSheet(
                             showGridBackground = showGridBackground,
                             settings = settings.takeIf { settingsMode },
                             cardAppearance = cardAppearance,
+                            openAnimation = openAnimation,
                         )
                     )
                 },

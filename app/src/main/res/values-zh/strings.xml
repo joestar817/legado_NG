@@ -392,6 +392,14 @@
     <string name="bookshelf_cover_radius">封面圆角</string>
     <string name="bookshelf_cover_3d">立体封面</string>
     <string name="bookshelf_cover_lighting">封面光影</string>
+    <string name="bookshelf_open_group">打开书籍</string>
+    <string name="bookshelf_open_animation">开书动画</string>
+    <string name="bookshelf_open_style">开书方式</string>
+    <string name="bookshelf_open_spine">沿书脊翻开</string>
+    <string name="bookshelf_open_leaves">快速翻页</string>
+    <string name="bookshelf_open_push">轻推入页</string>
+    <string name="bookshelf_open_speed">动画速度</string>
+    <string name="bookshelf_close_animation">返回时合书归架</string>
     <string name="bookshelf_scroll_effect">书架动效</string>
     <string name="bookshelf_scroll_effect_off">关闭</string>
     <string name="bookshelf_scroll_effect_turn">滚动展书</string>

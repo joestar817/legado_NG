@@ -10,12 +10,14 @@ import android.view.View
 import io.legado.app.R
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.ReadBookActivity
+import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -27,6 +29,27 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = InterfaceFontTestApplication::class)
 class PageBackgroundLifecycleTest {
+    @Test
+    fun openingOnlyCopiesAWindowWhenTheVisiblePageHasContent() {
+        val host = Robolectric.buildActivity(ReadBookActivity::class.java).get()
+        val page = PageView(host)
+        page.contentViewport.visibility = View.VISIBLE
+        assertFalse(page.hasPageContent)
+        page.textPage.addLine(TextLine(text = "正文"))
+        page.textPage.isMsgPage = true
+        assertFalse(page.hasPageContent)
+        page.textPage.isMsgPage = false
+        assertTrue(page.hasPageContent)
+
+        // A hidden native page can still contain lines while the document is being laid out.
+        page.contentViewport.visibility = View.INVISIBLE
+        assertFalse(page.hasPageContent)
+        page.setLayoutPageLabel(1, 12)
+        assertTrue(page.hasPageContent)
+        page.setLayoutPageLabel(0, 0)
+        assertFalse(page.hasPageContent)
+    }
+
     @Test
     fun pagesSharePixelsButHaveIndependentDrawingState() {
         val host = Robolectric.buildActivity(ReadBookActivity::class.java).get()

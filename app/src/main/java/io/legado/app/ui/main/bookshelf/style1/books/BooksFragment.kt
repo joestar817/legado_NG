@@ -79,6 +79,8 @@ import io.legado.app.utils.observeEvent
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
+import io.legado.app.ui.main.bookshelf.motion.ShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.openShelfBook
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.startService
 import io.legado.app.utils.toastOnUi
@@ -327,8 +329,8 @@ class BooksFragment() : BaseFragment(0),
         return bookItems.size
     }
 
-    private fun open(book: Book) {
-        startActivityForBook(book)
+    private fun open(book: Book, anchor: ShelfCoverAnchor) {
+        openShelfBook(book, anchor)
     }
 
     private fun openBookInfo(book: Book) {

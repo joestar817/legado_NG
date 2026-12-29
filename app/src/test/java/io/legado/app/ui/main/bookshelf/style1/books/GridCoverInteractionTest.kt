@@ -3,6 +3,7 @@ package io.legado.app.ui.main.bookshelf.style1.books
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
@@ -38,6 +39,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.legado.app.data.entities.Book
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.BookshelfCoverOptions
+import io.legado.app.help.config.BookshelfOpenStyle
+import io.legado.app.ui.main.bookshelf.motion.BookMotionRenderer
 import io.legado.app.help.config.BookshelfScrollEffect
 import io.legado.app.help.config.BookshelfLayoutMode
 import io.legado.app.ui.design.theme.InterfaceFontTestApplication
@@ -391,6 +394,32 @@ class GridCoverInteractionTest {
     }
 
     @Test
+    fun openingUsesTheTappedRectangleAndReleasesTheCanvasTransform() {
+        val image = Bitmap.createBitmap(360, 720, Bitmap.Config.ARGB_8888)
+        val cover = Bitmap.createBitmap(48, 64, Bitmap.Config.ARGB_8888).apply {
+            density = Bitmap.DENSITY_NONE
+            eraseColor(Color.RED)
+        }
+        val box = RectF(210f, 380f, 306f, 508f)
+        val canvas = Canvas(image)
+        for (style in BookshelfOpenStyle.entries) {
+            val renderer = BookMotionRenderer(style, cover, dark = false)
+            image.eraseColor(Color.WHITE)
+            renderer.draw(canvas, box, 0f) { error("closed book exposed the reader") }
+            assertEquals(Color.RED, image.getPixel(215, 385))
+            assertEquals(Color.RED, image.getPixel(300, 500))
+            assertEquals(Color.WHITE, image.getPixel(206, 390))
+            assertEquals(Color.WHITE, image.getPixel(309, 490))
+            renderer.draw(canvas, box, .51f) { it.drawColor(Color.BLUE) }
+            renderer.draw(canvas, box, 1f) {
+                it.drawRect(0f, 0f, 360f, 720f, android.graphics.Paint().apply { color = Color.GREEN })
+            }
+            assertEquals(Color.GREEN, image.getPixel(1, 1))
+            assertEquals(Color.GREEN, image.getPixel(359, 719))
+        }
+    }
+
+    @Test
     fun tapReadsAndLongPressOpensInfoOnceForIndependentEffectsAndEInk() {
         val title = "装帧测试"
         val book = Book(bookUrl = "local-test", name = title, author = "作者")
@@ -419,7 +448,12 @@ class GridCoverInteractionTest {
                     scrollToTopToken = 0L, coverRevision = 0, lastUpdateTick = 0L,
                     isEInk = ink, updatingBookUrls = emptySet(), refreshEnabled = false,
                     isRefreshing = false, onRefresh = {},
-                    onOpenBook = { opened.add(it) }, onOpenBookInfo = { details.add(it) },
+                    onOpenBook = { selected, anchor ->
+                        assertEquals(selected.bookUrl, anchor.bookUrl)
+                        assertTrue(anchor.bounds()?.isEmpty == false)
+                        opened.add(selected)
+                    },
+                    onOpenBookInfo = { details.add(it) },
                     onOpenBookActions = { error("网格长按不应打开列表菜单") },
                     coverOptions = cover,
                 )

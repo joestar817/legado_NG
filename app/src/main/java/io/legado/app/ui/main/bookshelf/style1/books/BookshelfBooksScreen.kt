@@ -1,6 +1,9 @@
 package io.legado.app.ui.main.bookshelf.style1.books
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import io.legado.app.ui.main.bookshelf.motion.ShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.rememberShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.shelfCoverAnchor
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -114,7 +117,7 @@ internal fun BookshelfBooksScreen(
     refreshEnabled: Boolean,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
     onOpenBookActions: (Book) -> Unit,
     coverOptions: BookshelfCoverOptions = BookshelfCoverOptions(),
@@ -201,7 +204,7 @@ private fun BookshelfBookList(
     lastUpdateTick: Long,
     isEInk: Boolean,
     updatingBookUrls: Set<String>,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
     onOpenBookActions: (Book) -> Unit,
 ) {
@@ -262,7 +265,7 @@ private fun BookshelfBookList(
                     progressLabels = progressLabels,
                     coverRevision = coverRevision,
                     lastUpdateTick = lastUpdateTick,
-                    onClick = { onOpenBook(book) },
+                    onClick = { onOpenBook(book, it) },
                     onLongClick = { onOpenBookInfo(book) },
                     onMoreClick = { onOpenBookActions(book) },
                 )
@@ -283,7 +286,7 @@ private fun BookshelfListBookItem(
     progressLabels: BookshelfProgressLabels?,
     coverRevision: Int,
     lastUpdateTick: Long,
-    onClick: () -> Unit,
+    onClick: (ShelfCoverAnchor) -> Unit,
     onLongClick: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
@@ -298,6 +301,7 @@ private fun BookshelfListBookItem(
     val coverWidth = if (compact) 46.dp else 62.dp
     val coverHeight = if (compact) 60.dp else 84.dp
     val progressColor = Color(NgTheme.colors.primary)
+    val anchor = rememberShelfCoverAnchor(book.bookUrl)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val radius = dimensionResource(R.dimen.ng_radius_s)
@@ -336,7 +340,7 @@ private fun BookshelfListBookItem(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                onClick = onClick,
+                onClick = { onClick(anchor) },
                 onLongClick = onLongClick,
             ),
     ) {
@@ -354,7 +358,8 @@ private fun BookshelfListBookItem(
                 contentDescription = stringResource(R.string.img_cover),
                 modifier = Modifier
                     .width(coverWidth)
-                    .height(coverHeight),
+                    .height(coverHeight)
+                    .shelfCoverAnchor(anchor),
             )
             // 用真实行高排版。紧凑卡片有余量时均匀分配，不再把三行叠放在固定高度内。
             Column(
@@ -616,7 +621,7 @@ private fun BookshelfBookGrid(
     coverRevision: Int,
     isEInk: Boolean,
     updatingBookUrls: Set<String>,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
 ) {
     val state = rememberLazyGridState()
@@ -664,7 +669,7 @@ private fun BookshelfBookGrid(
                 showUnread = showUnread,
                 updating = !book.isLocal && book.bookUrl in updatingBookUrls,
                 coverRevision = coverRevision,
-                onClick = { onOpenBook(book) },
+                onClick = { onOpenBook(book, it) },
                 onLongClick = { onOpenBookInfo(book) },
             )
         }
@@ -685,9 +690,10 @@ private fun BookshelfGridBookItem(
     showUnread: Boolean,
     updating: Boolean,
     coverRevision: Int,
-    onClick: () -> Unit,
+    onClick: (ShelfCoverAnchor) -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val anchor = rememberShelfCoverAnchor(book.bookUrl)
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
     val layers = gridCoverLayers(
@@ -705,7 +711,7 @@ private fun BookshelfGridBookItem(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
-                onClick = onClick,
+                onClick = { onClick(anchor) },
                 onLongClick = onLongClick,
             )
             .padding(4.dp),
@@ -719,6 +725,7 @@ private fun BookshelfGridBookItem(
                     .fillMaxWidth()
                     .padding(4.dp)
                     .aspectRatio(3f / 4f)
+                    .shelfCoverAnchor(anchor)
                     .then(layers?.book ?: Modifier)
                     .then(if (layers == null) Modifier.clip(RoundedCornerShape(imageRadius.coerceAtLeast(0).dp)) else Modifier),
             ) {

@@ -339,6 +339,7 @@ class ReadBookActivity : BaseReadBookActivity(),
         binding.cursorLeft.setOnTouchListener(this)
         binding.cursorRight.setOnTouchListener(this)
         window.setBackgroundDrawable(null)
+        if (savedInstanceState == null) binding.root.openFrom(intent, window, binding.readView.curPage)
         upScreenTimeOut()
         ReadBook.register(this)
         onBackPressedDispatcher.addCallback(this) {
@@ -372,6 +373,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        binding.root.openFrom(intent, window, binding.readView.curPage)
         shelfDialog?.dismiss()
         // 「原文」复用阅读页时直接使用播放器的实时位置，不重新加载书籍或等待下一段。
         val followReadAloud = isReadAloudReturn(intent)
@@ -455,6 +457,7 @@ class ReadBookActivity : BaseReadBookActivity(),
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        binding.root.reset()
         upSystemUiVisibility()
         binding.readView.upStatusBar()
     }
@@ -558,6 +561,7 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     override fun onPause() {
+        binding.root.stopOpening()
         super.onPause()
         autoPageStop()
         binding.readView.stopEpubScroll()
@@ -2779,8 +2783,14 @@ class ReadBookActivity : BaseReadBookActivity(),
     override fun finish() {
         val book = ReadBook.book ?: return super.finish()
         if (ReadBook.inBookshelf) {
+            val closing = !isFinishing && binding.root.prepareReturn(window, book.bookUrl)
             callBackBookEnd()
-            return super.finish()
+            super.finish()
+            if (closing) {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
+            }
+            return
         }
         if (!AppConfig.showAddToShelfAlert) {
             callBackBookEnd()

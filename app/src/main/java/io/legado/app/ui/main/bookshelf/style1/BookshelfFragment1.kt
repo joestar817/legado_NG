@@ -41,7 +41,8 @@ import io.legado.app.ui.design.components.compose.NgMenuSelectionStyle
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
-import io.legado.app.utils.startActivityForBook
+import io.legado.app.ui.main.bookshelf.motion.ShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.openShelfBook
 import io.legado.app.utils.statusBarHeight
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -233,8 +234,8 @@ class BookshelfFragment1() : BaseBookshelfFragment(R.layout.fragment_bookshelf1)
         )
     }
 
-    private fun openBookFromGroupGrid(book: Book) {
-        startActivityForBook(book)
+    private fun openBookFromGroupGrid(book: Book, anchor: ShelfCoverAnchor) {
+        openShelfBook(book, anchor)
     }
 
     private fun openBookInfoFromGroupGrid(book: Book) {

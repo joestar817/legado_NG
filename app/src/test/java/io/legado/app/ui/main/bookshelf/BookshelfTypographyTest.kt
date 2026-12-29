@@ -159,7 +159,7 @@ class BookshelfTypographyTest {
                             refreshEnabled = false,
                             isRefreshing = false,
                             onRefresh = {},
-                            onOpenBook = {},
+                            onOpenBook = { _, _ -> },
                             onOpenBookInfo = {},
                             onOpenBookActions = {},
                         )

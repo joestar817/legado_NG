@@ -397,6 +397,14 @@
     <string name="bookshelf_cover_radius">Cover corner radius</string>
     <string name="bookshelf_cover_3d">3D covers</string>
     <string name="bookshelf_cover_lighting">Cover lighting</string>
+    <string name="bookshelf_open_group">Opening books</string>
+    <string name="bookshelf_open_animation">Animate opening</string>
+    <string name="bookshelf_open_style">Opening style</string>
+    <string name="bookshelf_open_spine">Open cover</string>
+    <string name="bookshelf_open_leaves">Quick page flip</string>
+    <string name="bookshelf_open_push">Zoom into page</string>
+    <string name="bookshelf_open_speed">Speed</string>
+    <string name="bookshelf_close_animation">Close book on return</string>
     <string name="bookshelf_scroll_effect">Shelf motion</string>
     <string name="bookshelf_scroll_effect_off">Off</string>
     <string name="bookshelf_scroll_effect_turn">Turn on scroll</string>

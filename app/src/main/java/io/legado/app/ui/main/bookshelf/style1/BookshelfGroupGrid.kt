@@ -1,6 +1,9 @@
 package io.legado.app.ui.main.bookshelf.style1
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import io.legado.app.ui.main.bookshelf.motion.ShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.rememberShelfCoverAnchor
+import io.legado.app.ui.main.bookshelf.motion.shelfCoverAnchor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,7 +126,7 @@ internal fun BookshelfGroupGrid(
     folders: List<BookshelfGroupFolder>,
     bottomInset: Dp,
     scrollToTopToken: Long,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
 ) {
     var openFolderId by remember { mutableStateOf<Long?>(null) }
@@ -161,9 +164,9 @@ internal fun BookshelfGroupGrid(
         BookshelfGroupFolderDialog(
             folder = openFolder,
             onDismiss = { openFolderId = null },
-            onOpenBook = { book ->
+            onOpenBook = { book, anchor ->
                 openFolderId = null
-                onOpenBook(book)
+                onOpenBook(book, anchor)
             },
             onOpenBookInfo = { book ->
                 openFolderId = null
@@ -243,7 +246,7 @@ private fun BookshelfGroupFolderCover(book: Book) {
 private fun BookshelfGroupFolderDialog(
     folder: BookshelfGroupFolder,
     onDismiss: () -> Unit,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
 ) {
     val screenHeight = LocalConfiguration.current.screenHeightDp
@@ -328,7 +331,7 @@ private fun BookshelfFolderBookGrid(
     showBookName: Int,
     coverRadius: Int,
     spacing: Int,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -346,7 +349,7 @@ private fun BookshelfFolderBookGrid(
                 showBookName = showBookName,
                 coverRadius = coverRadius,
                 spacing = spacing,
-                onClick = { onOpenBook(book) },
+                onClick = { onOpenBook(book, it) },
                 onLongClick = { onOpenBookInfo(book) },
             )
         }
@@ -360,13 +363,14 @@ private fun BookshelfFolderGridBookItem(
     showBookName: Int,
     coverRadius: Int,
     spacing: Int,
-    onClick: () -> Unit,
+    onClick: (ShelfCoverAnchor) -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val anchor = rememberShelfCoverAnchor(book.bookUrl)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = { onClick(anchor) }, onLongClick = onLongClick)
             .padding((spacing / 2f).dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -374,6 +378,7 @@ private fun BookshelfFolderGridBookItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.72f)
+                .shelfCoverAnchor(anchor)
                 .clip(RoundedCornerShape(coverRadius.dp)),
         ) {
             BookshelfFolderBookCover(
@@ -419,7 +424,7 @@ private fun BookshelfFolderGridBookItem(
 private fun BookshelfFolderBookList(
     books: List<Book>,
     compact: Boolean,
-    onOpenBook: (Book) -> Unit,
+    onOpenBook: (Book, ShelfCoverAnchor) -> Unit,
     onOpenBookInfo: (Book) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -431,7 +436,7 @@ private fun BookshelfFolderBookList(
             BookshelfFolderListBookItem(
                 book = book,
                 compact = compact,
-                onClick = { onOpenBook(book) },
+                onClick = { onOpenBook(book, it) },
                 onLongClick = { onOpenBookInfo(book) },
             )
         }
@@ -443,9 +448,10 @@ private fun BookshelfFolderBookList(
 private fun BookshelfFolderListBookItem(
     book: Book,
     compact: Boolean,
-    onClick: () -> Unit,
+    onClick: (ShelfCoverAnchor) -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val anchor = rememberShelfCoverAnchor(book.bookUrl)
     val context = LocalContext.current
     val rowHeight = if (compact) 64.dp else 82.dp
     val coverWidth = if (compact) 36.dp else 46.dp
@@ -454,7 +460,7 @@ private fun BookshelfFolderListBookItem(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = rowHeight)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = { onClick(anchor) }, onLongClick = onLongClick)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -463,6 +469,7 @@ private fun BookshelfFolderListBookItem(
             modifier = Modifier
                 .width(coverWidth)
                 .height(coverHeight)
+                .shelfCoverAnchor(anchor)
                 .clip(RoundedCornerShape(5.dp)),
         )
         Column(
